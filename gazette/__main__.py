@@ -7,8 +7,10 @@ import json
 import sys
 
 from .config import ConfigError, load_config, verify_operational_config
-from .observe import ObservationError, capture_baseline, verify_seed
-from .records import LockBusy, RecordConflict, admission_reason, create_newsroom, read_record, replace_record, newsroom_lock
+from .observe import ObservationError
+from .records import LockBusy, RecordConflict, read_record
+from .cycle import CycleError, run_editorial_cycle
+from .run import RunError
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -25,7 +27,9 @@ def _inspect(config, cycle: str | None) -> int:
     record = read_record(config.newsroom)
     if cycle and cycle != record.get("active_cycle"):
         raise ValueError(f"no saved state for cycle {cycle}")
-    summary = {key: record.get(key) for key in ("active_cycle", "active_story", "stage", "baseline_ref", "editorial_outcome", "delivery_ref", "blocker")}
+    summary = {key: record.get(key) for key in ("active_cycle", "active_story", "stage", "baseline_ref",
+                                                  "brief_ref", "dossier_ref", "article_ref", "editorial_outcome",
+                                                  "delivery_ref", "blocker", "run")}
     if record.get("baseline_ref"):
         manifest = json.loads((config.newsroom / record["baseline_ref"]).read_text(encoding="utf-8"))
         summary["coverage"] = {"repositories": len(manifest["repositories"]), "gaps": len(manifest["coverage_gaps"])}
@@ -38,36 +42,11 @@ def _cycle(config, cycle: str | None) -> int:
     if not cycle:
         raise ValueError("cycle requires --cycle ID")
     verify_operational_config(config)
-    if not config.newsroom.exists():
-        verify_seed(config)
-        create_newsroom(config.newsroom)
-    with newsroom_lock(config.newsroom):
-        record = read_record(config.newsroom)
-        reason = admission_reason(record, cycle)
-        if reason == "reuse":
-            print(f"reused baseline {record['baseline_ref']} for cycle {cycle}")
-            print("editorial stages are not yet implemented")
-            return 4
-        if reason:
-            raise ValueError(f"cannot admit cycle {cycle}: {reason}")
-        relative, manifest = capture_baseline(config, config.newsroom)
-        updated = dict(record)
-        stage = "observed" if manifest.get("usable", True) else "blocked"
-        updated.update({"active_cycle": cycle, "active_story": None, "stage": stage, "baseline_ref": relative})
-        cycles = dict(record.get("cycles", {}))
-        cycles[cycle] = {"baseline_ref": relative, "stage": stage}
-        updated["cycles"] = cycles
-        if not manifest.get("usable", True):
-            updated["blocker"] = manifest["blocker"]
-        else:
-            updated.pop("blocker", None)
-        replace_record(config.newsroom, updated, record["revision"])
-    if not manifest.get("usable", True):
-        print(f"observation blocked; partial baseline {relative} recorded", file=sys.stderr)
-        return 2
-    print(f"captured baseline {relative} for cycle {cycle}; {len(manifest['coverage_gaps'])} coverage gaps")
-    print("editorial stages are not yet implemented")
-    return 4
+    status = run_editorial_cycle(config, cycle)
+    record = read_record(config.newsroom)
+    print(json.dumps({"cycle": cycle, "stage": record.get("stage"),
+                      "editorial_outcome": record.get("editorial_outcome")}, sort_keys=True))
+    return status
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -77,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "inspect":
             return _inspect(config, args.cycle)
         return _cycle(config, args.cycle)
-    except (ConfigError, ObservationError, LockBusy, RecordConflict, ValueError) as exc:
+    except (ConfigError, ObservationError, LockBusy, RecordConflict, CycleError, RunError, ValueError) as exc:
         print(f"gazette: {exc}", file=sys.stderr)
         return 2
 

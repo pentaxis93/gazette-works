@@ -28,8 +28,8 @@ def initial_record() -> dict:
     return {
         "schema_version": 1, "revision": 0, "active_cycle": None, "active_story": None,
         "stage": "idle", "run": None, "stop": None, "publication": None,
-        "baseline_ref": None, "brief_ref": None, "dossier_ref": None,
-        "editorial_outcome": None, "delivery_ref": None, "cycles": {},
+        "baseline_ref": None, "brief_ref": None, "dossier_ref": None, "article_ref": None,
+        "editorial_outcome": None, "return_ref": None, "delivery_ref": None, "cycles": {},
     }
 
 
@@ -45,7 +45,7 @@ def create_newsroom(newsroom: Path) -> None:
     newsroom.mkdir(parents=True, exist_ok=True)
     if not (newsroom / ".git").exists():
         subprocess.run(["git", "init", str(newsroom)], check=True, capture_output=True)
-    for directory in ("evidence", "baselines", "sources", "briefs", "stories", "publications"):
+    for directory in ("evidence", "baselines", "sources", "briefs", "stories", "returns", "publications"):
         (newsroom / directory).mkdir(exist_ok=True)
     if not _record_path(newsroom).exists():
         _write_new(_record_path(newsroom), initial_record())
@@ -96,9 +96,24 @@ def newsroom_lock(newsroom: Path) -> Iterator[None]:
         handle.close()
 
 
-def admission_reason(record: dict, cycle_id: str) -> str | None:
+def admission_reason(record: dict, cycle_id: str, *, discovered: dict | None = None) -> str | None:
+    """Return the durable condition that prevents a new stage or baseline.
+
+    The root record is Gazette's state, while Run's discovery report remains the
+    authority for live ownership and an effective stop.  A different cycle ID
+    never creates a second owning record to evade either one.
+    """
+    if discovered:
+        if discovered.get("stop_requested"):
+            return "effective stop"
+        if discovered.get("unsettled_attempts") or discovered.get("barriers"):
+            return "unresolved Run ownership"
+        if discovered.get("execution_status") in {"running", "ownership-blocked"}:
+            return "unresolved Run ownership"
     run = record.get("run") or {}
-    if run.get("ownership") in {"live", "unresolved"} or run.get("invocation"):
+    if run.get("ownership") in {"live", "returning", "unresolved"}:
+        return "unresolved Run ownership"
+    if run.get("invocation") and run.get("ownership") != "settled":
         return "unresolved Run ownership"
     stop = record.get("stop") or {}
     if stop.get("effective"):
@@ -106,6 +121,10 @@ def admission_reason(record: dict, cycle_id: str) -> str | None:
     publication = record.get("publication") or {}
     if publication.get("status") == "unresolved":
         return "unresolved publication"
+    blocker = record.get("blocker") or {}
+    if record.get("stage") == "blocked" and blocker.get("kind") in {
+            "run_failure", "association_failure", "return_failure", "stage_prerequisite"}:
+        return "blocked editorial commission"
     if (record.get("active_cycle") == cycle_id and record.get("baseline_ref")
             and record.get("stage") != "blocked"):
         return "reuse"
