@@ -1,0 +1,16 @@
+# Replace every placeholder with operator-owned, absolute paths and public IDs.
+[seed]
+base_url = "https://seed.example.invalid"
+node_id = "z6MkReplaceWithExpectedSeedNode"
+
+[identity]
+rad_home = "/srv/gazette/radicle"
+public_key = "did:key:z6MkReplaceWithGazettePublicKey"
+alias = "Gazette"
+
+[newsroom]
+path = "/srv/gazette/newsroom"
+
+[run]
+distribution = "/var/lib/orca/.local/share/weforge-method/4b71b59730ef5451b621a25569d9f4ba2e90c749/bin/weforge-run"
+routing_config = "/var/lib/orca/.config/weforge/routing.json"
