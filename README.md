@@ -4,7 +4,8 @@ Gazette is an autonomous newspaper. Its first reporting slice captures a
 recoverable source baseline, then runs one finite internal commission: selection,
 reporting, separate challenge, and editorial disposition. A disposition can
 approve one exact challenged article, hold it, or decline it. This slice does
-not publish; delivery remains a later, separate decision.
+not treat editorial approval as proof of delivery: the approved selection has a
+separate deterministic static-publication phase and a served-result receipt.
 
 ## Setup and source baseline
 
@@ -22,6 +23,13 @@ operator-owned schema-3 routing menu through the configured `routing_config`;
 editorial stages use an `open` route with independently selected `high` effort.
 Gazette never hardcodes a model or assigns a route merely because a stage is an
 editor, reporter, or challenger.
+
+The required `[publication]` section contains only delivery configuration:
+`public_base_url`, `ssh_destination`, `release_root`, and the absolute
+`publish_operation` path on the target. It accepts no article topic, headline,
+thesis, draft, or other editorial input. `public_base_url` and every cited source
+URL are HTTPS; the two filesystem paths must be absolute. See
+`config/gazette.example.toml` for the complete shape.
 
 Run a finite cycle:
 
@@ -53,6 +61,37 @@ association, or receipt failures leave the commission blocked rather than forcin
 an editorial verdict. A live/unresolved Run or an effective stop blocks every
 cycle ID from capturing a new baseline or starting another stage.
 
+## Static release and delivery evidence
+
+After an accepted approved disposition, repeating the same `cycle` invokes the
+publisher. It renders exactly the retained selected article—no delivery agent
+rewrites it—into a local immutable preview at
+`publications/<action-id>/release/`. That tree contains `/index.html`,
+`/stories/<story-id>/index.html`, `site.css`, and `release.json`. A local HTTP
+server can serve that directory for review; that preview is not public delivery.
+
+Before any target mutation, Gazette saves
+`publications/<action-id>/intent.json`. The immutable intent records the selected
+article and dossier digests, deterministic release ID, content-file hashes,
+manifest hash, intended URL, and observed predecessor. The target receives a
+complete programmatically built tar archive through its fixed `publish activate`
+operation; the publisher never places article or source text in a shell command.
+
+`receipt.json` is written only after a locked target inspection and a public HTTPS
+readback agree on the manifest bytes, exact article bytes, and each rendered
+source link. An upload exit status alone is never a receipt. If that readback is
+unavailable after the target has switched, the action remains `uncertain` and the
+previous release is not switched back. A repeat inspects first: it completes a
+missing receipt for the matching release without uploading again, conditionally
+activates only when the recorded predecessor remains intact, and leaves an
+unexpected or unverifiable target `blocked` for reconciliation. An in-flight
+target lock is reported rather than raced.
+
+The repository tests use a fake `ssh`, temporary release roots, the real Ops
+`publish` operation, and local HTTP/HTTPS fixtures. They are implementation
+evidence only. This repository has not provisioned a host or DNS record and has
+not delivered an article publicly.
+
 An operator who has not yet installed the routing configuration can still use
 the Task 1 readiness path: Gazette captures or reuses the baseline and exits 4.
 That state does not run an editorial stage. Once routing is installed, rerun the
@@ -79,7 +118,7 @@ value, evidence, hypotheses, and revisit conditions. Immutable
 commission, findings, newly retained source descriptors, optional experiment
 records, article, challenge, dispositions, decision, and revisit condition.
 `stories/<id>/articles/<digest>.json` contains the canonical title,
-standfirst, paragraphs with finding IDs, material claims, uncertainty, disclosure,
+standfirst, paragraphs with typed source references, material claims, uncertainty, disclosure,
 and Gazette byline. These mechanical contracts make a later editorial inspection
 possible; they do not assert that a citation proves a claim or a story is worth
 publishing.

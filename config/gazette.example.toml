@@ -14,3 +14,9 @@ path = "/srv/gazette/newsroom"
 [run]
 distribution = "/var/lib/orca/.local/share/weforge-method/4b71b59730ef5451b621a25569d9f4ba2e90c749/bin/weforge-run"
 routing_config = "/var/lib/orca/.config/weforge/routing.json"
+
+[publication]
+public_base_url = "https://gazette.example.invalid"
+ssh_destination = "gazette-publisher@example.invalid"
+release_root = "/var/www/gazette"
+publish_operation = "/usr/local/libexec/gazette/publish"

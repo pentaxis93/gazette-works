@@ -51,6 +51,11 @@ path = "{self.newsroom}"
 [run]
 distribution = "{self.run}"
 routing_config = "{self.root / 'routing.json'}"
+[publication]
+public_base_url = "https://gazette.example.invalid"
+ssh_destination = "fixture-target"
+release_root = "{self.root / 'publication'}"
+publish_operation = "{self.root / 'publish'}"
 {extra}''', encoding="utf-8")
         return path
 

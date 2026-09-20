@@ -62,6 +62,9 @@ class RecordBehaviorTests(unittest.TestCase):
             ("run", {"ownership": "live"}, "ownership"),
             ("stop", {"effective": True}, "stop"),
             ("publication", {"status": "unresolved"}, "publication"),
+            ("publication", {"status": "pending"}, "publication"),
+            ("publication", {"status": "uncertain"}, "publication"),
+            ("publication", {"status": "blocked"}, "publication"),
         ):
             record = {"active_cycle": "cycle", "baseline_ref": "baselines/old.json",
                       "stage": "observed", "run": None, "stop": None, "publication": None}

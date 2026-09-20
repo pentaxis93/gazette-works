@@ -20,6 +20,54 @@ class LockBusy(RuntimeError):
     pass
 
 
+def canonical_json_bytes(value: object) -> bytes:
+    """The stable byte representation used by immutable Gazette records."""
+    return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
+            + "\n").encode("utf-8")
+
+
+def sha256_bytes(value: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(value).hexdigest()
+
+
+def _relative_artifact(reference: str) -> Path:
+    if not isinstance(reference, str) or not reference:
+        raise RecordConflict("artifact reference must be a canonical relative path")
+    path = Path(reference)
+    if path.is_absolute() or ".." in path.parts or path.as_posix() != reference:
+        raise RecordConflict("artifact reference must be a canonical relative path")
+    return path
+
+
+def write_immutable_artifact(newsroom: Path, reference: str, payload: bytes) -> str:
+    """Create an artifact once, or prove a repeat supplies its original bytes."""
+    newsroom = Path(newsroom)
+    relative = _relative_artifact(reference)
+    target = newsroom / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        if not target.is_file() or target.read_bytes() != payload:
+            raise RecordConflict(f"immutable artifact collision at {reference}")
+        return reference
+    try:
+        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        if not target.is_file() or target.read_bytes() != payload:
+            raise RecordConflict(f"immutable artifact collision at {reference}")
+        return reference
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(payload)
+        handle.flush()
+        os.fsync(handle.fileno())
+    return reference
+
+
+def write_immutable_json(newsroom: Path, reference: str, value: object) -> str:
+    return write_immutable_artifact(newsroom, reference, canonical_json_bytes(value))
+
+
 def _record_path(newsroom: Path) -> Path:
     return newsroom / "record.json"
 
@@ -119,7 +167,7 @@ def admission_reason(record: dict, cycle_id: str, *, discovered: dict | None = N
     if stop.get("effective"):
         return "effective stop"
     publication = record.get("publication") or {}
-    if publication.get("status") == "unresolved":
+    if publication.get("status") in {"pending", "uncertain", "blocked", "unresolved"}:
         return "unresolved publication"
     blocker = record.get("blocker") or {}
     if record.get("stage") == "blocked" and blocker.get("kind") in {

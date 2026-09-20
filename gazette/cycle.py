@@ -43,6 +43,17 @@ class CycleError(RuntimeError):
     pass
 
 
+def _deliver_settled_approval(config, record: dict) -> int:
+    """Keep publication outside Run while making its accepted endpoint actionable."""
+    outcome = record.get("editorial_outcome") or {}
+    if outcome.get("kind") != "approved" or getattr(config, "publication", None) is None:
+        return 0
+    from .publish import publish_selected
+
+    result = publish_selected(config)
+    return 0 if result["status"] == "delivered" else 2
+
+
 def install_newsroom_practices(newsroom: Path) -> None:
     """Place Gazette's editorial entry and domain return helper in the newsroom."""
     source = Path(__file__).with_name("practices")
@@ -165,6 +176,22 @@ def run_editorial_cycle(config, cycle_id: str) -> int:
                           newsroom_lock)
     from .observe import capture_baseline, verify_seed
 
+    # A final Run receipt is already represented by the settled root record.  An
+    # approved endpoint may need deterministic delivery or reconciliation when
+    # its own cycle is repeated.  Holds and declines are terminal for that same
+    # cycle, but a different explicit cycle must pass normal admission so it can
+    # capture a fresh baseline.
+    if config.newsroom.exists():
+        from .records import read_record
+
+        settled = read_record(config.newsroom)
+        if settled.get("stage") == "settled" and settled.get("active_cycle") == cycle_id:
+            outcome = settled.get("editorial_outcome") or {}
+            if outcome.get("kind") == "approved":
+                return _deliver_settled_approval(config, settled)
+            if outcome.get("kind") in {"hold", "decline"}:
+                return 0
+
     # Task 1 accepted a configuration before an operator installed a routing menu.
     # Preserve that recoverable observation-only readiness state; a present menu
     # always uses the shared Run path below.
@@ -210,7 +237,7 @@ def run_editorial_cycle(config, cycle_id: str) -> int:
         while True:
             stage = stage_for_record(record)
             if stage is None:
-                return 0
+                break
             try:
                 receipt = run.execute_stage(config, config.newsroom, record, stage)
             except run.RunError as exc:
@@ -229,6 +256,10 @@ def run_editorial_cycle(config, cycle_id: str) -> int:
             record = run.record_receipt(config.newsroom, read_record(config.newsroom), receipt)
             if receipt.disposition == "blocked":
                 return 2
+
+    # Publication acquires the same lock and revalidates the saved selection.
+    # Release editorial coordination's lock before handing over to it.
+    return _deliver_settled_approval(config, record)
 
 
 def _capture_without_routing(config, cycle_id: str) -> int:

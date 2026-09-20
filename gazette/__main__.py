@@ -10,6 +10,7 @@ from .config import ConfigError, load_config, verify_operational_config
 from .observe import ObservationError
 from .records import LockBusy, RecordConflict, read_record
 from .cycle import CycleError, run_editorial_cycle
+from .publish import PublicationError
 from .run import RunError
 
 
@@ -29,7 +30,7 @@ def _inspect(config, cycle: str | None) -> int:
         raise ValueError(f"no saved state for cycle {cycle}")
     summary = {key: record.get(key) for key in ("active_cycle", "active_story", "stage", "baseline_ref",
                                                   "brief_ref", "dossier_ref", "article_ref", "editorial_outcome",
-                                                  "delivery_ref", "blocker", "run")}
+                                                  "delivery_ref", "publication", "blocker", "run")}
     if record.get("baseline_ref"):
         manifest = json.loads((config.newsroom / record["baseline_ref"]).read_text(encoding="utf-8"))
         summary["coverage"] = {"repositories": len(manifest["repositories"]), "gaps": len(manifest["coverage_gaps"])}
@@ -56,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "inspect":
             return _inspect(config, args.cycle)
         return _cycle(config, args.cycle)
-    except (ConfigError, ObservationError, LockBusy, RecordConflict, CycleError, RunError, ValueError) as exc:
+    except (ConfigError, ObservationError, LockBusy, RecordConflict, CycleError, PublicationError, RunError, ValueError) as exc:
         print(f"gazette: {exc}", file=sys.stderr)
         return 2
 

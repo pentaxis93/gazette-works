@@ -5,6 +5,7 @@ import base64
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 class EditorialCycleTests(unittest.TestCase):
@@ -362,3 +363,57 @@ class EditorialCycleTests(unittest.TestCase):
         self.apply("challenge", self.challenge())
         with self.assertRaises(EditorialValidationError):
             self.apply("edit", self.edit(dispositions=[]))
+
+    def test_settled_hold_or_decline_allows_only_a_different_explicit_cycle(self):
+        from gazette.config import Config
+        from gazette.cycle import run_editorial_cycle
+        from gazette.records import replace_record
+
+        config = Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=Path(self.temp.name),
+                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
+                        run_distribution=Path(self.temp.name) / "run",
+                        routing_config=Path(self.temp.name) / "missing-routing.json")
+        original_baseline = self.record()["baseline_ref"]
+        for kind in ("hold", "decline"):
+            with self.subTest(kind=kind):
+                record = self.record()
+                record.update({"active_cycle": "cycle-1", "stage": "settled",
+                               "baseline_ref": original_baseline,
+                               "editorial_outcome": {"kind": kind}, "publication": None})
+                replace_record(self.newsroom, record, record["revision"])
+                captured = []
+
+                def fresh_baseline(_config, newsroom):
+                    relative = f"baselines/fresh-{kind}.json"
+                    (newsroom / relative).write_text(json.dumps({"schema_version": 1, "usable": True}),
+                                                     encoding="utf-8")
+                    captured.append(relative)
+                    return relative, {"usable": True}
+
+                with patch("gazette.observe.capture_baseline", side_effect=fresh_baseline):
+                    self.assertEqual(run_editorial_cycle(config, "cycle-1"), 0)
+                    self.assertEqual(captured, [])
+                    self.assertEqual(run_editorial_cycle(config, "later-explicit-cycle"), 4)
+
+                updated = self.record()
+                self.assertEqual(updated["active_cycle"], "later-explicit-cycle")
+                self.assertEqual(updated["baseline_ref"], captured[0])
+                self.assertEqual(updated["stage"], "observed")
+
+    def test_unresolved_approved_publication_blocks_a_different_cycle(self):
+        from gazette.config import Config
+        from gazette.cycle import CycleError, run_editorial_cycle
+        from gazette.records import replace_record
+
+        record = self.record()
+        record.update({"active_cycle": "cycle-1", "stage": "settled",
+                       "editorial_outcome": {"kind": "approved", "article_ref": "article.json"},
+                       "publication": {"status": "pending"}})
+        replace_record(self.newsroom, record, record["revision"])
+        config = Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=Path(self.temp.name),
+                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
+                        run_distribution=Path(self.temp.name) / "run",
+                        routing_config=Path(self.temp.name) / "missing-routing.json")
+        with self.assertRaisesRegex(CycleError, "unresolved publication"):
+            run_editorial_cycle(config, "later-explicit-cycle")
+        self.assertEqual(self.record()["active_cycle"], "cycle-1")

@@ -1,0 +1,597 @@
+from __future__ import annotations
+
+import hashlib
+from html.parser import HTMLParser
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import ssl
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+from urllib.request import urlopen
+
+
+ROOT = Path(__file__).parents[1]
+OPS_PUBLISH = Path("/var/home/core/src/.orca-worktrees/weforge-gazette/ops-gaz1/host/gazette/publish")
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            value = dict(attrs).get("href")
+            if value is not None:
+                self.hrefs.append(value)
+
+
+class LocalHTTPS:
+    """A real TLS static server with one public-source fixture endpoint."""
+
+    def __init__(self, root: Path, temporary: Path):
+        self.root = root
+        self.temporary = temporary
+        self.block_article = threading.Event()
+        self.block_article.set()
+        self.article_requested = threading.Event()
+        self.fail_article = False
+        self.server: ThreadingHTTPServer | None = None
+        self.thread: threading.Thread | None = None
+        self.certificate = temporary / "certificate.pem"
+        self.key = temporary / "key.pem"
+
+    def __enter__(self):
+        subprocess.run([
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+            "-keyout", str(self.key), "-out", str(self.certificate), "-subj", "/CN=localhost",
+            "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1",
+        ], check=True, capture_output=True)
+        fixture = self
+
+        class Handler(SimpleHTTPRequestHandler):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, directory=str(fixture.root / "current"), **kwargs)
+
+            def log_message(self, _format, *_args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/source":
+                    payload = b"public source\n"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+                if self.path.endswith("/index.html"):
+                    fixture.article_requested.set()
+                    if fixture.fail_article:
+                        self.send_error(503, "readback unavailable")
+                        return
+                    fixture.block_article.wait(timeout=30)
+                try:
+                    super().do_GET()
+                except BrokenPipeError:
+                    # The interruption test intentionally kills a reader mid-response.
+                    pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.certificate, self.key)
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        return self
+
+    @property
+    def url(self) -> str:
+        assert self.server is not None
+        return f"https://localhost:{self.server.server_port}"
+
+    def __exit__(self, *_exc):
+        assert self.server is not None and self.thread is not None
+        self.block_article.set()
+        self.server.shutdown()
+        self.thread.join(timeout=5)
+        self.server.server_close()
+
+
+class LocalHTTP:
+    """A deliberately plain local preview server, never a delivery target."""
+
+    def __init__(self, root: Path):
+        self.root = root
+
+    def __enter__(self):
+        root = self.root
+
+        class Handler(SimpleHTTPRequestHandler):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, directory=str(root), **kwargs)
+
+            def log_message(self, _format, *_args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        return self
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server.server_port}"
+
+    def __exit__(self, *_exc):
+        self.server.shutdown()
+        self.thread.join(timeout=5)
+        self.server.server_close()
+
+
+class PublisherTests(unittest.TestCase):
+    """Breaks caught: unsafe render, lost intent, and ambiguous target delivery."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.newsroom = self.root / "newsroom"
+        self.target = self.root / "target"
+        self.target.mkdir()
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.ssh_log = self.root / "ssh-log"
+        self.fake_ssh = self.bin / "ssh"
+        self.fake_ssh.write_text("""#!/usr/bin/env python3
+import os
+import subprocess
+import sys
+
+operation = os.environ["GAZETTE_TEST_OPS_PUBLISH"]
+arguments = sys.argv[3:]
+if len(sys.argv) < 4 or sys.argv[2] != operation:
+    raise SystemExit("unexpected remote operation")
+if arguments and arguments[0] == "activate":
+    with open(os.environ["GAZETTE_TEST_SSH_LOG"], "a", encoding="utf-8") as log:
+        log.write("activate\\n")
+payload = sys.stdin.buffer.read()
+mode = os.environ.get("GAZETTE_TEST_SSH_MODE", "normal")
+if mode == "replace-before-activate" and arguments and arguments[0] == "activate":
+    forced = subprocess.run([
+        sys.executable, operation, "activate", "--root", os.environ["GAZETTE_TEST_TARGET"],
+        "--release-id", os.environ["GAZETTE_TEST_FORCED_ID"], "--expect-current",
+        os.environ["GAZETTE_TEST_FORCED_PREVIOUS"],
+    ], input=open(os.environ["GAZETTE_TEST_FORCED_ARCHIVE"], "rb").read(), capture_output=True)
+    if forced.returncode:
+        sys.stdout.buffer.write(forced.stdout)
+        sys.stderr.buffer.write(forced.stderr)
+        raise SystemExit(forced.returncode)
+if mode == "truncate" and arguments and arguments[0] == "activate":
+    payload = payload[:128]
+result = subprocess.run([sys.executable, operation, *arguments], input=payload, capture_output=True)
+sys.stdout.buffer.write(result.stdout)
+sys.stderr.buffer.write(result.stderr)
+raise SystemExit(result.returncode)
+""", encoding="utf-8")
+        self.fake_ssh.chmod(0o755)
+        self.environment = os.environ | {
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "GAZETTE_TEST_OPS_PUBLISH": str(OPS_PUBLISH),
+            "GAZETTE_TEST_SSH_LOG": str(self.ssh_log),
+            "GAZETTE_TEST_TARGET": str(self.target),
+        }
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def _selected_newsroom(self, *, title="A bounded observation", paragraph="The retained evidence is bounded.",
+                           public_url="https://example.invalid/source", source_object="published source"):
+        from gazette.editorial import write_article
+        from gazette.records import create_newsroom, read_record, replace_record
+
+        create_newsroom(self.newsroom)
+        evidence = b"retained source bytes"
+        digest = hashlib.sha256(evidence).hexdigest()
+        (self.newsroom / "evidence" / digest).write_bytes(evidence)
+        source = self.newsroom / "stories" / "story" / "sources" / "source.json"
+        source.parent.mkdir(parents=True)
+        source.write_text(json.dumps({
+            "schema_version": 1, "id": "source", "origin": "https://example.invalid/origin",
+            "public_url": public_url, "captured_at": "2026-09-20T00:00:00+00:00",
+            "retrieval_outcome": "retrieved", "source_object": source_object,
+            "revision": "abc123", "content_type": "text/plain",
+            "evidence_ref": f"evidence/{digest}", "sha256": digest,
+        }, sort_keys=True), encoding="utf-8")
+        article_ref = write_article(self.newsroom, {
+            "title": title, "standfirst": "A sourced explanation.",
+            "paragraphs": [{"text": paragraph, "citation_refs": [str(source.relative_to(self.newsroom))]}],
+            "claims": [{"id": "claim", "finding_ids": ["finding"], "material": True}],
+            "uncertainty": "The account is limited to retained evidence.",
+            "disclosures": "Gazette is affiliated with the work it covers when that relationship is relevant.",
+            "byline": "Gazette",
+        }, story_id="story")
+        dossier = self.newsroom / "stories" / "story" / "revisions" / "1.json"
+        dossier.parent.mkdir(parents=True)
+        dossier.write_text(json.dumps({
+            "schema_version": 1, "story_id": "story", "revision": 1, "article_ref": article_ref,
+            "decision": {"kind": "approve", "article_ref": article_ref},
+        }, sort_keys=True), encoding="utf-8")
+        record = read_record(self.newsroom)
+        record.update({
+            "active_cycle": "cycle", "active_story": "story", "stage": "settled",
+            "article_ref": article_ref, "dossier_ref": str(dossier.relative_to(self.newsroom)),
+            "editorial_outcome": {"kind": "approved", "article_ref": article_ref},
+        })
+        replace_record(self.newsroom, record, record["revision"])
+        return article_ref
+
+    def _config(self, public_base_url: str):
+        from gazette.config import Config, PublicationConfig
+
+        return Config(
+            seed_url="https://seed.invalid", node_id="z6fixture", rad_home=self.root,
+            public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
+            run_distribution=self.root / "run", routing_config=self.root / "routing.json",
+            publication=PublicationConfig(
+                public_base_url=public_base_url, ssh_destination="fixture-target",
+                release_root=self.target, publish_operation=OPS_PUBLISH,
+            ),
+        )
+
+    def _ops_release(self, release_id: str, files: dict[str, bytes]) -> bytes:
+        manifest = json.dumps({
+            "release_id": release_id, "article": "index.html",
+            "files": {name: hashlib.sha256(value).hexdigest() for name, value in files.items()},
+        }, sort_keys=True).encode("utf-8")
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w") as archive:
+            for name, data in [("release.json", manifest), *sorted(files.items())]:
+                entry = tarfile.TarInfo(name)
+                entry.size = len(data)
+                archive.addfile(entry, io.BytesIO(data))
+        return stream.getvalue()
+
+    def _activate_ops(self, release_id: str, files: dict[str, bytes], *expectation: str):
+        result = subprocess.run([
+            sys.executable, str(OPS_PUBLISH), "activate", "--root", str(self.target),
+            "--release-id", release_id, *expectation,
+        ], input=self._ops_release(release_id, files), capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+
+    def _activate_count(self):
+        return self.ssh_log.read_text().count("activate\n") if self.ssh_log.exists() else 0
+
+    def _supersede_after_preparation(self, outcome: str):
+        from gazette.records import read_record, replace_record
+
+        record = read_record(self.newsroom)
+        if outcome in {"hold", "decline"}:
+            record["editorial_outcome"] = {"kind": outcome}
+        else:
+            from gazette.editorial import write_article
+
+            article_ref = write_article(self.newsroom, {
+                "title": "A different selected article",
+                "standfirst": "A different sourced explanation.",
+                "paragraphs": [{
+                    "text": "The superseding article is a different exact revision.",
+                    "citation_refs": ["stories/story/sources/source.json"],
+                }],
+                "claims": [{"id": "claim-different", "finding_ids": ["finding"], "material": True}],
+                "uncertainty": "The account is limited to retained evidence.",
+                "disclosures": "Gazette is affiliated with the work it covers when that relationship is relevant.",
+                "byline": "Gazette",
+            }, story_id="story")
+            dossier = self.newsroom / "stories" / "story" / "revisions" / "2.json"
+            dossier.write_text(json.dumps({
+                "schema_version": 1, "story_id": "story", "revision": 2, "article_ref": article_ref,
+                "decision": {"kind": "approve", "article_ref": article_ref},
+            }, sort_keys=True), encoding="utf-8")
+            record.update({
+                "article_ref": article_ref,
+                "dossier_ref": str(dossier.relative_to(self.newsroom)),
+                "editorial_outcome": {"kind": "approved", "article_ref": article_ref},
+            })
+        replace_record(self.newsroom, record, record["revision"])
+
+    def _publish_after_supersession(self, outcome: str):
+        from gazette import publish
+        from gazette.publish import PublicationError, publish_selected
+
+        self._selected_newsroom()
+        original = publish.prepare_publication
+
+        def prepare_then_supersede(config):
+            prepared = original(config)
+            self._supersede_after_preparation(outcome)
+            return prepared
+
+        with patch.object(publish, "prepare_publication", side_effect=prepare_then_supersede):
+            with self.assertRaises(PublicationError):
+                self._run(publish_selected, self._config("https://gazette.example.invalid"))
+        self.assertFalse(self.ssh_log.exists())
+        self.assertFalse(list((self.newsroom / "publications").rglob("receipt.json")))
+
+    def test_hold_after_preparation_prevents_target_delivery(self):
+        self._publish_after_supersession("hold")
+
+    def test_decline_after_preparation_prevents_target_delivery(self):
+        self._publish_after_supersession("decline")
+
+    def test_changed_approved_selection_after_preparation_prevents_target_delivery(self):
+        self._publish_after_supersession("different")
+
+    def _run(self, function, *args, environment=None):
+        old = os.environ.copy()
+        os.environ.clear()
+        os.environ.update(environment or self.environment)
+        try:
+            return function(*args)
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+
+    def test_held_and_declined_articles_are_refused_before_target_inspection(self):
+        from gazette.publish import PublicationError, publish_selected
+        from gazette.records import read_record, replace_record
+
+        self._selected_newsroom()
+        for outcome in ("hold", "decline"):
+            with self.subTest(outcome=outcome):
+                record = read_record(self.newsroom)
+                record["editorial_outcome"] = {"kind": outcome}
+                replace_record(self.newsroom, record, record["revision"])
+                with self.assertRaisesRegex(PublicationError, "approved"):
+                    self._run(publish_selected, self._config("https://gazette.example.invalid"))
+        self.assertFalse(self.ssh_log.exists())
+
+    def test_selected_digest_mismatch_is_refused_before_target_inspection(self):
+        from gazette.publish import PublicationError, publish_selected
+        from gazette.records import read_record, replace_record
+
+        article_ref = self._selected_newsroom()
+        record = read_record(self.newsroom)
+        record["editorial_outcome"] = {"kind": "approved", "article_ref": article_ref + ".different"}
+        replace_record(self.newsroom, record, record["revision"])
+        with self.assertRaisesRegex(PublicationError, "selected"):
+            self._run(publish_selected, self._config("https://gazette.example.invalid"))
+        self.assertFalse(self.ssh_log.exists())
+
+    def test_authored_and_source_html_are_escaped_and_non_https_citations_are_rejected(self):
+        from gazette.publish import PublicationError, prepare_publication
+
+        self._selected_newsroom(
+            title='<script>alert("title")</script>',
+            paragraph='<img src=x onerror="alert(1)"><a href="javascript:alert(2)">x</a>',
+            source_object='<svg onload="alert(3)">',
+        )
+        prepared = self._run(prepare_publication, self._config("https://gazette.example.invalid"))
+        page = (prepared["release_path"] / "stories" / "story" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("<script>alert", page)
+        self.assertNotIn("<img src", page)
+        self.assertIn("&lt;script&gt;alert", page)
+        self.assertIn("onerror=&quot;alert(1)&quot;", page)
+        self.assertIn("&lt;svg onload", page)
+        source = next((self.newsroom / "stories" / "story" / "sources").glob("*.json"))
+        document = json.loads(source.read_text())
+        document["public_url"] = "http://not-public.invalid/source"
+        source.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaises(PublicationError):
+            self._run(prepare_publication, self._config("https://gazette.example.invalid"))
+
+    def test_partial_upload_preserves_previously_served_release(self):
+        from gazette.publish import publish_selected
+
+        self._selected_newsroom()
+        self._activate_ops("old-release", {"index.html": b"old served content\n"}, "--expect-none")
+        environment = self.environment | {"GAZETTE_TEST_SSH_MODE": "truncate"}
+        result = self._run(publish_selected, self._config("https://gazette.example.invalid"), environment=environment)
+        self.assertEqual(result["status"], "pending")
+        self.assertEqual((self.target / "current").resolve().name, "old-release")
+        self.assertEqual((self.target / "current" / "index.html").read_bytes(), b"old served content\n")
+
+    def test_first_publication_to_empty_initialized_target_records_observed_receipt(self):
+        from gazette.publish import publish_selected
+
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
+            result = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(result["status"], "delivered")
+            self.assertEqual((self.target / "current").resolve().name, result["release_id"])
+            receipt = json.loads((self.newsroom / result["receipt_ref"]).read_text())
+            self.assertEqual(receipt["target"]["current"], result["release_id"])
+            self.assertEqual(receipt["public"]["article_sha256"], hashlib.sha256(
+                (result["release_path"] / "stories" / "story" / "index.html").read_bytes()).hexdigest())
+            self.assertEqual(self._activate_count(), 1)
+
+    def test_changed_predecessor_is_refused_without_switching(self):
+        from gazette.publish import publish_selected
+
+        self._selected_newsroom()
+        self._activate_ops("old-release", {"index.html": b"old\n"}, "--expect-none")
+        forced = self._ops_release("unexpected-release", {"index.html": b"unexpected\n"})
+        forced_path = self.root / "forced.tar"
+        forced_path.write_bytes(forced)
+        environment = self.environment | {
+            "GAZETTE_TEST_SSH_MODE": "replace-before-activate",
+            "GAZETTE_TEST_FORCED_ID": "unexpected-release",
+            "GAZETTE_TEST_FORCED_PREVIOUS": "old-release",
+            "GAZETTE_TEST_FORCED_ARCHIVE": str(forced_path),
+        }
+        result = self._run(publish_selected, self._config("https://gazette.example.invalid"), environment=environment)
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual((self.target / "current").resolve().name, "unexpected-release")
+
+    def test_interruption_after_switch_is_reconciled_without_another_upload(self):
+        from gazette.publish import publish_selected
+
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
+            server.block_article.clear()
+            code = """\
+from pathlib import Path
+from gazette.config import Config, PublicationConfig
+from gazette.publish import publish_selected
+config = Config(seed_url='https://seed.invalid', node_id='z6fixture', rad_home=Path(__import__('sys').argv[1]),
+                public_key='z6fixture', alias='Gazette', newsroom=Path(__import__('sys').argv[2]),
+                run_distribution=Path(__import__('sys').argv[1]) / 'run', routing_config=Path(__import__('sys').argv[1]) / 'routing.json',
+                publication=PublicationConfig(public_base_url=__import__('sys').argv[3], ssh_destination='fixture-target',
+                                                release_root=Path(__import__('sys').argv[4]), publish_operation=Path(__import__('sys').argv[5])))
+publish_selected(config)
+"""
+            child = subprocess.Popen([
+                sys.executable, "-c", code, str(self.root), str(self.newsroom), server.url,
+                str(self.target), str(OPS_PUBLISH),
+            ], cwd=ROOT, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            deadline = time.monotonic() + 10
+            while not (self.target / "current").exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue((self.target / "current").exists())
+            self.assertTrue(server.article_requested.wait(timeout=10))
+            child.kill()
+            child.communicate(timeout=10)
+            server.block_article.set()
+            result = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(result["status"], "delivered")
+            self.assertEqual(self._activate_count(), 1)
+
+    def test_rerun_after_readback_failure_completes_receipt_without_uploading_again(self):
+        from gazette.publish import publish_selected
+
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
+            server.fail_article = True
+            first = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(first["status"], "uncertain")
+            self.assertEqual(self._activate_count(), 1)
+            server.fail_article = False
+            second = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(second["status"], "delivered", second)
+            self.assertEqual(self._activate_count(), 1)
+
+    def test_repeated_unverifiable_current_release_becomes_blocked(self):
+        # Break caught: treating repeated inability to verify served bytes as a safe retry.
+        from gazette.publish import publish_selected
+
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
+            server.fail_article = True
+            first = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(first["status"], "uncertain")
+            second = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(second["status"], "blocked")
+            self.assertEqual(self._activate_count(), 1)
+
+    def test_outstanding_target_lock_is_reported_without_racing(self):
+        from gazette.publish import publish_selected
+
+        self._selected_newsroom()
+        holder = subprocess.Popen([
+            sys.executable, "-c",
+            "import fcntl, os, sys, time; fd=os.open(sys.argv[1], os.O_RDONLY); fcntl.flock(fd, fcntl.LOCK_EX); print('locked', flush=True); time.sleep(20)",
+            str(self.target),
+        ], stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), "locked")
+            result = self._run(publish_selected, self._config("https://gazette.example.invalid"))
+            self.assertEqual(result["status"], "in-flight")
+            self.assertFalse((self.target / "current").exists())
+            self.assertEqual(self._activate_count(), 0)
+        finally:
+            holder.terminate()
+            holder.wait(timeout=5)
+            holder.stdout.close()
+
+    def test_unexpected_target_release_stays_blocked_and_unresolved(self):
+        from gazette.publish import prepare_publication, publish_selected
+        from gazette.records import read_record
+
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
+            prepared = self._run(prepare_publication, self._config(server.url), environment=environment)
+            self._activate_ops(prepared["release_id"], {
+                "index.html": b"wrong release\n",
+            }, "--expect-none")
+            result = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(result["status"], "blocked", result)
+            self.assertEqual(read_record(self.newsroom)["publication"]["status"], "blocked")
+
+    def test_local_preview_serves_exact_selected_bytes_and_validated_source_links(self):
+        from gazette.publish import prepare_publication
+
+        with LocalHTTPS(self.target, self.root) as source:
+            self._selected_newsroom(public_url=source.url + "/source")
+            prepared = self._run(prepare_publication, self._config(source.url),
+                                 environment=self.environment | {"SSL_CERT_FILE": str(source.certificate)})
+            with LocalHTTP(prepared["release_path"]) as preview:
+                article_url = preview.url + "/stories/story/index.html"
+                page = urlopen(article_url, timeout=5).read()
+                selected = (self.newsroom / prepared["article_ref"]).read_bytes()
+                self.assertIn(b"The retained evidence is bounded.", page)
+                self.assertEqual(hashlib.sha256(selected).hexdigest(), prepared["article_sha256"])
+                links = _Links()
+                links.feed(page.decode("utf-8"))
+                self.assertEqual(links.hrefs[-1:], [source.url + "/source"])
+                context = ssl.create_default_context(cafile=str(source.certificate))
+                self.assertEqual(urlopen(source.url + "/source", timeout=5, context=context).read(), b"public source\n")
+
+    def test_settled_approved_cycle_delivers_through_the_publisher(self):
+        # Break caught: treating an accepted editorial receipt as publication without delivery.
+        from gazette.cycle import run_editorial_cycle
+        from gazette.records import read_record
+
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
+            status = self._run(run_editorial_cycle, self._config(server.url), "cycle", environment=environment)
+            self.assertEqual(status, 0)
+            self.assertEqual(read_record(self.newsroom)["publication"]["status"], "delivered")
+
+    def test_fresh_editorial_approval_releases_the_lock_before_publication(self):
+        from gazette.cycle import run_editorial_cycle
+        from gazette.records import read_record, replace_record
+
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            record = read_record(self.newsroom)
+            record['stage'] = 'disposing'
+            record['baseline_ref'] = 'baselines/existing.json'
+            (self.newsroom / record['baseline_ref']).write_text('{}')
+            approved = record.pop('editorial_outcome')
+            replace_record(self.newsroom, record, record['revision'])
+            config = self._config(server.url)
+            config.routing_config.write_text('{}')
+
+            def accept_receipt(newsroom, record, receipt):
+                record['stage'] = 'settled'
+                record['editorial_outcome'] = approved
+                replace_record(newsroom, record, record['revision'])
+                return read_record(newsroom)
+
+            receipt = type('Receipt', (), {'disposition': 'fulfilled'})()
+            with patch('gazette.run.discover', return_value={}), \
+                    patch('gazette.run.execute_stage', return_value=receipt), \
+                    patch('gazette.run.record_receipt', side_effect=accept_receipt):
+                status = self._run(run_editorial_cycle, config, 'cycle',
+                                   environment=self.environment | {'SSL_CERT_FILE': str(server.certificate)})
+            self.assertEqual(status, 0)
+            self.assertEqual(read_record(self.newsroom)['publication']['status'], 'delivered')
+
+
+if __name__ == "__main__":
+    unittest.main()

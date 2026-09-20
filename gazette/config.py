@@ -7,10 +7,21 @@ from pathlib import Path
 import os
 import subprocess
 import tomllib
+from urllib.parse import urlsplit
 
 
 class ConfigError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class PublicationConfig:
+    """The deliberately narrow operational boundary for static delivery."""
+
+    public_base_url: str
+    ssh_destination: str
+    release_root: Path
+    publish_operation: Path
 
 
 @dataclass(frozen=True)
@@ -23,6 +34,7 @@ class Config:
     newsroom: Path
     run_distribution: Path
     routing_config: Path
+    publication: PublicationConfig | None = None
 
 
 _SHAPE = {
@@ -30,6 +42,7 @@ _SHAPE = {
     "identity": {"rad_home", "public_key", "alias"},
     "newsroom": {"path"},
     "run": {"distribution", "routing_config"},
+    "publication": {"public_base_url", "ssh_destination", "release_root", "publish_operation"},
 }
 
 
@@ -37,6 +50,23 @@ def _absolute(value: object, key: str) -> Path:
     if not isinstance(value, str) or not Path(value).is_absolute():
         raise ConfigError(f"{key} must be an absolute path")
     return Path(value)
+
+
+def _public_https(value: object, key: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise ConfigError(f"{key} must be a non-empty public HTTPS URL")
+    parsed = urlsplit(value)
+    if (parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password
+            or parsed.query or parsed.fragment):
+        raise ConfigError(f"{key} must be a public HTTPS URL")
+    return value.rstrip("/")
+
+
+def _ssh_destination(value: object) -> str:
+    if (not isinstance(value, str) or not value or value.startswith("-")
+            or any(character.isspace() or ord(character) < 32 for character in value)):
+        raise ConfigError("publication.ssh_destination must be a non-empty SSH destination")
+    return value
 
 
 def load_config(path: str | Path) -> Config:
@@ -59,6 +89,7 @@ def load_config(path: str | Path) -> Config:
     identity = raw["identity"]
     newsroom = raw["newsroom"]
     run = raw["run"]
+    publication = raw["publication"]
     for key, value in (("seed.base_url", seed["base_url"]), ("seed.node_id", seed["node_id"]),
                        ("identity.public_key", identity["public_key"]), ("identity.alias", identity["alias"])):
         if not isinstance(value, str) or not value:
@@ -69,6 +100,12 @@ def load_config(path: str | Path) -> Config:
         alias=identity["alias"], newsroom=_absolute(newsroom["path"], "newsroom.path"),
         run_distribution=_absolute(run["distribution"], "run.distribution"),
         routing_config=_absolute(run["routing_config"], "run.routing_config"),
+        publication=PublicationConfig(
+            public_base_url=_public_https(publication["public_base_url"], "publication.public_base_url"),
+            ssh_destination=_ssh_destination(publication["ssh_destination"]),
+            release_root=_absolute(publication["release_root"], "publication.release_root"),
+            publish_operation=_absolute(publication["publish_operation"], "publication.publish_operation"),
+        ),
     )
 
 
