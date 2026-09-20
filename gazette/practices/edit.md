@@ -36,7 +36,7 @@ If you disagree with the challenger, show how the retained evidence and the
 article as written support that disagreement. “The reporter says so” and “the
 check passed” are not reasons.
 
-For this first cycle, the distinction between a completed repair and a proposed
+In this finite cycle, the distinction between a completed repair and a proposed
 one is decisive. Approval must select the exact challenged article. If accepting
 a finding requires changing its wording, scope, citations or disclosures, record
 the required repair or narrowing and hold the commission for a later explicit
@@ -110,6 +110,17 @@ choice, its emphasis is wrong, or it is only a summary of the promised story.
 Check accessible entry, significance, essential background, evidence, explanation,
 implications and open questions without imposing a template or word count. For a
 first installment, ask what later coverage can assume the reader now understands.
+Judge hierarchy as well: is the central finding apparent, does the essential
+support earn its space, and does explanation answer an intelligible question
+before introducing machinery? Read the paragraph sequence for progress rather
+than an inventory of correct facts. Use the saved reader pass and the subsequent
+evidence pass together: proof may move out of the narrative, but material limits
+must remain prominent and cited support must be reachable. An internal evidence
+reference alone does not make that evidence public.
+
+Do not approve an assurance report merely because every detail is supported, or
+hold a useful long story simply for being long. Name the reader consequence when
+poor hierarchy is material; do not turn every compression preference into a hold.
 A needed substantive change remains a hold for a later explicit cycle. Preserve
 the selection coverage_context when updating the brief (omit that field to retain
 it unchanged); record new learning in questions, reasons and revisit conditions.

@@ -57,7 +57,7 @@ Concentrate scrutiny on the things that could change the reader's understanding:
   unaffiliated project? Check for preferential placement, promotional assumptions,
   or deference to WeForge, Commons or Gazette itself. Relevant relationships and
   Gazette's own causal involvement must be disclosed plainly.
-- Are uncertainties specific, candid and close to the claims they limit? Do the
+- Are material limitations specific, candid and close to the claims they limit? Do the
   headline and standfirst outrun qualifications buried later? Is internal Gazette
   review described honestly, without implying outside validation?
 
@@ -112,7 +112,13 @@ text fields: opening_understanding, whole_story_understanding,
 unanswered_questions, detail_and_context. State what the opening and complete
 article itself made understandable to the intended reader, what remains confusing,
 and whether the big picture earns the technical detail. Do not fill gaps with
-prior project knowledge. Save it once using:
+prior project knowledge. In whole_story_understanding, state the central finding
+and the essential support you understood from the page. In detail_and_context,
+assess the paragraph sequence: what each contributes, whether the interruptions
+are warranted, and where concrete explanation would help. Identify passages
+where verification detail overwhelms the story or a consequential limit is hidden;
+do not equate a long article with a failure. Retain a concise assessment of these
+effects, not a mechanical paragraph-count score. Save it once using:
 
 `PYTHONPATH=.gazette-runtime python3 -m gazette.return_bridge reader-assessment --invocation PREPARED_INVOCATION --assessment ASSESSMENT.json`
 
@@ -127,3 +133,13 @@ emphasis serves the reader. Challenge unsupported freshness and technical detail
 without a reader purpose. An accurate but incomplete article has a material
 editorial defect: identify missing functions and their effect, not a word deficit.
 Preserve first-installment context while leaving justified questions for later.
+
+This source examination is the evidence pass after the saved reader pass. Test
+every material claim against its support and limits, including detail moved into
+uncertainty, disclosures or linked sources. Distinguish internally retained proof
+from publicly accessible support. Moving verification mechanics out of the body
+is appropriate when the reader still understands the finding and its material
+limits and the support remains inspectable; do not demand every hash, procedure
+or qualification in the narrative. Conversely, a clean narrative cannot excuse
+missing evidence or a misleading omission. State the reader consequence of a
+hierarchy failure so the editor can distinguish a material defect from a preference.

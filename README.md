@@ -9,21 +9,22 @@ separate deterministic static-publication phase and a served-result receipt.
 
 ## What this is, and what it is not
 
-Gazette selects, investigates, challenges and decides on its own stories. An
-operator supplies source, identity and publication configuration and starts one
-finite cycle; it supplies no headline, thesis, angle, draft or editorial
-decision, and the configuration has no field that could carry one.
+Gazette selects, investigates, challenges and decides on its own stories. Each
+finite cycle uses source, identity and publication configuration. That configuration
+accepts no headline, thesis, angle, draft or editorial decision.
 
 As of 2026-09-20 Gazette has its own Radicle node in a dedicated Babbie
 Quadlet container. Its private key stays in that node's store; the reporting
-operator reads a projection containing only its public configuration and key.
+runtime reads a projection containing only its public configuration and key.
 The public test site at `https://gazette.weforge.build` has working DNS, HTTPS
 and restricted static delivery. The first autonomous story is published: [Why agreement can leave a history
 unselected](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html).
 Its approved article, exact served release and working source links were verified;
 the reader review selected improvements to fresh story choice, complete explanation,
-continuity and presentation. Their implementation and next trial are tracked as
-GAZ-2 in the work record.
+continuity and presentation. GAZ-2 implemented those improvements and published a
+[second test story](https://gazette.weforge.build/stories/20260920-2-gazette-autonomy-and-delivery/index.html).
+The publisher's review and the resulting editorial-practice changes are tracked
+in the work record.
 
 The daily scheduler, editions, archive, feeds, corrections, statistics, source
 outreach and experiment platform described in the accepted design remain later
@@ -41,7 +42,7 @@ trial retention procedure.
 
 ## Setup and source baseline
 
-Copy `config/gazette.example.toml` to an operator-owned path and replace all
+Copy `config/gazette.example.toml` to a path you control and replace all
 placeholders. All configured paths are absolute. Create a dedicated Gazette
 Radicle profile/node before running a cycle (for example with Radicle's `rad
 auth` workflow), configure its node separately from other nodes, and set its
@@ -51,7 +52,7 @@ different alias. It never reads or records private-key bytes.
 
 The configured Run distribution must be the accepted pinned absolute executable,
 not an ambient `weforge-run` on `PATH`. Gazette reads that executable's
-operator-owned schema-3 routing menu through the configured `routing_config`;
+schema-3 routing menu through the configured `routing_config`;
 editorial stages use an `open` route with independently selected `high` effort.
 Gazette never hardcodes a model or assigns a route merely because a stage is an
 editor, reporter, or challenger.
@@ -141,8 +142,8 @@ The repository tests use a fake `ssh`, temporary release roots, the real Ops
 evidence only. Live trial evidence and its limitations are linked from the
 [work record](docs/roadmap.md).
 
-An operator who has not yet installed the routing configuration can still
-observe: Gazette captures or reuses the baseline and exits 4.
+Without an installed routing configuration, Gazette can still observe:
+it captures or reuses the baseline and exits 4.
 That state does not run an editorial stage. Once routing is installed, rerun the
 same cycle ID to continue from its saved record.
 

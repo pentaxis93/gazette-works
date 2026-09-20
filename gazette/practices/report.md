@@ -80,8 +80,9 @@ summary of what a source supposedly says.
 If the evidence supports a story, save an article record answering the question
 at the supported scope. Give it a title, standfirst and coherent paragraphs with
 the corresponding source references. Explain why the answer matters to its reader;
-avoid an activity inventory padded into a narrative. Keep uncertainty beside the
-claims it qualifies. An explanation of existing material needs no invented recent
+avoid an activity inventory padded into a narrative. Keep material limitations
+beside the claims they qualify; use the hierarchy below for verification detail.
+An explanation of existing material needs no invented recent
 event. Save the exact article revision and its evidence associations in the
 dossier for challenge, preserving prior revisions.
 
@@ -99,6 +100,56 @@ tests or work helped cause, including any earlier involvement visible in the
 records. Use Gazette as the byline and describe the review process honestly as
 internal Gazette review, without claiming a review outcome that has not yet
 occurred.
+
+## Establish hierarchy before drafting
+
+Once the reporting supports an answer, identify the central finding, the essential
+supporting findings (usually two to five, not a quota), the limitations that could
+change its meaning, and the technical detail needed principally for verification.
+Record that judgment concisely in the central finding's existing support and limits
+text, referring to the supporting finding IDs and where the detail is retained.
+Do not invent extra return fields or force the evidence to match the commission's
+initial hypothesis.
+
+Build the body around the first three categories. Start with an ordinary-language
+proposition or question, show its evidence, then teach only the mechanism needed
+to understand it. A concrete example must be sourced or clearly labeled as an
+illustration, never invented as an observed event. Give unfamiliar readers enough
+context for this story and later coverage without narrating every reporting step.
+
+Keep exact source revisions, hashes, retrieval conditions and reproducibility
+detail in their existing source descriptors, evidence, findings and experiment
+records. Use the article's uncertainty and disclosure fields for useful public
+qualifications, and citation_refs for the public source path. Internal records
+are inspectable by the newsroom, not automatically published: verify that a
+reader can reach the cited support, and do not promise a public methodology or
+source note that does not exist. Preserve necessary explanation in the article
+when the existing apparatus cannot carry it accessibly.
+
+Ask of every qualification: would omitting it from the body leave a reasonable
+reader with a materially false understanding of the central finding? If yes,
+keep it near that finding. For example, a delivery claim based on saved records
+rather than a fresh check of the served page must say so. Exact retrieval times
+may live in provenance unless timing itself changes the finding. The destination
+depends on consequence, not on whether the fact sounds technical.
+
+## Read for understanding, then check the evidence
+
+Before returning the draft, perform both passes:
+
+1. Reader pass, paragraph by paragraph: what new thing does the reader understand;
+   is it important enough to interrupt the narrative here; could it be more
+   concrete; does it advance the story? Repair equal-weight inventories and
+   repeated qualification chains without reducing the story to a summary.
+2. Evidence pass, material claim by material claim: what supports it; are its
+   limits represented accurately; can the supporting evidence be inspected; did
+   relocating detail remove necessary context or only verification mechanics?
+   Check title, standfirst, body, uncertainty and disclosures together.
+
+Retain a concise account of consequential placement decisions and the two passes
+in the central finding's support/limits text. A checklist assertion is not the
+review: make the returned article embody those decisions. Complete these passes
+on the exact draft returned for challenge; they add no editorial invocation.
 
 ## Return honestly
 

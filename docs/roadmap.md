@@ -23,9 +23,29 @@ safe continuation, readable preserved publication, one live cycle, exact deliver
 verification, and reader-first/process feedback are recorded in the
 [GAZ-2 trial record](superpowers/evidence/GAZ-2-public-trial.md).
 
-**Next action:** publisher review of the story and saved feedback before selecting
-another development unit or reporting round. None is selected. Read-only status:
+**Completed follow-up:** incorporated the publisher's Story #2 feedback through a
+bounded README and editorial-practice correction. Independent review accepted the
+changes and 64 focused tests passed. GAZ-2's completed trial and historical
+acceptance are preserved. The publisher has now authorized the next reporting
+cycle, followed by another review, in a fresh assistant context. Read-only status:
 `python3 -m gazette inspect --config /var/lib/orca/.local/state/gazette-trials/20260920-2/gazette.toml --cycle 20260920-2`.
+
+**Publisher feedback received:** Story #2 is a complete article and a major
+improvement; its next weakness is narrative hierarchy. Retain the evidence and
+material limits while selecting the detail readers need in the main story.
+The [publisher feedback record](superpowers/evidence/GAZ-2-publisher-feedback.md)
+also records the README's mistaken Gazette “operator” role. The updated
+[recovery checkpoint](superpowers/evidence/GAZ-2-implementation-checkpoint.md)
+retains the exact stopping point, local commits, evidence and qualification limits.
+
+**Next action:** the fresh context should run one autonomous reporting cycle using
+the reviewed hierarchy practices, continuing the settled `20260920-2` newsroom
+into a fresh destination, then record another reader-first and evidence/process
+review. The publisher explicitly requested this handoff after accepting the
+corrections and authorizing their commit. The handoff is saved at
+`/tmp/gazette-next-cycle-handoff.md`. Publish only an approved exact revision;
+a supported hold/decline ends the cycle without retries. Source-code publication
+and rewriting earlier published articles are not part of this assignment.
 
 
 **Source integration.** Accepted runtime changes are folded into the rebuilt
@@ -537,3 +557,95 @@ unchanged; the repaired collector is verified through fixtures, not a second liv
 cycle. Code/practices, full newsroom, source objects, four-stage editorial history,
 reviews, delivery and reader feedback remain independently recoverable outside Git.
 No further reporting or deferred product work was selected.
+
+## GAZ-2 publisher-review follow-up: editorial hierarchy
+
+**Scope and supplied design, 2026-09-20.** The publisher's detailed feedback
+supplies the editorial rules for this bounded correction: preserve complete
+stories and precise distinctions, organize around a central finding, subordinate
+mechanism and proof to reader understanding, keep material limitations prominent,
+and perform reader/evidence passes. Remove the README's mistaken “operator” role
+and its live-charter counterpart. This follows GAZ-2's reader review; it does not
+reopen the historical trial or select a successor reporting round.
+
+**Plan.** Correct the README directly and retain the publisher's assessment
+separately from the assistant's earlier verdict. Read the five supplied exemplars
+and retain concise architectural notes. Amend the existing charter and report,
+challenge and edit practices; reporting saves its hierarchy/placement judgments
+in existing finding support/limits text, and challenge uses the existing immutable
+reader assessment. Verify links, copied practices and editorial/publication
+contracts with focused existing checks. Commission one bounded independent
+assessment, combining approach and result review for this small supplied change.
+
+**Simplicity and boundary.** The existing article, findings and reader-assessment
+contracts can carry the requested judgments. No schema, service, extra stage,
+mandatory companion article, scoring formula or length gate is needed. The public
+renderer exposes citations/provenance, uncertainty and disclosure, not the entire
+dossier; do not mistake an internal evidence path for accessible public proof.
+The supplied feedback settles the approach, so no renewed design approval is
+needed. Runtime editorial practice remains separate from development methodology.
+
+**Acceptance.** The README no longer defines or mentions a Gazette operator.
+Practices ask for a central finding, essential support, consequential limits and
+appropriate detail placement; plain-language questions precede necessary machinery.
+Reader and evidence passes protect both narrative progress and claim support.
+Challenge checks that relocation neither hides a material limitation nor demands
+every verification mechanic in the body. Editing distinguishes a material
+hierarchy failure from a compression preference. Complete-story duties,
+autonomous selection, article-first reading and exact challenged-revision rules
+remain intact. Existing legacy records and public pages are unchanged. Offline
+review must distinguish an accurate audit-like draft, a selective supported story,
+and an attractive draft that hides a material limit; no required headline or
+word count supplies the verdict.
+
+**Evidence and current state.** Local changes are prepared in README and four
+runtime practices. [Publisher feedback](superpowers/evidence/GAZ-2-publisher-feedback.md)
+and [reading notes](superpowers/evidence/GAZ-2-hierarchy-reading-notes.md) preserve
+the rationale. Verification and independent assessment are complete: 64 existing
+editorial-context, cycle, Run-boundary and publication tests pass; 33 relative
+document links resolve; README has no operator reference; fresh practice copying,
+same-source repeat and refusal to overwrite a different retained practice pass.
+`git diff --check` passes. No executable code or record schema changed.
+
+The configured `specified`/`medium` assessment accepted the whole correction with
+no blockers and distinguished the three offline examples. Supplied rules and the
+practice-only approach fixed its latitude; medium depth supported one bounded
+consistency comparison across prose and existing contracts. Its report, route,
+source snapshots and final test log are retained at
+`/var/lib/orca/.local/state/gazette-dispatch/gaz2-hierarchy-review-evidence/` and
+the sibling `gaz2-hierarchy-review/`. The report's test count of 58 is incorrect;
+the complete coordinator log records **64 tests, OK**, and is retained unchanged
+alongside the review. The reviewer did not independently execute those tests.
+Its nonblocking cautions concern the judgment required in a future article and
+the existing internal-looking provenance path; neither selects a new feature.
+
+The publisher accepted the corrections and requested their commit together with
+the earlier compaction handoff documentation. These checks establish practice
+coherence, not the journalistic success of an unwritten next article. No new
+cycle or publication has run during this correction or handoff preparation.
+
+## Next reporting trial: demonstrate hierarchy, then review
+
+**Authorization, 2026-09-20.** The publisher requested: “commit; then produce a
+handoff for a virgin context window, instructing it to run the next reporting
+cycle, to be followed by another review. Save handoff to /tmp”. This selects one
+new autonomous cycle and subsequent review; the current session prepares the
+commit and handoff rather than launching it.
+
+**Demonstration.** An unfamiliar reader receives a complete, well-chosen story
+whose central finding, essential support and material limits are intelligible,
+with explanatory detail subordinate to their importance and rigorous inspectable
+evidence. Gazette chooses the subject afresh from actual observations and coverage
+memory. No assigned subject, correction story, headline, outcome or length quota.
+
+**Execution and acceptance.** Reuse reviewed implementation and settled prior
+evidence. Verify source settlement and delivery, create a fresh continued newsroom,
+capture the actual current baseline and comparison, and run the normal four-stage
+cycle once. Retain a supported hold/decline; reconcile uncertain delivery without
+creating a replacement commission. Preserve source/runtime/practices and all
+trial artifacts independently of Git. Verify any approved public release, earlier
+pages/assets, source links and completed-cycle recognition. Record a reader-first
+review before examining the new dossier/challenge/decision, then assess the evidence
+and process. Address story choice, why now, big picture, completeness, hierarchy,
+concrete explanation and consequential limits. Report the result for publisher
+review before any further reporting round. Deferred product work stays deferred.
