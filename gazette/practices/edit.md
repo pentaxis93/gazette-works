@@ -97,3 +97,19 @@ Update the continuing coverage brief with what was learned, questions that remai
 worth attention, and their revisit conditions. Keep a declined hypothesis visible
 with its reason rather than forcing it on the next invocation as a conclusion.
 Return the recorded decision; do not publish or launch successor work yourself.
+
+## Judge selection and completeness
+
+Read the saved first-reader assessment alongside the article. Source knowledge
+cannot supply context absent from the public prose. Judge whether the complete
+reporting sustained selection_rationale.why_now and why_this_scope, against the
+coverage_context: significant developments, foundational omissions and earlier
+leads. An accurate account may still deserve a hold because this was a poor
+choice, its emphasis is wrong, or it is only a summary of the promised story.
+
+Check accessible entry, significance, essential background, evidence, explanation,
+implications and open questions without imposing a template or word count. For a
+first installment, ask what later coverage can assume the reader now understands.
+A needed substantive change remains a hold for a later explicit cycle. Preserve
+the selection coverage_context when updating the brief (omit that field to retain
+it unchanged); record new learning in questions, reasons and revisit conditions.

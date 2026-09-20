@@ -19,7 +19,7 @@ import sys
 import uuid
 
 from .cycle import stage_for_record
-from .editorial import EditorialValidationError, prepare_stage_outcome
+from .editorial import EditorialValidationError, prepare_stage_outcome, save_reader_assessment
 from .records import RecordConflict, read_record, replace_record
 
 
@@ -214,6 +214,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     verify_command = commands.add_parser("verify")
     verify_command.add_argument("--invocation", required=True)
+    reader_command = commands.add_parser("reader-assessment")
+    reader_command.add_argument("--invocation", required=True)
+    reader_command.add_argument("--assessment", required=True)
     submit_command = commands.add_parser("submit")
     submit_command.add_argument("--invocation", required=True)
     submit_command.add_argument("--outcome", required=True)
@@ -223,7 +226,18 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        if args.command == "verify":
+        if args.command == "reader-assessment":
+            invocation = read_invocation(args.invocation)
+            verify(invocation)
+            _canonical_record(invocation)
+            newsroom = Path(invocation["workspace"])
+            try:
+                reference = save_reader_assessment(newsroom, read_record(newsroom),
+                                                   _load(args.assessment, "reader assessment"))
+            except (EditorialValidationError, RecordConflict) as exc:
+                raise BridgeError(EXIT_CHECKPOINT, str(exc)) from None
+            print(json.dumps({"reader_assessment_ref": reference}, sort_keys=True))
+        elif args.command == "verify":
             invocation = read_invocation(args.invocation)
             response = verify(invocation)
             print(json.dumps({"bridge": "gazette", "verified": response.get("invocation_id")}, sort_keys=True))

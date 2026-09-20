@@ -45,7 +45,12 @@ Copy [the example configuration](../config/gazette.example.toml) to an
 operator-owned absolute path. Supply the full `did:key:…` value, the pinned Run
 executable and the operator's routing menu. Use a fresh newsroom when runtime or
 practice files change: the coordinator deliberately refuses incompatible files
-in an existing newsroom. Keep earlier newsrooms and their Git/source objects.
+in an existing newsroom. Continue a settled source newsroom into the new configured
+destination with `cycle --continue-from /absolute/path/previous-newsroom`. The
+import preserves reporting history and verified delivery, archives old execution
+state, and gives the new newsroom fresh authority. It refuses unresolved ownership,
+stops and pending, uncertain or approved-but-undelivered publication. Resolve those
+conditions in the source first. Keep earlier newsrooms and their Git/source objects.
 
 ```sh
 python3 -m gazette cycle --config /absolute/path/gazette.toml --cycle TRIAL_ID

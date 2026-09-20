@@ -10,9 +10,15 @@ body {
   max-width: 44rem;
   padding: 2rem 1.25rem 4rem;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 a { color: #155e75; }
+
+a:focus-visible, summary:focus-visible {
+  outline: 3px solid #b45309;
+  outline-offset: 3px;
+}
 
 header, footer { color: #475569; }
 
@@ -20,9 +26,42 @@ h1, h2 { line-height: 1.15; }
 
 .standfirst { font-size: 1.2rem; }
 
-.citations { font-size: 0.9rem; }
+.summary-label, .article-kind {
+  color: #475569;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 
-.citation { margin: 0.25rem 0; }
+.intended-reader { font-style: italic; }
+
+.citations { font-size: 0.9rem; padding-inline-start: 1.4rem; }
+
+.citation { margin: 0.5rem 0; overflow-wrap: anywhere; }
+
+.citation-marker { margin-inline-start: 0.15em; }
+
+.citation-backlink { margin-inline-start: 0.25rem; }
+
+.citation details { margin-block: 0.25rem; }
+
+.citation dl { margin: 0.25rem 0; }
+
+.citation dt { font-weight: 700; }
+
+.citation dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+
+.visually-hidden {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
 
 .test-publication {
   border-block: 1px solid #a16207;
@@ -30,4 +69,12 @@ h1, h2 { line-height: 1.15; }
   color: #713f12;
   font-family: system-ui, sans-serif;
   font-size: 0.9rem;
+}
+
+@media (max-width: 32rem) {
+  body { padding-inline: 1rem; }
+
+  .citations { padding-inline-start: 1.1rem; }
+
+  .citation-backlink { display: inline-block; }
 }

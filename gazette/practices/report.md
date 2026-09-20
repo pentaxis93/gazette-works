@@ -114,3 +114,23 @@ evidence would justify revisiting. With a draft, associate its exact revision an
 claim-to-evidence findings for the separate challenger. Without one, say so
 explicitly and return findings and gaps directly to the editor for hold or decline.
 Do not dispatch another invocation or prolong this cycle with a repair loop.
+
+## Deliver a complete story
+
+An article commission requires an accessible entry, significance, essential
+background, evidence or a concrete example, explanation, implications and open
+questions. These are functions, not mandatory headings or a word-count target.
+A lede and summary cannot do the work of the complete account. Read from the
+intended reader's position: what happened (or what the explainer clarifies), why
+it matters now, what the subject is, and what they need to know before following
+its machinery. Introduce technical terms when naming them helps understanding.
+
+Assume this may begin a continuing beat. Supply a durable minimum mental model
+so a later story can move forward without asking readers to have been present at
+the project's creation. Separate findings, interpretation and unresolved questions.
+The ending identifies worthwhile next questions without forecasting unsupported
+outcomes. Do not import drama, pad the account or treat documentation as journalism.
+
+Include article.kind and article.intended_reader exactly as commissioned. Label an
+explainer honestly and distinguish event timing from Gazette's observation time.
+The standfirst is a summary of the complete article, never a substitute for it.

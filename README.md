@@ -21,8 +21,9 @@ The public test site at `https://gazette.weforge.build` has working DNS, HTTPS
 and restricted static delivery. The first autonomous story is published: [Why agreement can leave a history
 unselected](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html).
 Its approved article, exact served release and working source links were verified;
-the first reader review is next. The trial also exposed citation-heavy presentation
-and horizontal overflow on mobile, recorded for that review.
+the reader review selected improvements to fresh story choice, complete explanation,
+continuity and presentation. Their implementation and next trial are tracked as
+GAZ-2 in the work record.
 
 The daily scheduler, editions, archive, feeds, corrections, statistics, source
 outreach and experiment platform described in the accepted design remain later
@@ -76,6 +77,20 @@ given the reporter's exact article revision. The final editor cannot approve a
 replacement the challenger did not examine, or an article with an undisposed
 material challenge finding.
 
+Selection starts with the current and preceding usable same-source observations,
+including public issues/patches and gaps, and separately assesses delivered
+coverage. A first survey does not invent earlier inactivity. The brief preserves
+leads while the commission records why this subject deserves attention now and
+why its level of detail serves an unfamiliar developer. Articles are labeled news
+or explainer. Every story may begin a continuing beat, so complete reporting
+establishes context that later articles can build on.
+
+The challenger first reads the exact article and intended-reader description,
+then saves an immutable reader assessment before examining the dossier and
+sources. It tests choice, completeness and emphasis as well as factual support.
+The editor can hold an accurate article that fails those duties; substantive
+revision requires another explicitly chosen cycle.
+
 The newsroom receives Gazette's charter, stage practices, and a small
 Gazette-owned JSON return helper. A stage writes its outcome, then calls that
 helper. The helper verifies the live invocation over Run's control socket,
@@ -98,13 +113,16 @@ After an accepted approved disposition, the same `cycle` invokes the
 publisher; repeating that cycle reconciles its saved delivery. It renders exactly the retained selected article—no delivery agent
 rewrites it—into a local immutable preview at
 `publications/<action-id>/release/`. That tree contains `/index.html`,
-`/stories/<story-id>/index.html`, `site.css`, and `release.json`. A local HTTP
+`/stories/<story-id>/index.html`, a content-versioned stylesheet, and `release.json`.
+Later releases carry forward earlier story pages and assets unchanged; the latest
+verified delivery fixes the expected predecessor. An unexpected remote release
+blocks activation. A local HTTP
 server can serve that directory for review; that preview is not public delivery.
 
 Before any target mutation, Gazette saves
 `publications/<action-id>/intent.json`. The immutable intent records the selected
 article and dossier digests, deterministic release ID, content-file hashes,
-manifest hash, intended URL, and observed predecessor. The target receives a
+manifest hash, intended URL, and verified predecessor. The target receives a
 complete programmatically built tar archive through its fixed `publish activate`
 operation; the publisher never places article or source text in a shell command.
 
@@ -127,6 +145,23 @@ An operator who has not yet installed the routing configuration can still
 observe: Gazette captures or reuses the baseline and exits 4.
 That state does not run an editorial stage. Once routing is installed, rerun the
 same cycle ID to continue from its saved record.
+
+When practices or runtime change, continue from a settled newsroom into a fresh
+configured destination instead of discarding coverage memory:
+
+```sh
+python3 -m gazette cycle --config /absolute/path/new-gazette.toml --cycle NEXT_ID \
+  --continue-from /absolute/path/previous-newsroom
+```
+
+Continuation checks settlement, stops, ownership and delivery before importing.
+Resolve uncertain effects and approved-but-undelivered work in the source newsroom
+first. Import independently copies and verifies evidence, source objects and
+editorial history, archives earlier execution records as inert evidence, and starts
+fresh execution without inherited approval authority. It preserves revision counts,
+coverage memory and the latest verified delivery. The atomic completed import is
+repeatable; historical identifiers remain inspectable and cannot be recommissioned.
+A held cycle keeps the previous delivered publication.
 
 Inspect saved state without using the network:
 

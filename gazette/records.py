@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from typing import Iterator
+import re
 
 
 class RecordConflict(RuntimeError):
@@ -18,6 +19,20 @@ class RecordConflict(RuntimeError):
 
 class LockBusy(RuntimeError):
     pass
+
+
+_CYCLE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+
+
+def validate_cycle_id(cycle_id: object) -> str:
+    """Return a path-safe, durable editorial-cycle identifier.
+
+    Cycle IDs become part of immutable artifact names (for example the saved
+    selection context).  Treat them as identifiers, never as path fragments.
+    """
+    if not isinstance(cycle_id, str) or not _CYCLE_ID.fullmatch(cycle_id):
+        raise RecordConflict("cycle ID must contain only letters, digits, '.', '_' or '-'")
+    return cycle_id
 
 
 def canonical_json_bytes(value: object) -> bytes:
@@ -151,6 +166,7 @@ def admission_reason(record: dict, cycle_id: str, *, discovered: dict | None = N
     authority for live ownership and an effective stop.  A different cycle ID
     never creates a second owning record to evade either one.
     """
+    validate_cycle_id(cycle_id)
     if discovered:
         if discovered.get("stop_requested"):
             return "effective stop"
@@ -166,16 +182,81 @@ def admission_reason(record: dict, cycle_id: str, *, discovered: dict | None = N
     stop = record.get("stop") or {}
     if stop.get("effective"):
         return "effective stop"
+    outcome = record.get("editorial_outcome") or {}
+    # A settled approval's own cycle may only reconcile its saved delivery.  It
+    # still passed the Run/stop checks above, and a different cycle cannot use
+    # this exception to discard the undelivered selection.
+    if (record.get("active_cycle") == cycle_id and record.get("stage") == "settled"
+            and outcome.get("kind") == "approved"):
+        return "reuse"
     publication = record.get("publication") or {}
     if publication.get("status") in {"pending", "uncertain", "blocked", "unresolved"}:
+        return "unresolved publication"
+    if outcome.get("kind") == "approved" and publication.get("status") != "delivered":
         return "unresolved publication"
     blocker = record.get("blocker") or {}
     if record.get("stage") == "blocked" and blocker.get("kind") in {
             "run_failure", "association_failure", "return_failure", "stage_prerequisite"}:
         return "blocked editorial commission"
+    if (record.get("active_cycle") == cycle_id and record.get("stage") == "settled"):
+        return "reuse"
     if (record.get("active_cycle") == cycle_id and record.get("baseline_ref")
             and record.get("stage") != "blocked"):
         return "reuse"
+    if cycle_id in (record.get("cycles") or {}) and record.get("active_cycle") != cycle_id:
+        return "historical cycle"
     if record.get("active_cycle") and record.get("stage") not in {"settled", "idle", "blocked"}:
         return "unfinished invocation"
     return None
+
+
+def cycle_snapshot(record: dict) -> dict:
+    """Capture the current cycle's inspectable association before superseding it."""
+    return {key: record.get(key) for key in (
+        "stage", "active_story", "baseline_ref", "selection_context_ref", "brief_ref", "dossier_ref", "article_ref",
+        "editorial_outcome", "return_ref", "delivery_ref", "publication", "run", "stop",
+    )}
+
+
+def transition_to_cycle(record: dict, cycle_id: str) -> dict:
+    """Make one settled newsroom ready for a *new* cycle.
+
+    This is intentionally a record-only transition.  Callers must first apply
+    :func:`admission_reason`, including Run discovery, while holding the
+    newsroom lock.  It retains newsroom memory and delivery history but clears
+    every per-cycle authority-bearing field.
+    """
+    cycle_id = validate_cycle_id(cycle_id)
+    active = record.get("active_cycle")
+    if active == cycle_id:
+        return dict(record)
+    cycles = dict(record.get("cycles") or {})
+    if cycle_id in cycles:
+        raise RecordConflict(f"historical cycle {cycle_id} cannot be recommissioned")
+    if active is not None:
+        validate_cycle_id(active)
+        cycles[active] = dict(cycles.get(active) or {}) | cycle_snapshot(record)
+    updated = dict(record)
+    # A brief and the latest delivered receipt are newsroom memory.  An editor's
+    # approval and a publication action are per-cycle authority and must never
+    # be inherited by a fresh commission.
+    updated.update({
+        "active_cycle": cycle_id,
+        "active_story": None,
+        "stage": "idle",
+        "baseline_ref": None,
+        "selection_context_ref": None,
+        "delivery_ref": record.get("delivery_ref") or (record.get("publication") or {}).get("receipt_ref"),
+        "dossier_ref": None,
+        "article_ref": None,
+        "editorial_outcome": None,
+        "return_ref": None,
+        "publication": None,
+        "run": None,
+        "stop": None,
+        "blocker": None,
+        "cycles": cycles,
+    })
+    cycles[cycle_id] = {"stage": "idle", "brief_ref": updated.get("brief_ref"),
+                        "predecessor_cycle": active}
+    return updated

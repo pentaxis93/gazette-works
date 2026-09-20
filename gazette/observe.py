@@ -175,6 +175,34 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
             gaps.append({"kind": "retrieval_failed", "rid": rid, "error": retrieval["error"]})
         gaps.extend({"rid": rid, **gap} for gap in retrieval.get("observation_gaps", []))
         repositories[rid] = {"seeded_membership": membership, "head_observations": observations, "retrieval": retrieval}
+    # Git refs do not cover issues, patches or repository metadata. Retain the
+    # responses and explicit gaps even when these public endpoints are unavailable.
+    for rid, repository in repositories.items():
+        activity = {}
+        for kind in ("issues", "patches"):
+            pages = []
+            page = 0
+            complete = False
+            while True:
+                path = f"/api/v1/repos/{quote(rid, safe=':')}/{kind}?state=all&perPage=100&page={page}"
+                try:
+                    response, items = _get(config, newsroom, path)
+                    responses.append(response)
+                    pages.append(response)
+                    if not isinstance(items, list):
+                        raise ObservationError("activity listing was not an array", path=path)
+                    if len(items) < 100:
+                        complete = True
+                        break
+                    page += 1
+                except ObservationError as exc:
+                    if exc.response and exc.response not in responses:
+                        responses.append(exc.response)
+                    gaps.append({"kind": "public_activity_unavailable", "rid": rid,
+                                 "activity": kind, "path": path, "error": str(exc)})
+                    break
+            activity[kind] = {"complete": complete, "responses": pages}
+        repository["public_activity"] = activity
     ended = _now()
     manifest = {"schema_version": 1, "usable": True, "collection_started_at": started, "collection_ended_at": ended,
                 "responses": responses, "repositories": repositories, "coverage_gaps": gaps}
@@ -185,3 +213,95 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
     if not target.exists():
         target.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     return relative, manifest
+
+
+def selection_context(newsroom: Path, current_ref: str) -> dict:
+    """Supply comparable observations and verified delivery history, not news judgment.
+
+    Earlier successful observations may still contain gaps. Matching a seed does
+    not make missing activity endpoints comparable or establish general inactivity.
+    """
+    from .records import read_record, sha256_bytes
+
+    def load(ref):
+        return json.loads((newsroom / ref).read_text(encoding="utf-8"))
+
+    def descriptor(ref):
+        return {"ref": ref, "sha256": sha256_bytes((newsroom / ref).read_bytes())}
+
+    def identity(baseline):
+        urls = [item.get("url", "") for item in baseline.get("responses", [])
+                if item.get("url", "").endswith("/api/v1/node") and item.get("status") == 200]
+        nodes = [load(item["evidence_ref"]).get("id") for item in baseline.get("responses", [])
+                 if item.get("url", "").endswith("/api/v1/node") and item.get("status") == 200]
+        return (urls[0], nodes[0]) if urls and nodes and nodes[0] else None
+
+    current = load(current_ref)
+    source = identity(current)
+    earlier = []
+    for path in (newsroom / "baselines").glob("*.json"):
+        ref = path.relative_to(newsroom).as_posix()
+        prior = load(ref)
+        if (ref != current_ref and source and identity(prior) == source
+                and prior.get("usable", True)
+                and prior.get("collection_ended_at", "")
+                and prior["collection_ended_at"] <= current.get("collection_started_at", "")):
+            earlier.append((prior["collection_ended_at"], ref, prior))
+    previous_ref, previous = (None, None)
+    if earlier:
+        _, previous_ref, previous = max(earlier, key=lambda value: (value[0], value[1]))
+    old = previous.get("repositories", {}) if previous else {}
+    new = current.get("repositories", {})
+    changes = []
+    for rid in sorted(set(old) | set(new)):
+        before, after = old.get(rid), new.get(rid)
+        item = {"rid": rid, "membership": "initially_observed" if previous is None else
+                "newly_observed" if before is None else "no_longer_observed" if after is None else
+                "unchanged" if before["seeded_membership"] == after["seeded_membership"] else "changed"}
+        def heads(repo):
+            return sorted((head["ref"], head["commit"]) for head in (repo or {}).get("head_observations", []))
+        item["heads"] = {"previous": heads(before) if previous else None, "current": heads(after),
+                         "comparison": "unavailable" if not before or not after else
+                         "unchanged" if heads(before) == heads(after) else "changed"}
+        activity = {}
+        for kind in ("issues", "patches"):
+            a = (before or {}).get("public_activity", {}).get(kind, {})
+            b = (after or {}).get("public_activity", {}).get(kind, {})
+            activity[kind] = {"previous": a.get("responses", []), "current": b.get("responses", []),
+                              "comparison": "unavailable"}
+            if a.get("complete") and b.get("complete"):
+                activity[kind]["comparison"] = (
+                    "unchanged" if [x["sha256"] for x in a["responses"]] ==
+                    [x["sha256"] for x in b["responses"]] else "changed")
+        item["public_activity"] = activity
+        changes.append(item)
+    # Delivery receipts, rather than drafts or observed repositories, establish
+    # which explanations have actually reached readers.
+    published = []
+    for path in sorted((newsroom / "publications").glob("*/receipt.json")):
+        receipt_ref = path.relative_to(newsroom).as_posix()
+        receipt = load(receipt_ref)
+        intent_ref = path.with_name("intent.json").relative_to(newsroom).as_posix()
+        if not (newsroom / intent_ref).is_file():
+            continue
+        intent = load(intent_ref)
+        article = intent.get("article", {})
+        if (receipt.get("release_id") != intent.get("release_id") or
+                receipt.get("manifest_sha256") != intent.get("manifest_sha256") or
+                receipt.get("public", {}).get("article_sha256") !=
+                intent.get("files", {}).get(intent.get("article_path"))):
+            continue
+        if descriptor(article["ref"])["sha256"] != article["sha256"]:
+            raise ObservationError("delivered article no longer matches retained receipt")
+        published.append({"article": article, "receipt": descriptor(receipt_ref),
+                          "intent": descriptor(intent_ref)})
+    record = read_record(newsroom)
+    return {"schema_version": 1, "mode": "comparison" if previous else "initial_survey",
+            "current": descriptor(current_ref),
+            "previous": descriptor(previous_ref) if previous_ref else None,
+            "changes": changes, "published_coverage": published,
+            "coverage_brief": descriptor(record["brief_ref"]) if record.get("brief_ref") else None,
+            "gaps": {"previous": previous.get("coverage_gaps", []) if previous else
+                     ["No comparable earlier usable observation; earlier territory is unknown."],
+                     "current": current.get("coverage_gaps", [])},
+            "limits": "Observation differences are not event dates. Stable refs or listings do not establish absence of other activity. Read published articles separately to judge unexplained context."}

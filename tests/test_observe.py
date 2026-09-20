@@ -77,6 +77,21 @@ publish_operation = "{self.root / 'publish'}"
         self.assertEqual(manifest["repositories"][RID]["retrieval"]["outcome"], "fetched")
         self.assertTrue(all("sha256" in response and "evidence_digest" in response for response in manifest["responses"]))
 
+    def test_public_activity_is_captured_with_independent_completeness(self):
+        with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]],
+                         activity_pages={"issues": [[{"id": str(n)} for n in range(100)],
+                                                     [{"id": "last"}]]}) as seed:
+            result = self.cycle(self.config(seed.url))
+        self.assertEqual(result.returncode, 4, result.stderr)
+        manifest = self.manifest()
+        activity = manifest["repositories"][RID]["public_activity"]
+        self.assertTrue(activity["issues"]["complete"])
+        self.assertEqual(len(activity["issues"]["responses"]), 2)
+        self.assertFalse(activity["patches"]["complete"])
+        self.assertTrue(any(gap.get("activity") == "patches" for gap in manifest["coverage_gaps"]))
+        for response in activity["issues"]["responses"]:
+            self.assertTrue((self.newsroom / response["evidence_ref"]).is_file())
+
     def test_head_observation_retains_listing_response_capture(self):
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
             result = self.cycle(self.config(seed.url))

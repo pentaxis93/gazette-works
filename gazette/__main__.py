@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import sys
 
 from .config import ConfigError, load_config, verify_operational_config
 from .observe import ObservationError
-from .records import LockBusy, RecordConflict, read_record
+from .records import LockBusy, RecordConflict, read_record, validate_cycle_id
 from .cycle import CycleError, run_editorial_cycle
+from .continuation import ContinuationError, continue_newsroom
 from .publish import PublicationError
 from .run import RunError
 
@@ -21,28 +23,39 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name)
         command.add_argument("--config", required=True)
         command.add_argument("--cycle")
+        if name == "cycle":
+            command.add_argument("--continue-from", dest="continue_from")
     return parser
 
 
 def _inspect(config, cycle: str | None) -> int:
     record = read_record(config.newsroom)
-    if cycle and cycle != record.get("active_cycle"):
-        raise ValueError(f"no saved state for cycle {cycle}")
-    summary = {key: record.get(key) for key in ("active_cycle", "active_story", "stage", "baseline_ref",
+    selected = record
+    if cycle:
+        validate_cycle_id(cycle)
+        if cycle != record.get("active_cycle"):
+            historical = (record.get("cycles") or {}).get(cycle)
+            if not isinstance(historical, dict):
+                raise ValueError(f"no saved state for cycle {cycle}")
+            selected = historical | {"active_cycle": cycle}
+    summary = {key: selected.get(key) for key in ("active_cycle", "active_story", "stage", "baseline_ref",
                                                   "brief_ref", "dossier_ref", "article_ref", "editorial_outcome",
                                                   "delivery_ref", "publication", "blocker", "run")}
-    if record.get("baseline_ref"):
-        manifest = json.loads((config.newsroom / record["baseline_ref"]).read_text(encoding="utf-8"))
+    if selected.get("baseline_ref"):
+        manifest = json.loads((config.newsroom / selected["baseline_ref"]).read_text(encoding="utf-8"))
         summary["coverage"] = {"repositories": len(manifest["repositories"]), "gaps": len(manifest["coverage_gaps"])}
-    summary["settlement"] = "settled" if record.get("stage") == "settled" else "unfinished"
+    summary["settlement"] = "settled" if selected.get("stage") == "settled" else "unfinished"
     print(json.dumps(summary, sort_keys=True))
     return 0
 
 
-def _cycle(config, cycle: str | None) -> int:
+def _cycle(config, cycle: str | None, continue_from: str | None = None) -> int:
     if not cycle:
         raise ValueError("cycle requires --cycle ID")
+    validate_cycle_id(cycle)
     verify_operational_config(config)
+    if continue_from:
+        continue_newsroom(config, Path(continue_from), cycle)
     status = run_editorial_cycle(config, cycle)
     record = read_record(config.newsroom)
     print(json.dumps({"cycle": cycle, "stage": record.get("stage"),
@@ -56,8 +69,9 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(args.config)
         if args.command == "inspect":
             return _inspect(config, args.cycle)
-        return _cycle(config, args.cycle)
-    except (ConfigError, ObservationError, LockBusy, RecordConflict, CycleError, PublicationError, RunError, ValueError) as exc:
+        return _cycle(config, args.cycle, args.continue_from)
+    except (ConfigError, ObservationError, LockBusy, RecordConflict, CycleError, ContinuationError,
+            PublicationError, RunError, ValueError) as exc:
         print(f"gazette: {exc}", file=sys.stderr)
         return 2
 

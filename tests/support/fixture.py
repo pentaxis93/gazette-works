@@ -31,12 +31,14 @@ def make_bare_repo(root: Path) -> str:
 
 class SeedFixture:
     def __init__(self, root: Path, *, pages: list[list[dict]], inventory: list[str] | None = None,
-                 node_id: str = NODE_ID, fail_path: str | None = None):
+                 node_id: str = NODE_ID, fail_path: str | None = None,
+                 activity_pages: dict[str, list[list[dict]]] | None = None):
         self.root = root
         self.pages = pages
         self.inventory = inventory if inventory is not None else [RID]
         self.node_id = node_id
         self.fail_path = fail_path
+        self.activity_pages = activity_pages or {}
         self.requests: list[str] = []
         owner = self
 
@@ -69,6 +71,11 @@ class SeedFixture:
                         return self.reply([])
                     page = int(query.get("page", ["0"])[0])
                     return self.reply(owner.pages[page] if page < len(owner.pages) else [])
+                for kind, pages in owner.activity_pages.items():
+                    if parsed.path == f"/api/v1/repos/{RID}/{kind}":
+                        query = parse_qs(parsed.query)
+                        page = int(query.get("page", ["0"])[0])
+                        return self.reply(pages[page] if page < len(pages) else [])
                 return super().do_GET()
 
             def reply(self, value):

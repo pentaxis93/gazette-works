@@ -393,10 +393,10 @@ class EditorialCycleTests(unittest.TestCase):
                 with patch("gazette.observe.capture_baseline", side_effect=fresh_baseline):
                     self.assertEqual(run_editorial_cycle(config, "cycle-1"), 0)
                     self.assertEqual(captured, [])
-                    self.assertEqual(run_editorial_cycle(config, "later-explicit-cycle"), 4)
+                    self.assertEqual(run_editorial_cycle(config, f"later-explicit-cycle-{kind}"), 4)
 
                 updated = self.record()
-                self.assertEqual(updated["active_cycle"], "later-explicit-cycle")
+                self.assertEqual(updated["active_cycle"], f"later-explicit-cycle-{kind}")
                 self.assertEqual(updated["baseline_ref"], captured[0])
                 self.assertEqual(updated["stage"], "observed")
 

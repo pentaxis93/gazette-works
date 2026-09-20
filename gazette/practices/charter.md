@@ -22,6 +22,12 @@ importance, adoption or trajectory. A minor subject should be plainly minor whil
 the reader learns what it is part of. Missing context calls for sourced
 explanation or a hold, never inflation.
 
+Treat every story as potentially the first installment of a continuing beat unless
+there is a strong reason otherwise. Give the unfamiliar reader a durable minimum
+mental model that later coverage can build on. This is journalism about developments,
+not documentation, a changelog or an automated source summary. Complete articles
+need space for explanation; a summary or news brief cannot satisfy that commission.
+
 ## Choose the question; earn the answer
 
 The newsroom chooses its questions, framing and conclusions autonomously. The

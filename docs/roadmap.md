@@ -13,33 +13,19 @@ Build the autonomous newspaper described in the
 journalism through small implementation slices. The design body remains unchanged
 by this selection.
 
-**Current stage:** **GAZ-1 accepted; first public story delivered and ready for reader review.** Source capture, editorial
-coordination and static publication are implemented in the rebuilt MIT-licensed
-public repository `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`, observed at `bfa9a36`.
-Earlier assessments led to repairs; the historical checkpoint below retains their
-provenance. Gazette’s dedicated identity/node and public HTTPS hosting are now live; the
-first real editorial cycle approved and delivered [Why agreement can leave a
-history unselected](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html).
+**Current stage:** GAZ-2 implementation, authorized by the supplied fresh-context
+plan on 2026-09-20. GAZ-1 remains accepted with its first public story and all
+historical evidence preserved below.
 
-**Current assignment — 2026-09-20:** The supplied public-test-newspaper plan
-authorizes completing Gazette's own Babbie container/profile/node and the prepared
-Ops hosting contribution, DNS/HTTPS and one autonomous public reporting trial.
-Keep `cycle`/`inspect`; label rendered pages as a test publication. Preserve every
-trial's baseline, software and practices, article, challenge, disposition and
-release independently of rewritten history. Review the first result with the
-publisher before selecting another development round; edition composition remains
-a separate later unit. Existing MIT/history and identity decisions carry forward.
+**Current assignment:** Implement fresh editorial selection and a complete next
+story, verify and independently review the implementation, then run exactly one
+continued newsroom cycle against the actual public sources. Publish only its
+approved exact revision; retain a supported hold without retries. Review the
+result first as readers and save feedback before selecting another round.
 
-**Next action:** review [the first story](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html)
-with the publisher, first as readers and then against its editorial evidence.
-Do not choose another development/reporting round before that feedback. The
-[final independent assessment](superpowers/evidence/GAZ-1-final-public-trial-review.md)
-accepted candidate `fc7830b` and found GAZ-1 satisfied, with no blocking defect.
-It records three nonblocking review topics: citation-heavy reading and mobile
-overflow, unexplained terminology, and deeper reporting through actual evaluator
-execution if that question is selected. **D-6 resolved:** consider a separate
-public publication repository, with Gazette as sole delegate, **after the
-first-story review**. Editions remain a later separately selected unit.
+**Next action:** run the one authorized continued GAZ-2 cycle using the reviewed,
+verified implementation, then verify its disposition/delivery and record reader-first
+feedback. No later reporting round is selected.
 
 **Source integration.** Accepted runtime changes are folded into the rebuilt
 six-commit MIT history, preserving the reviewed final tree and each intermediate
@@ -157,6 +143,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
+| GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Implementation in progress; live trial not started. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
 
 ## GAZ-1: the first autonomous story
@@ -328,3 +315,162 @@ Validation passed for Markdown links, formatting and table structure, matching
 Codex/Claude discovery guidance, and byte equality of the accepted design body.
 `git diff --check` passed. No product tests, reporting run, seed observation,
 identity provisioning, or publication was performed.
+
+## GAZ-2: fresh editorial selection and a complete next story
+
+**Consumer and demonstration.** Developers unfamiliar with the covered projects
+receive a worthwhile complete story selected afresh from what happened, what it
+means and what readers need to understand. Uncovered foundational context matters
+alongside significant developments and saved leads. Gazette chooses its subject,
+headline, framing and verdict without an assigned replacement for Story #1.
+
+**Requirements and acceptance.**
+
+- Supply current and preceding usable same-source observations with exact refs
+  and digests, membership/repository/public-activity differences and explicit
+  gaps. No comparable history means an initial survey, not an invented empty
+  territory. Distinguish recent events, newly observed material and unexplained
+  subjects; unchanged Git heads do not establish inactivity.
+- Assess published coverage separately. Save sourced coverage context and the
+  rationale for attention now and level of detail in the existing brief/dossier.
+  Preserve leads as memory, not a predetermined commission. A narrow mechanism
+  needs a concrete reason when consequential broader context remains uncovered.
+  Permit labeled explainers justified by reader value, without a novelty fiction,
+  prescribed candidate count, scoring formula or affiliation preference.
+- Retain eight-question reading notes for A Betrayal, Fight the Ship and The
+  Secret IRS Files; translate their architecture into runtime editorial practice.
+  Complete reporting supplies an accessible entry, significance, essential
+  background, evidence, explanation, implications and open questions in flexible
+  order. No word-count gate. Introduce terms when they become useful.
+- Extend existing contracts with news/explainer metadata, sourced coverage context
+  and an immutable article-bound reader assessment. Challenger reads the exact
+  article and intended reader first, then dossier and sources, challenging choice,
+  emphasis and completeness as well as accuracy. Editor can hold accurate but
+  incomplete or poorly selected work. Keep four stages and exact challenged
+  revision; substantive repair requires a later explicit cycle. Read legacy
+  records without rewriting them.
+- Keep cycle/inspect; add optional cycle --continue-from ABSOLUTE_NEWSROOM.
+  Check source settlement, stops, ownership and unresolved effects, including
+  approved-but-undelivered work, before import. Independently copy and verify
+  evidence, source objects and editorial history; archive prior runtime/Run as
+  inert evidence and start fresh execution without inherited approval authority.
+  Atomic repeatable import retains revisions, cycle associations, coverage memory
+  and latest verified delivery. Historical IDs remain inspectable and cannot be
+  recommissioned. One guarded new-cycle transition serves both execution paths;
+  holds preserve the latest delivered publication.
+- Mark home excerpts as summaries with explicit Read full story links and test
+  publication designation. Use numbered citations, backlinks, expandable
+  provenance, exact-descriptor deduplication, mobile wrapping and keyboard access.
+  Preserve prior public pages/assets byte-for-byte in later releases, version new
+  assets, reject collisions and bind activation to verified previous delivery.
+  Refuse unexpected remote state.
+
+**Implementation plan.** Extend the existing file-backed contracts and practices;
+no activity index, beat service or second execution framework is needed. Implement
+observation/coverage inputs and complete-story contracts; add continuation and a
+shared guarded cycle transition; improve rendering and release carry-forward.
+Use focused failure tests where state/authority crosses boundaries, existing
+suite for regressions, and desktop/mobile checks. Controller implements the
+editorial and continuation path; a bounded routed worker may implement rendering
+and release preservation independently. Commission a separate whole-result
+assessment before any live editorial trial (including simplicity and interacting
+state/authority risks). Record substantive changes and findings here.
+
+**Verification and trial.** Exercise editorial reasoning separately from delivery:
+new territory with unexplained foundations; a significant event competing with a
+narrow saved lead; quiet territory warranting an explainer; incomplete observation;
+accurate incomplete prose, unexplained detail and unsupported freshness. Expect
+reasoned judgments, not a fixed headline. Test continuation isolation, historical
+inspection, approval replay, holds/uncertain delivery, legacy records, citations,
+page preservation and rendering. Then continue the settled GAZ-1 newsroom, save
+actual baseline/differences, run select/report/challenge/edit once, and verify any
+approved delivery, earlier pages/source links and repeat recognition. Preserve
+code, practices and full trial evidence outside Git history. Record reader-first
+feedback on choice, timing, big picture and earned detail, then process evidence.
+
+**Exclusions.** Edition composition, scheduling, broader product design and a
+separate publication repository remain deferred. Runtime reporting does not
+inherit this repository's development methodology.
+
+**Execution checkpoint.** Clean starting tree on existing isolated `gazette-dev`
+worktree; implementation baseline and verification results will be recorded here.
+
+**Publisher feedback incorporated, 2026-09-20.** The full editorial brief identifies
+Story #1's central failure as treating an opening/summary as a complete story.
+Every story is potentially the start of a continuing beat unless there is a
+strong reason otherwise: assume the reader has never heard of the subject and
+this will not be the last coverage. Establish a durable minimum mental model,
+without exhaustive documentation, padding or a word-count gate. The suggested
+700–1,200 words describes a possible natural scale, not acceptance criteria.
+The eight exact reading questions and architectural observations are retained in
+[reading notes](superpowers/evidence/GAZ-2-reading-notes.md). This feedback selects
+GAZ-2 without altering GAZ-1's historical acceptance or evidence.
+
+
+**Preparation evidence recovered.** The previous planning session's independent
+assessments are retained at `/tmp/gazette-editorial-plan-resolution-eb48e90d15/`
+and `/tmp/gazette-selection-plan-review-8de1f8e086/`; both accepted the plan's
+approach with implementation and journalism still unverified. Their resolved
+continuation detail calls for a complete inert source snapshot (including Run
+journal), independent active source copies, source-lock/discovery checks, verified
+receipt association, and completed-import recognition without the old source.
+The first-reading ordering applies to the stage entry as well as its practice.
+These clarify existing requirements, rather than adding a new selected unit.
+
+**Verification checkpoint.** Starting baseline: `7552b01`, 73 tests passed.
+Five focused editorial/context tests pass, including legacy compatibility,
+article-bound immutable reader notes and separate HTML/article-record digests in
+published coverage. A failing digest-domain regression was reproduced and fixed.
+The live seed issues/patches APIs are reachable; this read-only preflight is not
+the trial observation. Implementation review and the live cycle remain pending.
+
+**Early independent assessment.** The configured `open`/`high` scenario mission
+retained six executed editorial judgments and 30 contract checks in
+`/var/lib/orca/.local/state/gazette-dispatch/gaz2-scenarios-evidence/REPORT.md`.
+It found the approach sufficient without added services or length gates. It also
+found a malformed reader assessment could omit its four reading fields; a focused
+regression reproduced this, and the consumer now validates their presence and
+nonempty text. Its earlier coverage-digest finding was independently rechecked as
+repaired. These synthetic exercises used one assessor, not separate live actors or
+blinded human readers; they do not establish live story quality.
+
+**Presentation checks.** A local preview using the retained first article passes
+Chromium checks at 1280, 390 and 320 pixels with provenance closed/open, plus
+keyboard disclosure, citation/backlink and full-story navigation. The initial
+320-pixel overflow was traced to a long revision identifier in body prose and
+fixed through wrapping. Evidence: `/var/lib/orca/.local/state/gazette-trials/gaz2-checks/`.
+Earlier public pages will retain their original bytes and stylesheet; this preview
+tests the new renderer without rewriting Story #1.
+
+**Context recovery checkpoint — 2026-09-20.** The publisher warned of imminent
+context compaction; work remains active. Resume from the detailed
+[implementation checkpoint](superpowers/evidence/GAZ-2-implementation-checkpoint.md).
+One continuation worker is still active; do not duplicate it or edit its files
+until it settles. Publication's 22 focused tests and browser checks pass; the
+whole suite still has continuation safety failures. Final independent review and
+the single live GAZ-2 trial have **not started**. The checkpoint retains active
+worker identity, concrete failures, evidence paths, authorization and exact next
+steps so compaction does not cause repeated implementation or a duplicate trial.
+
+**Pre-trial verification update.** The continuation worker settled. Four additional
+regressions exposed missing archive verification on repeat, weak delivery verification
+after a hold, and approval/delivery mismatch; these are repaired. All 106 tests pass
+in both coordinator and independent reviewer runs. Source preflight confirms the
+actual prior newsroom is settled and its retained release verifies. The final
+review has reproduced one further blocker: requesting the source active cycle ID
+can bypass the fresh-authority reset. Repair and covering assessment precede the
+trial. The fresh trial configuration is prepared at
+`/var/lib/orca/.local/state/gazette-trials/20260920-2/gazette.toml`; no newsroom has
+yet been imported and no editorial stage or publication has run.
+
+**Implementation accepted for trial.** The independent whole-result review found
+one blocker (B1: source active-cycle reuse retaining authority), judged the approach
+sufficient and proportionate, and independently passed 106 tests. The localized
+guard rejects active and historical source IDs before copying while preserving
+completed destination repeats. A separate covering assessment accepted the repair
+and passed 40 targeted tests; the coordinator's final full suite passes **107 tests**.
+The combined reports and source manifests are retained at
+`/var/lib/orca/.local/state/gazette-dispatch/gaz2-final-review-evidence/` and
+`/var/lib/orca/.local/state/gazette-dispatch/gaz2-repair-review-evidence/` and copied
+into the second trial's evidence root. `git diff --check` passes. This accepts the
+implementation for the one trial, not the resulting journalism in advance.

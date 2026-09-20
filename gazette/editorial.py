@@ -30,7 +30,7 @@ _STAGE_BEFORE = {"select": "observed", "report": "reporting",
 _OUTCOME_FIELDS = {
     "select": {"schema_version", "expected_inputs", "brief", "dossier", "decision", "evidence"},
     "report": {"schema_version", "expected_inputs", "findings", "gaps", "article", "evidence", "revisit_condition", "sources", "experiments"},
-    "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence"},
+    "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
     "edit": {"schema_version", "expected_inputs", "brief", "decision", "dispositions", "evidence"},
 }
 _OUTCOME_REQUIRED = {
@@ -154,7 +154,7 @@ def _next_revision(newsroom: Path, reference: str | None, where: str) -> tuple[i
 
 
 def _brief(newsroom: Path, predecessor: str | None, supplied: Any, *, updated_by: str) -> str:
-    source = _fields(supplied, "brief", {"questions"})
+    source = _fields(supplied, "brief", {"questions"}, {"coverage_context"})
     questions = _list(source.get("questions"), "brief.questions")
     normal = []
     for index, question in enumerate(questions):
@@ -175,19 +175,62 @@ def _brief(newsroom: Path, predecessor: str | None, supplied: Any, *, updated_by
     revision, predecessor = _next_revision(newsroom, predecessor, "brief predecessor")
     document = {"schema_version": 1, "revision": revision, "predecessor": predecessor,
                 "updated_by": updated_by, "questions": normal}
+    if "coverage_context" in source:
+        document["coverage_context"] = _coverage_context(newsroom, source["coverage_context"])
+    elif predecessor:
+        prior = _read_json(newsroom, predecessor, "brief predecessor")
+        if "coverage_context" in prior:
+            document["coverage_context"] = prior["coverage_context"]
     return _immutable(newsroom, "briefs", f"{revision}.json", document)
 
 
 def _commission(newsroom: Path, value: Any) -> dict:
     source = _fields(value, "dossier.commission", {
         "question", "reader_value", "return_condition", "source_boundary", "initial_evidence", "constraints",
-    })
+    }, {"kind", "intended_reader", "selection_rationale", "coverage_context"})
     fields = ("question", "reader_value", "return_condition")
     result = {field: _text(source.get(field), f"dossier.commission.{field}") for field in fields}
     result["source_boundary"] = _validate_refs(newsroom, source.get("source_boundary"), "dossier.commission.source_boundary")
     result["initial_evidence"] = _validate_refs(newsroom, source.get("initial_evidence"), "dossier.commission.initial_evidence")
     result["constraints"] = [_text(item, "dossier.commission.constraints")
                              for item in _list(source.get("constraints"), "dossier.commission.constraints")]
+    for field in ("kind", "intended_reader"):
+        if field in source:
+            result[field] = _text(source[field], f"dossier.commission.{field}")
+    if "kind" in result and result["kind"] not in {"news", "explainer"}:
+        raise EditorialValidationError("commission.kind must be news or explainer")
+    if "selection_rationale" in source:
+        rationale = _fields(source["selection_rationale"], "selection_rationale",
+                            {"why_now", "why_this_scope", "evidence_refs"})
+        result["selection_rationale"] = {
+            "why_now": _text(rationale["why_now"], "selection_rationale.why_now"),
+            "why_this_scope": _text(rationale["why_this_scope"], "selection_rationale.why_this_scope"),
+            "evidence_refs": _validate_refs(newsroom, rationale["evidence_refs"], "selection_rationale.evidence_refs")}
+        if not result["selection_rationale"]["evidence_refs"]:
+            raise EditorialValidationError("selection rationale needs retained evidence")
+    if "coverage_context" in source:
+        result["coverage_context"] = _coverage_context(newsroom, source["coverage_context"])
+    return result
+
+
+def _coverage_context(newsroom: Path, supplied: Any) -> dict:
+    value = _fields(supplied, "coverage_context", {
+        "observation_context", "developments", "published_coverage", "missing_context", "saved_leads"})
+    context = _fields(value["observation_context"], "observation_context", {"ref", "sha256"})
+    if context != _digest_ref(newsroom, context["ref"]):
+        raise EditorialValidationError("coverage observation context digest mismatch")
+    result = {"observation_context": context,
+              "saved_leads": _text(value["saved_leads"], "coverage_context.saved_leads")}
+    for name in ("developments", "published_coverage", "missing_context"):
+        notes = []
+        for note in _list(value[name], f"coverage_context.{name}"):
+            note = _fields(note, f"coverage_context.{name}", {"assessment", "evidence_refs"})
+            refs = _validate_refs(newsroom, note["evidence_refs"], f"coverage_context.{name}.evidence_refs")
+            if not refs:
+                raise EditorialValidationError("coverage assessment needs retained evidence")
+            notes.append({"assessment": _text(note["assessment"], f"coverage_context.{name}.assessment"),
+                          "evidence_refs": refs})
+        result[name] = notes
     return result
 
 
@@ -252,7 +295,7 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
     """Write a canonical immutable article and return its newsroom-relative reference."""
     source = _fields(supplied, "article", {
         "title", "standfirst", "paragraphs", "claims", "uncertainty", "disclosures", "byline",
-    })
+    }, {"kind", "intended_reader"})
     paragraphs = []
     for index, paragraph in enumerate(_list(source.get("paragraphs"), "article.paragraphs")):
         value = _fields(paragraph, f"article.paragraphs[{index}]", {"text", "citation_refs"})
@@ -288,6 +331,11 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
                 "byline": _text(source.get("byline"), "article.byline")}
     if document["byline"] != "Gazette":
         raise EditorialValidationError("article.byline must be Gazette")
+    for field in ("kind", "intended_reader"):
+        if field in source:
+            document[field] = _text(source[field], f"article.{field}")
+    if "kind" in document and document["kind"] not in {"news", "explainer"}:
+        raise EditorialValidationError("article.kind must be news or explainer")
     digest = _sha256_bytes(_json_bytes(document))
     _id(story_id, "article.story_id")
     return _immutable(newsroom, f"stories/{story_id}/articles", f"{digest}.json", document)
@@ -443,7 +491,8 @@ def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
     baseline = record.get("baseline_ref")
     if isinstance(baseline, str):
         values["baseline"] = _digest_ref(newsroom, baseline)
-    for name, key in (("brief", "brief_ref"), ("dossier", "dossier_ref"), ("article", "article_ref")):
+    for name, key in (("brief", "brief_ref"), ("dossier", "dossier_ref"), ("article", "article_ref"),
+                      ("selection_context", "selection_context_ref")):
         reference = record.get(key)
         if isinstance(reference, str):
             values[name] = _digest_ref(newsroom, reference)
@@ -495,6 +544,10 @@ def _write_record(newsroom: Path, current: dict, next_record: dict) -> dict:
 
 
 def _select(newsroom: Path, record: dict, outcome: dict) -> dict:
+    if record.get("editorial_contract") == 2:
+        coverage = _coverage_context(newsroom, outcome.get("brief", {}).get("coverage_context"))
+        if coverage["observation_context"] != _digest_ref(newsroom, record["selection_context_ref"]):
+            raise EditorialValidationError("selection must assess the assigned observation context")
     brief_ref = _brief(newsroom, record.get("brief_ref"), outcome.get("brief"), updated_by="selection")
     decision = _decision(outcome.get("decision"), {"commission", "hold", "decline"})
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
@@ -505,7 +558,17 @@ def _select(newsroom: Path, record: dict, outcome: dict) -> dict:
         if supplied["source_findings"] != [] or supplied["challenge"] is not None or supplied["dispositions"] != []:
             raise EditorialValidationError("selection dossier must not predeclare reporting or challenge artifacts")
         story_id = _id(supplied.get("story_id"), "outcome.dossier.story_id")
+        prior_story = newsroom / "stories" / story_id / "revisions" / "1.json"
+        if prior_story.exists():
+            saved_story = _read_json(newsroom, prior_story.relative_to(newsroom).as_posix(), "prior story")
+            if saved_story.get("cycle_id") != record.get("active_cycle"):
+                raise EditorialValidationError("a historical story identifier cannot be recommissioned")
         commission = _commission(newsroom, supplied.get("commission"))
+        if record.get("editorial_contract") == 2:
+            if not {"kind", "intended_reader", "selection_rationale", "coverage_context"} <= commission.keys():
+                raise EditorialValidationError("commission needs kind, intended reader, coverage context and selection rationale")
+            if commission["coverage_context"] != coverage:
+                raise EditorialValidationError("commission and brief must preserve the same coverage assessment")
         dossier_ref = _dossier(newsroom, _cycle_update(record, brief_ref=brief_ref), story_id=story_id,
                                commission=commission, source_findings=[], article_ref=None,
                                challenge=None, dispositions=[], decision=decision,
@@ -527,6 +590,10 @@ def _report(newsroom: Path, record: dict, outcome: dict) -> dict:
     experiments = _experiments(newsroom, outcome.get("experiments", []))
     article_ref = None
     if outcome.get("article") is not None:
+        if record.get("editorial_contract") == 2:
+            for field in ("kind", "intended_reader"):
+                if outcome["article"].get(field) != prior["commission"].get(field):
+                    raise EditorialValidationError(f"article.{field} must match its commission")
         article_ref = write_article(newsroom, outcome["article"], story_id=prior["story_id"])
         _validate_article_findings(newsroom, article_ref, findings)
     revisit = _text(outcome.get("revisit_condition"), "revisit_condition")
@@ -575,6 +642,19 @@ def _challenge(newsroom: Path, record: dict, outcome: dict) -> dict:
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
     challenge = {"article_ref": article_ref, "dossier_ref": record["dossier_ref"],
                  "findings": findings, "examination_limits": limits}
+    if record.get("editorial_contract") == 2 or "reader_assessment_ref" in outcome:
+        reference = _regular_ref(newsroom, outcome.get("reader_assessment_ref"), "reader_assessment_ref")
+        assessment = _fields(_read_json(newsroom, reference, "reader assessment"), "reader_assessment",
+                             {"schema_version", "article", "intended_reader", *_READER_FIELDS})
+        if assessment["schema_version"] != 1:
+            raise EditorialValidationError("reader_assessment.schema_version must be 1")
+        for field in _READER_FIELDS:
+            _text(assessment[field], f"reader_assessment.{field}")
+        if (assessment.get("article") != _digest_ref(newsroom, article_ref)
+                or assessment.get("intended_reader") != article.get("intended_reader")
+                or reference != _reader_assessment_path(record)):
+            raise EditorialValidationError("reader assessment does not match the exact challenged article")
+        challenge["reader_assessment"] = _digest_ref(newsroom, reference)
     dossier_ref = _dossier(newsroom, record, story_id=prior["story_id"], commission=prior["commission"],
                            source_findings=prior["source_findings"], article_ref=article_ref,
                            challenge=challenge, dispositions=[], decision=None,
@@ -701,3 +781,31 @@ def apply_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) 
     newsroom = Path(newsroom)
     next_record = prepare_stage_outcome(newsroom, record, stage, outcome)
     return _write_record(newsroom, record, next_record)
+
+
+_READER_FIELDS = {"opening_understanding", "whole_story_understanding",
+                  "unanswered_questions", "detail_and_context"}
+
+
+def _reader_assessment_path(record: dict) -> str:
+    article_ref = record.get("article_ref")
+    if not isinstance(article_ref, str):
+        raise EditorialValidationError("reader assessment requires an article")
+    return f"stories/{_id(record.get('active_story'), 'story')}/reader-assessments/{Path(article_ref).name}"
+
+
+def save_reader_assessment(newsroom: Path, record: dict, supplied: Any) -> str:
+    """Retain the first reading before dossier/source examination in this challenge.
+
+    This binds the recorded judgment to immutable article bytes; reading order is
+    an editorial practice, not a claim that file access can prove comprehension.
+    """
+    if record.get("stage") != "challenging":
+        raise EditorialValidationError("reader assessment belongs to the challenge stage")
+    value = _fields(supplied, "reader_assessment", _READER_FIELDS)
+    article = _read_json(newsroom, record["article_ref"], "article")
+    document = {"schema_version": 1, "article": _digest_ref(newsroom, record["article_ref"]),
+                "intended_reader": _text(article.get("intended_reader"), "article.intended_reader"),
+                **{key: _text(value[key], f"reader_assessment.{key}") for key in value}}
+    path = Path(_reader_assessment_path(record))
+    return _immutable(newsroom, path.parent.as_posix(), path.name, document)

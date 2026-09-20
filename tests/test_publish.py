@@ -195,7 +195,8 @@ raise SystemExit(result.returncode)
         self.temporary.cleanup()
 
     def _selected_newsroom(self, *, title="A bounded observation", paragraph="The retained evidence is bounded.",
-                           public_url="https://example.invalid/source", source_object="published source"):
+                           public_url="https://example.invalid/source", source_object="published source",
+                           article_metadata=None):
         from gazette.editorial import write_article
         from gazette.records import create_newsroom, read_record, replace_record
 
@@ -219,7 +220,7 @@ raise SystemExit(result.returncode)
             "uncertainty": "The account is limited to retained evidence.",
             "disclosures": "Gazette is affiliated with the work it covers when that relationship is relevant.",
             "byline": "Gazette",
-        }, story_id="story")
+        } | (article_metadata or {}), story_id="story")
         dossier = self.newsroom / "stories" / "story" / "revisions" / "1.json"
         dossier.parent.mkdir(parents=True)
         dossier.write_text(json.dumps({
@@ -270,6 +271,43 @@ raise SystemExit(result.returncode)
 
     def _activate_count(self):
         return self.ssh_log.read_text().count("activate\n") if self.ssh_log.exists() else 0
+
+    def _record_verified_delivery(self, release_id="old-release", files=None, *, legacy=False):
+        """Install retained bytes plus a receipt, as a prior completed cycle would."""
+        from gazette.records import read_record, replace_record, write_immutable_json
+
+        files = {"index.html": b"old served homepage\n"} | (files or {
+            "stories/earlier/index.html": (
+                b'<!doctype html><h1>An earlier story</h1><p class="standfirst">Earlier context.</p>'
+            ),
+            "site.css": b"old stylesheet\n",
+        })
+        action_id = "action-old-release"
+        release = self.newsroom / "publications" / action_id / "release"
+        for name, content in files.items():
+            target = release / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        article_path = next((name for name in files if name.startswith("stories/") and name.endswith("/index.html")),
+                            "index.html")
+        manifest = json.dumps({
+            "release_id": release_id, "article": article_path,
+            "files": {name: hashlib.sha256(content).hexdigest() for name, content in files.items()},
+        }, sort_keys=True).encode("utf-8")
+        (release / "release.json").write_bytes(manifest)
+        self._activate_ops(release_id, files, "--expect-none")
+        receipt_ref = f"publications/{action_id}/receipt.json"
+        receipt = {"action_id": action_id, "target": {"current": release_id},
+                   "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                   "public": {"manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                              "article_sha256": hashlib.sha256(files[article_path]).hexdigest()}}
+        if not legacy:
+            receipt["release_id"] = release_id
+        write_immutable_json(self.newsroom, receipt_ref, receipt)
+        record = read_record(self.newsroom)
+        record.update({"delivery_ref": receipt_ref, "publication": None})
+        replace_record(self.newsroom, record, record["revision"])
+        return files
 
     def _supersede_after_preparation(self, outcome: str):
         from gazette.records import read_record, replace_record
@@ -389,16 +427,79 @@ raise SystemExit(result.returncode)
         with self.assertRaises(PublicationError):
             self._run(prepare_publication, self._config("https://gazette.example.invalid"))
 
+    def test_reader_rendering_uses_summary_links_numbered_citations_and_versioned_css(self):
+        from gazette.editorial import write_article
+        from gazette.publish import prepare_publication
+        from gazette.records import read_record, replace_record
+
+        self._selected_newsroom(article_metadata={"kind": "explainer", "intended_reader": "new contributors"})
+        record = read_record(self.newsroom)
+        prior = json.loads((self.newsroom / record["article_ref"]).read_text())
+        prior.pop("schema_version", None)
+        prior["paragraphs"][0]["citation_refs"] *= 2
+        article_ref = write_article(self.newsroom, prior, story_id="story")
+        dossier = self.newsroom / "stories" / "story" / "revisions" / "2.json"
+        dossier.write_text(json.dumps({"schema_version": 1, "story_id": "story", "revision": 2,
+                                       "article_ref": article_ref,
+                                       "decision": {"kind": "approve", "article_ref": article_ref}},
+                                      sort_keys=True), encoding="utf-8")
+        record.update({"article_ref": article_ref, "dossier_ref": str(dossier.relative_to(self.newsroom)),
+                       "editorial_outcome": {"kind": "approved", "article_ref": article_ref}})
+        replace_record(self.newsroom, record, record["revision"])
+        prepared = self._run(prepare_publication, self._config("https://gazette.example.invalid"))
+        home = (prepared["release_path"] / "index.html").read_text()
+        article = (prepared["release_path"] / "stories" / "story" / "index.html").read_text()
+        self.assertIn("Summary", home)
+        self.assertIn("Read full story", home)
+        self.assertIn("Public test newspaper", home)
+        self.assertIn('href="#citation-1"', article)
+        self.assertEqual(article.count('class="source"'), 1)
+        self.assertIn("<details><summary>Provenance</summary>", article)
+        self.assertIn("Explainer", article)
+        self.assertIn("For new contributors", article)
+        self.assertTrue(any(name.startswith("site-") and name.endswith(".css") for name in prepared["files"]))
+        css = next(prepared["release_path"] / name for name in prepared["files"] if name.startswith("site-"))
+        self.assertIn(":focus-visible", css.read_text())
+        self.assertIn("@media", css.read_text())
+
+    def test_delivered_release_is_carried_from_a_legacy_receipt_without_rewriting_old_bytes(self):
+        from gazette.publish import prepare_publication
+
+        self._selected_newsroom()
+        old = self._record_verified_delivery(legacy=True)
+        prepared = self._run(prepare_publication, self._config("https://gazette.example.invalid"))
+        for name, content in old.items():
+            if name == "index.html":
+                continue  # The homepage is deliberately rebuilt as the archive grows.
+            self.assertEqual((prepared["release_path"] / name).read_bytes(), content)
+        home = (prepared["release_path"] / "index.html").read_text()
+        self.assertIn("An earlier story", home)
+        self.assertIn("A bounded observation", home)
+        self.assertEqual(prepared["manifest"]["previous_release"], "old-release")
+
+    def test_preserved_story_collision_is_rejected_before_remote_inspection(self):
+        from gazette.publish import PublicationError, prepare_publication
+
+        self._selected_newsroom()
+        self._record_verified_delivery(files={
+            "stories/story/index.html": b'<h1>Different old story</h1><p class="standfirst">Old.</p>',
+            "site.css": b"old stylesheet\n",
+        })
+        with self.assertRaisesRegex(PublicationError, "collides"):
+            self._run(prepare_publication, self._config("https://gazette.example.invalid"))
+        self.assertEqual(self._activate_count(), 0)  # no remote publication attempt
+
     def test_partial_upload_preserves_previously_served_release(self):
         from gazette.publish import publish_selected
 
         self._selected_newsroom()
-        self._activate_ops("old-release", {"index.html": b"old served content\n"}, "--expect-none")
+        old = self._record_verified_delivery()
         environment = self.environment | {"GAZETTE_TEST_SSH_MODE": "truncate"}
         result = self._run(publish_selected, self._config("https://gazette.example.invalid"), environment=environment)
         self.assertEqual(result["status"], "pending")
         self.assertEqual((self.target / "current").resolve().name, "old-release")
-        self.assertEqual((self.target / "current" / "index.html").read_bytes(), b"old served content\n")
+        self.assertEqual((self.target / "current" / "stories" / "earlier" / "index.html").read_bytes(),
+                         old["stories/earlier/index.html"])
 
     def test_first_publication_to_empty_initialized_target_records_observed_receipt(self):
         from gazette.publish import publish_selected
@@ -415,11 +516,33 @@ raise SystemExit(result.returncode)
                 (result["release_path"] / "stories" / "story" / "index.html").read_bytes()).hexdigest())
             self.assertEqual(self._activate_count(), 1)
 
+    def test_repeat_delivered_release_does_not_rerender_after_styles_change(self):
+        from gazette.publish import publish_selected
+        with LocalHTTPS(self.target, self.root) as server:
+            self._selected_newsroom(public_url=server.url + "/source")
+            environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
+            first = self._run(publish_selected, self._config(server.url), environment=environment)
+            with patch("gazette.publish._render_article", side_effect=AssertionError("must reuse delivered bytes")):
+                repeated = self._run(publish_selected, self._config(server.url), environment=environment)
+            self.assertEqual(repeated["release_id"], first["release_id"])
+            self.assertEqual(self._activate_count(), 1)
+
+    def test_prior_manifest_must_match_verified_receipt(self):
+        from gazette.publish import prepare_publication, PublicationError
+        self._selected_newsroom()
+        self._record_verified_delivery()
+        manifest = self.newsroom / "publications/action-old-release/release/release.json"
+        value = json.loads(manifest.read_bytes())
+        value["unexpected"] = "changed manifest"
+        manifest.write_text(json.dumps(value))
+        with self.assertRaisesRegex(PublicationError, "receipt"):
+            self._run(prepare_publication, self._config("https://gazette.example.invalid"))
+
     def test_changed_predecessor_is_refused_without_switching(self):
         from gazette.publish import publish_selected
 
         self._selected_newsroom()
-        self._activate_ops("old-release", {"index.html": b"old\n"}, "--expect-none")
+        self._record_verified_delivery()
         forced = self._ops_release("unexpected-release", {"index.html": b"unexpected\n"})
         forced_path = self.root / "forced.tar"
         forced_path.write_bytes(forced)
@@ -517,8 +640,7 @@ publish_selected(config)
             holder.stdout.close()
 
     def test_unexpected_target_release_stays_blocked_and_unresolved(self):
-        from gazette.publish import prepare_publication, publish_selected
-        from gazette.records import read_record
+        from gazette.publish import PublicationError, prepare_publication, publish_selected
 
         with LocalHTTPS(self.target, self.root) as server:
             self._selected_newsroom(public_url=server.url + "/source")
@@ -527,9 +649,8 @@ publish_selected(config)
             self._activate_ops(prepared["release_id"], {
                 "index.html": b"wrong release\n",
             }, "--expect-none")
-            result = self._run(publish_selected, self._config(server.url), environment=environment)
-            self.assertEqual(result["status"], "blocked", result)
-            self.assertEqual(read_record(self.newsroom)["publication"]["status"], "blocked")
+            with self.assertRaisesRegex(PublicationError, "empty verified target"):
+                self._run(publish_selected, self._config(server.url), environment=environment)
 
     def test_local_preview_serves_exact_selected_bytes_and_validated_source_links(self):
         from gazette.publish import prepare_publication
@@ -546,7 +667,7 @@ publish_selected(config)
                 self.assertEqual(hashlib.sha256(selected).hexdigest(), prepared["article_sha256"])
                 links = _Links()
                 links.feed(page.decode("utf-8"))
-                self.assertEqual(links.hrefs[-1:], [source.url + "/source"])
+                self.assertIn(source.url + "/source", links.hrefs)
                 context = ssl.create_default_context(cafile=str(source.certificate))
                 self.assertEqual(urlopen(source.url + "/source", timeout=5, context=context).read(), b"public source\n")
 
