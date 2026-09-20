@@ -92,6 +92,40 @@ publish_operation = "{self.root / 'publish'}"
         for response in activity["issues"]["responses"]:
             self.assertTrue((self.newsroom / response["evidence_ref"]).is_file())
 
+    def test_listing_count_mismatch_is_an_activity_gap(self):
+        item = listing(RID, self.head) | {"issues": {"open": 1, "closed": 4}}
+        with SeedFixture(self.git_root, pages=[[item]],
+                         activity_pages={"issues": [[{"id": "only-open"}]]}) as seed:
+            result = self.cycle(self.config(seed.url))
+        self.assertEqual(result.returncode, 4, result.stderr)
+        manifest = self.manifest()
+        self.assertFalse(manifest["repositories"][RID]["public_activity"]["issues"]["complete"])
+        gap = next(g for g in manifest['coverage_gaps'] if g['kind'] == 'public_activity_count_mismatch')
+        self.assertEqual((gap['listed_count'], gap['returned_count']), (5, 1))
+        self.assertTrue((self.newsroom / gap['listing_evidence_ref']).is_file())
+
+    def test_repeat_fetch_ignores_conflicting_legacy_tracking_refmap(self):
+        from gazette.config import load_config
+        from gazette.observe import _fetch
+        from gazette.records import create_newsroom
+        create_newsroom(self.newsroom)
+        with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
+            config = load_config(self.config(seed.url))
+            source = self.newsroom / 'sources' / RID
+            subprocess.run(['git', 'init', '--bare', str(source)], check=True, capture_output=True)
+            subprocess.run(['git', '-C', str(source), 'remote', 'add', 'origin', seed.url + '/' + RID + '.git'], check=True)
+            # Recreate a source collected by the prior named-remote fetch.
+            subprocess.run(['git', '-C', str(source), 'fetch', 'origin', '+refs/*:refs/*'], check=True, capture_output=True)
+            work = self.git_root / 'work'
+            (work / 'README.md').write_text('changed source\n')
+            subprocess.run(['git', '-C', str(work), 'commit', '-am', 'changed'], check=True, capture_output=True)
+            remote = self.git_root / (RID + '.git')
+            subprocess.run(['git', '-C', str(work), 'push', str(remote), 'HEAD'], check=True, capture_output=True)
+            subprocess.run(['git', '--git-dir', str(remote), 'update-server-info'], check=True)
+            result = _fetch(config, self.newsroom, RID, [])
+            self.assertEqual(result['outcome'], 'fetched', result)
+            self.assertTrue(result['delivered_heads'])
+
     def test_head_observation_retains_listing_response_capture(self):
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
             result = self.cycle(self.config(seed.url))

@@ -13,19 +13,20 @@ Build the autonomous newspaper described in the
 journalism through small implementation slices. The design body remains unchanged
 by this selection.
 
-**Current stage:** GAZ-2 implementation, authorized by the supplied fresh-context
-plan on 2026-09-20. GAZ-1 remains accepted with its first public story and all
-historical evidence preserved below.
+**Current stage:** GAZ-2 complete. The single continued trial autonomously selected,
+reported, challenged, approved and delivered a complete explainer. Independent
+reviews accept the implementation and post-trial repairs; all 110 tests pass.
+GAZ-1's acceptance, original newsroom and public article remain intact.
 
-**Current assignment:** Implement fresh editorial selection and a complete next
-story, verify and independently review the implementation, then run exactly one
-continued newsroom cycle against the actual public sources. Publish only its
-approved exact revision; retain a supported hold without retries. Review the
-result first as readers and save feedback before selecting another round.
+**Completed assignment:** Fresh selection, complete-story reporting and challenge,
+safe continuation, readable preserved publication, one live cycle, exact delivery
+verification, and reader-first/process feedback are recorded in the
+[GAZ-2 trial record](superpowers/evidence/GAZ-2-public-trial.md).
 
-**Next action:** run the one authorized continued GAZ-2 cycle using the reviewed,
-verified implementation, then verify its disposition/delivery and record reader-first
-feedback. No later reporting round is selected.
+**Next action:** publisher review of the story and saved feedback before selecting
+another development unit or reporting round. None is selected. Read-only status:
+`python3 -m gazette inspect --config /var/lib/orca/.local/state/gazette-trials/20260920-2/gazette.toml --cycle 20260920-2`.
+
 
 **Source integration.** Accepted runtime changes are folded into the rebuilt
 six-commit MIT history, preserving the reviewed final tree and each intermediate
@@ -143,7 +144,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
-| GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Implementation in progress; live trial not started. |
+| GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Complete: independent implementation/repair acceptance, 110 passing tests, one approved and verified public story, reader feedback recorded. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
 
 ## GAZ-1: the first autonomous story
@@ -474,3 +475,65 @@ The combined reports and source manifests are retained at
 `/var/lib/orca/.local/state/gazette-dispatch/gaz2-repair-review-evidence/` and copied
 into the second trial's evidence root. `git diff --check` passes. This accepts the
 implementation for the one trial, not the resulting journalism in advance.
+
+**Single trial in progress.** At 2026-09-20 17:59 UTC the coordinator launched
+cycle `20260920-2` once, continuing the settled GAZ-1 newsroom. Source is pinned
+at `07e9f1045136d55048d0e8771cccfdf49973da74`; its bundle, tar and per-file hashes,
+practices, reviews and tests are independently retained in the trial root.
+Coordinator process session 95540 owns the execution; do not launch another cycle.
+The fresh observation is `baselines/cd5b437d5f0ae4318a89eb83bb6e3a6f95ddf06cd4efbf87d90f44cf78b271ff.json`;
+full comparison is independently saved as `source-baseline-differences.json`.
+Membership is unchanged, Gazette's public head changed from bfa9a36 to 7552b01,
+and Commons remains at 724e54d. The earlier observation lacks issue/patch captures,
+so current public activity cannot establish interval change or inactivity.
+
+The trial exposed two retrieval defects, retained as honest baseline gaps rather
+than silently repaired inputs. Continuation's file-only copy omits empty directories
+required to recognize packed bare Git repositories (Commons loses `refs/`). The
+preexisting named-remote fetch combines pruning a tracking ref with updating it;
+a second fetch reproduces the conflict, while fetching the explicit URL succeeds.
+Read-only real-source diagnosis and isolated reproduction are saved as
+`source-retrieval-diagnostic.json` and `fetch-refspec-reproduction.json` in the trial
+root. Let the one editorial cycle decide against its evidence. First record the
+reader review and process feedback; then repair these concrete implementation
+failures with independent assessment and focused verification, without another
+live reporting round or rewriting the pinned trial evidence.
+
+**Trial delivered and reviewed.** The [full GAZ-2 trial record](superpowers/evidence/GAZ-2-public-trial.md)
+links the public explainer and reader/process review. Four editorial invocations
+ran once and approved article `eb3cc4de` unchanged. Release `release-4db8c4c5ef90a56f3b157731f5be9d5bc5cb3bf5b96d6acad1c995299ddf28d7`
+is delivered. Independent HTTPS readback matches all six release files; all 21
+source links resolve with a browser request identity; 1280/390/320-pixel rendering,
+expanded provenance and keyboard navigation pass. A completed-cycle repeat retains
+the identical record and four invocations. The earlier page/assets and all 228
+original newsroom files are unchanged. Full newsroom tar, file manifest, source
+bundle/tar, practices, Run/editorial records and delivery evidence are retained
+outside Git in the second trial root.
+
+**Feedback before repairs.** The story is a defensible foundational explainer
+that gives unfamiliar developers a useful distinction among claim support,
+exact-version scrutiny and delivery evidence. It supplies a complete account and
+earns its technical detail, though the headline and voice remain audit-like and
+the timing/reader-stakes case could be sharper. Selection weighed actual changed
+materials and uncovered context against other leads; challenge and editing
+sustained both facts and choice. The review is not a blinded comprehension study
+or evidence of routine news judgment across a larger territory.
+
+The trial's empty-directory copy and fetch-refmap failures, plus an activity-count
+contradiction noticed by selection, were reproduced locally. Repairs preserve and
+verify empty archive directories, fetch the configured URL without the conflicting
+remote refmap, and mark count mismatches as explicit gaps. All **110 tests pass**;
+47 focused checks pass. Covering independent review is pending. These repairs do
+not rewrite the pinned trial baseline/runtime or establish a second live trial.
+
+**Final acceptance checkpoint.** The covering post-trial assessment at
+`/var/lib/orca/.local/state/gazette-dispatch/gaz2-post-trial-review-evidence/REPORT.md`
+accepts all three localized collection repairs with no blockers and independently
+passes 47 fixture checks. Combined with the earlier whole-result/B1 reviews, it
+covers the final implementation. The coordinator's final suite passes 110 tests.
+Representative source links also render their pinned README/protocol content in
+Chromium, beyond the 21-link HTTP check. Trial inputs and article bytes remain
+unchanged; the repaired collector is verified through fixtures, not a second live
+cycle. Code/practices, full newsroom, source objects, four-stage editorial history,
+reviews, delivery and reader feedback remain independently recoverable outside Git.
+No further reporting or deferred product work was selected.

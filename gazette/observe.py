@@ -82,11 +82,14 @@ def _listing_heads(item: dict) -> dict[str, str]:
 def _fetch(config: Config, newsroom: Path, rid: str, heads: list[dict]) -> dict:
     source = newsroom / "sources" / rid
     source.parent.mkdir(exist_ok=True)
+    url = config.seed_url + "/" + quote(rid, safe=":") + ".git"
     try:
         if not source.exists():
             subprocess.run(["git", "init", "--bare", str(source)], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(source), "remote", "add", "origin", config.seed_url + "/" + quote(rid, safe=":") + ".git"], check=True, capture_output=True)
-        subprocess.run(["git", "-C", str(source), "fetch", "--prune", "origin", "+refs/*:refs/*"], check=True, text=True, capture_output=True)
+            subprocess.run(["git", "-C", str(source), "remote", "add", "origin", url], check=True, capture_output=True)
+        # A named remote applies its tracking refmap in addition to this mirror
+        # refspec, causing prune/update conflicts on subsequent observations.
+        subprocess.run(["git", "-C", str(source), "fetch", "--prune", url, "+refs/*:refs/*"], check=True, text=True, capture_output=True)
     except subprocess.CalledProcessError as exc:
         return {"outcome": "failed", "error": (exc.stderr or exc.stdout or "git fetch failed").strip()}
     try:
@@ -183,6 +186,7 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
             pages = []
             page = 0
             complete = False
+            returned_count = 0
             while True:
                 path = f"/api/v1/repos/{quote(rid, safe=':')}/{kind}?state=all&perPage=100&page={page}"
                 try:
@@ -191,6 +195,7 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
                     pages.append(response)
                     if not isinstance(items, list):
                         raise ObservationError("activity listing was not an array", path=path)
+                    returned_count += len(items)
                     if len(items) < 100:
                         complete = True
                         break
@@ -201,7 +206,21 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
                     gaps.append({"kind": "public_activity_unavailable", "rid": rid,
                                  "activity": kind, "path": path, "error": str(exc)})
                     break
-            activity[kind] = {"complete": complete, "responses": pages}
+            # A short final page proves only pagination ended. A contradictory
+            # repository count leaves coverage uncertain (including when a seed
+            # ignores the requested state filter). Capture timing may also differ.
+            for item, listing_response in listings:
+                counts = item.get(kind)
+                if (item.get("rid") == rid and isinstance(counts, dict) and counts
+                        and all(type(count) is int and count >= 0 for count in counts.values())):
+                    listed_count = sum(counts.values())
+                    if complete and listed_count != returned_count:
+                        complete = False
+                        gaps.append({"kind": "public_activity_count_mismatch", "rid": rid,
+                                     "activity": kind, "listed_count": listed_count,
+                                     "returned_count": returned_count,
+                                     "listing_evidence_ref": listing_response["evidence_ref"]})
+            activity[kind] = {"complete": complete, "responses": pages, "returned_count": returned_count}
         repository["public_activity"] = activity
     ended = _now()
     manifest = {"schema_version": 1, "usable": True, "collection_started_at": started, "collection_ended_at": ended,

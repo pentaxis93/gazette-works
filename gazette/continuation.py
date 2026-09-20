@@ -44,6 +44,12 @@ def _regular_files(root: Path) -> Iterator[Path]:
 
 def _copy_tree(source: Path, destination: Path) -> list[dict[str, str]]:
     """Copy bytes independently and return a manifest suitable for verification."""
+    destination.mkdir(parents=True, exist_ok=True)
+    for directory in source.rglob("*"):
+        if directory.is_symlink():
+            raise ContinuationError(f"retained newsroom artifact is a symlink: {directory}")
+        if directory.is_dir():
+            (destination / directory.relative_to(source)).mkdir(parents=True, exist_ok=True)
     manifest = []
     for path in _regular_files(source):
         relative = path.relative_to(source)
@@ -66,8 +72,12 @@ def _copy_retained_artifacts(source: Path, destination: Path) -> list[dict[str, 
             continue
         if entry.is_symlink():
             raise ContinuationError(f"retained newsroom artifact is a symlink: {entry.name}")
-        files = _regular_files(entry) if entry.is_dir() else iter((entry,))
-        for path in files:
+        if entry.is_dir():
+            copied = _copy_tree(entry, destination / entry.name)
+            manifest.extend({"ref": f"{entry.name}/{item['ref']}", "sha256": item["sha256"]}
+                            for item in copied)
+            continue
+        for path in (entry,):
             relative = path.relative_to(source)
             target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -201,6 +211,12 @@ def _existing_repeat(destination: Path, source: Path, cycle_id: str) -> dict | N
                   for p in _regular_files(archive) if p != manifest_path}
         if actual != expected or actual.get("record.json") != continuation["source_record_sha256"]:
             raise ContinuationError("continuation archive does not match its completion manifest")
+        # Earlier file-only manifests remain inspectable. New imports also bind
+        # empty directories, which Git needs even when all refs are packed.
+        if "archive_directories" in manifest:
+            directories = sorted(p.relative_to(archive).as_posix() for p in archive.rglob("*") if p.is_dir())
+            if directories != manifest["archive_directories"]:
+                raise ContinuationError("continuation archive directories do not match its manifest")
         return record
     except (RecordConflict, OSError, ValueError, KeyError, TypeError) as exc:
         raise ContinuationError(f"cannot verify completed continuation: {exc}") from exc
@@ -280,6 +296,8 @@ def continue_newsroom(config, source_newsroom: Path, cycle_id: str) -> dict:
             manifest = {"schema_version": 1, "source": str(source),
                         "source_record_sha256": source_digest, "archive_record_ref": archive_ref,
                         "retained_artifacts": copied,
+                        "archive_directories": sorted(p.relative_to(temporary / "history" / archive_id).as_posix()
+                                                      for p in (temporary / "history" / archive_id).rglob("*") if p.is_dir()),
                         "archive_files": {p.relative_to(temporary / "history" / archive_id).as_posix(): _sha256(p)
                                           for p in _regular_files(temporary / "history" / archive_id)}}
             write_immutable_json(temporary, manifest_ref, manifest)

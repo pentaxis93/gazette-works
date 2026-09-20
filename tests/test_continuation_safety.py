@@ -1,6 +1,8 @@
 """Continuation must preserve evidence while discarding execution authority."""
 import hashlib
 import json
+import subprocess
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 import unittest
@@ -41,6 +43,23 @@ class ContinuationSafetyTests(unittest.TestCase):
             with self.assertRaises((LockBusy,ContinuationError)):
                 continue_newsroom(self.config,self.source,'new-cycle')
         self.assertFalse(self.destination.exists())
+
+    def test_empty_git_directories_and_objects_survive_independent_import(self):
+        original = self.source / 'sources/empty-refs'
+        subprocess.run(['git', 'init', '--bare', str(original)], check=True, capture_output=True)
+        blob = subprocess.run(['git', '--git-dir', str(original), 'hash-object', '-w', '--stdin'],
+                              input=b'retained object', check=True, capture_output=True).stdout.decode().strip()
+        first = continue_newsroom(self.config, self.source, 'new-cycle')
+        archive = (self.destination / first['continuation']['archive_ref']).parent
+        for base in (self.destination, archive):
+            copied = base / 'sources/empty-refs'
+            self.assertTrue((copied / 'refs').is_dir())
+            result = subprocess.run(['git', '--git-dir', str(copied), 'cat-file', 'blob', blob],
+                                    check=True, capture_output=True)
+            self.assertEqual(result.stdout, b'retained object')
+        shutil.rmtree(archive / 'sources/empty-refs/refs')
+        with self.assertRaises(ContinuationError):
+            continue_newsroom(self.config, self.source, 'new-cycle')
 
     def test_complete_import_repeats_without_source(self):
         first=continue_newsroom(self.config,self.source,'new-cycle')
