@@ -13,20 +13,151 @@ Build the autonomous newspaper described in the
 journalism through small implementation slices. The design body remains unchanged
 by this selection.
 
-**Current stage:** **GAZ-1 planning complete; ready for implementation.** The
-[implementation plan](superpowers/plans/2026-09-19-GAZ-1-first-story.md) preserves
-the selected outcome and has independent approach assessment. No Gazette
-implementation, identity provisioning, integration or publication is established.
-This was standalone planning; no managed objective Run was started.
+**Current stage:** **GAZ-1 accepted; first public story delivered and ready for reader review.** Source capture, editorial
+coordination and static publication are implemented in the rebuilt MIT-licensed
+public repository `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`, observed at `bfa9a36`.
+Earlier assessments led to repairs; the historical checkpoint below retains their
+provenance. Gazette’s dedicated identity/node and public HTTPS hosting are now live; the
+first real editorial cycle approved and delivered [Why agreement can leave a
+history unselected](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html).
 
-**Next action:** `$orchestrate GAZ-1` in Codex or `/orchestrate GAZ-1` in Claude,
-starting with the explicit Gazette configuration and retained source baseline.
-Host/DNS changes and public delivery remain later authorized work, after the
-concrete implementation and operations contribution are reviewable.
+**Current assignment — 2026-09-20:** The supplied public-test-newspaper plan
+authorizes completing Gazette's own Babbie container/profile/node and the prepared
+Ops hosting contribution, DNS/HTTPS and one autonomous public reporting trial.
+Keep `cycle`/`inspect`; label rendered pages as a test publication. Preserve every
+trial's baseline, software and practices, article, challenge, disposition and
+release independently of rewritten history. Review the first result with the
+publisher before selecting another development round; edition composition remains
+a separate later unit. Existing MIT/history and identity decisions carry forward.
+
+**Next action:** review [the first story](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html)
+with the publisher, first as readers and then against its editorial evidence.
+Do not choose another development/reporting round before that feedback. The
+[final independent assessment](superpowers/evidence/GAZ-1-final-public-trial-review.md)
+accepted candidate `fc7830b` and found GAZ-1 satisfied, with no blocking defect.
+It records three nonblocking review topics: citation-heavy reading and mobile
+overflow, unexplained terminology, and deeper reporting through actual evaluator
+execution if that question is selected. **D-6 resolved:** consider a separate
+public publication repository, with Gazette as sole delegate, **after the
+first-story review**. Editions remain a later separately selected unit.
+
+**Source integration.** Accepted runtime changes are folded into the rebuilt
+six-commit MIT history, preserving the reviewed final tree and each intermediate
+change’s meaning. The cited `bfa9a36` baseline remains publicly reachable through
+`gazette-trial-20260920-1-source`. Exact old/new commit mapping, tree equivalence,
+remote main/tag readbacks and post-publication source-link verification are retained
+in the trial’s `history-equivalence.json` and final integration artifacts. The
+legacy main checkout has unrelated uncommitted work and was left untouched.
+
+**Trial preparation evidence.** [Full public trial record](superpowers/evidence/GAZ-1-public-trial.md). The corrected remote names the new public RID.
+Rendering labels the home and article pages as a public test newspaper.
+Runtime `b06b8bc` passes 73 tests; the independent final assessment also ran seven
+focused checks successfully. The hosting assessment found and reviewed the
+fixed-root SSH command and release-directory permission repairs; its remaining
+SELinux key-label recommendation is implemented in Ops `1e6a525`, with 26 installer
+tests passing. [Hosting assessment](superpowers/evidence/GAZ-1-hosting-public-trial-review.md).
+The unsupported-claim exercise ran real challenge and editing against a synthetic
+fixture in `/var/lib/orca/.local/state/gazette-trials/20260920-adverse`: four material
+findings led to a retained hold, with publication disabled. This is adverse-case
+evidence, not a public story. Full trial artifacts and Git bundles are retained
+outside rewritten source history under `/var/lib/orca/.local/state/gazette-trials/`.
+
+**Hosting checkpoint.** Ops `ea2060d` is installed as tooling version
+`97281673a371a1713ecc`. Initial installation failed because sysusers scanned
+unrelated FCOS declarations; compensation restored the prior tools/configuration.
+The scoped declaration repair passed independent review and 26 installer tests.
+A pre-existing `/boot` capacity health failure also prevented installation. The
+publisher explicitly authorized removing the inactive `44.20260817.3.2` rollback
+deployment; the running `44.20260829.3.1` remains unchanged, `/boot` fell from 92%
+to 48%, and health passed without a reboot. The retry installed Gazette’s account,
+Caddy site, confined operation and SELinux rules. Subscription bytes remained
+unchanged. Account database comparisons with their pre-install backups show only
+the intended Gazette additions, no unrelated changed or removed entries.
+
+**Identity checkpoint.** Babbie Ops `d733d03697ea272105edd886e07791bf9d8042f1`
+is integrated and published. Its assessed recipe created Gazette’s own key and
+started `gazette-node.service`, using immutable image
+`sha256:677eafcdffa53494564eea126f5e8c395be5df99336d36428ed647983e60e4c4`.
+The node listens on port 8777 and has connected public peers. Its DID is
+`did:key:z6MkwJbwfkGRArQzVQEVdfYdAGRc7fg3DYqPMuSb76hTxux9`; its only mount is
+its dedicated private profile. The operator projection contains exactly
+`config.json` and `keys/radicle.pub`, and reports the same DID and Gazette alias.
+Boot activation is configured; a reboot was not performed.
+[Identity assessment](superpowers/evidence/GAZ-1-identity-public-trial-review.md).
+
+### Previous completed advance
+Invocation: wm5-20260920T114039Z-b7b9
+Checkpoint: wm5-20260920T114039Z-b7b9-01
+Predecessor: wm5-20260920T110748Z-8ca5-01
+Phase: returned
+Workspace/body: /var/home/core/src/.orca-worktrees/weforge-gazette/gazette2 / GAZ-1
+Objective context: unchanged accepted design and GAZ-1 selection. The publisher
+  additionally directed that the rebuilt implementation replace the superseded
+  Gazette, that the Radicle configuration match the other public repositories,
+  and that the contribution be reshaped before publication.
+Assignment: publish the rebuilt implementation and reshape it; exclude the daily
+  newspaper capabilities that remain deferred.
+Observation: Gazette is published as a **new** Radicle repository,
+  `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`, public, delegate babbie alone, threshold 1,
+  default branch `main`. It is discoverable on the public network and is **not**
+  yet carried by `seed.weforge.build`, which runs an explicit allow policy naming
+  Commons alone. The superseded repository `rad:z4EJvKH61Wd77kD71fzmkM5SfM1x2` is
+  abandoned; it was private and never seeded, so its identifier had no public
+  value. Its 25 issues and 8 patches, all artifacts of the superseded
+  implementation, were deleted before that repository was set aside; their titles
+  are retained outside this repository with the dispatch evidence.
+  A fresh repository was necessary rather than a replacement of the old one.
+  Radicle refused to move the canonical branch onto the rebuilt history because
+  the two share no ancestor, and refused to rescind the second delegate because a
+  delegate removal needs quorum, which one of two delegates cannot supply. That
+  second delegate is the publisher's own `mani` identity on a separate host this
+  workspace cannot reach.
+  The contribution was then reshaped. Reader-facing documentation lost internal
+  planning vocabulary it did not define, and gained an explicit account of what
+  the system has and has not done, so a reader arriving at a public repository is
+  not left to infer that no newspaper has been published. An untracked residue
+  file describing the abandoned repository's deleted issues was moved out of the
+  tree. The history was reconstructed from a session log of implement-then-repair
+  commits into commits that each explain one independently understandable change,
+  preserving the reshaped tree exactly.
+  The repository is now in its intended shape: MIT licensed, three delegates
+  (babbie, mani and oreb) at threshold 1 matching the other public repositories,
+  and carried by `seed.weforge.build`, whose allow policy was extended through the
+  documented `apply-subscriptions` procedure after a read-only check confirmed the
+  change added only this repository and left Commons untouched. The seed's own
+  `.git` endpoint serves `main` at the licensed revision, so Gazette's collector
+  can observe it exactly as it observes Commons.
+  Branch `main` carries 72 passing tests. No live delivery has occurred, Gazette's
+  identity is not provisioned, and GAZ-1 remains unaccepted.
+Execution observations: the publication happened before the publisher's reshape
+  instruction arrived, so the unreshaped history reached two public nodes. The
+  publisher decided to leave the repository public and push the reshaped result,
+  and separately authorized rewriting that published history. No conflicting
+  coordinator handle is known.
+Decisions: **D-3 resolved.** The launch became reportable by publishing the
+  rebuilt implementation rather than by authorizing private material as evidence.
+  **D-4 resolved, Radicle configuration.** `mani` and `oreb` are restored as
+  delegates at threshold 1, matching Commons. No acceptance from either was
+  required: with `babbie` the only delegate, one signature met the threshold. The
+  earlier refusal was specific to *removing* a delegate, which needs quorum among
+  the existing set.
+  **D-5 resolved, licence.** MIT, folded into the first commit so every revision
+  carries it, and declared in `pyproject.toml`. The copyright holder is recorded
+  as WeForge; change it if a different entity should hold it.
+Continuation: the repository is ready for a reporting run. Run a cycle against
+  the two-repository territory to test whether the orientation duty actually
+  changes the writing, then commission the plan's final assessment boundary on an
+  actual article, its adverse case and a delivered readback. Gazette's own
+  identity and the newspaper's public address remain unprovisioned and are
+  prerequisites of a delivered story, not of a reporting run. Reason: the recorded
+  endpoint is still reviewable implementation, and acceptance needs a published
+  story. Evidence: this record, the reshaped history on `main`, and the dispatch
+  artifacts under `/var/lib/orca/.local/state/gazette-dispatch/`.
+Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
-| GAZ-1 | A reader can read one sourced story that Gazette autonomously selected, investigated, challenged, and published from the observed Commons material. | Seed/Commons access verified; exact delivered Run pin selected; dedicated Gazette profile and Caddy destination setup planned. | Plan ready; implementation incomplete. |
+| GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
 
 ## GAZ-1: the first autonomous story
 

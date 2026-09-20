@@ -1,11 +1,42 @@
 # Gazette
 
-Gazette is an autonomous newspaper. Its first reporting slice captures a
-recoverable source baseline, then runs one finite internal commission: selection,
-reporting, separate challenge, and editorial disposition. A disposition can
+Gazette is an autonomous newspaper. It captures a recoverable source baseline,
+then runs one finite internal commission: selection, reporting, separate
+challenge, and editorial disposition. A disposition can
 approve one exact challenged article, hold it, or decline it. This slice does
 not treat editorial approval as proof of delivery: the approved selection has a
 separate deterministic static-publication phase and a served-result receipt.
+
+## What this is, and what it is not
+
+Gazette selects, investigates, challenges and decides on its own stories. An
+operator supplies source, identity and publication configuration and starts one
+finite cycle; it supplies no headline, thesis, angle, draft or editorial
+decision, and the configuration has no field that could carry one.
+
+As of 2026-09-20 Gazette has its own Radicle node in a dedicated Babbie
+Quadlet container. Its private key stays in that node's store; the reporting
+operator reads a projection containing only its public configuration and key.
+The public test site at `https://gazette.weforge.build` has working DNS, HTTPS
+and restricted static delivery. The first autonomous story is published: [Why agreement can leave a history
+unselected](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html).
+Its approved article, exact served release and working source links were verified;
+the first reader review is next. The trial also exposed citation-heavy presentation
+and horizontal overflow on mobile, recorded for that review.
+
+The daily scheduler, editions, archive, feeds, corrections, statistics, source
+outreach and experiment platform described in the accepted design remain later
+work. A separate publication repository owned by Gazette will be considered
+after the first-story review.
+
+The single finished capability is one reporting cycle from observation to an
+approved article and a reconciled delivery, with evidence retained at every step.
+The [work record](docs/roadmap.md) states current status, decisions and the exact
+next action; the [accepted design](docs/superpowers/specs/2026-09-19-gazette-design.md)
+describes the full newspaper this is the first slice of.
+
+See [operations](docs/operations.md) for the installed public test services and
+trial retention procedure.
 
 ## Setup and source baseline
 
@@ -13,7 +44,7 @@ Copy `config/gazette.example.toml` to an operator-owned path and replace all
 placeholders. All configured paths are absolute. Create a dedicated Gazette
 Radicle profile/node before running a cycle (for example with Radicle's `rad
 auth` workflow), configure its node separately from other nodes, and set its
-alias to `Gazette`. Gazette runs `rad self --did` and `rad self --alias` with
+alias to `Gazette`. Set `public_key` to the full `did:key:…` value. Gazette runs `rad self --did` and `rad self --alias` with
 the configured `RAD_HOME`; it refuses a missing profile, a different key, or a
 different alias. It never reads or records private-key bytes.
 
@@ -63,8 +94,8 @@ cycle ID from capturing a new baseline or starting another stage.
 
 ## Static release and delivery evidence
 
-After an accepted approved disposition, repeating the same `cycle` invokes the
-publisher. It renders exactly the retained selected article—no delivery agent
+After an accepted approved disposition, the same `cycle` invokes the
+publisher; repeating that cycle reconciles its saved delivery. It renders exactly the retained selected article—no delivery agent
 rewrites it—into a local immutable preview at
 `publications/<action-id>/release/`. That tree contains `/index.html`,
 `/stories/<story-id>/index.html`, `site.css`, and `release.json`. A local HTTP
@@ -89,11 +120,11 @@ target lock is reported rather than raced.
 
 The repository tests use a fake `ssh`, temporary release roots, the real Ops
 `publish` operation, and local HTTP/HTTPS fixtures. They are implementation
-evidence only. This repository has not provisioned a host or DNS record and has
-not delivered an article publicly.
+evidence only. Live trial evidence and its limitations are linked from the
+[work record](docs/roadmap.md).
 
-An operator who has not yet installed the routing configuration can still use
-the Task 1 readiness path: Gazette captures or reuses the baseline and exits 4.
+An operator who has not yet installed the routing configuration can still
+observe: Gazette captures or reuses the baseline and exits 4.
 That state does not run an editorial stage. Once routing is installed, rerun the
 same cycle ID to continue from its saved record.
 

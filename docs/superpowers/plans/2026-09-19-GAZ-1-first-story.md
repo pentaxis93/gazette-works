@@ -1,8 +1,12 @@
 # GAZ-1: the first autonomous story — implementation plan
 
-Status: ready for implementation. Independent approach assessment and correction
-verification accepted this plan; [evidence and limits](../evidence/GAZ-1-planning.md).
-Implementation has not begun.
+Status: Tasks 1–3 implemented in the rebuilt public source at `bfa9a36`.
+Task 4’s identity and hosting are deployed; the first autonomous story is publicly
+delivered and repeat recognition verified. Final independent assessment accepts
+GAZ-1; return for first-story reader review before another round. The publisher’s 2026-09-20 public trial assignment now
+authorizes the previously deferred dedicated Babbie identity, hosting, DNS/HTTPS
+and real reporting delivery; see the [current record](../../roadmap.md).
+Historical planning evidence and decisions below remain dated context.
 
 **Goal:** A reader can retrieve one sourced story Gazette selected, investigated,
 challenged, and published from the observed Commons material without an operator
@@ -83,13 +87,31 @@ Local unpublished repositories and operational credentials are not reporting inp
 Require an explicit Gazette `RAD_HOME` and expected public key, with alias
 `Gazette`; never fall back to the current `babbie` profile. The publisher explicitly
 selected a **new dedicated Gazette profile/node** during planning on 2026-09-19.
-Prepare it as part of Task 1 under the execution account's Gazette state directory.
-A single finite
-cycle can run on the configured operator host; deploying agent automation to Gylf
-is unnecessary for this outcome. Do not copy another institution's keys or expose
-private profile files in evidence or the website. Node listen configuration must
-avoid the existing node's port. Record the chosen host, profile, public key and
-Radicle version before the live cycle; profile setup is not yet performed.
+Do not copy another institution's keys or expose private profile files in evidence
+or the website. Node listen configuration must avoid the existing node's port.
+Record the chosen host, profile, public key and Radicle version before the live
+cycle; profile setup is not yet performed.
+
+**Superseded 2026-09-20 by publisher decision.** This plan originally directed
+preparing that profile in Task 1 "under the execution account's Gazette state
+directory", on the reasoning that one finite cycle can run on the configured
+operator host. Inspection of the actual topology showed what that location means:
+the execution account is the `orca-controller` podman quadlet on the Babbie FCOS
+host, whose `RAD_HOME` is a bind mount of the host's `babbie` profile and whose
+state lives in the orca controller's own volume. Creating Gazette's permanent
+public identity there would place it inside the development harness's container,
+beside the very profile it must be separate from, and couple it to that harness's
+lifecycle. The publisher decided instead that Gazette's identity is established as
+its **own Babbie quadlet container with its own node and `RAD_HOME`**, following
+the existing `recipes/*/quadlets` pattern, consistent with the accepted design's
+statement that Gazette operates its own Radicle node. At that checkpoint the container was deferred as a prerequisite of the live
+cycle. The publisher’s subsequent public-trial assignment now includes its
+provisioning within GAZ-1’s remaining operational prerequisites. In
+GAZ-1 the identity performs no Radicle work at all: publication is static files
+delivered over SSH with no announcement or peer activity, so the identity is only
+verified at startup and recorded for the byline and disclosure. Provisioning was
+therefore deferred at that checkpoint rather than performed in the wrong place;
+it now proceeds in the dedicated Babbie container under the current assignment.
 
 ### Run dependency and domain boundary
 
@@ -295,17 +317,17 @@ Paths below define responsibilities; internal function/class names are revisable
 `tests/test_observe.py`, `tests/test_records.py`, `config/gazette.example.toml`,
 and the setup/source sections of `README.md`.
 
-- [ ] Implement explicit configuration and the isolated newsroom checkout; verify
+- [x] Implement explicit configuration and the isolated newsroom checkout; verify
   the Gazette alias/key and selected Run distribution. Document dedicated profile
   creation/node setup without printing keys or making it implicit in reporting.
-- [ ] Implement immutable evidence capture, a timestamped baseline, stable IDs,
+- [x] Implement immutable evidence capture, a timestamped baseline, stable IDs,
   revision replacement, single root record and the command lock. Fetch exact published Git objects;
   preserve partial inventory/retrieval results and historical dates distinctly.
-- [ ] Use `unittest`, temporary directories and a small local HTTP fixture to test
+- [x] Use `unittest`, temporary directories and a small local HTTP fixture to test
   the real collector: default-pinned trap, multiple pages, missing repository
   retrieval, changed head during capture, and rerun preserving prior bytes. Invalid
   profile/seed identity fails explicitly before agent execution.
-- [ ] Commit the coherent source and setup documentation after focused checks.
+- [x] Commit the coherent source and setup documentation after focused checks.
 
 **Deliverable:** a re-readable baseline with verifiable Commons references and
 honest coverage, ready to supply an editorial assignment. Configuration/provisioning
@@ -319,26 +341,26 @@ is part of this outcome, not a separately selected infrastructure unit.
 `tests/test_cycle.py`, `tests/test_run_boundary.py`;
 extend `__main__.py`, records and README.
 
-- [ ] Implement the four explicit assignments, their artifact contracts and
+- [x] Implement the four explicit assignments, their artifact contracts and
   revision basis checks. The coordinator uses configured routing; editorial
   selection/reporting/challenge/disposition normally have open decision latitude.
   Choose effort from actual prepared mission interactions, separately from tier.
-- [ ] Implement Gazette record return over Run's existing verify/submit wire
+- [x] Implement Gazette record return over Run's existing verify/submit wire
   contract, with no development record parser, scoped-commit mandate, harness
   launcher or nested coordinator. Keep operational records owned by Run.
-- [ ] Use retained stage fixtures to establish sequencing, brief/dossier reuse,
+- [x] Use retained stage fixtures to establish sequencing, brief/dossier reuse,
   independent challenge input, stale-digest refusal, selection-time decline,
   reporter output without a supported draft, post-challenge hold and
   refusal to publish a replacement draft that was never challenged. Validate
   approval only after dispositions cover all material findings.
-- [ ] Exercise a Gazette JSON checkpoint against the real pinned supervisor in
+- [x] Exercise a Gazette JSON checkpoint against the real pinned supervisor in
   an isolated fixture; verify stale association rejection and resumed-stage basis.
   Interrupt the invoking coordinator while its supervised stage remains active,
   then request a different cycle: no baseline, shared state or new stage may proceed.
   Verify that changing cycle IDs also cannot bypass a stop on unfinished work.
   Inspect both adapters' produced prompt entry for absence of Superpowers policy.
   Reuse existing Method lifecycle/stop coverage for unchanged internals.
-- [ ] Commission assessment of this representative path before adding publication.
+- [x] Commission assessment of this representative path before adding publication.
   Resolve findings and commit. Run a fresh routed Gazette stage to show that the
   isolated newsroom instructions and domain return work in the chosen live harness.
 
@@ -354,18 +376,18 @@ extend cycle, configuration, README and the publication records.
 publication implementation so its actual locking/activation behavior is tested
 before Task 4 prepares a live destination.
 
-- [ ] Render the canonical article deterministically with escaped text, source
+- [x] Render the canonical article deterministically with escaped text, source
   links, Gazette identity and disclosures. Save the complete release before intent.
-- [ ] Implement the fixed SSH upload/activation operations, stable action intent,
+- [x] Implement the fixed SSH upload/activation operations, stable action intent,
   immutable release directories and target readback. Validate IDs and paths; never
   interpolate article/source content into shell commands.
-- [ ] Test the real selection/renderer/publisher logic against temporary release
+- [x] Test the real selection/renderer/publisher logic against temporary release
   trees and a local HTTP server: held article rejected, selected digest mismatch,
   HTML/script-shaped text rendered inert, partial upload preserving old content,
   an empty first destination, unexpected predecessor, and interruption after pointer
   activation but before recording a receipt. Exercise an outstanding activation
   holding the target lock; a second publisher must not race or overwrite it.
-- [ ] Demonstrate rerun reads an already delivered release and completes its receipt
+- [x] Demonstrate rerun reads an already delivered release and completes its receipt
   without uploading again. An unexpected target stays unresolved. Commit after
   focused tests and review of the complete cycle interactions.
 
@@ -375,7 +397,7 @@ tested uncertainty reconciliation; no claim of public delivery.
 ### Task 4 — Prepare the target and run the actual first-publication demonstration
 
 **Create in Gazette:** `docs/operations.md` and
-`docs/superpowers/evidence/GAZ-1-acceptance.md` with references to retained newsroom
+`docs/superpowers/evidence/GAZ-1-public-trial.md` with references to retained newsroom
 artifacts, not copied private credentials/transcripts.
 **Prepare in WeForge Ops, in a separate clean worktree:** the additional site in
 `host/radicle/Caddyfile`, Gazette publication-directory/account setup under
@@ -388,24 +410,24 @@ Use the existing `tests/test_radicle_tooling_install.py` and
 `tests/test_radicle_topology.py` to retain installer/seed behavior. Do not expand
 seed application release machinery for article releases.
 
-- [ ] Prepare and independently review the concrete host/DNS change and rollback.
+- [x] Prepare and independently review the concrete host/DNS change and rollback.
   Validate the combined Caddy configuration, root/SELinux access and publishing
   account restriction. Preserve current seed API/Git/Explorer routes. At the later
   delivery boundary, obtain missing host/DNS/publication authority for this exact
   candidate; planning or implementation success alone supplies none.
-- [ ] After authorized target setup, verify DNS/TLS and existing seed routes,
+- [x] After authorized target setup, verify DNS/TLS and existing seed routes,
   record the installed paths and source revision, and provide Gazette's scoped
   delivery configuration. Gylf automation, host-wide redesign and a generic
   deployment service are outside this task.
-- [ ] Start a live finite cycle with only operational configuration. Save the new
+- [x] Start a live finite cycle with only operational configuration. Save the new
   baseline, question, reporter findings, challenge, editor dispositions, exact
   article selection, intent and public delivery receipt. Inspect journalistic
   substance independently of the process exit; never manufacture a success if held.
-- [ ] Run a clearly labeled adverse editorial case using an unsupported material
+- [x] Run a clearly labeled adverse editorial case using an unsupported material
   claim with the same practices. Retain challenge and supported hold evidence; do
   not send that fixture to the public publisher. Mechanical fixture verdicts alone
   do not establish agent editorial behavior.
-- [ ] Reinspect/repeat the completed live cycle and confirm preserved evidence and
+- [x] Reinspect/repeat the completed live cycle and confirm preserved evidence and
   recognized publication. Commission final independent assessment, resolve findings,
   and update the roadmap with implementation, integration and delivery separately.
 

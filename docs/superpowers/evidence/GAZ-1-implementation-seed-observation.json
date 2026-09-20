@@ -1,0 +1,165 @@
+{
+  "observer": "coordinator wm5-20260920T022449Z-9529",
+  "purpose": "independent verification of seed API shape, separate from the Task 1 worker",
+  "collection_start": "2026-09-20T02:31:37Z",
+  "responses": {
+    "node": {
+      "url": "https://seed.weforge.build/api/v1/node",
+      "status": 200,
+      "requested": "2026-09-20T02:31:37.496068Z",
+      "captured": "2026-09-20T02:31:37.566693Z",
+      "sha256": "cde0f1c8bb28b53a2126e9013e8809f4c92a2359d83b2d66c059c23e4ab77e74",
+      "bytes": 770,
+      "body": {
+        "id": "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2",
+        "agent": "/radicle:1.10.3/",
+        "config": {
+          "alias": "weforge",
+          "listen": [
+            "0.0.0.0:8776"
+          ],
+          "peers": {
+            "type": "dynamic"
+          },
+          "connect": [
+            "z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD@babbie.tailee4ebe.ts.net:8776"
+          ],
+          "externalAddresses": [
+            "seed.weforge.build:8776"
+          ],
+          "network": "main",
+          "log": "INFO",
+          "relay": "auto",
+          "limits": {
+            "routingMaxSize": 1000,
+            "routingMaxAge": 604800,
+            "gossipMaxAge": 1209600,
+            "fetchConcurrency": 1,
+            "maxOpenFiles": 4096,
+            "rate": {
+              "inbound": {
+                "fillRate": 5.0,
+                "capacity": 1024
+              },
+              "outbound": {
+                "fillRate": 10.0,
+                "capacity": 2048
+              }
+            },
+            "connection": {
+              "inbound": 128,
+              "outbound": 16
+            },
+            "fetchPackReceive": "500.0 MiB",
+            "fetchTimeout": 180
+          },
+          "workers": 8,
+          "seedingPolicy": {
+            "default": "block"
+          }
+        },
+        "state": "running",
+        "description": "WeForge Radicle seed node"
+      }
+    },
+    "inventory": {
+      "url": "https://seed.weforge.build/api/v1/nodes/z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2/inventory",
+      "status": 200,
+      "requested": "2026-09-20T02:31:37.566813Z",
+      "captured": "2026-09-20T02:31:37.647800Z",
+      "sha256": "409103a7c78d2f141bef9fd4ea84e65cca9fae5fde6d550a9244fb9c090e1759",
+      "bytes": 36,
+      "body": [
+        "rad:z6k5SHCkrAeE5ZMJiURaLvBkEN3c"
+      ]
+    },
+    "policies": {
+      "url": "https://seed.weforge.build/api/v1/node/policies/repos",
+      "status": 200,
+      "requested": "2026-09-20T02:31:37.647868Z",
+      "captured": "2026-09-20T02:31:37.711806Z",
+      "sha256": "72d7fa568296785eb0d7a2eed6f49d099e4d1c69a64ecae469ec94d3e966f996",
+      "bytes": 86,
+      "body": [
+        {
+          "rid": "rad:z6k5SHCkrAeE5ZMJiURaLvBkEN3c",
+          "policy": {
+            "policy": "allow",
+            "scope": "all"
+          }
+        }
+      ]
+    },
+    "repos_bare": {
+      "url": "https://seed.weforge.build/api/v1/repos",
+      "status": 200,
+      "requested": "2026-09-20T02:31:37.711878Z",
+      "captured": "2026-09-20T02:31:37.776282Z",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "bytes": 2,
+      "body": []
+    },
+    "repos_all": {
+      "url": "https://seed.weforge.build/api/v1/repos?show=all&perPage=100&page=0",
+      "status": 200,
+      "requested": "2026-09-20T02:31:37.776347Z",
+      "captured": "2026-09-20T02:31:37.847233Z",
+      "sha256": "7ecda877c222b12bbfc3285b1a5e7f7235691a1f4245db8aae89426ab059a004",
+      "bytes": 765,
+      "body": [
+        {
+          "payloads": {
+            "xyz.radicle.project": {
+              "data": {
+                "defaultBranch": "main",
+                "description": "WeForge public specifications and conventions",
+                "name": "weforge-commons"
+              },
+              "meta": {
+                "head": "724e54d569ec4452744fd942247cbeae4b08a067",
+                "issues": {
+                  "open": 1,
+                  "closed": 4
+                },
+                "patches": {
+                  "open": 0,
+                  "draft": 0,
+                  "archived": 0,
+                  "merged": 10
+                },
+                "releases": 0
+              }
+            }
+          },
+          "delegates": [
+            {
+              "id": "did:key:z6Mkj8Xj5E73628Jhxv2JgTkhWqPod7LNqZsiw9JP5kC6JBD",
+              "alias": "babbie"
+            },
+            {
+              "id": "did:key:z6MkjhPJfa5NTXyCzafzYns8BgQVois3BDxjPm8oJhbduf5F",
+              "alias": "mani"
+            },
+            {
+              "id": "did:key:z6MkvmyaPn1RRY3T2CcRxRWQjCgkapnVbQSdyzKRpAiMZgjh",
+              "alias": "oreb"
+            }
+          ],
+          "threshold": 1,
+          "visibility": {
+            "type": "public"
+          },
+          "rid": "rad:z6k5SHCkrAeE5ZMJiURaLvBkEN3c",
+          "seeding": 16,
+          "refs": {
+            "tags": {},
+            "refs": {
+              "refs/heads/main": "724e54d569ec4452744fd942247cbeae4b08a067"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "collection_end": "2026-09-20T02:31:37.847336Z"
+}
