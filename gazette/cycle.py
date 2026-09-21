@@ -56,6 +56,23 @@ def _deliver_settled_approval(config, record: dict) -> int:
     return 0 if result["status"] == "delivered" else 2
 
 
+def _prepare_pending_preview(config, record: dict) -> dict:
+    """Bind a challenging draft to its rendered presentation before challenge."""
+    # Contract-less records are retained legacy commissions.  New cycles are
+    # initialized at contract 2; only those and an already preview-bound
+    # contract 3 record require the GAZ-3 presentation transition.
+    if (record.get("stage") != "challenging" or record.get("preview_ref")
+            or record.get("editorial_contract") not in {2, 3}):
+        return record
+    from .publish import PublicationError, prepare_preview
+
+    try:
+        prepare_preview(config)
+    except PublicationError as exc:
+        raise CycleError(f"cannot prepare the draft preview: {exc}") from exc
+    return read_record(config.newsroom)
+
+
 def install_newsroom_practices(newsroom: Path) -> None:
     """Place Gazette's editorial entry and domain return helper in the newsroom."""
     source = Path(__file__).with_name("practices")
@@ -268,6 +285,7 @@ def run_editorial_cycle(config, cycle_id: str) -> int:
             config, config.newsroom, record, cycle_id, discovered=discovered)
         if not usable:
             return 2
+        record = _prepare_pending_preview(config, record)
 
         while True:
             stage = stage_for_record(record)
@@ -291,6 +309,10 @@ def run_editorial_cycle(config, cycle_id: str) -> int:
             record = run.record_receipt(config.newsroom, read_record(config.newsroom), receipt)
             if receipt.disposition == "blocked":
                 return 2
+            # A supported draft must become a complete, immutable presentation
+            # before the challenger is selected, including when a prior cycle
+            # returned after reporting and this invocation resumes at challenge.
+            record = _prepare_pending_preview(config, record)
 
     # Publication acquires the same lock and revalidates the saved selection.
     # Release editorial coordination's lock before handing over to it.

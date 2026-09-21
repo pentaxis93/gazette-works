@@ -9,6 +9,8 @@ import struct
 import unittest
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from gazette.config import Config, PublicationConfig
 from gazette.editorial import EditorialValidationError, save_reader_assessment, write_article
@@ -95,6 +97,34 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         edit["expected_inputs"] = self.expected("edit")
         self.apply("edit", edit)
         return preview
+
+    def test_cycle_prepares_and_binds_preview_before_challenge(self):
+        """The normal routed path cannot send a draft-only challenge."""
+        from gazette.cycle import run_editorial_cycle
+        from gazette.records import read_record
+
+        self.select_complete()
+        self.apply("report", self.v2_report())
+        config = self.config()
+        config.routing_config.write_text("{}", encoding="utf-8")
+        stages = []
+
+        def challenge_only(_config, _newsroom, record, stage):
+            stages.append(stage)
+            self.assertEqual(stage, "challenge")
+            self.assertEqual(record["editorial_contract"], 3)
+            self.assertIsInstance(record.get("preview_ref"), str)
+            return SimpleNamespace(disposition="blocked")
+
+        with patch("gazette.run.discover", return_value={}), \
+                patch("gazette.run.execute_stage", side_effect=challenge_only), \
+                patch("gazette.run.record_receipt", side_effect=lambda _n, record, _r: record):
+            self.assertEqual(run_editorial_cycle(config, "cycle-1"), 2)
+
+        self.assertEqual(stages, ["challenge"])
+        record = read_record(self.newsroom)
+        self.assertEqual(record["editorial_contract"], 3)
+        self.assertIsInstance(record.get("preview_ref"), str)
 
     def test_preview_manifest_binds_all_reader_visible_bytes_and_release_reuses_them(self):
         preview = self.preview_to_approval()

@@ -72,11 +72,16 @@ python3 -m gazette cycle --config /absolute/path/gazette.toml --cycle 20260920-1
 
 With a readable routing configuration, the command saves a fresh baseline for a
 new cycle ID, then drives at most four supplied stages through the same Run and
-the same newsroom-root `record.json`. Every assignment reads the saved brief,
-dossier and evidence revisions named in its prepared input; the challenger is
-given the reporter's exact article revision. The final editor cannot approve a
-replacement the challenger did not examine, or an article with an undisposed
-material challenge finding.
+the same newsroom-root `record.json`. After a reporter returns a supported
+draft, Gazette renders and retains a complete local preview before it can select
+the challenger. The preview binds the article, dossier, renderer, base URL,
+stylesheet, and every retained figure byte. Every assignment reads the saved
+brief, dossier and evidence revisions named in its prepared input; the
+challenger first reads that exact rendered preview and saves an immutable
+preview-bound reader assessment before opening the dossier or source evidence.
+The final editor cannot approve a replacement article or presentation the
+challenger did not examine, or an article with an undisposed material challenge
+finding.
 
 Selection starts with the current and preceding usable same-source observations,
 including public issues/patches and gaps, and separately assesses delivered
@@ -86,11 +91,19 @@ why its level of detail serves an unfamiliar developer. Articles are labeled new
 or explainer. Every story may begin a continuing beat, so complete reporting
 establishes context that later articles can build on.
 
-The challenger first reads the exact article and intended-reader description,
-then saves an immutable reader assessment before examining the dossier and
-sources. It tests choice, completeness and emphasis as well as factual support.
-The editor can hold an accurate article that fails those duties; substantive
-revision requires another explicitly chosen cycle.
+The challenger first reads the rendered preview, including its intended-reader
+description, figures, narrow-screen presentation, and text alternatives, then
+saves an immutable reader assessment before examining the dossier and sources.
+It tests choice, completeness and emphasis as well as factual support. The
+editor can hold an accurate article that fails those duties; a substantive
+revision changes the preview and requires another challenge.
+
+`python3 -m gazette preview --config /absolute/path/gazette.toml` is the
+local, pre-challenge entry for inspecting or recovering the current draft
+preview. It never publishes. A normal `cycle` performs the same association
+automatically after reporting, and release refuses to proceed unless it can
+reuse the exact HTML, stylesheet, and retained PNG figure bytes that the reader
+assessment and challenge covered.
 
 The newsroom receives Gazette's charter, stage practices, and a small
 Gazette-owned JSON return helper. A stage writes its outcome, then calls that
@@ -184,8 +197,10 @@ value, evidence, hypotheses, and revisit conditions. Immutable
 `stories/<id>/revisions/<revision>.json` dossiers retain their predecessor plus
 commission, findings, newly retained source descriptors, optional experiment
 records, article, challenge, dispositions, decision, and revisit condition.
-`stories/<id>/articles/<digest>.json` contains the canonical title,
-standfirst, paragraphs with typed source references, material claims, uncertainty, disclosure,
-and Gazette byline. These mechanical contracts make a later editorial inspection
-possible; they do not assert that a citation proves a claim or a story is worth
-publishing.
+`stories/<id>/articles/<digest>.json` contains the canonical title, standfirst,
+material claims, uncertainty, disclosure, and Gazette byline. Version 1 keeps
+paragraphs with typed source references; version 2 uses an ordered body of
+paragraphs, headings, lists, comparisons, and PNG figures with localized
+citations, captions, and text alternatives. These mechanical contracts make a
+later editorial inspection possible; they do not assert that a citation proves
+a claim or a story is worth publishing.
