@@ -714,7 +714,8 @@ Continuation:
   - Complete the collection-to-selection acceptance demonstration, run the full suite, commission independent assessment and repair blocking findings.
 Checkpoint complete: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 7c5225aa-b45f-4e3b-8163-13cfd865a72a
 Run: bad20814-95c0-45d7-9318-3adef2af38be
 Checkpoint: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-3
@@ -736,6 +737,73 @@ Evidence:
 Continuation:
   - Disposition: continue. Return to the invoking coordinator; exact next action is coordinator-selected $converge GAZ-4. Do not integrate, ship or start a live trial in this stage.
 Checkpoint complete: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 6342015e-bee4-45ce-a265-5fb9f96448b6
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 6342015e-bee4-45ce-a265-5fb9f96448b6-1
+Predecessor: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-3
+Phase: prepared
+Assignment: Converge GAZ-4: whole-contribution independent review per converge's review-coverage rules (count-contradiction handling at top-level and nested payloads locations, per-channel independence, endpoint-failure preservation, explicit --git-dir targeting and bare validation before any remote setup/fetch, parent-repository non-mutation, repeated valid collection, evidence/readback accuracy and record honesty); reshape history so each commit explains one independently understandable change (stage-bookkeeping commits such as 'Checkpoint ... return' may be folded), preserving the reviewed final tree, retained evidence links and the scope/plan records; repair confirmed findings with the full suite passing; integrate into Radicle main. Range 7673ca7..HEAD contains only GAZ-4 work (rad main is at 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383 and is an ancestor of HEAD). Environment: prepend /opt/p93/bin to PATH for rad and git-remote-rad; supply git identity per command as pentaxis93 <git@pentaxis93.dev>; Radicle push options must be newline-free, pure ASCII and contain no double quotes; main is checked out in the legacy main clone /var/home/core/src/weforge-gazette, which has a diverged local main and unrelated uncommitted work that must be left untouched, so integrate with a proven fast-forward (git merge-base --is-ancestor rad/main HEAD) and a non-forced push of the accepted head to refs/heads/main on rad, then verify by readback from rad. After merge, unset the merged branch's upstream binding if the patch router reports merged-unreconciled.
+Observation:
+  - Reconciled the supplied GAZ-4 converge invocation, authoritative roadmap, accepted implementation evidence and protected legacy main-clone boundary.
+Execution observations:
+  - none recorded
+Decisions:
+  - This stage is limited to independent review, reshape, confirmed repairs and verified integration on Radicle main; seed delivery remains for the coordinator-selected shipping stage.
+Evidence:
+  - docs/roadmap.md
+  - docs/superpowers/plans/2026-09-21-GAZ-4-reliable-observations.md
+  - docs/superpowers/evidence/GAZ-4-implementation-assessment-20260921.md
+Continuation:
+  - Inspect Git and Radicle state, reshape the unpublished contribution, commission whole-contribution review, repair confirmed findings, then integrate and read back Radicle main.
+Checkpoint complete: 6342015e-bee4-45ce-a265-5fb9f96448b6-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 6342015e-bee4-45ce-a265-5fb9f96448b6
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 6342015e-bee4-45ce-a265-5fb9f96448b6-2
+Predecessor: 6342015e-bee4-45ce-a265-5fb9f96448b6-1
+Phase: in-progress
+Assignment: Converge GAZ-4: whole-contribution independent review per converge's review-coverage rules (count-contradiction handling at top-level and nested payloads locations, per-channel independence, endpoint-failure preservation, explicit --git-dir targeting and bare validation before any remote setup/fetch, parent-repository non-mutation, repeated valid collection, evidence/readback accuracy and record honesty); reshape history so each commit explains one independently understandable change (stage-bookkeeping commits such as 'Checkpoint ... return' may be folded), preserving the reviewed final tree, retained evidence links and the scope/plan records; repair confirmed findings with the full suite passing; integrate into Radicle main. Range 7673ca7..HEAD contains only GAZ-4 work (rad main is at 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383 and is an ancestor of HEAD). Environment: prepend /opt/p93/bin to PATH for rad and git-remote-rad; supply git identity per command as pentaxis93 <git@pentaxis93.dev>; Radicle push options must be newline-free, pure ASCII and contain no double quotes; main is checked out in the legacy main clone /var/home/core/src/weforge-gazette, which has a diverged local main and unrelated uncommitted work that must be left untouched, so integrate with a proven fast-forward (git merge-base --is-ancestor rad/main HEAD) and a non-forced push of the accepted head to refs/heads/main on rad, then verify by readback from rad. After merge, unset the merged branch's upstream binding if the patch router reports merged-unreconciled.
+Observation:
+  - The selected unpublished range is 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383..e8fcdb41530cd78783b8e6150bb965e35babfa52; only gazette-dev contains its head and Radicle main remains at the base.
+Execution observations:
+  - Inspected all ten commits, source/tests, plan, retained acceptance bundle, worktree ownership, Radicle identity and all local patches; the protected legacy main checkout remains untouched and dirty at c18c8f2.
+Decisions:
+  - Reshape the unpublished linear range into coherent GAZ-3 delivery, GAZ-4 planning, collector repair and acceptance-evidence commits while preserving the exact e8fcdb4 tree; retain the managed checkpoint as an uncommitted stage-owned record update until later checkpointing.
+Evidence:
+  - rad patch da0f3f24b66158074d094f80b0bcb101fff7149c remains merged at 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383
+  - git diff --check passed before reconstruction
+  - docs/superpowers/evidence/GAZ-4-implementation-20260921/manifest.json
+Continuation:
+  - Reconstruct and verify the coherent unpublished series, run covering checks at changed boundaries, then dispatch independent whole-contribution review of the settled range.
+Checkpoint complete: 6342015e-bee4-45ce-a265-5fb9f96448b6-2
+
+### Current advance
+Invocation: 6342015e-bee4-45ce-a265-5fb9f96448b6
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 6342015e-bee4-45ce-a265-5fb9f96448b6-3
+Predecessor: 6342015e-bee4-45ce-a265-5fb9f96448b6-2
+Phase: returned
+Assignment: Converge GAZ-4: whole-contribution independent review per converge's review-coverage rules (count-contradiction handling at top-level and nested payloads locations, per-channel independence, endpoint-failure preservation, explicit --git-dir targeting and bare validation before any remote setup/fetch, parent-repository non-mutation, repeated valid collection, evidence/readback accuracy and record honesty); reshape history so each commit explains one independently understandable change (stage-bookkeeping commits such as 'Checkpoint ... return' may be folded), preserving the reviewed final tree, retained evidence links and the scope/plan records; repair confirmed findings with the full suite passing; integrate into Radicle main. Range 7673ca7..HEAD contains only GAZ-4 work (rad main is at 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383 and is an ancestor of HEAD). Environment: prepend /opt/p93/bin to PATH for rad and git-remote-rad; supply git identity per command as pentaxis93 <git@pentaxis93.dev>; Radicle push options must be newline-free, pure ASCII and contain no double quotes; main is checked out in the legacy main clone /var/home/core/src/weforge-gazette, which has a diverged local main and unrelated uncommitted work that must be left untouched, so integrate with a proven fast-forward (git merge-base --is-ancestor rad/main HEAD) and a non-forced push of the accepted head to refs/heads/main on rad, then verify by readback from rad. After merge, unset the merged branch's upstream binding if the patch router reports merged-unreconciled.
+Observation:
+  - GAZ-4 remains unintegrated: Radicle main is 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383, no GAZ-4 patch exists, and the protected legacy main checkout remains untouched.
+Execution observations:
+  - Reshaped ten unpublished commits into four coherent commits ending at 0053e8624ed66b88fa04996b0755b06454df9c38 with exact old/new boundary-tree equality.
+  - Fresh verification passed 32 focused tests in 20.196 seconds at d27ce43 and 138 full-suite tests in 75.563 seconds at 0053e86; recomputed 33 manifested payloads, six baseline identities, context links, response digests and equal parent snapshots.
+  - The configured advanced/Astra brief-authoring dispatch exited before response because the installed Codex CLI rejected gpt-6-astra as requiring a newer CLI version.
+Decisions:
+  - Do not substitute another model or backend, self-author the prohibited review brief, publish a patch without independent review, or integrate unreviewed content.
+Evidence:
+  - reshaped range 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383..0053e8624ed66b88fa04996b0755b06454df9c38
+  - workers/convergence-review-brief/result.json records the terminal failed dispatch and configured route
+  - docs/superpowers/evidence/GAZ-4-implementation-20260921/manifest.json
+Continuation:
+  - Disposition: blocked. Update the configured Codex CLI so the advanced route can serve gpt-6-astra, then resume convergence from the settled range for independent review, repairs if justified, Radicle patch acceptance and main integration.
+Checkpoint complete: 6342015e-bee4-45ce-a265-5fb9f96448b6-3
 
 # Gazette work record
 
@@ -771,9 +839,13 @@ and stale README coverage. GAZ-3 is integrated and shipped on Radicle `main` at
 `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383` (patch `da0f3f2`), verified by seed
 HTTPS readback; the integrated suite passes 130 tests. GAZ-4 has an independently
 assessed implementation plan and its two collector repairs are now implemented
-and independently accepted on `gazette-dev`. The retained local demonstration
-shows honest per-channel incompleteness and rejects the invalid inherited source
-without changing its newsroom Git parent; the full suite passes 138 tests.
+and independently accepted on `gazette-dev`. Its unpublished history is reshaped
+at `0053e8624ed66b88fa04996b0755b06454df9c38`, preserving the accepted final tree.
+The retained local demonstration shows honest per-channel incompleteness and
+rejects the invalid inherited source without changing its newsroom Git parent;
+the fresh full suite passes 138 tests. Convergence review and Radicle integration
+remain blocked because the configured advanced brief-authoring route requires a
+newer Codex CLI; no GAZ-4 patch was opened and Radicle `main` remains at `7673ca7`.
 
 **Completed assignment:** one cycle using the reviewed practices, exact public
 delivery verification, an immutable reader-first assessment, and evidence/process
@@ -975,7 +1047,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
 | GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383`; the seed HTTPS readback and exact tree are verified. Full integrated suite: 130 passing tests. No live cycle selected. See the demonstration and delivery records. |
-| GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented and independently accepted on `gazette-dev` at `1bce082`; focused 32-test and full 138-test suites pass, with retained local acceptance readbacks. Next: coordinator-selected $converge GAZ-4. No live trial selected. See GAZ-4 below. |
+| GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented, independently accepted and reshaped on `gazette-dev` at `0053e86`; focused 32-test and full 138-test suites pass, with retained local acceptance readbacks. Whole-contribution review and integration are blocked on a Codex CLI version that can serve the configured advanced/Astra brief-authoring route. No Radicle patch or live trial was created. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
 
@@ -1224,6 +1296,30 @@ seed, editorial cycle, production system or historical Story #3 artifact was
 changed. This implementation stage returns `continue` to Run `bad20814`. Exact
 next action: coordinator-selected `$converge GAZ-4`; later integration and verified
 seed delivery remain unfinished.
+
+**Convergence checkpoint, 2026-09-21.** The unpublished ten-commit range
+`7673ca7..e8fcdb4` was reconstructed as four independently understandable
+changes ending at `0053e8624ed66b88fa04996b0755b06454df9c38`: GAZ-3 delivery
+state, GAZ-4 planning, the collector repair with its behavioral tests, and retained
+acceptance evidence. Grouped boundary trees match exactly (`f7c9660` to `b463f93`,
+`b3cd84c` to `041f056`, `fb2397a` to `d27ce43`, and `e8fcdb4` to `0053e86`), so
+the earlier implementation assessment remains applicable to the same content.
+The 32 focused tests passed in 20.196 seconds at reconstructed code boundary
+`d27ce43`; the full 138-test suite passed in 75.563 seconds at the settled head.
+All 33 manifested payloads, six canonical baseline identities, selection-context
+links, response digests and equal damaged-parent snapshots were recomputed.
+
+The required independent whole-contribution review did not run. The configured
+advanced/Astra dispatch selected `gpt-6-astra` as required for authoring its
+agent-facing review brief, but the installed Codex CLI rejected that model because
+it requires a newer CLI version. The worker exited before producing any response;
+the terminal dispatch result is retained under this invocation's
+`workers/convergence-review-brief/` directory. Routing cannot substitute another
+model or backend. No patch was opened, `rad/main` remains at `7673ca7`, and the
+protected legacy main checkout was not changed. Exact recovery action: update the
+configured Codex CLI so the existing advanced route can serve `gpt-6-astra`, then
+resume GAZ-4 convergence from `7673ca7..0053e86` for independent review, any
+justified repair, Radicle patch acceptance and verified main integration.
 
 Further product work—interactive explanations, outreach, scheduling and editions—
 remains deferred and needs decomposition when selected. A later autonomous trial
