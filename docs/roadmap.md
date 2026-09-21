@@ -645,7 +645,8 @@ Continuation:
   - Commission configured independent assessment, settle findings, link the ready plan and commit before returning continue.
 Checkpoint complete: 42fd6268-870a-4b25-b5d5-dbe1edc167fc-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 42fd6268-870a-4b25-b5d5-dbe1edc167fc
 Run: bad20814-95c0-45d7-9318-3adef2af38be
 Checkpoint: 42fd6268-870a-4b25-b5d5-dbe1edc167fc-3
@@ -667,6 +668,74 @@ Evidence:
 Continuation:
   - Disposition: continue. Return to the invoking coordinator; next action is a supplied $orchestrate GAZ-4 implementation stage. No later stage is launched here.
 Checkpoint complete: 42fd6268-870a-4b25-b5d5-dbe1edc167fc-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 7c5225aa-b45f-4e3b-8163-13cfd865a72a
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-1
+Predecessor: 42fd6268-870a-4b25-b5d5-dbe1edc167fc-3
+Phase: prepared
+Assignment: Implement GAZ-4 per the assessed plan: bounded nested/top-level listing-count contradiction handling with per-channel incompleteness and retained evidence; explicit --git-dir targeting and bare-repository validation of the intended source before any remote setup or fetch, with a retrieval gap and an unchanged newsroom parent on failure; the local collection-to-selection acceptance demonstration with retained readbacks; full suite run to completion in the foreground; independent routed assessment of the completed repair path and evidence; repair blocking findings; record results in docs/roadmap.md and commit scoped work on gazette-dev. Environment: git identity per command pentaxis93 <git@pentaxis93.dev>.
+Observation:
+  - Reconciled the supplied GAZ-4 implementation invocation, authoritative roadmap and assessed-plan handoff.
+Execution observations:
+  - none recorded
+Decisions:
+  - This stage implements only GAZ-4 Tasks 1-3 and returns before convergence, integration or shipping.
+Evidence:
+  - docs/roadmap.md
+  - docs/superpowers/plans/2026-09-21-GAZ-4-reliable-observations.md
+  - docs/superpowers/evidence/GAZ-4-plan-assessment-20260921/result.json
+Continuation:
+  - Inspect the assessed plan and current collector implementation, then implement the bounded repairs and acceptance demonstration.
+Checkpoint complete: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 7c5225aa-b45f-4e3b-8163-13cfd865a72a
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-2
+Predecessor: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-1
+Phase: in-progress
+Assignment: Implement GAZ-4 per the assessed plan: bounded nested/top-level listing-count contradiction handling with per-channel incompleteness and retained evidence; explicit --git-dir targeting and bare-repository validation of the intended source before any remote setup or fetch, with a retrieval gap and an unchanged newsroom parent on failure; the local collection-to-selection acceptance demonstration with retained readbacks; full suite run to completion in the foreground; independent routed assessment of the completed repair path and evidence; repair blocking findings; record results in docs/roadmap.md and commit scoped work on gazette-dev. Environment: git identity per command pentaxis93 <git@pentaxis93.dev>.
+Observation:
+  - The two localized collector repairs are implemented and committed on gazette-dev at 4bdad3a.
+Execution observations:
+  - Added and watched focused regressions fail for nested count contradictions and invalid inherited Git sources, then pass after the repairs.
+Decisions:
+  - Retained the existing manifest, coverage-gap and selection-context contracts; no collector abstraction or source recovery policy was added.
+Evidence:
+  - python3 -m unittest tests.test_observe passed 24 tests
+  - gazette/observe.py
+  - tests/test_observe.py
+  - commit 4bdad3a
+Continuation:
+  - Complete the collection-to-selection acceptance demonstration, run the full suite, commission independent assessment and repair blocking findings.
+Checkpoint complete: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-2
+
+### Current advance
+Invocation: 7c5225aa-b45f-4e3b-8163-13cfd865a72a
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-3
+Predecessor: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-2
+Phase: returned
+Assignment: Implement GAZ-4 per the assessed plan: bounded nested/top-level listing-count contradiction handling with per-channel incompleteness and retained evidence; explicit --git-dir targeting and bare-repository validation of the intended source before any remote setup or fetch, with a retrieval gap and an unchanged newsroom parent on failure; the local collection-to-selection acceptance demonstration with retained readbacks; full suite run to completion in the foreground; independent routed assessment of the completed repair path and evidence; repair blocking findings; record results in docs/roadmap.md and commit scoped work on gazette-dev. Environment: git identity per command pentaxis93 <git@pentaxis93.dev>.
+Observation:
+  - GAZ-4 Tasks 1-3 are implemented and independently accepted; convergence, integration and verified shipping remain unfinished.
+Execution observations:
+  - Implemented per-channel nested and top-level count contradiction handling plus explicit intended bare-source validation and --git-dir confinement.
+  - Retained the local collection-to-selection acceptance bundle after the first assessment identified missing durable readbacks; the follow-up assessment recomputed it and returned Accept with no findings.
+Decisions:
+  - Kept the existing manifest, coverage-gap and selection-context contracts and added no recovery policy, generalized payload parser, service or schema migration.
+Evidence:
+  - commits 4bdad3a, fb2397a, 1bce082 and 09059da
+  - python3 -m unittest discover -s tests -p test_*.py passed 138 tests in 73.910 seconds on the exact committed tree
+  - docs/superpowers/evidence/GAZ-4-implementation-20260921/manifest.json verified 33 payload sizes and SHA-256 digests
+  - docs/superpowers/evidence/GAZ-4-implementation-assessment-20260921.md
+Continuation:
+  - Disposition: continue. Return to the invoking coordinator; exact next action is coordinator-selected $converge GAZ-4. Do not integrate, ship or start a live trial in this stage.
+Checkpoint complete: 7c5225aa-b45f-4e3b-8163-13cfd865a72a-3
 
 # Gazette work record
 
@@ -701,8 +770,10 @@ Convergence review then found and repaired the cycle's missing pre-challenge pre
 and stale README coverage. GAZ-3 is integrated and shipped on Radicle `main` at
 `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383` (patch `da0f3f2`), verified by seed
 HTTPS readback; the integrated suite passes 130 tests. GAZ-4 has an independently
-assessed implementation plan ready for execution; its two collector repairs remain
-unimplemented.
+assessed implementation plan and its two collector repairs are now implemented
+and independently accepted on `gazette-dev`. The retained local demonstration
+shows honest per-channel incompleteness and rejects the invalid inherited source
+without changing its newsroom Git parent; the full suite passes 138 tests.
 
 **Completed assignment:** one cycle using the reviewed practices, exact public
 delivery verification, an immutable reader-first assessment, and evidence/process
@@ -780,11 +851,12 @@ and the written design as GAZ-3’s basis. The standalone assignment ends with t
 selected boundary and acceptance demonstration; it does not start planning,
 implementation or a new reporting cycle. No design discussion needs repeating.
 
-**Next action:** the coordinator may select `$orchestrate GAZ-4` (Claude:
-`/orchestrate GAZ-4`) to implement the assessed plan. This planning stage returns
-`continue`; implementation has not started. GAZ-3's Run `dad34da8` is fulfilled. Repair GAZ-4 before a
-separately authorized live trial relies on fresh collection or inherited source
-repositories. The publisher may separately read the controlled demonstration story.
+**Next action:** the coordinator may select `$converge GAZ-4` (Claude:
+`/converge GAZ-4`) for contribution preparation, independent review and
+integration. This implementation stage returns `continue`; integration and
+shipping have not started. GAZ-3's Run `dad34da8` is fulfilled. Do not run a
+separately authorized live trial before GAZ-4 is integrated and shipped. The
+publisher may separately read the controlled GAZ-3 demonstration story.
 
 **Source integration.** Accepted runtime changes are folded into the rebuilt
 six-commit MIT history, preserving the reviewed final tree and each intermediate
@@ -903,7 +975,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
 | GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383`; the seed HTTPS readback and exact tree are verified. Full integrated suite: 130 passing tests. No live cycle selected. See the demonstration and delivery records. |
-| GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Plan ready and independently assessed, 2026-09-21. Both defects remain unimplemented. Next: coordinator-selected $orchestrate GAZ-4. No live trial selected. See GAZ-4 below. |
+| GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented and independently accepted on `gazette-dev` at `1bce082`; focused 32-test and full 138-test suites pass, with retained local acceptance readbacks. Next: coordinator-selected $converge GAZ-4. No live trial selected. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
 
@@ -1124,9 +1196,34 @@ selection contracts. The assessment found the approach proportionate; its cautio
 to assert both directions of independent channel usability is explicit in the plan.
 Existing observation/context checks pass: `python3 -m unittest tests.test_observe
 tests.test_editorial_context` (24 tests). These checks establish the planning
-baseline, not repair success. Implementation has not started. The stage returns
-`continue` to Run `bad20814`; its integration and verified seed-delivery endpoint
-remains unfinished. Exact next action: coordinator-selected `$orchestrate GAZ-4`.
+baseline, not repair success. At that checkpoint implementation had not started;
+the planning stage returned `continue` to Run `bad20814` and handed off to the
+implementation recorded below.
+
+**Implementation checkpoint, 2026-09-21.** Commits `4bdad3a` and `fb2397a`
+implement and exercise the bounded repairs. Listing counts are checked at the
+supported top-level and `payloads["xyz.radicle.project"]["meta"]` locations;
+every valid contradiction makes only its issue or patch channel incomplete while
+malformed and boolean totals remain nonclaims. Source Git commands validate the
+intended bare repository before remote setup or fetch and use explicit
+`--git-dir` targeting for fetch, ref enumeration and commit inspection.
+
+The [retained local demonstration](superpowers/evidence/GAZ-4-implementation-20260921/README.md)
+contains two fresh baselines and selection readback for the damaged-source case
+and for both independently usable-channel directions, all referenced response
+bytes, the fixture requests, and equal parent before/after snapshots. Its 33
+payload digests were recomputed successfully. The first
+[implementation assessment](superpowers/evidence/GAZ-4-implementation-assessment-20260921.md)
+found no code defect but blocked on the original temporary readbacks; commit
+`1bce082` retained them, and the independent follow-up recomputed their identities
+and digests, reran all 32 focused tests, found no findings and returned **Accept**.
+The full suite completed in the foreground: 138 tests passed in 75.510 seconds.
+
+GAZ-4 is implemented and accepted, not converged, integrated or shipped. No live
+seed, editorial cycle, production system or historical Story #3 artifact was
+changed. This implementation stage returns `continue` to Run `bad20814`. Exact
+next action: coordinator-selected `$converge GAZ-4`; later integration and verified
+seed delivery remain unfinished.
 
 Further product work—interactive explanations, outreach, scheduling and editions—
 remains deferred and needs decomposition when selected. A later autonomous trial

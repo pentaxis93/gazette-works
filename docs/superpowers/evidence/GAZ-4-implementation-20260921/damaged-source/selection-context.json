@@ -1,0 +1,136 @@
+{
+  "changes": [
+    {
+      "heads": {
+        "comparison": "unchanged",
+        "current": [
+          [
+            "refs/heads/main",
+            "691dda27eef17bcc3448f69827e8c84414adee49"
+          ]
+        ],
+        "previous": [
+          [
+            "refs/heads/main",
+            "691dda27eef17bcc3448f69827e8c84414adee49"
+          ]
+        ]
+      },
+      "membership": "unchanged",
+      "public_activity": {
+        "issues": {
+          "comparison": "unavailable",
+          "current": [
+            {
+              "captured_at": "2026-09-21T11:19:57.496540+00:00",
+              "evidence_digest": "fb683db0e24b2b8173bdac46296aa61d2bef3e9428f742d711a6aaee1387f796",
+              "evidence_ref": "evidence/fb683db0e24b2b8173bdac46296aa61d2bef3e9428f742d711a6aaee1387f796",
+              "requested_at": "2026-09-21T11:19:57.495679+00:00",
+              "sha256": "fb683db0e24b2b8173bdac46296aa61d2bef3e9428f742d711a6aaee1387f796",
+              "status": 200,
+              "url": "http://127.0.0.1:44683/api/v1/repos/rad:z6TESTrepository/issues?state=all&perPage=100&page=0"
+            }
+          ],
+          "previous": [
+            {
+              "captured_at": "2026-09-21T11:19:57.488294+00:00",
+              "evidence_digest": "fb683db0e24b2b8173bdac46296aa61d2bef3e9428f742d711a6aaee1387f796",
+              "evidence_ref": "evidence/fb683db0e24b2b8173bdac46296aa61d2bef3e9428f742d711a6aaee1387f796",
+              "requested_at": "2026-09-21T11:19:57.487430+00:00",
+              "sha256": "fb683db0e24b2b8173bdac46296aa61d2bef3e9428f742d711a6aaee1387f796",
+              "status": 200,
+              "url": "http://127.0.0.1:44683/api/v1/repos/rad:z6TESTrepository/issues?state=all&perPage=100&page=0"
+            }
+          ]
+        },
+        "patches": {
+          "comparison": "unavailable",
+          "current": [
+            {
+              "captured_at": "2026-09-21T11:19:57.497516+00:00",
+              "evidence_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "evidence_ref": "evidence/4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "requested_at": "2026-09-21T11:19:57.496681+00:00",
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "status": 200,
+              "url": "http://127.0.0.1:44683/api/v1/repos/rad:z6TESTrepository/patches?state=all&perPage=100&page=0"
+            }
+          ],
+          "previous": [
+            {
+              "captured_at": "2026-09-21T11:19:57.489386+00:00",
+              "evidence_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "evidence_ref": "evidence/4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "requested_at": "2026-09-21T11:19:57.488532+00:00",
+              "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "status": 200,
+              "url": "http://127.0.0.1:44683/api/v1/repos/rad:z6TESTrepository/patches?state=all&perPage=100&page=0"
+            }
+          ]
+        }
+      },
+      "rid": "rad:z6TESTrepository"
+    }
+  ],
+  "coverage_brief": null,
+  "current": {
+    "ref": "baselines/abcdad1591d30c520205afa040472cc67260f5d951de3b33b7e969a94968bb1b.json",
+    "sha256": "2032cbbf57b81a60acb931ce80d7cf36c4f0fd0be029ed68384980048d3a208c"
+  },
+  "gaps": {
+    "current": [
+      {
+        "error": "bare repository validation failed for intended source /tmp/gazette-gaz4-evidence-gox1rtv3/newsroom-damaged-source/sources/rad:z6TESTrepository: fatal: not a git repository: '/tmp/gazette-gaz4-evidence-gox1rtv3/newsroom-damaged-source/sources/rad:z6TESTrepository'",
+        "kind": "retrieval_failed",
+        "rid": "rad:z6TESTrepository"
+      },
+      {
+        "activity": "issues",
+        "kind": "public_activity_count_mismatch",
+        "listed_count": 5,
+        "listing_evidence_ref": "evidence/7e89b1ce8a2a53d43fdfbafbec9ac35a20ff56a3eec5f06c327df0aa5248ee59",
+        "returned_count": 1,
+        "rid": "rad:z6TESTrepository"
+      },
+      {
+        "activity": "patches",
+        "kind": "public_activity_count_mismatch",
+        "listed_count": 10,
+        "listing_evidence_ref": "evidence/7e89b1ce8a2a53d43fdfbafbec9ac35a20ff56a3eec5f06c327df0aa5248ee59",
+        "returned_count": 0,
+        "rid": "rad:z6TESTrepository"
+      }
+    ],
+    "previous": [
+      {
+        "error": "bare repository validation failed for intended source /tmp/gazette-gaz4-evidence-gox1rtv3/newsroom-damaged-source/sources/rad:z6TESTrepository: fatal: not a git repository: '/tmp/gazette-gaz4-evidence-gox1rtv3/newsroom-damaged-source/sources/rad:z6TESTrepository'",
+        "kind": "retrieval_failed",
+        "rid": "rad:z6TESTrepository"
+      },
+      {
+        "activity": "issues",
+        "kind": "public_activity_count_mismatch",
+        "listed_count": 5,
+        "listing_evidence_ref": "evidence/7e89b1ce8a2a53d43fdfbafbec9ac35a20ff56a3eec5f06c327df0aa5248ee59",
+        "returned_count": 1,
+        "rid": "rad:z6TESTrepository"
+      },
+      {
+        "activity": "patches",
+        "kind": "public_activity_count_mismatch",
+        "listed_count": 10,
+        "listing_evidence_ref": "evidence/7e89b1ce8a2a53d43fdfbafbec9ac35a20ff56a3eec5f06c327df0aa5248ee59",
+        "returned_count": 0,
+        "rid": "rad:z6TESTrepository"
+      }
+    ]
+  },
+  "limits": "Observation differences are not event dates. Stable refs or listings do not establish absence of other activity. Read published articles separately to judge unexplained context.",
+  "mode": "comparison",
+  "previous": {
+    "ref": "baselines/2ed06af4f8c28620020dff9e13a1c00125e3ab4917acf0dea90871c219778306.json",
+    "sha256": "6761ef102c944cf30b04e92df4a3668c3ffd6027713c7349ef9386e93081c34a"
+  },
+  "published_coverage": [],
+  "schema_version": 1
+}

@@ -1,0 +1,14 @@
+[
+  "/api/v1/node",
+  "/api/v1/nodes/z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2/inventory",
+  "/api/v1/node/policies/repos",
+  "/api/v1/repos?show=all&perPage=100&page=0",
+  "/api/v1/repos/rad:z6TESTrepository/issues?state=all&perPage=100&page=0",
+  "/api/v1/repos/rad:z6TESTrepository/patches?state=all&perPage=100&page=0",
+  "/api/v1/node",
+  "/api/v1/nodes/z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2/inventory",
+  "/api/v1/node/policies/repos",
+  "/api/v1/repos?show=all&perPage=100&page=0",
+  "/api/v1/repos/rad:z6TESTrepository/issues?state=all&perPage=100&page=0",
+  "/api/v1/repos/rad:z6TESTrepository/patches?state=all&perPage=100&page=0"
+]
