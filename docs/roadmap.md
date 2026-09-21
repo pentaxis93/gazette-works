@@ -106,7 +106,8 @@ Continuation:
   - Finish preview and editorial-practice binding, add focused v2 coverage, run the complete suite and retain controlled demonstration evidence.
 Checkpoint complete: 820d4ed2-8e10-4711-97ec-836dc54eff79-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 820d4ed2-8e10-4711-97ec-836dc54eff79
 Run: dad34da8-634d-4448-86d8-1623c3c74c4e
 Checkpoint: 820d4ed2-8e10-4711-97ec-836dc54eff79-3
@@ -126,6 +127,110 @@ Evidence:
 Continuation:
   - Reconcile the active full-suite process, finish the preview-bound challenge/approval contract and controlled demonstration, commission the independent implementation assessment, repair findings and return through a new supplied stage.
 Checkpoint complete: 820d4ed2-8e10-4711-97ec-836dc54eff79-3
+
+### Advance history
+#### Previous complete advance
+Invocation: fe0f628f-1984-43c2-a5d5-3b0ee1f950fb
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: fe0f628f-1984-43c2-a5d5-3b0ee1f950fb-1
+Predecessor: 820d4ed2-8e10-4711-97ec-836dc54eff79-3
+Phase: prepared
+Assignment: Continue GAZ-3 implementation from the recorded checkpoint. Preserve committed a1d6fc8 work. Finish the complete preview-manifest binding through reader assessment, challenge validation, edit approval and release preparation (with its mutation checks); perform the controlled newsroom demonstration (outside-source contextual explainer with a substantive PNG figure through report, rendered reader-first challenge, edit approval and verified local release; plus the accurate-walkthrough and unsupported-significance comparisons), retaining evidence as the plan directs; commission the plan's independent implementation assessment, repair its findings, rerun checks, and commit on gazette-dev. Coordinator observation: at 75cc9bf the full suite `python3 -m unittest discover -s tests -p 'test_*.py'` completed OK, 110 tests in 67.6s; the prior 'still executing' observation was not a hang. Run long checks to completion in the foreground rather than returning while they execute.
+Observation:
+  - GAZ-3 resumes from committed a1d6fc8 with the prior full-suite result recorded as 110 passing tests.
+Execution observations:
+  - Prepared managed implementation stage under the supplied invocation and preserved its exclusions.
+Decisions:
+  - The stage remains limited to implementation, evidence, independent assessment and scoped repairs; integration and shipping are excluded.
+Evidence:
+  - docs/roadmap.md SHA-256 c685363f3a22be52452bfa186d64d3b2663fa6de043f131dadc5c18ee1ac5384
+  - a1d6fc8
+  - 75cc9bf
+Continuation:
+  - Reconcile the assessed plan, complete the preview-bound newsroom demonstration and assessment, then return through the runtime bridge.
+Checkpoint complete: fe0f628f-1984-43c2-a5d5-3b0ee1f950fb-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 457b2e4b-44bc-4d78-936d-73e39fe8601b
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 457b2e4b-44bc-4d78-936d-73e39fe8601b-1
+Predecessor: fe0f628f-1984-43c2-a5d5-3b0ee1f950fb-1
+Phase: prepared
+Assignment: Operator directive (2026-09-21): all skill authoring, including Gazette runtime editorial practices in gazette/practices/*.md, must be done by astra (gpt-6-astra) routes. The practice change in a1d6fc8 (gazette/practices/report.md, wider public-source research and element choice) was written on the non-astra established route; re-author it from the accepted design and plan rather than trusting it. Then author every other practice change GAZ-3's plan requires across charter.md, select.md, report.md, challenge.md and edit.md: WeForge as beat with relevant wider public research during commissioning and reporting, equal credibility judgment across affiliations, truthful version/dated-snapshot retention kept separate from seed observations; making relevance and distinctive contribution intelligible with supported novelty claims and no mandatory interview/experiment/quota/length; choosing prose, headings, lists, comparisons or PNG figures for reader purpose (illustrations labelled, captions and accessible descriptions, per-location citations, no factual uncited headings/headers); challenger encountering the complete rendered preview first and saving the immutable preview-bound reader assessment before the dossier, then examining visual and textual claims; editor approval of the exact challenged preview with substantive changes requiring a newly challenged revision. Keep runtime practices independent of this repository's development methodology. Align instructions with the plan's contracts; where a helper or field the practices name is not yet implemented, record that dependency in the checkpoint for the later code stage instead of editing code. Validate with the existing practice/editorial tests and a careful read-through, commit only the practice files (and the bridge-managed record) on gazette-dev.
+Observation:
+  - Read supplied invocation, authoritative GAZ-3 requirements, accepted design and assessed plan; branch is gazette-dev.
+Execution observations:
+  - Direct astra authoring is explicitly assigned; the existing isolated worktree and five practices are the smallest sufficient editing surface.
+  - Ambient harness configuration is supplied and not narrowed; effects outside the assignment cannot be excluded by permissions alone.
+Decisions:
+  - Execute only the practice-authoring portion of orchestrate GAZ-3; independent implementation assessment remains a later assigned boundary after the controlled path works.
+  - Preserve stopped-stage Python changes untouched and uncommitted; record missing runtime support instead of implementing it.
+Evidence:
+  - docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md
+  - Initial git status: docs/roadmap.md, gazette/editorial.py and gazette/publish.py modified; no other changes.
+Continuation:
+  - Re-author report guidance from accepted requirements, revise charter/select/challenge/edit coherently, run existing checks, commit scoped files and return continue.
+Checkpoint complete: 457b2e4b-44bc-4d78-936d-73e39fe8601b-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 457b2e4b-44bc-4d78-936d-73e39fe8601b
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 457b2e4b-44bc-4d78-936d-73e39fe8601b-2
+Predecessor: 457b2e4b-44bc-4d78-936d-73e39fe8601b-1
+Phase: in-progress
+Assignment: Operator directive (2026-09-21): all skill authoring, including Gazette runtime editorial practices in gazette/practices/*.md, must be done by astra (gpt-6-astra) routes. The practice change in a1d6fc8 (gazette/practices/report.md, wider public-source research and element choice) was written on the non-astra established route; re-author it from the accepted design and plan rather than trusting it. Then author every other practice change GAZ-3's plan requires across charter.md, select.md, report.md, challenge.md and edit.md: WeForge as beat with relevant wider public research during commissioning and reporting, equal credibility judgment across affiliations, truthful version/dated-snapshot retention kept separate from seed observations; making relevance and distinctive contribution intelligible with supported novelty claims and no mandatory interview/experiment/quota/length; choosing prose, headings, lists, comparisons or PNG figures for reader purpose (illustrations labelled, captions and accessible descriptions, per-location citations, no factual uncited headings/headers); challenger encountering the complete rendered preview first and saving the immutable preview-bound reader assessment before the dossier, then examining visual and textual claims; editor approval of the exact challenged preview with substantive changes requiring a newly challenged revision. Keep runtime practices independent of this repository's development methodology. Align instructions with the plan's contracts; where a helper or field the practices name is not yet implemented, record that dependency in the checkpoint for the later code stage instead of editing code. Validate with the existing practice/editorial tests and a careful read-through, commit only the practice files (and the bridge-managed record) on gazette-dev.
+Observation:
+  - Re-authored report.md from accepted design and plan; revised charter, select, challenge and edit as one editorial contract.
+  - Reconciled current summary and GAZ-3 unit status with partial implementation; historical scope and planning evidence remain preserved.
+Execution observations:
+  - Authored the five practices directly on the supplied astra route, with no delegated authoring.
+  - Existing editorial/context, cycle and publication checks are running; careful read-through and final scoped commits remain.
+Decisions:
+  - Runtime practices define reader and evidence responsibilities without depending on repository development methods.
+  - Use the existing four-field reader assessment and return helper; complete preview binding remains a code-stage dependency, not a new editorial stage.
+Evidence:
+  - gazette/practices/charter.md; gazette/practices/select.md; gazette/practices/report.md; gazette/practices/challenge.md; gazette/practices/edit.md
+  - gazette/editorial.py _OUTCOME_FIELDS accepts additional sources only for report; commissioning needs supplied retention support for research used before commission.
+  - gazette/cycle.py challenge entry still requests article-first reading; gazette/__main__.py has no draft preview command.
+  - Stopped-stage editorial.py adds partial preview_ref checks, but complete manifest validation and challenge/edit/release propagation are not established.
+Continuation:
+  - Finish read-through and existing checks; record exact runtime dependencies and preserve Python bytes; commit only practices and the owning record, then return continue.
+Checkpoint complete: 457b2e4b-44bc-4d78-936d-73e39fe8601b-2
+
+### Current advance
+Invocation: 457b2e4b-44bc-4d78-936d-73e39fe8601b
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 457b2e4b-44bc-4d78-936d-73e39fe8601b-3
+Predecessor: 457b2e4b-44bc-4d78-936d-73e39fe8601b-2
+Phase: returned
+Assignment: Operator directive (2026-09-21): all skill authoring, including Gazette runtime editorial practices in gazette/practices/*.md, must be done by astra (gpt-6-astra) routes. The practice change in a1d6fc8 (gazette/practices/report.md, wider public-source research and element choice) was written on the non-astra established route; re-author it from the accepted design and plan rather than trusting it. Then author every other practice change GAZ-3's plan requires across charter.md, select.md, report.md, challenge.md and edit.md: WeForge as beat with relevant wider public research during commissioning and reporting, equal credibility judgment across affiliations, truthful version/dated-snapshot retention kept separate from seed observations; making relevance and distinctive contribution intelligible with supported novelty claims and no mandatory interview/experiment/quota/length; choosing prose, headings, lists, comparisons or PNG figures for reader purpose (illustrations labelled, captions and accessible descriptions, per-location citations, no factual uncited headings/headers); challenger encountering the complete rendered preview first and saving the immutable preview-bound reader assessment before the dossier, then examining visual and textual claims; editor approval of the exact challenged preview with substantive changes requiring a newly challenged revision. Keep runtime practices independent of this repository's development methodology. Align instructions with the plan's contracts; where a helper or field the practices name is not yet implemented, record that dependency in the checkpoint for the later code stage instead of editing code. Validate with the existing practice/editorial tests and a careful read-through, commit only the practice files (and the bridge-managed record) on gazette-dev.
+Observation:
+  - Bounded GAZ-3 practice-authoring assignment complete: all five revised practices are committed on gazette-dev at c759c27.
+  - GAZ-3 overall endpoint remains unfinished; no controlled demonstration, implementation assessment, convergence, integration, shipping or live reporting was performed in this stage.
+Execution observations:
+  - Authored report.md anew from the accepted design and assessed plan and revised charter/select/challenge/edit directly on the supplied gpt-6-astra route; no authoring was delegated.
+  - Read all five practices for consistency, reader-first ordering, evidence retention, element/citation contracts and exact-preview approval; verified relative links and anchors.
+  - Ran python3 -m unittest tests.test_editorial_context tests.test_cycle tests.test_publish to completion: 46 tests passed in 35.863s.
+  - git diff --check passed; existing Python modifications remain untouched and uncommitted; ambient harness effects are not globally bounded by the supplied permissions.
+Decisions:
+  - Keep relevant public research available during commissioning and reporting; retain truthful source snapshots separately from baseline membership and judge affiliations equally.
+  - Use the existing four-field reader assessment and helper, requiring complete immutable preview binding before evidence reading; do not add development-methodology dependencies to runtime journalism.
+  - Later code stage dependency: supply commissioning-time retention through existing source/evidence contracts; select outcomes currently lack sources and _additional_sources is invoked only by report. Do not weaken retention or invent source records to bypass this gap.
+  - Later code stage dependency: implement the planned local draft-preview builder and preview CLI, prepare it after reporting, and supply manifest ref/digest plus intended_reader in challenge assignment without requiring dossier reading; cycle.py still instructs article-first reading.
+  - Later code stage dependency: finish persistent preview association and complete file/config validation through reader-assessment, challenge, edit and release, including HTML/CSS/PNG files, canonical reporting dossier/article, renderer and base URL; partial uncommitted preview_ref checks do not establish this contract.
+  - Later code stage must verify new preview/asset/citation mutation coverage and exact release-byte reuse before the controlled demonstration and independent implementation assessment; passing existing tests is not evidence of those unfinished behaviors.
+Evidence:
+  - c759c27: gazette/practices/charter.md, select.md, report.md, challenge.md and edit.md only.
+  - docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md; docs/superpowers/evidence/GAZ-3-plan-assessment-20260921/result.json
+  - 46 existing focused tests passed; practice relative links and anchors resolve; careful author read-through completed (not an independent assessment or journalism trial).
+  - Unchanged gazette/editorial.py SHA-256 5784aee8b58e6c4faf369cdad78f2fdbc05c3a986412d6c4e92e4046a5d0a7f0
+  - Unchanged gazette/publish.py SHA-256 2f1509c173e2c56d8fa04b493f8db48c94233b331bf43380a5e0bf1716410c29
+Continuation:
+  - Disposition: continue. Return control to the invoking coordinator for a separately supplied GAZ-3 code stage addressing the recorded dependencies; do not select or launch it here.
+  - After reading this returned checkpoint, commit the owning record and verify git status before submitting the runtime return. Preserve the two existing Python changes uncommitted.
+Checkpoint complete: 457b2e4b-44bc-4d78-936d-73e39fe8601b-3
 
 # Gazette work record
 
@@ -153,7 +258,9 @@ remain intact. Publisher feedback on Story #3 led to the written
 explanatory-journalism design.
 The publisher’s subsequent scope invocation carries that direction into **GAZ-3**,
 selected below and now has an assessed implementation plan. GAZ-4 retains the
-separate collection repairs. Neither unit has been implemented.
+separate collection repairs. GAZ-3 now has partial implementation and revised
+runtime practices; preview binding, the controlled demonstration and implementation
+assessment remain unfinished. GAZ-4 remains unimplemented.
 
 **Completed assignment:** one cycle using the reviewed practices, exact public
 delivery verification, an immutable reader-first assessment, and evidence/process
@@ -352,7 +459,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
-| GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Planned and assessed; implementation remains incomplete. Controlled demonstration, no new live cycle selected. See the GAZ-3 plan below. |
+| GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Partially implemented; five runtime practices revised. Preview binding, controlled demonstration and implementation assessment remain incomplete; no new live cycle selected. See the GAZ-3 plan below. |
 | GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Deferred collection repair; demonstrated defects remain unresolved. Select and plan before the next live trial. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
@@ -440,8 +547,9 @@ on resolving them and on a separate selected trial assignment. GAZ-3 excludes
 collector repair, outreach/reply handling, scheduling, edition composition,
 interactive runtimes, a general multimedia platform, changes to earlier public
 stories and production deployment. Runtime reporting remains independent of this
-development methodology. Stage: planned and independently assessed; unimplemented;
-no blocker.
+development methodology. Stage: partially implemented against the independently
+assessed plan; see the current advance for remaining runtime dependencies. No new
+live cycle or collector repair is selected.
 
 **Scope checkpoint.** Inspected `6967280` on `gazette-dev`, the existing uncommitted
 roadmap continuation and untracked hierarchy-trial evidence, both preserved.

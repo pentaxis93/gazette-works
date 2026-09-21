@@ -5,10 +5,12 @@ the supplied baseline and its retained observations, and the saved coverage brie
 Choose one investigation worth a developer's attention, or record a supported
 hold or decline. You are choosing a question, not writing the reporter's answer.
 
-Establish the territory, its population and what is recent entirely from the
-supplied baseline and retained evidence, not from any expectation carried into
-this stage. A repository's documents, public issue history and patch history are
-all available material; what bears on an inquiry may need retrieval.
+Establish the observed seed territory, its population and changes from the
+supplied baseline and retained evidence, not from expectations carried into this
+stage. That observation is a starting point for commissioning. WeForge is the
+beat; relevant public research can extend beyond seeded or seed-linked sources.
+A repository's documents, public issue history and patch history are available
+material, alongside outside context that may change which question deserves work.
 Gazette's own launch is another possible subject, with no entitlement to coverage
 or a favorable conclusion. Use only explicitly public or authorized launch
 evidence for it, never private development access as a substitute.
@@ -57,6 +59,25 @@ ask what evidence could answer it and what might undermine the apparent answer.
 Having documents available is not itself a reader need; counting commits is not
 an explanation of their consequences.
 
+Investigate the wider problem early enough to shape the commission. Consult
+credible public documentation, research, operational accounts, discussions or
+other reporting when they illuminate alternatives, criticism or relevant
+developments. Ask how the connection changes the reader's understanding, rather
+than borrowing a broad trend to make the subject sound important. Judge outside
+and affiliated sources equally; neither affiliation nor a citation establishes
+credibility. A useful connection or comparison can make an explainer fresh without
+claiming historical novelty or practical superiority. Those stronger claims need
+their own support.
+
+Retain material actually used in this judgment through the supplied source and
+evidence interfaces: bytes, origin, public HTTPS URL, capture time and truthful
+version or dated snapshot. If a page has no version, identify the capture as a
+dated snapshot in `revision`, not an invented repository commit. Keep this added
+research distinguishable from the seed observation in the commission and brief;
+it cannot establish membership or repair a collection gap. If required retention
+support is unavailable, report the prerequisite and leave the dependent claim
+unestablished rather than citing a mutable URL as retained evidence.
+
 With no substantiated new development, consider an explanatory question on its
 own merits. Old decisions, worked examples and collaboration records can clarify
 how something works or what its tradeoffs are. Their age does not disqualify them,
@@ -77,8 +98,13 @@ and evidence that justify the work.
 In the story dossier, record the question, intended reader and concrete reader
 value; the baseline and brief revisions informing it; the initial evidence;
 plausible interpretations to investigate rather than a required conclusion; and
-the gaps that constrain the investigation. State the source boundary and any
-explicitly authorized launch material.
+the gaps that constrain the investigation. Describe the subject and question
+that bound the inquiry, promising sources and any explicitly authorized launch
+material. Seed membership is not a research boundary. Allow relevant wider public
+research and refinement of the framing as reporting learns, without silently
+commissioning a different investigation. Keep relevance judgments in the existing
+commission, selection rationale and coverage brief; no separate relevance essay
+or new return field is needed.
 
 Set a return condition describing what the reporter should establish or explain,
 which consequential uncertainties it should examine, and what would count as
@@ -86,8 +112,11 @@ enough evidence to draft. Keep it achievable in one reporting invocation through
 the available public material and, only if useful, a small direct experiment.
 The return condition must allow findings and gaps with no draft when support is
 insufficient. Do not require a positive result, an interview, an experiment, or
-an ecosystem-wide conclusion merely to fill out the process. Source outreach and
-reply handling are outside this first cycle.
+an ecosystem-wide conclusion merely to fill out the process. Do not impose a
+source quota, length or graphic: commission what the reader should understand,
+leaving the explanatory form to reporting and editing. Public-source reading
+does not initiate conversations; source outreach and reply handling remain
+outside this cycle.
 
 Update the coverage brief with the selected attention and any consequential open
 questions or deferred leads. Preserve their reasons and conditions for revisiting.
