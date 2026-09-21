@@ -343,7 +343,8 @@ Continuation:
   - Dispatch the independent assessor with source, plan, design, prior plan assessment, and shared assessment criteria; retain its result under docs/superpowers/evidence/.
 Checkpoint complete: 22555fcc-3d4d-4400-8c65-75f84b922359-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 22555fcc-3d4d-4400-8c65-75f84b922359
 Run: dad34da8-634d-4448-86d8-1623c3c74c4e
 Checkpoint: 22555fcc-3d4d-4400-8c65-75f84b922359-3
@@ -363,6 +364,113 @@ Evidence:
 Continuation:
   - Disposition: continue. Commit this scoped implementation-assessment repair result; the coordinator may select the later controlled GAZ-3 demonstration stage.
 Checkpoint complete: 22555fcc-3d4d-4400-8c65-75f84b922359-3
+
+### Advance history
+#### Previous complete advance
+Invocation: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-1
+Predecessor: 22555fcc-3d4d-4400-8c65-75f84b922359-3
+Phase: prepared
+Assignment: (1) First confirm the acceptance reassessment's remaining blocker (docs/superpowers/evidence/GAZ-3-acceptance-reassessment-20260921): after approval, adding, removing or changing the approved dossier's challenge.findings must make prepare_publication refuse. Coordinator observation: gazette/publish.py:534 compares the challenge record's dossier to selection['dossier_sha256']; if that digest is recomputed from the current dossier, the check is self-consistent rather than binding. Probe it; if it is still open, repair it with regression tests for finding addition, removal and content mutation, have an independent routed assessor confirm the repair, run the full suite in the foreground and commit. (2) Then run the controlled demonstration the plan and roadmap define: in a controlled local newsroom with explicitly retained inputs (GAZ-4's collector defects stay unrepaired and visible), take a complete explainer with a supported contextual connection to a real outside public source, retained with origin, capture time and version or dated snapshot, and a substantive PNG figure that teaches a relationship, comparison or mechanism. Take it through report, rendered preview, preview-first reader assessment and challenge, edit approval, and a verified local release whose article and asset bytes equal the assessed preview. Also produce the comparison cases: an accurate repository walkthrough and an engaging but unsupported significance claim. Retain full demonstration evidence outside Git history as the plan directs and link it from the record. (3) Commission two independent routed assessments and retain them: first a reader-first assessment of the rendered story (mobile/narrow reading and text alternatives included), naming the reader as an agent and stating that evidence's limits; then an evidence/process assessment covering recoverable outside-source support, citation targets, preview/release byte agreement, and whether the judgments distinguish the three cases on their editorial merits. The publisher's own reading is the operator's and is not delegated or claimed. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra, open/foundational tier) routes. Do not edit gazette/practices/* or instruction text in code on any other route; if the demonstration shows practice wording needs change, author it within this astra-routed stage or an open-tier worker, and record it.
+Observation:
+  - Reconciled prepared assignment and clean gazette-dev tree with accepted GAZ-3 plan.
+Execution observations:
+  - Invoking orchestrate GAZ-3 under this managed stage.
+Decisions:
+  - Direct astra work is the simplest path for the localized repair and controlled demonstration; independent routed assessments remain required.
+  - GAZ-4 repair, live reporting, integration and shipping are excluded.
+Evidence:
+  - docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md
+Continuation:
+  - Probe approval binding for challenge findings, repair if necessary, then demonstrate and independently assess the controlled newsroom.
+Checkpoint complete: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-1
+
+### Advance history
+#### Previous complete advance
+Invocation: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-2
+Predecessor: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-1
+Phase: in-progress
+Assignment: (1) First confirm the acceptance reassessment's remaining blocker (docs/superpowers/evidence/GAZ-3-acceptance-reassessment-20260921): after approval, adding, removing or changing the approved dossier's challenge.findings must make prepare_publication refuse. Coordinator observation: gazette/publish.py:534 compares the challenge record's dossier to selection['dossier_sha256']; if that digest is recomputed from the current dossier, the check is self-consistent rather than binding. Probe it; if it is still open, repair it with regression tests for finding addition, removal and content mutation, have an independent routed assessor confirm the repair, run the full suite in the foreground and commit. (2) Then run the controlled demonstration the plan and roadmap define: in a controlled local newsroom with explicitly retained inputs (GAZ-4's collector defects stay unrepaired and visible), take a complete explainer with a supported contextual connection to a real outside public source, retained with origin, capture time and version or dated snapshot, and a substantive PNG figure that teaches a relationship, comparison or mechanism. Take it through report, rendered preview, preview-first reader assessment and challenge, edit approval, and a verified local release whose article and asset bytes equal the assessed preview. Also produce the comparison cases: an accurate repository walkthrough and an engaging but unsupported significance claim. Retain full demonstration evidence outside Git history as the plan directs and link it from the record. (3) Commission two independent routed assessments and retain them: first a reader-first assessment of the rendered story (mobile/narrow reading and text alternatives included), naming the reader as an agent and stating that evidence's limits; then an evidence/process assessment covering recoverable outside-source support, citation targets, preview/release byte agreement, and whether the judgments distinguish the three cases on their editorial merits. The publisher's own reading is the operator's and is not delegated or claimed. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra, open/foundational tier) routes. Do not edit gazette/practices/* or instruction text in code on any other route; if the demonstration shows practice wording needs change, author it within this astra-routed stage or an open-tier worker, and record it.
+Observation:
+  - The remaining approved challenge-findings mutation blocker is closed in current production code; all three new regression probes pass and an independent specified/high assessor accepts closure.
+  - Controlled report preparation exposed validation of findings before retention of sources supplied in the same report.
+Execution observations:
+  - Full suite before the newly exposed ordering repair passed 128 tests in 70.520 seconds.
+  - Added a failing same-report-source regression and moved source retention before finding validation; the regression now passes.
+  - Retained real SLSA v1.2 dated HTML snapshot and Gazette public Git objects pinned at 7552b01; created a substantive diagram and three controlled drafts.
+Decisions:
+  - Keep the existing persisted approval digest; no additional approval machinery is needed.
+  - Use a one-line ordering repair for report source references; independent evidence/process review must cover it.
+  - Controlled inputs disclose the two unresolved GAZ-4 collector defects and do not invoke collection.
+Evidence:
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/repair-assessment/result.json
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/full-suite.log
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/report-source-red.log
+Continuation:
+  - Commission preview-first reader assessment, then challenge/edit and verify local release, followed by independent evidence/process assessment and final full-suite verification.
+Checkpoint complete: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-2
+
+### Advance history
+#### Previous complete advance
+Invocation: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-3
+Predecessor: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-2
+Phase: in-progress
+Assignment: (1) First confirm the acceptance reassessment's remaining blocker (docs/superpowers/evidence/GAZ-3-acceptance-reassessment-20260921): after approval, adding, removing or changing the approved dossier's challenge.findings must make prepare_publication refuse. Coordinator observation: gazette/publish.py:534 compares the challenge record's dossier to selection['dossier_sha256']; if that digest is recomputed from the current dossier, the check is self-consistent rather than binding. Probe it; if it is still open, repair it with regression tests for finding addition, removal and content mutation, have an independent routed assessor confirm the repair, run the full suite in the foreground and commit. (2) Then run the controlled demonstration the plan and roadmap define: in a controlled local newsroom with explicitly retained inputs (GAZ-4's collector defects stay unrepaired and visible), take a complete explainer with a supported contextual connection to a real outside public source, retained with origin, capture time and version or dated snapshot, and a substantive PNG figure that teaches a relationship, comparison or mechanism. Take it through report, rendered preview, preview-first reader assessment and challenge, edit approval, and a verified local release whose article and asset bytes equal the assessed preview. Also produce the comparison cases: an accurate repository walkthrough and an engaging but unsupported significance claim. Retain full demonstration evidence outside Git history as the plan directs and link it from the record. (3) Commission two independent routed assessments and retain them: first a reader-first assessment of the rendered story (mobile/narrow reading and text alternatives included), naming the reader as an agent and stating that evidence's limits; then an evidence/process assessment covering recoverable outside-source support, citation targets, preview/release byte agreement, and whether the judgments distinguish the three cases on their editorial merits. The publisher's own reading is the operator's and is not delegated or claimed. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra, open/foundational tier) routes. Do not edit gazette/practices/* or instruction text in code on any other route; if the demonstration shows practice wording needs change, author it within this astra-routed stage or an open-tier worker, and record it.
+Observation:
+  - The independent reader accepts the supported contextual explanation, while distinguishing the walkthrough and unsupported-significance draft on substantive merit.
+  - The independent evidence assessor has recorded approve, hold and decline respectively and verified the approved local release; its final report remains in progress.
+Execution observations:
+  - The full repaired tree passed 129 tests in 95.558 seconds; the evidence assessor separately passed 65 focused tests.
+  - Coordinator readback verifies all five local release files and exact equality of the three assessed presentation files; all three articles, previews and immutable reader assessments are unchanged.
+Decisions:
+  - Retain the nonblocking 320-pixel figure-label limitation: body, caption and text alternative preserve all material meaning.
+  - A refused report may retain immutable source artifacts but must not advance authoritative state; the independent probe confirms unchanged record and idempotent refused repeat.
+  - The example uses API-driven controlled transitions and agent judgments, not autonomous selection or the publisher reading.
+Evidence:
+  - docs/superpowers/evidence/GAZ-3-controlled-demonstration.md
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/reader-assessment/result.json
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/evidence-notes/local-release-verification.json
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/coordinator-readback.json
+Continuation:
+  - Read the settled evidence/process assessment, preserve and verify the evidence archive, reconcile the plan and record, commit scoped changes and return continue for coordinator-selected converge.
+Checkpoint complete: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-3
+
+### Current advance
+Invocation: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-4
+Predecessor: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-3
+Phase: returned
+Assignment: (1) First confirm the acceptance reassessment's remaining blocker (docs/superpowers/evidence/GAZ-3-acceptance-reassessment-20260921): after approval, adding, removing or changing the approved dossier's challenge.findings must make prepare_publication refuse. Coordinator observation: gazette/publish.py:534 compares the challenge record's dossier to selection['dossier_sha256']; if that digest is recomputed from the current dossier, the check is self-consistent rather than binding. Probe it; if it is still open, repair it with regression tests for finding addition, removal and content mutation, have an independent routed assessor confirm the repair, run the full suite in the foreground and commit. (2) Then run the controlled demonstration the plan and roadmap define: in a controlled local newsroom with explicitly retained inputs (GAZ-4's collector defects stay unrepaired and visible), take a complete explainer with a supported contextual connection to a real outside public source, retained with origin, capture time and version or dated snapshot, and a substantive PNG figure that teaches a relationship, comparison or mechanism. Take it through report, rendered preview, preview-first reader assessment and challenge, edit approval, and a verified local release whose article and asset bytes equal the assessed preview. Also produce the comparison cases: an accurate repository walkthrough and an engaging but unsupported significance claim. Retain full demonstration evidence outside Git history as the plan directs and link it from the record. (3) Commission two independent routed assessments and retain them: first a reader-first assessment of the rendered story (mobile/narrow reading and text alternatives included), naming the reader as an agent and stating that evidence's limits; then an evidence/process assessment covering recoverable outside-source support, citation targets, preview/release byte agreement, and whether the judgments distinguish the three cases on their editorial merits. The publisher's own reading is the operator's and is not delegated or claimed. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra, open/foundational tier) routes. Do not edit gazette/practices/* or instruction text in code on any other route; if the demonstration shows practice wording needs change, author it within this astra-routed stage or an open-tier worker, and record it.
+Observation:
+  - GAZ-3 implementation and controlled demonstration satisfy this supplied return condition and are ready for converge; the overall integration/shipping endpoint remains unfinished.
+  - Independent approval-binding closure, preview-first reader assessment and evidence/process assessment are retained and accepted within their stated limits.
+Execution observations:
+  - Committed the source-order repair, two regression tests, demonstration evidence record and reconciled plan/roadmap at 2e6c873 on gazette-dev.
+  - Foreground full suite passed 129 tests; independent evidence assessor passed 65 focused tests and accepted the localized repair.
+  - Controlled outcomes: supported explainer approved, accurate walkthrough held for reader orientation, unsupported significance claim declined; both unapproved cases refuse release preparation.
+  - Verified local release release-39988d09ad4fe506f10e4b4cd94658eba049b3a1672f38a8300b9f5c180b1fa6: five HTTP-readback files and exact assessed HTML/CSS/PNG agreement, with coordinator byte readback.
+  - Verified all 373 indexed files in the independently retained archive; all dispatched worker processes settled and local servers stopped.
+Decisions:
+  - Return continue for coordinator-selected converge; do not launch a later practice from this stage.
+  - The figure has nonblocking small secondary labels at 320 pixels; the complete explanation remains in prose, caption and text alternative.
+  - These supplied unblinded cases use agent readers and API-driven transitions; the evidence assessor performed both challenge and edit. No publisher judgment or autonomous editorial performance is claimed.
+  - No practice wording changed; astra authored the stage and worker briefs. GAZ-4 defects, accepted design and earlier public stories remain unchanged.
+Evidence:
+  - docs/superpowers/evidence/GAZ-3-controlled-demonstration.md
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/reader-assessment/result.json
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/evidence-assessment/result.json
+  - /var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/retention.json
+  - Archive SHA-256 40487b29989c2b15a417d4f6a0c091347d770590d8df92cbe63e065b42825157
+  - 2e6c873
+Continuation:
+  - Disposition: continue. The invoking coordinator may select converge GAZ-3 for whole-contribution preparation, review and integration under the retained endpoint; this stage does not integrate or ship.
+Checkpoint complete: dfd692fb-2855-4a6f-8edb-8cfc1ed070a8-4
 
 # Gazette work record
 
@@ -390,9 +498,12 @@ remain intact. Publisher feedback on Story #3 led to the written
 explanatory-journalism design.
 The publisher’s subsequent scope invocation carries that direction into **GAZ-3**,
 selected below and now has an assessed implementation plan. GAZ-4 retains the
-separate collection repairs. GAZ-3 now has partial implementation and revised
-runtime practices; preview binding, the controlled demonstration and implementation
-assessment remain unfinished. GAZ-4 remains unimplemented.
+separate collection repairs. GAZ-3 is implemented and its controlled demonstration is independently assessed.
+The approval-digest finding is confirmed closed, and the demonstration exposed
+and verified one localized report source-order repair. The full suite passes
+129 tests. See the [demonstration record](superpowers/evidence/GAZ-3-controlled-demonstration.md).
+GAZ-3 is ready for converge; integration and shipping remain unfinished. GAZ-4
+remains unimplemented.
 
 **Completed assignment:** one cycle using the reviewed practices, exact public
 delivery verification, an immutable reader-first assessment, and evidence/process
@@ -469,11 +580,13 @@ and the written design as GAZ-3’s basis. The standalone assignment ends with t
 selected boundary and acceptance demonstration; it does not start planning,
 implementation or a new reporting cycle. No design discussion needs repeating.
 
-**Next action:** `$orchestrate GAZ-3` (Claude: `/orchestrate GAZ-3`) to implement
-the assessed contextual and visual explainer plan only. The two collector defects
-remain unresolved in deferred GAZ-4; repair them before a later live trial relies
-on fresh collection or inherited source repositories. Do not start that live
-trial, integration, shipping, or any successor stage from this plan handoff.
+**Next action:** the invoking Run coordinator may select `$converge GAZ-3`
+(Claude: `/converge GAZ-3`) for whole-contribution preparation, review and
+integration under the retained endpoint. This implementation stage returns
+`continue` and does not launch that practice. The two collector defects remain
+unresolved in deferred GAZ-4; repair them before a separately authorized live
+trial relies on fresh collection or inherited source repositories. Production
+deployment and public stories remain excluded from GAZ-3.
 
 **Source integration.** Accepted runtime changes are folded into the rebuilt
 six-commit MIT history, preserving the reviewed final tree and each intermediate
@@ -591,7 +704,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
-| GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Partially implemented; five runtime practices revised. Preview binding, controlled demonstration and implementation assessment remain incomplete; no new live cycle selected. See the GAZ-3 plan below. |
+| GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Implemented and controlled demonstration independently accepted; approval-digest finding closed and report-source ordering repaired. Full suite: 129 passing tests. Ready for converge; not integrated or shipped. No live cycle selected. See the demonstration record. |
 | GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Deferred collection repair; demonstrated defects remain unresolved. Select and plan before the next live trial. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
@@ -700,9 +813,39 @@ reuse, compatibility checks, and controlled demonstration. The independent
 [approach assessment](superpowers/evidence/GAZ-3-plan-assessment-20260921/result.json)
 initially blocked incomplete preview binding, declarative asset types, and citation
 gaps; the plan incorporates each correction. Existing focused editorial/publication
-coverage passed (28 tests) during planning. Implementation, convergence,
-integration, shipping, live reporting and GAZ-4 remain incomplete. Next:
-`$orchestrate GAZ-3`.
+coverage passed (28 tests) during planning. At that checkpoint implementation,
+convergence, integration, shipping, live reporting and GAZ-4 remained incomplete;
+the next action was `$orchestrate GAZ-3`.
+
+**Implementation and controlled demonstration accepted, 2026-09-21.** The
+[full demonstration record](superpowers/evidence/GAZ-3-controlled-demonstration.md)
+links retained source/practices, all three controlled newsrooms, exact inputs,
+reader and evidence/process assessments, and verified local release. The last
+approval-digest finding is independently confirmed closed by addition, removal
+and mutation regressions. The demonstration revealed one ordering defect: a
+report's findings could not reference sources supplied in that report. The
+existing retention call now precedes finding validation; the failing regression,
+129-test full suite, 65-test independent focused suite and refusal-state probe
+establish the repair without new storage or transition machinery.
+
+The independent agent reader accepts the supported contextual explainer, and the
+separate evidence assessor confirms its source support and exact release bytes.
+The three recorded decisions are approve for the contextual explanation, hold
+for the accurate walkthrough's missing reader orientation, and decline for the
+unsupported significance claim. All five local release files match HTTP
+readback; article HTML, CSS and PNG equal the assessed preview byte-for-byte.
+The figure teaches a relationship, with a nonblocking 320-pixel small-label
+limitation; prose, caption and text alternative retain the complete meaning.
+
+Full evidence is retained at
+`/var/lib/orca/.local/state/gazette-trials/GAZ-3-20260921/` and its verified sibling
+archive. These are supplied, unblinded cases with agent assessments and API-driven
+transitions; the evidence assessor supplied both challenge and edit returns.
+They establish neither autonomous selection nor the publisher's own reading.
+No practice wording changed in this stage, and all stage/worker briefs were
+authored by the astra controller. GAZ-4 defects, prior public stories and the
+accepted design body are unchanged. Implementation is ready for converge;
+integration and shipping are still unverified and belong to later supplied stages.
 
 ## GAZ-4: reliable observations for the next commission
 

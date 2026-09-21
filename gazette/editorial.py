@@ -882,10 +882,10 @@ def _select(newsroom: Path, record: dict, outcome: dict) -> dict:
 
 def _report(newsroom: Path, record: dict, outcome: dict) -> dict:
     prior = _previous_dossier(newsroom, record)
+    sources = list(prior.get("additional_sources", [])) + _additional_sources(newsroom, prior["story_id"], outcome.get("sources", []))
     findings = _report_findings(newsroom, outcome.get("findings"))
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
     gaps = [_text(item, "gaps") for item in _list(outcome.get("gaps"), "gaps")]
-    sources = list(prior.get("additional_sources", [])) + _additional_sources(newsroom, prior["story_id"], outcome.get("sources", []))
     _additional_assets(newsroom, prior["story_id"], outcome.get("assets", []))
     experiments = _experiments(newsroom, outcome.get("experiments", []))
     article_ref = None

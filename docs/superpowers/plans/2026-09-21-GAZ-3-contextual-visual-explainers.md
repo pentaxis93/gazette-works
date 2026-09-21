@@ -1,10 +1,13 @@
 # GAZ-3: contextual and visual explainers — implementation plan
 
-Status: Ready after the independent pre-implementation assessment recorded in
-[`GAZ-3-plan-assessment-20260921`](../evidence/GAZ-3-plan-assessment-20260921/result.json).
-This plan implements only the selected GAZ-3 outcome; it does not authorize a
-live reporting cycle, collector repair, convergence, integration, shipping, or
-public delivery.
+Status: Implemented and controlled demonstration independently accepted; ready
+for a coordinator-selected converge stage. The [demonstration record](../evidence/GAZ-3-controlled-demonstration.md)
+links the 129-test full suite, localized report-source repair, reader assessment,
+evidence/process assessment and verified local release. The original independent
+[pre-implementation assessment](../evidence/GAZ-3-plan-assessment-20260921/result.json)
+remains the approach evidence. This plan covers only GAZ-3 implementation; it
+does not itself authorize a live reporting cycle, collector repair, convergence,
+integration, shipping, or public delivery.
 
 ## Outcome and boundary
 
@@ -173,6 +176,8 @@ for either later boundary.
 
 ## Ready handoff
 
-The implementation brief is ready. The next action is to use `$orchestrate GAZ-3`
-(Claude: `/orchestrate GAZ-3`) for this plan only; do not start a live cycle,
-GAZ-4 repair, integration, or shipping from that assignment.
+The implementation and controlled demonstration are complete. The invoking
+coordinator may select `$converge GAZ-3` (Claude: `/converge GAZ-3`) under the run's
+retained endpoint. The implementation stage returns `continue` without launching
+that next stage. GAZ-4 repair, live reporting and production delivery remain
+excluded; agent assessments do not supply the publisher's own reader judgment.

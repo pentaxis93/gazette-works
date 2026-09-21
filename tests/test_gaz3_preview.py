@@ -356,6 +356,38 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
             _render_article({"article": article, "story_id": "commons-explained"}, citations,
                             "https://gazette.example.invalid", "site.css")
 
+    def test_approved_challenge_findings_cannot_change_before_release(self):
+        self.preview_to_approval()
+        dossier_path = self.newsroom / self.record()["dossier_ref"]
+        approved_bytes = dossier_path.read_bytes()
+        prepare_publication(self.config())
+        for mutation in ("addition", "removal", "content"):
+            with self.subTest(mutation=mutation):
+                dossier = json.loads(approved_bytes)
+                findings = dossier["challenge"]["findings"]
+                if mutation == "addition":
+                    findings.append({**findings[0], "id": "unapproved-finding"})
+                elif mutation == "removal":
+                    findings.clear()
+                else:
+                    findings[0]["finding"] = "A different editorial basis."
+                dossier_path.write_text(json.dumps(dossier))
+                with self.assertRaisesRegex(PublicationError, "exact dossier"):
+                    prepare_publication(self.config())
+        dossier_path.write_bytes(approved_bytes)
+        prepare_publication(self.config())
+
+    def test_report_findings_can_reference_sources_retained_by_that_report(self):
+        self.select_complete()
+        report = self.v2_report()
+        reference = "stories/commons-explained/sources/source-note.json"
+        report["findings"][0]["source_refs"] = [reference]
+        self.apply("report", report)
+        dossier = json.loads((self.newsroom / self.record()["dossier_ref"]).read_text())
+        self.assertEqual(dossier["source_findings"][0]["source_refs"], [reference])
+        source = json.loads((self.newsroom / reference).read_text())
+        self.assertEqual((self.newsroom / source["evidence_ref"]).read_bytes(), b"retained source bytes")
+
 
 if __name__ == "__main__":
     unittest.main()
