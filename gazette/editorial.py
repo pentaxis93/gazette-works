@@ -300,6 +300,37 @@ def _citation_refs(newsroom: Path, value: Any, where: str, *, required: bool = T
     return refs
 
 
+_NAVIGATIONAL_LABEL = re.compile(
+    r"how (?:this|the) (?:guide|story|article|report) works|overview|context|background|details|"
+    r"sources|limits|comparison|evidence|before|after\Z", re.IGNORECASE,
+)
+
+
+def _label_citations(newsroom: Path, value: Any, where: str) -> list[str]:
+    """Permit a deliberately small set of non-factual navigation labels uncited."""
+    text = _text(value["text"], where + ".text")
+    refs = _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs", required=False)
+    if not refs and not _NAVIGATIONAL_LABEL.fullmatch(text.strip()):
+        raise EditorialValidationError(where + ".citation_refs must support a substantive label")
+    return refs
+
+
+def _asset_path(newsroom: Path, story_id: str, digest: str, where: str) -> Path:
+    """Return a retained asset path only when no component is a symlink."""
+    _id(story_id, where + ".story_id")
+    path = newsroom / "stories" / story_id / "assets" / f"{digest}.png"
+    try:
+        relative = path.relative_to(newsroom)
+    except ValueError:
+        raise EditorialValidationError(where + " is outside the newsroom") from None
+    current = newsroom
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            raise EditorialValidationError(where + " must not traverse a symlink")
+    return path
+
+
 def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
     result = []
     for index, element in enumerate(_list(body, "article.body")):
@@ -314,7 +345,7 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
             value = _fields(item, where, {"type", "level", "text", "citation_refs"})
             if value["level"] not in (2, 3, 4): raise EditorialValidationError(where + ".level must be 2 through 4")
             result.append({"type": kind, "level": value["level"], "text": _text(value["text"], where + ".text"),
-                           "citation_refs": _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs")})
+                           "citation_refs": _label_citations(newsroom, value, where)})
         elif kind == "list":
             value = _fields(item, where, {"type", "style", "items"})
             if value["style"] not in ("ordered", "unordered"): raise EditorialValidationError(where + ".style is invalid")
@@ -332,7 +363,10 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
                     cell=_fields(cell, label + f"[{pos}]", {"text", "citation_refs"})
                     out.append({"text": _text(cell["text"], label + ".text"), "citation_refs": _citation_refs(newsroom, cell["citation_refs"], label + ".citation_refs", required=not allow_empty)})
                 return out
-            headers=cells(value["headers"], where + ".headers")
+            headers=cells(value["headers"], where + ".headers", allow_empty=True)
+            for position, header in enumerate(headers):
+                if not header["citation_refs"] and not _NAVIGATIONAL_LABEL.fullmatch(header["text"].strip()):
+                    raise EditorialValidationError(where + f".headers[{position}].citation_refs must support a substantive label")
             if not headers: raise EditorialValidationError(where + ".headers must not be empty")
             rows=[cells(row, where + f".rows[{pos}]") for pos,row in enumerate(_list(value["rows"], where + ".rows"))]
             if not rows or any(len(row) != len(headers) for row in rows): raise EditorialValidationError(where + ".rows must match headers")
@@ -340,10 +374,7 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
         elif kind == "figure":
             value=_fields(item, where, {"type","asset","alt","caption","citation_refs"})
             asset=_fields(value["asset"], where + ".asset", {"ref","sha256","media_type"})
-            expected=f"stories/{story_id}/assets/{asset.get('sha256')}.png"
-            if asset.get("media_type") != "image/png" or asset.get("ref") != expected or not re.fullmatch(r"[0-9a-f]{64}", str(asset.get("sha256"))): raise EditorialValidationError(where + ".asset is not a derived PNG descriptor")
-            path=newsroom / expected
-            if path.is_symlink() or not path.is_file() or _sha256_bytes(path.read_bytes()) != asset["sha256"]: raise EditorialValidationError(where + ".asset bytes do not match retained PNG")
+            read_retained_png(newsroom, story_id, asset, where + ".asset")
             result.append({"type":kind,"asset":dict(asset),"alt":_text(value["alt"],where+".alt"),"caption":_text(value["caption"],where+".caption"),"citation_refs":_citation_refs(newsroom,value["citation_refs"],where+".citation_refs")})
         else: raise EditorialValidationError(where + ".type is not supported")
     if not result: raise EditorialValidationError("article.body must not be empty")
@@ -436,10 +467,15 @@ def resolve_article_citations(newsroom: Path, article_ref: str) -> list[dict]:
     return citations
 
 
-def _png_dimensions(data: bytes) -> tuple[int, int]:
-    if len(data) < 45 or data[:8] != b"\x89PNG\r\n\x1a\n":
+def _validate_png(data: bytes) -> tuple[int, int]:
+    """Accept one bounded, structurally complete PNG without image libraries."""
+    if len(data) > 5 * 1024 * 1024:
+        raise EditorialValidationError("PNG asset exceeds 5 MiB")
+    if len(data) < 57 or data[:8] != b"\x89PNG\r\n\x1a\n":
         raise EditorialValidationError("asset is not a PNG")
-    offset, width, height, saw_ihdr, saw_iend = 8, 0, 0, False, False
+    offset, width, height, saw_ihdr, saw_idat, saw_iend = 8, 0, 0, False, False, False
+    bit_depth = color_type = interlace = None
+    idat, idat_closed, palette_entries = [], False, None
     while offset < len(data):
         if offset + 12 > len(data):
             raise EditorialValidationError("asset has a truncated PNG chunk")
@@ -450,19 +486,116 @@ def _png_dimensions(data: bytes) -> tuple[int, int]:
         kind, payload = data[offset + 4:offset + 8], data[offset + 8:offset + 8 + length]
         if (zlib.crc32(kind + payload) & 0xffffffff) != int.from_bytes(data[offset + 8 + length:end], "big"):
             raise EditorialValidationError("asset has an invalid PNG checksum")
+        if (not all(65 <= byte <= 90 or 97 <= byte <= 122 for byte in kind)
+                or 97 <= kind[2] <= 122):
+            raise EditorialValidationError("asset has an invalid PNG chunk type")
         if not saw_ihdr:
             if kind != b"IHDR" or length != 13:
                 raise EditorialValidationError("asset is not a PNG")
             width, height, saw_ihdr = int.from_bytes(payload[:4], "big"), int.from_bytes(payload[4:8], "big"), True
+            bit_depth, color_type, compression, filtering, interlace = payload[8:]
+            permitted_depths = {0: {1, 2, 4, 8, 16}, 2: {8, 16}, 3: {1, 2, 4, 8},
+                                4: {8, 16}, 6: {8, 16}}
+            if (color_type not in permitted_depths or bit_depth not in permitted_depths[color_type]
+                    or compression != 0 or filtering != 0 or interlace not in {0, 1}):
+                raise EditorialValidationError("asset has invalid PNG header fields")
+        elif kind == b"IHDR":
+            raise EditorialValidationError("asset has duplicate PNG header")
+        elif kind == b"IDAT":
+            if saw_iend or idat_closed:
+                raise EditorialValidationError("asset has non-contiguous PNG image data")
+            saw_idat = True
+            idat.append(payload)
+        elif kind == b"PLTE":
+            if (saw_idat or palette_entries is not None or not payload or len(payload) % 3
+                    or len(payload) // 3 > 256 or color_type in {0, 4}):
+                raise EditorialValidationError("asset has an invalid PNG palette")
+            palette_entries = len(payload) // 3
         elif kind == b"IEND":
             if length != 0 or end != len(data):
                 raise EditorialValidationError("asset has an invalid PNG ending")
             saw_iend = True
+        elif 65 <= kind[0] <= 90:
+            raise EditorialValidationError("asset has an unknown critical PNG chunk")
+        if saw_idat and kind != b"IDAT":
+            idat_closed = True
         offset = end
-    if not saw_iend:
-        raise EditorialValidationError("asset has no PNG ending")
+    if not saw_iend or not saw_idat:
+        raise EditorialValidationError("asset has incomplete PNG image data")
     if not width or not height or width * height > 16_000_000: raise EditorialValidationError("PNG dimensions exceed limit")
+    if color_type == 3 and (palette_entries is None or palette_entries > 2 ** bit_depth):
+        raise EditorialValidationError("indexed PNG asset has no palette")
+    samples = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    passes = ((0, 0, 1, 1),) if interlace == 0 else (
+        (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+        (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2),
+    )
+    passes_with_rows = []
+    for x, y, step_x, step_y in passes:
+        pass_width = (width - x + step_x - 1) // step_x if width > x else 0
+        pass_height = (height - y + step_y - 1) // step_y if height > y else 0
+        if pass_width and pass_height:
+            row_bytes = (pass_width * samples * bit_depth + 7) // 8
+            passes_with_rows.append((row_bytes, pass_height))
+    expected = sum((row_bytes + 1) * pass_height for row_bytes, pass_height in passes_with_rows)
+    try:
+        inflater = zlib.decompressobj()
+        pixels = inflater.decompress(b"".join(idat), expected + 1)
+    except zlib.error as exc:
+        raise EditorialValidationError(f"asset has invalid PNG image data: {exc}") from None
+    if (not inflater.eof or inflater.unused_data or inflater.unconsumed_tail
+            or len(pixels) != expected):
+        raise EditorialValidationError("asset has invalid PNG image data")
+    offset = 0
+    bytes_per_pixel = max(1, (samples * bit_depth + 7) // 8)
+    for row_bytes, pass_height in passes_with_rows:
+        previous = bytearray(row_bytes)
+        for _ in range(pass_height):
+            filter_type = pixels[offset]
+            if filter_type > 4:
+                raise EditorialValidationError("asset has an invalid PNG filter")
+            current = bytearray(pixels[offset + 1:offset + row_bytes + 1])
+            for index in range(row_bytes):
+                left = current[index - bytes_per_pixel] if index >= bytes_per_pixel else 0
+                up = previous[index]
+                up_left = previous[index - bytes_per_pixel] if index >= bytes_per_pixel else 0
+                if filter_type == 1:
+                    current[index] = (current[index] + left) & 0xff
+                elif filter_type == 2:
+                    current[index] = (current[index] + up) & 0xff
+                elif filter_type == 3:
+                    current[index] = (current[index] + ((left + up) // 2)) & 0xff
+                elif filter_type == 4:
+                    p, pa, pb, pc = left + up - up_left, 0, 0, 0
+                    pa, pb, pc = abs(p - left), abs(p - up), abs(p - up_left)
+                    predictor = left if pa <= pb and pa <= pc else up if pb <= pc else up_left
+                    current[index] = (current[index] + predictor) & 0xff
+            if color_type == 3:
+                for byte in current:
+                    for shift in range(8 - bit_depth, -1, -bit_depth):
+                        if (byte >> shift) & ((1 << bit_depth) - 1) >= palette_entries:
+                            raise EditorialValidationError("indexed PNG asset has an out-of-range palette index")
+            previous = current
+            offset += row_bytes + 1
     return width, height
+
+
+def read_retained_png(newsroom: Path, story_id: str, asset: Any, where: str) -> bytes:
+    """Read one canonical PNG descriptor through the same validation as retention."""
+    value = _fields(asset, where, {"ref", "sha256", "media_type"})
+    digest = value.get("sha256")
+    expected = f"stories/{story_id}/assets/{digest}.png"
+    if (value.get("media_type") != "image/png" or value.get("ref") != expected
+            or not re.fullmatch(r"[0-9a-f]{64}", str(digest))):
+        raise EditorialValidationError(where + " is not a derived PNG descriptor")
+    path = _asset_path(newsroom, story_id, digest, where)
+    if not path.is_file():
+        raise EditorialValidationError(where + " is not a retained regular PNG")
+    data = path.read_bytes()
+    if _sha256_bytes(data) != digest:
+        raise EditorialValidationError(where + " bytes do not match retained PNG")
+    _validate_png(data)
+    return data
 
 
 def _additional_assets(newsroom: Path, story_id: str, supplied: Any) -> list[dict]:
@@ -471,8 +604,8 @@ def _additional_assets(newsroom: Path, story_id: str, supplied: Any) -> list[dic
         value=_fields(item, f"assets[{index}]", {"id","body_base64"}); _id(value["id"], f"assets[{index}].id")
         try: data=base64.b64decode(_text(value["body_base64"], f"assets[{index}].body_base64"), validate=True)
         except ValueError as exc: raise EditorialValidationError(f"assets[{index}].body_base64 is not base64: {exc}") from None
-        if len(data) > 5*1024*1024: raise EditorialValidationError("PNG asset exceeds 5 MiB")
-        _png_dimensions(data); digest=_sha256_bytes(data); ref=f"stories/{story_id}/assets/{digest}.png"; path=newsroom/ref; path.parent.mkdir(parents=True,exist_ok=True)
+        _validate_png(data); digest=_sha256_bytes(data); ref=f"stories/{story_id}/assets/{digest}.png"; path=_asset_path(newsroom, story_id, digest, "PNG asset path")
+        path.parent.mkdir(parents=True,exist_ok=True)
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise EditorialValidationError("PNG asset path must be a regular file")
         if path.exists() and path.read_bytes()!=data: raise EditorialValidationError("PNG asset collision")
@@ -918,7 +1051,8 @@ def _edit(newsroom: Path, record: dict, outcome: dict) -> dict:
                            experiments=prior.get("experiments", []))
     result_kind = "approved" if decision["kind"] == "approve" else decision["kind"]
     return _cycle_update(record, stage="settled", brief_ref=brief_ref, dossier_ref=dossier_ref,
-                         editorial_outcome={**decision, "kind": result_kind})
+                         editorial_outcome={**decision, "kind": result_kind,
+                                            "dossier": _digest_ref(newsroom, dossier_ref)})
 
 
 def _blocked_return(newsroom: Path, record: dict, stage: str, outcome: dict) -> dict:

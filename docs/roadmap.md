@@ -276,7 +276,8 @@ Continuation:
   - Run the full suite in the foreground, inspect and commit the scoped implementation/tests and record checkpoint, then return control for the later controlled demonstration and assessment.
 Checkpoint complete: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e
 Run: dad34da8-634d-4448-86d8-1623c3c74c4e
 Checkpoint: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-3
@@ -298,6 +299,70 @@ Evidence:
 Continuation:
   - Disposition: continue. The coordinator should supply the later controlled GAZ-3 newsroom demonstration and independent implementation assessment stage; do not select it here.
 Checkpoint complete: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 22555fcc-3d4d-4400-8c65-75f84b922359
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 22555fcc-3d4d-4400-8c65-75f84b922359-1
+Predecessor: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-3
+Phase: prepared
+Assignment: Commission an independent assessment (routed worker, not this stage's own judgment) of GAZ-3's implementation against the accepted design, the assessed plan and its three resolved plan-assessment blockers: preview-manifest completeness and binding through reader assessment/challenge/approval/release; PNG byte-safety; exact per-location citations; legacy v1 compatibility; commissioning-time source retention; preservation of earlier releases; simplicity. Coordinator observation for the assessor: tests/test_gaz3_preview.py adds only four tests, while the plan requires focused checks for legacy articles, PNG signature/dimension/byte-limit/path/cross-story/symlink/duplicate-collision failures, invalid and mislocated/shifted citations, uncited factual headings/headers, HTML/CSS/asset/article/dossier/base-URL/renderer mutations, preview-unbound reader assessments, approval mismatch, released-equals-assessed bytes and earlier-release preservation; determine which are genuinely covered by existing or new tests and which are missing. Retain the assessment evidence under docs/superpowers/evidence/. Repair confirmed findings and add missing meaningful checks, reassess if repairs are substantive, run the full suite to completion in the foreground, and commit on gazette-dev. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra, open/foundational tier) routes; this stage must not edit gazette/practices/* itself, and any required practice or instruction wording repair goes to an open-tier worker whose text is integrated verbatim with dispatch evidence retained.
+Observation:
+  - Reconciled the prepared GAZ-3 assessment-and-repair stage with its immutable boundary and retained route evidence.
+Execution observations:
+  - none recorded
+Decisions:
+  - This stage will commission a separate routed assessor before making any implementation judgment or repair.
+Evidence:
+  - docs/roadmap.md
+  - prepared invocation 22555fcc-3d4d-4400-8c65-75f84b922359
+Continuation:
+  - Read the complete orchestrate and assessment procedures, then dispatch the independent assessment of committed GAZ-3 code.
+Checkpoint complete: 22555fcc-3d4d-4400-8c65-75f84b922359-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 22555fcc-3d4d-4400-8c65-75f84b922359
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 22555fcc-3d4d-4400-8c65-75f84b922359-2
+Predecessor: 22555fcc-3d4d-4400-8c65-75f84b922359-1
+Phase: in-progress
+Assignment: Commission an independent assessment (routed worker, not this stage's own judgment) of GAZ-3's implementation against the accepted design, the assessed plan and its three resolved plan-assessment blockers: preview-manifest completeness and binding through reader assessment/challenge/approval/release; PNG byte-safety; exact per-location citations; legacy v1 compatibility; commissioning-time source retention; preservation of earlier releases; simplicity. Coordinator observation for the assessor: tests/test_gaz3_preview.py adds only four tests, while the plan requires focused checks for legacy articles, PNG signature/dimension/byte-limit/path/cross-story/symlink/duplicate-collision failures, invalid and mislocated/shifted citations, uncited factual headings/headers, HTML/CSS/asset/article/dossier/base-URL/renderer mutations, preview-unbound reader assessments, approval mismatch, released-equals-assessed bytes and earlier-release preservation; determine which are genuinely covered by existing or new tests and which are missing. Retain the assessment evidence under docs/superpowers/evidence/. Repair confirmed findings and add missing meaningful checks, reassess if repairs are substantive, run the full suite to completion in the foreground, and commit on gazette-dev. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra, open/foundational tier) routes; this stage must not edit gazette/practices/* itself, and any required practice or instruction wording repair goes to an open-tier worker whose text is integrated verbatim with dispatch evidence retained.
+Observation:
+  - Committed GAZ-3 implementation is 1012dc9; the working tree contains only the managed prepared checkpoint.
+Execution observations:
+  - Read the selected plan, plan assessment, orchestration, preparation, assessment, routing and runtime contracts; refreshed the operator routing menu.
+Decisions:
+  - The independent implementation assessment is an established-tier, high-effort mission because accepted behavior and approach are fixed while cross-contract inspection and coverage evaluation require substantial depth.
+Evidence:
+  - git show --stat 1012dc9
+  - weforge-run menu --json
+  - docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md
+Continuation:
+  - Dispatch the independent assessor with source, plan, design, prior plan assessment, and shared assessment criteria; retain its result under docs/superpowers/evidence/.
+Checkpoint complete: 22555fcc-3d4d-4400-8c65-75f84b922359-2
+
+### Current advance
+Invocation: 22555fcc-3d4d-4400-8c65-75f84b922359
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 22555fcc-3d4d-4400-8c65-75f84b922359-3
+Predecessor: 22555fcc-3d4d-4400-8c65-75f84b922359-2
+Phase: returned
+Assignment: Commission an independent assessment (routed worker, not this stage's own judgment) of GAZ-3's implementation against the accepted design, the assessed plan and its three resolved plan-assessment blockers: preview-manifest completeness and binding through reader assessment/challenge/approval/release; PNG byte-safety; exact per-location citations; legacy v1 compatibility; commissioning-time source retention; preservation of earlier releases; simplicity. Coordinator observation for the assessor: tests/test_gaz3_preview.py adds only four tests, while the plan requires focused checks for legacy articles, PNG signature/dimension/byte-limit/path/cross-story/symlink/duplicate-collision failures, invalid and mislocated/shifted citations, uncited factual headings/headers, HTML/CSS/asset/article/dossier/base-URL/renderer mutations, preview-unbound reader assessments, approval mismatch, released-equals-assessed bytes and earlier-release preservation; determine which are genuinely covered by existing or new tests and which are missing. Retain the assessment evidence under docs/superpowers/evidence/. Repair confirmed findings and add missing meaningful checks, reassess if repairs are substantive, run the full suite to completion in the foreground, and commit on gazette-dev. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra, open/foundational tier) routes; this stage must not edit gazette/practices/* itself, and any required practice or instruction wording repair goes to an open-tier worker whose text is integrated verbatim with dispatch evidence retained.
+Observation:
+  - Independent implementation assessment and successive repair reassessments are retained; the final assessed blocker was repaired in the scoped tree.
+Execution observations:
+  - Repaired PNG validation and release binding, added focused GAZ-3 regression coverage, and ran the foreground full-suite command after focused checks.
+Decisions:
+  - Retain v1/v2 dispatch, PNG-only assets, preview-byte release reuse, and exact dossier binding as justified safeguards; defer controlled demonstration, convergence, integration and shipping.
+Evidence:
+  - docs/superpowers/evidence/GAZ-3-implementation-assessment-20260921/dispatch/result.json
+  - docs/superpowers/evidence/GAZ-3-acceptance-reassessment-20260921/dispatch/result.json
+  - python3 -m unittest discover -s tests -p test_*.py
+Continuation:
+  - Disposition: continue. Commit this scoped implementation-assessment repair result; the coordinator may select the later controlled GAZ-3 demonstration stage.
+Checkpoint complete: 22555fcc-3d4d-4400-8c65-75f84b922359-3
 
 # Gazette work record
 

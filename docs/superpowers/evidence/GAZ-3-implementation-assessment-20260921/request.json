@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "tier": "established",
+  "effort": "high",
+  "reason": "The accepted GAZ-3 outcome, design and assessed implementation approach are supplied. The mission must inspect the committed implementation and tests across interdependent preview, retained-asset, citation, compatibility and immutable-release contracts, but may not redefine product intent.",
+  "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+  "brief": "Independently assess the committed GAZ-3 implementation at 1012dc9 (and its current checkout) against the accepted design, the assessed GAZ-3 plan, and the shared solution-assessment criteria. This is an assessment only: do not modify the workspace, do not begin the controlled newsroom demonstration, convergence, integration, publication, shipping, GAZ-4 repair, or any live reporting work. Inspect critical source and test evidence yourself; do not rely only on this brief or prior reports. Required outcomes and binding constraints: preserve v1 article/release compatibility and earlier releases; retain commissioning-time source bytes/origin/version-or-dated-snapshot; validate PNG bytes safely and reject malformed/signature/dimension/byte-limit/path/cross-story/symlink/duplicate-collision cases; bind a complete immutable preview manifest through reader assessment, challenge, approval and release; preserve exact per-location citations including substantive headings and comparison headers; reuse assessed presentation bytes at release; keep the solution proportionate and avoid a research service, fifth editorial stage, interactive runtime, or general media system. Determine specifically whether existing or new coverage genuinely tests legacy articles, all PNG failures, invalid and shifted citations, uncited factual headings/headers, HTML/CSS/asset/article/dossier/base-URL/renderer mutations, preview-unbound assessments, approval mismatches, release-equals-assessed bytes, and earlier-release preservation. Assess simplicity and identify a materially simpler sufficient alternative only where supported by concrete structural cost. Return retained evidence with each finding's source evidence, required-preserving repair, verification, blocking status, inspection limits, and explicitly retained complexity with rationale. If no findings block acceptance, state that clearly with coverage limits.",
+  "workspace": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2",
+  "output_dir": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-implementation-assessment-20260921/dispatch",
+  "context_files": [
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/roadmap.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/specs/2026-09-21-gazette-explanatory-journalism-design.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-plan-assessment-20260921/result.json",
+    "/var/lib/orca/.codex/skills/weforge-superpowers/references/assessment.md"
+  ],
+  "required_skills": [
+    "/var/lib/orca/.codex/skills/weforge-superpowers/SKILL.md"
+  ],
+  "restrictions": {
+    "codex": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    }
+  }
+}

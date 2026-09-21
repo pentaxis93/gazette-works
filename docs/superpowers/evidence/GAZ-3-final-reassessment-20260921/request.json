@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "tier": "specified",
+  "effort": "high",
+  "reason": "The second assessment supplied exact remaining PNG and release-path defects, and the working tree contains their bounded repair plus regressions. The mission verifies the corrected implementation at high depth without reopening settled design choices.",
+  "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+  "brief": "Independently assess the current uncommitted GAZ-3 repair tree after the two retained assessments. Do not modify the workspace. Inspect source and tests yourself and report concrete blockers or acceptance with inspection limits. Specifically verify that a single bounded PNG validator validates retention, article figure acceptance, preview/release figure reads; enforces size/dimensions, IHDR fields, legal chunk flags/order/CRC, contiguous valid IDAT/zlib scanline data, palette conditions, and leaf/parent symlink rejection. Verify regression coverage of malformed IDAT/chunk conditions, publication-path malformed digest-matching asset, leaf and parent symlinks, collisions/duplicates/cross-story paths, all v2 render elements, exact shifted citation locations, navigation/factual label behavior, preview/assessment/config mutation checks, v1 continuity and assessed release-byte reuse. Confirm responsive CSS remains minimal. Do not begin the controlled demonstration, convergence, integration, shipping, GAZ-4, live reporting, or practice/instruction edits. Return source-backed findings, repair verification, blocking status, retained complexity rationale and limits.",
+  "workspace": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2",
+  "output_dir": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-final-reassessment-20260921/dispatch",
+  "context_files": [
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/roadmap.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-implementation-assessment-20260921/dispatch/result.json",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-repair-reassessment-20260921/dispatch/result.json",
+    "/var/lib/orca/.codex/skills/weforge-superpowers/references/assessment.md"
+  ],
+  "required_skills": [
+    "/var/lib/orca/.codex/skills/weforge-superpowers/SKILL.md"
+  ],
+  "restrictions": {
+    "codex": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    }
+  }
+}

@@ -53,6 +53,14 @@ h1, h2 { line-height: 1.15; }
 
 .citation dd { margin-inline-start: 0; overflow-wrap: anywhere; }
 
+figure { margin-inline: 0; max-inline-size: 100%; }
+
+figure img { block-size: auto; display: block; max-inline-size: 100%; }
+
+.comparison { max-inline-size: 100%; overflow-x: auto; }
+
+.comparison table { border-collapse: collapse; min-inline-size: 100%; }
+
 .visually-hidden {
   clip: rect(0 0 0 0);
   clip-path: inset(50%);

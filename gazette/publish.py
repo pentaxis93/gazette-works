@@ -20,7 +20,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
 from .editorial import (EditorialValidationError, associate_preview, preview_manifest,
-                        resolve_article_citations)
+                        read_retained_png, resolve_article_citations)
 from .records import (RecordConflict, newsroom_lock, read_record, replace_record,
                       sha256_bytes, write_immutable_json)
 
@@ -447,17 +447,11 @@ def _figure_files(newsroom: Path, selection: dict) -> dict[str, bytes]:
         if element.get("type") != "figure":
             continue
         asset = element.get("asset", {})
-        reference = asset.get("ref")
         try:
-            path = newsroom / _relative(reference, "figure asset")
-            if path.is_symlink() or not path.is_file():
-                raise OSError("not a regular file")
-            value = path.read_bytes()
-        except (OSError, PublicationError) as exc:
+            value = read_retained_png(newsroom, selection["story_id"], asset, "selected figure asset")
+        except EditorialValidationError as exc:
             raise PublicationError("selected figure asset is unavailable") from exc
-        if _sha256(value) != asset.get("sha256") or asset.get("media_type") != "image/png":
-            raise PublicationError("selected figure asset digest differs")
-        files[reference] = value
+        files[asset["ref"]] = value
     return files
 
 
@@ -537,9 +531,17 @@ def _assessed_preview(newsroom: Path, selection: dict, public_base_url: str) -> 
         current_dossier = json.loads((newsroom / _relative(dossier, "approved dossier")).read_text(encoding="utf-8"))
     except (OSError, ValueError, PublicationError) as exc:
         raise PublicationError("approved dossier cannot verify its assessed preview") from exc
+    if not isinstance(challenge, dict) or challenge.get("dossier") != {"ref": dossier, "sha256": selection["dossier_sha256"]}:
+        raise PublicationError("approved editorial outcome does not bind its exact dossier")
     preview_pair = {"ref": reference, "sha256": manifest["sha256"]}
     if not isinstance(current_dossier.get("challenge"), dict) or current_dossier["challenge"].get("preview") != preview_pair:
         raise PublicationError("approved dossier does not preserve the assessed preview")
+    challenged_dossier = manifest["dossier"]
+    if (current_dossier["challenge"].get("article_ref") != selection["article_ref"]
+            or current_dossier["challenge"].get("dossier_ref") != challenged_dossier["ref"]
+            or _sha256((newsroom / _relative(challenged_dossier["ref"], "challenged dossier")).read_bytes())
+            != challenged_dossier["sha256"]):
+        raise PublicationError("approved dossier does not preserve the challenged article and dossier")
     root = newsroom / "previews" / Path(reference).stem
     files: dict[str, bytes] = {}
     for name, digest in manifest["files"].items():
@@ -551,6 +553,16 @@ def _assessed_preview(newsroom: Path, selection: dict, public_base_url: str) -> 
     stylesheet = next((name for name in files if name.startswith("site-") and name.endswith(".css")), None)
     if article_path is None or stylesheet is None:
         raise PublicationError("assessed preview lacks article HTML or stylesheet")
+    for element in selection["article"].get("body", []):
+        if element.get("type") != "figure":
+            continue
+        try:
+            retained = read_retained_png(newsroom, selection["story_id"], element.get("asset"),
+                                         "assessed figure asset")
+        except EditorialValidationError as exc:
+            raise PublicationError("assessed preview has an invalid retained figure") from exc
+        if files.get(element["asset"]["ref"]) != retained:
+            raise PublicationError("assessed preview figure differs from retained PNG bytes")
     links = _Links(); links.feed(files[article_path].decode("utf-8"))
     citations = resolve_article_citations(newsroom, selection["article_ref"])
     if any(url not in {item["public_url"] for item in citations} for url in links.urls):
