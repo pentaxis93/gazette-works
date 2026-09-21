@@ -29,7 +29,7 @@ _STAGE_BEFORE = {"select": "observed", "report": "reporting",
                  "challenge": "challenging", "edit": "disposing"}
 _OUTCOME_FIELDS = {
     "select": {"schema_version", "expected_inputs", "brief", "dossier", "decision", "evidence"},
-    "report": {"schema_version", "expected_inputs", "findings", "gaps", "article", "evidence", "revisit_condition", "sources", "experiments"},
+    "report": {"schema_version", "expected_inputs", "findings", "gaps", "article", "evidence", "revisit_condition", "sources", "assets", "experiments"},
     "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
     "edit": {"schema_version", "expected_inputs", "brief", "decision", "dispositions", "evidence"},
 }
@@ -291,11 +291,69 @@ def _source_provenance(newsroom: Path, reference: Any, where: str) -> tuple[str,
     return citation_ref, source
 
 
+def _citation_refs(newsroom: Path, value: Any, where: str, *, required: bool = True) -> list[str]:
+    refs = [_source_provenance(newsroom, item, f"{where}[{index}]")[0]
+            for index, item in enumerate(_list(value, where))]
+    if required and not refs:
+        raise EditorialValidationError(f"{where} must not be empty")
+    return refs
+
+
+def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
+    result = []
+    for index, element in enumerate(_list(body, "article.body")):
+        item = _object(element, f"article.body[{index}]")
+        kind = item.get("type")
+        where = f"article.body[{index}]"
+        if kind == "paragraph":
+            value = _fields(item, where, {"type", "text", "citation_refs"})
+            result.append({"type": kind, "text": _text(value["text"], where + ".text"),
+                           "citation_refs": _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs")})
+        elif kind == "heading":
+            value = _fields(item, where, {"type", "level", "text", "citation_refs"})
+            if value["level"] not in (2, 3, 4): raise EditorialValidationError(where + ".level must be 2 through 4")
+            result.append({"type": kind, "level": value["level"], "text": _text(value["text"], where + ".text"),
+                           "citation_refs": _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs", required=False)})
+        elif kind == "list":
+            value = _fields(item, where, {"type", "style", "items"})
+            if value["style"] not in ("ordered", "unordered"): raise EditorialValidationError(where + ".style is invalid")
+            items=[]
+            for pos, entry in enumerate(_list(value["items"], where + ".items")):
+                entry=_fields(entry, where + f".items[{pos}]", {"text", "citation_refs"})
+                items.append({"text": _text(entry["text"], where + ".items.text"), "citation_refs": _citation_refs(newsroom, entry["citation_refs"], where + ".items.citation_refs")})
+            if not items: raise EditorialValidationError(where + ".items must not be empty")
+            result.append({"type": kind, "style": value["style"], "items": items})
+        elif kind == "comparison":
+            value = _fields(item, where, {"type", "headers", "rows"})
+            def cells(raw, label, allow_empty=False):
+                out=[]
+                for pos, cell in enumerate(_list(raw, label)):
+                    cell=_fields(cell, label + f"[{pos}]", {"text", "citation_refs"})
+                    out.append({"text": _text(cell["text"], label + ".text"), "citation_refs": _citation_refs(newsroom, cell["citation_refs"], label + ".citation_refs", required=not allow_empty)})
+                return out
+            headers=cells(value["headers"], where + ".headers", True)
+            if not headers: raise EditorialValidationError(where + ".headers must not be empty")
+            rows=[cells(row, where + f".rows[{pos}]") for pos,row in enumerate(_list(value["rows"], where + ".rows"))]
+            if not rows or any(len(row) != len(headers) for row in rows): raise EditorialValidationError(where + ".rows must match headers")
+            result.append({"type":kind,"headers":headers,"rows":rows})
+        elif kind == "figure":
+            value=_fields(item, where, {"type","asset","alt","caption","citation_refs"})
+            asset=_fields(value["asset"], where + ".asset", {"ref","sha256","media_type"})
+            expected=f"stories/{story_id}/assets/{asset.get('sha256')}.png"
+            if asset.get("media_type") != "image/png" or asset.get("ref") != expected or not re.fullmatch(r"[0-9a-f]{64}", str(asset.get("sha256"))): raise EditorialValidationError(where + ".asset is not a derived PNG descriptor")
+            path=newsroom / expected
+            if not path.is_file() or _sha256_bytes(path.read_bytes()) != asset["sha256"]: raise EditorialValidationError(where + ".asset bytes do not match retained PNG")
+            result.append({"type":kind,"asset":dict(asset),"alt":_text(value["alt"],where+".alt"),"caption":_text(value["caption"],where+".caption"),"citation_refs":_citation_refs(newsroom,value["citation_refs"],where+".citation_refs")})
+        else: raise EditorialValidationError(where + ".type is not supported")
+    if not result: raise EditorialValidationError("article.body must not be empty")
+    return result
+
+
 def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned") -> str:
     """Write a canonical immutable article and return its newsroom-relative reference."""
-    source = _fields(supplied, "article", {
-        "title", "standfirst", "paragraphs", "claims", "uncertainty", "disclosures", "byline",
-    }, {"kind", "intended_reader"})
+    source = _object(supplied, "article")
+    v2 = source.get("schema_version") == 2
+    source = _fields(source, "article", {"schema_version", "title", "standfirst", "body", "claims", "uncertainty", "disclosures", "byline"} if v2 else {"title", "standfirst", "paragraphs", "claims", "uncertainty", "disclosures", "byline"}, {"kind", "intended_reader"})
     paragraphs = []
     for index, paragraph in enumerate(_list(source.get("paragraphs"), "article.paragraphs")):
         value = _fields(paragraph, f"article.paragraphs[{index}]", {"text", "citation_refs"})
@@ -306,7 +364,7 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
             raise EditorialValidationError(f"article.paragraphs[{index}].citation_refs must not be empty")
         paragraphs.append({"text": _text(value.get("text"), f"article.paragraphs[{index}].text"),
                            "citation_refs": citations})
-    if not paragraphs:
+    if not v2 and not paragraphs:
         raise EditorialValidationError("article.paragraphs must not be empty")
     claims = []
     for index, claim in enumerate(_list(source.get("claims"), "article.claims")):
@@ -322,13 +380,11 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
                        "finding_ids": findings, "material": material})
     if len({claim["id"] for claim in claims}) != len(claims):
         raise EditorialValidationError("article.claims contains duplicate IDs")
-    document = {"schema_version": 1,
-                "title": _text(source.get("title"), "article.title"),
-                "standfirst": _text(source.get("standfirst"), "article.standfirst"),
-                "paragraphs": paragraphs, "claims": claims,
+    document = {"schema_version": 2 if v2 else 1,
+                "title": _text(source.get("title"), "article.title"), "standfirst": _text(source.get("standfirst"), "article.standfirst"), "claims": claims,
                 "uncertainty": _text(source.get("uncertainty"), "article.uncertainty"),
-                "disclosures": _text(source.get("disclosures"), "article.disclosures"),
-                "byline": _text(source.get("byline"), "article.byline")}
+                "disclosures": _text(source.get("disclosures"), "article.disclosures"), "byline": _text(source.get("byline"), "article.byline")}
+    document["body" if v2 else "paragraphs"] = _body(newsroom, source["body"], story_id) if v2 else paragraphs
     if document["byline"] != "Gazette":
         raise EditorialValidationError("article.byline must be Gazette")
     for field in ("kind", "intended_reader"):
@@ -354,6 +410,17 @@ def resolve_article_citations(newsroom: Path, article_ref: str) -> list[dict]:
     """Resolve an article's typed citations to immutable public-source provenance."""
     article = _read_json(Path(newsroom), article_ref, "article")
     citations = []
+    if article.get("schema_version") == 2:
+        parts=[]
+        for index, element in enumerate(_list(article.get("body"), "article.body")):
+            if element["type"] in {"paragraph", "heading", "figure"}: parts.append(({"element":index,"part":element["type"]}, element["citation_refs"]))
+            elif element["type"] == "list": parts += [({"element":index,"part":"item","item":i}, item["citation_refs"]) for i,item in enumerate(element["items"])]
+            elif element["type"] == "comparison": parts += [({"element":index,"part":"header","cell":i}, cell["citation_refs"]) for i,cell in enumerate(element["headers"])] + [({"element":index,"part":"cell","item":r,"cell":c}, cell["citation_refs"]) for r,row in enumerate(element["rows"]) for c,cell in enumerate(row)]
+        for location, refs in parts:
+            for reference in refs:
+                citation_ref, provenance = _source_provenance(Path(newsroom), reference, "article.body citation")
+                citations.append({"location":location,"citation_ref":citation_ref,"public_url":provenance["public_url"],"provenance":provenance})
+        return citations
     for paragraph_index, paragraph in enumerate(_list(article.get("paragraphs"), "article.paragraphs")):
         value = _fields(paragraph, f"article.paragraphs[{paragraph_index}]", {"text", "citation_refs"})
         for citation_index, reference in enumerate(_list(value.get("citation_refs"),
@@ -365,6 +432,27 @@ def resolve_article_citations(newsroom: Path, article_ref: str) -> list[dict]:
             citations.append({"citation_ref": citation_ref, "public_url": provenance["public_url"],
                               "provenance": provenance})
     return citations
+
+
+def _png_dimensions(data: bytes) -> tuple[int, int]:
+    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR": raise EditorialValidationError("asset is not a PNG")
+    width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if not width or not height or width * height > 16_000_000: raise EditorialValidationError("PNG dimensions exceed limit")
+    return width, height
+
+
+def _additional_assets(newsroom: Path, story_id: str, supplied: Any) -> list[dict]:
+    result=[]
+    for index,item in enumerate(_list(supplied, "assets")):
+        value=_fields(item, f"assets[{index}]", {"id","body_base64"}); _id(value["id"], f"assets[{index}].id")
+        try: data=base64.b64decode(_text(value["body_base64"], f"assets[{index}].body_base64"), validate=True)
+        except ValueError as exc: raise EditorialValidationError(f"assets[{index}].body_base64 is not base64: {exc}") from None
+        if len(data) > 5*1024*1024: raise EditorialValidationError("PNG asset exceeds 5 MiB")
+        _png_dimensions(data); digest=_sha256_bytes(data); ref=f"stories/{story_id}/assets/{digest}.png"; path=newsroom/ref; path.parent.mkdir(parents=True,exist_ok=True)
+        if path.exists() and path.read_bytes()!=data: raise EditorialValidationError("PNG asset collision")
+        if not path.exists(): path.write_bytes(data)
+        result.append({"ref":ref,"sha256":digest,"media_type":"image/png"})
+    return result
 
 
 def _additional_sources(newsroom: Path, story_id: str, supplied: Any) -> list[str]:
@@ -587,6 +675,7 @@ def _report(newsroom: Path, record: dict, outcome: dict) -> dict:
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
     gaps = [_text(item, "gaps") for item in _list(outcome.get("gaps"), "gaps")]
     sources = _additional_sources(newsroom, prior["story_id"], outcome.get("sources", []))
+    _additional_assets(newsroom, prior["story_id"], outcome.get("assets", []))
     experiments = _experiments(newsroom, outcome.get("experiments", []))
     article_ref = None
     if outcome.get("article") is not None:

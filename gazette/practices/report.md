@@ -15,13 +15,11 @@ abandonment. Establish which of those things the particular evidence supports.
 Do not infer a participant's motive, adoption elsewhere, or successful execution
 from the presence of a protocol or example.
 
-Collect additional public material when it can materially answer the question
-within the commission's source boundary. This can include relevant public issues,
-patches and published Git objects from the seeded repository. For launch coverage,
-use only explicitly public or authorized launch evidence. Local unpublished
-repositories and operational credentials are not reporting inputs. Do not expand
-the territory merely because a source links elsewhere. Record an out-of-boundary
-evidence need as a gap for the editor.
+Collect additional credible public material when it can materially answer the
+question, including context, comparisons and criticism beyond seeded repositories.
+Record why it is relevant and distinguish it from the original seed observation.
+For launch coverage, use only explicitly public or authorized launch evidence;
+local unpublished repositories and operational credentials are not reporting inputs.
 
 Retain additional source bytes with their origin, object or revision, capture
 time or interval and retrieval outcome. Keep new observations distinguishable
@@ -78,7 +76,8 @@ times. The challenger must be able to check your account without trusting your
 summary of what a source supposedly says.
 
 If the evidence supports a story, save an article record answering the question
-at the supported scope. Give it a title, standfirst and coherent paragraphs with
+at the supported scope. Choose coherent paragraphs, headings, lists, comparisons
+or a retained PNG figure according to what teaches the account, with
 the corresponding source references. Explain why the answer matters to its reader;
 avoid an activity inventory padded into a narrative. Keep material limitations
 beside the claims they qualify; use the hierarchy below for verification detail.

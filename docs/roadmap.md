@@ -40,7 +40,8 @@ Continuation:
   - Draft the bounded GAZ-3 plan, then commission an independent pre-commit approach assessment through the configured routing interface.
 Checkpoint complete: 6a33892b-dfbf-4ce1-997d-93745486aa2d-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 6a33892b-dfbf-4ce1-997d-93745486aa2d
 Run: dad34da8-634d-4448-86d8-1623c3c74c4e
 Checkpoint: 6a33892b-dfbf-4ce1-997d-93745486aa2d-3
@@ -60,6 +61,71 @@ Evidence:
 Continuation:
   - Disposition: continue. The coordinator may select the supplied next action, $orchestrate GAZ-3, to implement the assessed plan; do not begin GAZ-4, a live cycle, integration or shipping in this stage.
 Checkpoint complete: 6a33892b-dfbf-4ce1-997d-93745486aa2d-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 820d4ed2-8e10-4711-97ec-836dc54eff79
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 820d4ed2-8e10-4711-97ec-836dc54eff79-1
+Predecessor: 6a33892b-dfbf-4ce1-997d-93745486aa2d-3
+Phase: prepared
+Assignment: Implement GAZ-3 per the assessed plan: versioned article body (v1 paragraph compatibility, v2 elements), PNG-only byte-validated retained figures, exact per-location citations, complete preview manifest binding through reader assessment, challenge, approval and release, wider public-source research guidance and truthful version/snapshot retention, release packaging and preservation. Run the focused and existing checks, perform the controlled newsroom demonstration (outside-source contextual explainer with a substantive figure through report, rendered reader-first challenge, edit approval and verified local release; plus the walkthrough and unsupported-significance comparisons), retain evidence outside Git history where the plan says so, commission the plan's independent implementation assessment, repair findings, and commit on gazette-dev.
+Observation:
+  - Reconciled the supplied GAZ-3 stage, roadmap, accepted design references and assessed plan handoff.
+Execution observations:
+  - none recorded
+Decisions:
+  - The stage will implement only GAZ-3 and retain GAZ-4, integration, publication and production work as exclusions.
+Evidence:
+  - docs/roadmap.md
+  - docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md
+  - docs/superpowers/evidence/GAZ-3-plan-assessment-20260921/result.json
+Continuation:
+  - Inspect the selected plan and current implementation, then execute its scoped changes and controlled demonstration.
+Checkpoint complete: 820d4ed2-8e10-4711-97ec-836dc54eff79-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 820d4ed2-8e10-4711-97ec-836dc54eff79
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 820d4ed2-8e10-4711-97ec-836dc54eff79-2
+Predecessor: 820d4ed2-8e10-4711-97ec-836dc54eff79-1
+Phase: in-progress
+Assignment: Implement GAZ-3 per the assessed plan: versioned article body (v1 paragraph compatibility, v2 elements), PNG-only byte-validated retained figures, exact per-location citations, complete preview manifest binding through reader assessment, challenge, approval and release, wider public-source research guidance and truthful version/snapshot retention, release packaging and preservation. Run the focused and existing checks, perform the controlled newsroom demonstration (outside-source contextual explainer with a substantive figure through report, rendered reader-first challenge, edit approval and verified local release; plus the walkthrough and unsupported-significance comparisons), retain evidence outside Git history where the plan says so, commission the plan's independent implementation assessment, repair findings, and commit on gazette-dev.
+Observation:
+  - The legacy article contract and release behavior remain covered by the existing focused suites.
+Execution observations:
+  - Implemented v2 ordered body validation, localized citation resolution, PNG-only asset retention and semantic rendering with release-manifest asset inclusion.
+Decisions:
+  - Used the plan’s five-element vocabulary and derived PNG descriptor rather than adding a generic media layer.
+Evidence:
+  - python3 -m unittest tests.test_editorial_context tests.test_publish passed 28 tests
+  - gazette/editorial.py
+  - gazette/publish.py
+Continuation:
+  - Finish preview and editorial-practice binding, add focused v2 coverage, run the complete suite and retain controlled demonstration evidence.
+Checkpoint complete: 820d4ed2-8e10-4711-97ec-836dc54eff79-2
+
+### Current advance
+Invocation: 820d4ed2-8e10-4711-97ec-836dc54eff79
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 820d4ed2-8e10-4711-97ec-836dc54eff79-3
+Predecessor: 820d4ed2-8e10-4711-97ec-836dc54eff79-2
+Phase: returned
+Assignment: Implement GAZ-3 per the assessed plan: versioned article body (v1 paragraph compatibility, v2 elements), PNG-only byte-validated retained figures, exact per-location citations, complete preview manifest binding through reader assessment, challenge, approval and release, wider public-source research guidance and truthful version/snapshot retention, release packaging and preservation. Run the focused and existing checks, perform the controlled newsroom demonstration (outside-source contextual explainer with a substantive figure through report, rendered reader-first challenge, edit approval and verified local release; plus the walkthrough and unsupported-significance comparisons), retain evidence outside Git history where the plan says so, commission the plan's independent implementation assessment, repair findings, and commit on gazette-dev.
+Observation:
+  - The selected v2 representation and PNG release path are committed, but the full suite remains in a managed editorial-run test.
+Execution observations:
+  - Committed a1d6fc8 implementing versioned article bodies, exact citation locations, byte-validated PNG retention, semantic rendering, retained figure release packaging and wider public-source reporting guidance.
+Decisions:
+  - Do not claim the required controlled newsroom demonstration, preview binding, independent implementation assessment or release verification while their execution evidence is absent.
+Evidence:
+  - a1d6fc8
+  - python3 -m unittest tests.test_editorial_context tests.test_publish passed 28 tests
+  - python3 -m unittest discover -s tests -p test_*.py remains active in a managed editorial-run integration test
+Continuation:
+  - Reconcile the active full-suite process, finish the preview-bound challenge/approval contract and controlled demonstration, commission the independent implementation assessment, repair findings and return through a new supplied stage.
+Checkpoint complete: 820d4ed2-8e10-4711-97ec-836dc54eff79-3
 
 # Gazette work record
 

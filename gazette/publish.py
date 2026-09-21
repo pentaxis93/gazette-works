@@ -128,29 +128,24 @@ def _escape(value: object, where: str) -> str:
 def _render_article(selection: dict, citations: list[dict], public_base_url: str,
                     stylesheet: str) -> tuple[str, bytes, list[str]]:
     article = selection["article"]
-    required = {"title", "standfirst", "paragraphs", "uncertainty", "disclosures", "byline"}
+    required = {"title", "standfirst", "uncertainty", "disclosures", "byline"}
     if not required <= set(article) or article.get("byline") != "Gazette":
         raise PublicationError("selected article has an invalid canonical public shape")
-    paragraphs = article["paragraphs"]
-    if not isinstance(paragraphs, list) or not paragraphs:
-        raise PublicationError("selected article has no paragraphs")
     position = 0
     rendered_paragraphs: list[str] = []
     sources: list[dict] = []
     source_numbers: dict[bytes, int] = {}
-    for paragraph in paragraphs:
-        if not isinstance(paragraph, dict) or not isinstance(paragraph.get("citation_refs"), list):
-            raise PublicationError("selected article has an invalid paragraph")
-        citation_refs = paragraph["citation_refs"]
-        if not citation_refs:
-            raise PublicationError("selected article paragraph has no citation")
+    def markers(citation_refs, location=None):
+        nonlocal position
+        if not isinstance(citation_refs, list): raise PublicationError("selected article has invalid citations")
         references = []
         for citation_ref in citation_refs:
             if position >= len(citations):
                 raise PublicationError("citation resolution does not match the selected article")
             resolved = citations[position]
             position += 1
-            if resolved.get("citation_ref") != citation_ref or not isinstance(resolved.get("provenance"), dict):
+            if (resolved.get("citation_ref") != citation_ref or not isinstance(resolved.get("provenance"), dict)
+                    or (location is not None and resolved.get("location") != location)):
                 raise PublicationError("citation resolution does not match the selected article")
             provenance = resolved["provenance"]
             url = _public_url(resolved.get("public_url"), "citation public URL")
@@ -172,8 +167,41 @@ def _render_article(selection: dict, citations: list[dict], public_base_url: str
                 '<sup class="citation-marker"><a href="#citation-%d" id="%s" aria-label="Citation %d">[%d]</a></sup>'
                 % (number, reference_id, number, number)
             )
+        return "".join(references)
+
+    if article.get("schema_version") == 2:
+        body = article.get("body")
+        if not isinstance(body, list) or not body: raise PublicationError("selected article has no body")
+        for element_index, element in enumerate(body):
+            if not isinstance(element, dict): raise PublicationError("invalid body element")
+            kind=element.get("type")
+            if kind == "paragraph": rendered_paragraphs.append("<p>%s%s</p>" % (_escape(element.get("text"), "article paragraph"), markers(element.get("citation_refs"), {"element":element_index,"part":"paragraph"})))
+            elif kind == "heading":
+                level=element.get("level")
+                if level not in (2,3,4): raise PublicationError("invalid heading level")
+                rendered_paragraphs.append("<h%d>%s%s</h%d>" % (level,_escape(element.get("text"),"heading"),markers(element.get("citation_refs"),{"element":element_index,"part":"heading"}),level))
+            elif kind == "list":
+                tag="ol" if element.get("style") == "ordered" else "ul" if element.get("style") == "unordered" else None
+                if not tag or not isinstance(element.get("items"),list): raise PublicationError("invalid list")
+                rendered_paragraphs.append("<%s>%s</%s>" % (tag,"".join("<li>%s%s</li>" % (_escape(item.get("text"),"list item"),markers(item.get("citation_refs"),{"element":element_index,"part":"item","item":i})) for i,item in enumerate(element["items"])),tag))
+            elif kind == "comparison":
+                headers, rows=element.get("headers"),element.get("rows")
+                if not isinstance(headers,list) or not isinstance(rows,list): raise PublicationError("invalid comparison")
+                head="".join("<th>%s%s</th>" % (_escape(cell.get("text"),"header"),markers(cell.get("citation_refs"),{"element":element_index,"part":"header","cell":i})) for i,cell in enumerate(headers))
+                cells="".join("<tr>"+"".join("<td>%s%s</td>" % (_escape(cell.get("text"),"cell"),markers(cell.get("citation_refs"),{"element":element_index,"part":"cell","item":r,"cell":c})) for c,cell in enumerate(row))+"</tr>" for r,row in enumerate(rows))
+                rendered_paragraphs.append("<div class=\"comparison\"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>" % (head,cells))
+            elif kind == "figure":
+                asset=element.get("asset")
+                if not isinstance(asset,dict) or asset.get("media_type") != "image/png": raise PublicationError("invalid figure")
+                rendered_paragraphs.append("<figure><img src=\"/%s\" alt=\"%s\"><figcaption>%s%s</figcaption></figure>" % (escape(asset.get("ref"),quote=True),escape(_text(element.get("alt"),"alt"),quote=True),_escape(element.get("caption"),"caption"),markers(element.get("citation_refs"),{"element":element_index,"part":"figure"})))
+            else: raise PublicationError("unknown body element")
+    else:
+      paragraphs = article.get("paragraphs")
+      if not isinstance(paragraphs, list) or not paragraphs: raise PublicationError("selected article has no paragraphs")
+      for paragraph in paragraphs:
+        if not isinstance(paragraph, dict) or not paragraph.get("citation_refs"): raise PublicationError("selected article has an invalid paragraph")
         rendered_paragraphs.append(
-            "<p>%s%s</p>" % (_escape(paragraph.get("text"), "article paragraph"), "".join(references))
+            "<p>%s%s</p>" % (_escape(paragraph.get("text"), "article paragraph"), markers(paragraph["citation_refs"]))
         )
     if position != len(citations):
         raise PublicationError("citation resolution contains unrendered citations")
@@ -459,6 +487,19 @@ def prepare_publication(config) -> dict:
         carried = {name: value for name, value in predecessor["files"].items()
                    if name not in {"index.html", "release.json"}}
     new_files = {stylesheet: css, article_path: article_bytes}
+    if selection["article"].get("schema_version") == 2:
+        for element in selection["article"].get("body", []):
+            if element.get("type") != "figure":
+                continue
+            asset = element.get("asset", {})
+            reference = asset.get("ref")
+            try:
+                value = (newsroom / _relative(reference, "figure asset")).read_bytes()
+            except (OSError, PublicationError) as exc:
+                raise PublicationError("selected figure asset is unavailable") from exc
+            if _sha256(value) != asset.get("sha256"):
+                raise PublicationError("selected figure asset digest differs")
+            new_files[reference] = value
     for name, content in new_files.items():
         if name in carried and carried[name] != content:
             raise PublicationError("new release collides with preserved delivered content")
