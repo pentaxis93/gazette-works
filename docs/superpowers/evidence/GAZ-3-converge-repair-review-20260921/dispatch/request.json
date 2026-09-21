@@ -1,0 +1,27 @@
+{
+  "brief": "Independently review the GAZ-3 repair at commit 653c2ea and do not modify the workspace. Verify that run_editorial_cycle prepares and associates a complete immutable preview whenever a current or newly returned record is challenging without preview_ref, before selecting the challenge stage; that failure leaves no challenge transition; and that the binding applies to both v1 and v2 safely without changing settled/blocked/no-draft behavior. Inspect the end-to-end regression in tests/test_gaz3_preview.py and relevant cycle, editorial, publish, and release code. Verify README accurately explains v1/v2 elements, retained PNG figures, the pre-challenge preview command, preview-first reader assessment, exact presentation binding, and assessed-byte release reuse without overstating delivery or human comprehension. Confirm the repair remains within GAZ-3, does not edit practices or GAZ-4, and assess the interaction with prior whole-review result at docs/superpowers/evidence/GAZ-3-converge-review-20260921/dispatch/result.json. Run focused checks as helpful and return acceptance or concrete blockers with evidence and limits. Do not integrate, publish, ship, edit practices, or otherwise modify files.",
+  "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+  "context_files": [
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/roadmap.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/specs/2026-09-21-gazette-explanatory-journalism-design.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md",
+    "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-review-20260921/dispatch/result.json",
+    "/var/lib/orca/.codex/skills/weforge-superpowers/references/assessment.md"
+  ],
+  "effort": "high",
+  "output_dir": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch",
+  "reason": "The prior independent review supplied exact omissions and the repair locations, required behavior, regression boundary, and documentation claims are now fixed; high depth is needed to verify the resumed-cycle interaction with immutable preview, challenge, and release contracts.",
+  "required_skills": [
+    "/var/lib/orca/.codex/skills/weforge-superpowers/SKILL.md",
+    "/var/lib/orca/.codex/skills/converge/SKILL.md"
+  ],
+  "restrictions": {
+    "codex": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    }
+  },
+  "schema_version": 2,
+  "tier": "specified",
+  "workspace": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2"
+}

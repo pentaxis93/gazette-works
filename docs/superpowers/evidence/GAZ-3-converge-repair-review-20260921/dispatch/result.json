@@ -1,0 +1,78 @@
+{
+  "artifacts": {
+    "config": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch/routing-config.json",
+    "launch": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch/launch.json",
+    "observation": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch/observation.json",
+    "output_dir": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch",
+    "request": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch/request.json",
+    "result": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch/result.json",
+    "route": "/var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/docs/superpowers/evidence/GAZ-3-converge-repair-review-20260921/dispatch/route.json",
+    "stderr": "/var/home/core/src/weforge-gazette/.git/worktrees/gazette2/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/dad34da8-634d-4448-86d8-1623c3c74c4e/invocations/2139d6e9-cfc9-41bf-9073-1373348c0d3f/workers/273e4006-45a6-4137-8fd8-e951d4524632/stderr.log",
+    "stdout": "/var/home/core/src/weforge-gazette/.git/worktrees/gazette2/weforge/runs/record-6a17656d764b8e1930354f34-01ab6598fe790444/dad34da8-634d-4448-86d8-1623c3c74c4e/invocations/2139d6e9-cfc9-41bf-9073-1373348c0d3f/workers/273e4006-45a6-4137-8fd8-e951d4524632/stdout.log"
+  },
+  "execution": {
+    "ending": "exited",
+    "exit_code": 0,
+    "group_detail": "terminal process-group state reported by the owning supervisor",
+    "group_members": [],
+    "group_state": "exited",
+    "harness_errors": [],
+    "interrupt_signal": null,
+    "invocation_id": "2139d6e9-cfc9-41bf-9073-1373348c0d3f",
+    "mode": "managed",
+    "observation_limits": [
+      "served model and effort are known only when the harness exposes them",
+      "managed worker logs and terminal group state are reported by the owning supervisor"
+    ],
+    "overflow": false,
+    "overflow_stream": null,
+    "reported_effort": null,
+    "reported_model": null,
+    "run_id": "dad34da8-634d-4448-86d8-1623c3c74c4e",
+    "session_id": "01a0c34b-4e6b-7aa1-a04e-8a435f57e826",
+    "signals": [],
+    "stderr_bytes": 0,
+    "stdout_bytes": 0,
+    "worker_id": "273e4006-45a6-4137-8fd8-e951d4524632"
+  },
+  "next_action": "Evaluate the worker response against the task's return condition",
+  "reason": "worker execution completed and returned a response",
+  "response": "Verdict: blocked; do not integrate.\n\nThe repair correctly adds preview preparation:\n\n- `_prepare_pending_preview` runs before stage selection and after every returned receipt ([cycle.py:59](</var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/gazette/cycle.py:59>), [cycle.py:284](</var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/gazette/cycle.py:284), [cycle.py:311](</var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/gazette/cycle.py:311)).\n- Manual failure checks confirmed no challenge execution, no `preview_ref`, and the record remains `challenging`.\n- v1 and v2 share the same preview association/release path; existing focused tests pass: 66 tests, including 20 GAZ-3 preview tests.\n- README now covers v1/v2 elements, retained PNGs, `preview`, preview-first assessment, exact presentation binding, and assessed-byte reuse without claiming approval proves delivery or comprehension ([README.md:73](</var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/README.md:73)).\n- The commit changes only `README.md`, `gazette/cycle.py`, and `tests/test_gaz3_preview.py`; no practices or GAZ-4 files were changed.\n\nBlocking regression: the full suite fails:\n\n```text\nRan 130 tests\nFAILED (errors=1)\ntest_finite_cycle_drives_four_pinned_run_stages_to_exact_approval\nCycleError: cannot prepare the draft preview:\na strict [publication] configuration is required for delivery\n```\n\nThat existing cycle fixture constructs `Config` without publication settings ([test_run_boundary.py:107-122](</var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/tests/test_run_boundary.py:107>)), while preview preparation now requires them ([publish.py:482-492](</var/home/core/src/.orca-worktrees/weforge-gazette/gazette2/gazette/publish.py:482>)). The fixture or configuration contract needs a scoped repair.\n\nThe new regression exercises a current challenging record, but not a complete report-return-to-challenge cycle or v1 cycle; those remain coverage limits. No workspace changes were made.",
+  "route": {
+    "classification_reason": "The prior independent review supplied exact omissions and the repair locations, required behavior, regression boundary, and documentation claims are now fixed; high depth is needed to verify the resumed-cycle interaction with immutable preview, challenge, and release contracts.",
+    "config_path": "/var/lib/orca/.config/weforge/routing.json",
+    "config_schema_version": 3,
+    "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+    "effort": "high",
+    "harness": "codex",
+    "harness_permissions": {
+      "claude": {
+        "permission_mode": "bypassPermissions"
+      },
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "model": "gpt-5.6-luna",
+    "permissions": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    },
+    "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+    "restrictions": {
+      "codex": {
+        "approval": "never",
+        "sandbox": "danger-full-access"
+      }
+    },
+    "schema_version": 2,
+    "tier": "specified",
+    "tier_assignment": {
+      "harness": "codex",
+      "model": "gpt-5.6-luna"
+    }
+  },
+  "schema_version": 2,
+  "status": "completed"
+}

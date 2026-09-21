@@ -1,0 +1,30 @@
+{
+  "schema_version": 3,
+  "models": {
+    "specified": {
+      "harness": "codex",
+      "model": "gpt-5.6-luna"
+    },
+    "established": {
+      "harness": "codex",
+      "model": "gpt-5.6-terra"
+    },
+    "open": {
+      "harness": "codex",
+      "model": "gpt-6-astra"
+    },
+    "foundational": {
+      "harness": "codex",
+      "model": "gpt-6-astra"
+    }
+  },
+  "harness_permissions": {
+    "codex": {
+      "sandbox": "danger-full-access",
+      "approval": "never"
+    },
+    "claude": {
+      "permission_mode": "bypassPermissions"
+    }
+  }
+}
