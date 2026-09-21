@@ -1,3 +1,66 @@
+### Advance history
+#### Previous complete advance
+Invocation: 6a33892b-dfbf-4ce1-997d-93745486aa2d
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 6a33892b-dfbf-4ce1-997d-93745486aa2d-1
+Predecessor: none
+Phase: prepared
+Assignment: Prepare the actionable implementation plan for accepted GAZ-3: versioned article body elements and retained figures, wider public-source research guidance and retention, rendered reader-first challenge over article and asset digests, citation association, release packaging/validation, legacy compatibility, the controlled demonstration and its assessments. Settle planning choices (element fields, asset encodings, preview entry) within accepted authority and commission the independent plan assessment plan-work requires.
+Observation:
+  - Read the supplied GAZ-3 planning invocation, authoritative record and runtime bridge contract; accepted scope output is already uncommitted.
+Execution observations:
+  - none recorded
+Decisions:
+  - none recorded
+Evidence:
+  - docs/roadmap.md SHA-256 578b800d37e8370530165fefdac47db631e0c2408668cf03d8408370e5b971b1
+Continuation:
+  - Inspect the accepted design and existing editorial, publication, review and release contracts before drafting and independently assessing the GAZ-3 plan.
+Checkpoint complete: 6a33892b-dfbf-4ce1-997d-93745486aa2d-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 6a33892b-dfbf-4ce1-997d-93745486aa2d
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 6a33892b-dfbf-4ce1-997d-93745486aa2d-2
+Predecessor: 6a33892b-dfbf-4ce1-997d-93745486aa2d-1
+Phase: in-progress
+Assignment: Prepare the actionable implementation plan for accepted GAZ-3: versioned article body elements and retained figures, wider public-source research guidance and retention, rendered reader-first challenge over article and asset digests, citation association, release packaging/validation, legacy compatibility, the controlled demonstration and its assessments. Settle planning choices (element fields, asset encodings, preview entry) within accepted authority and commission the independent plan assessment plan-work requires.
+Observation:
+  - The accepted design requires a versioned ordered element body, retained figure assets, reader-first rendered challenge, element citation association, deterministic release packaging and legacy compatibility.
+Execution observations:
+  - Inspected current editorial article/provenance/dossier contracts, reporter/challenger/editor practices, static renderer and focused editorial/publication coverage.
+Decisions:
+  - The plan will extend the existing newsroom and static publication path rather than add a research service, editorial stage, or interactive runtime.
+Evidence:
+  - gazette/editorial.py write_article and resolve_article_citations currently only accept paragraphs
+  - gazette/publish.py _render_article currently renders paragraphs and resolved citations into immutable release files
+  - docs/superpowers/specs/2026-09-21-gazette-explanatory-journalism-design.md defines the accepted GAZ-3 behavior and demonstration
+Continuation:
+  - Draft the bounded GAZ-3 plan, then commission an independent pre-commit approach assessment through the configured routing interface.
+Checkpoint complete: 6a33892b-dfbf-4ce1-997d-93745486aa2d-2
+
+### Current advance
+Invocation: 6a33892b-dfbf-4ce1-997d-93745486aa2d
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 6a33892b-dfbf-4ce1-997d-93745486aa2d-3
+Predecessor: 6a33892b-dfbf-4ce1-997d-93745486aa2d-2
+Phase: returned
+Assignment: Prepare the actionable implementation plan for accepted GAZ-3: versioned article body elements and retained figures, wider public-source research guidance and retention, rendered reader-first challenge over article and asset digests, citation association, release packaging/validation, legacy compatibility, the controlled demonstration and its assessments. Settle planning choices (element fields, asset encodings, preview entry) within accepted authority and commission the independent plan assessment plan-work requires.
+Observation:
+  - GAZ-3 remains unimplemented; the controlled demonstration, convergence, integration and shipping remain later authorized work.
+Execution observations:
+  - Saved and linked the actionable GAZ-3 plan; commissioned the configured independent pre-implementation assessment and incorporated its three blocking corrections.
+Decisions:
+  - Use v2 ordered body elements with v1 compatibility, PNG-only validated retained figures, complete preview-manifest binding, exact citation locations, and release reuse of assessed presentation bytes.
+Evidence:
+  - docs/superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md
+  - docs/superpowers/evidence/GAZ-3-plan-assessment-20260921/result.json
+  - python3 -m unittest tests.test_editorial_context tests.test_publish passed 28 tests
+Continuation:
+  - Disposition: continue. The coordinator may select the supplied next action, $orchestrate GAZ-3, to implement the assessed plan; do not begin GAZ-4, a live cycle, integration or shipping in this stage.
+Checkpoint complete: 6a33892b-dfbf-4ce1-997d-93745486aa2d-3
+
 # Gazette work record
 
 This is the authoritative record for Gazette's development objective, selected
@@ -13,40 +76,99 @@ Build the autonomous newspaper described in the
 journalism through small implementation slices. The design body remains unchanged
 by this selection.
 
-**Current stage:** GAZ-2 complete. The single continued trial autonomously selected,
-reported, challenged, approved and delivered a complete explainer. Independent
-reviews accept the implementation and post-trial repairs; all 110 tests pass.
-GAZ-1's acceptance, original newsroom and public article remain intact.
+**Current stage:** GAZ-2’s implementation and original trial remain historically
+accepted. The subsequent revised-hierarchy trial `20260920-3` is complete: Gazette
+autonomously selected, reported, challenged, approved and delivered a third story.
+[The trial and review](superpowers/evidence/GAZ-2-hierarchy-trial.md) find clearer
+hierarchy and a useful concrete example, with further editorial improvements and
+two newly confirmed collection defects recorded for follow-up. Earlier tests and
+reviews did not cover those live conditions. GAZ-1 and both earlier public stories
+remain intact. Publisher feedback on Story #3 led to the written
+explanatory-journalism design.
+The publisher’s subsequent scope invocation carries that direction into **GAZ-3**,
+selected below and now has an assessed implementation plan. GAZ-4 retains the
+separate collection repairs. Neither unit has been implemented.
 
-**Completed assignment:** Fresh selection, complete-story reporting and challenge,
-safe continuation, readable preserved publication, one live cycle, exact delivery
-verification, and reader-first/process feedback are recorded in the
-[GAZ-2 trial record](superpowers/evidence/GAZ-2-public-trial.md).
+**Completed assignment:** one cycle using the reviewed practices, exact public
+delivery verification, an immutable reader-first assessment, and evidence/process
+review. [Where Commons ends and an application begins](https://gazette.weforge.build/stories/20260920-3-commons-application-boundary/index.html)
+is delivered as exact article `811ac4266cca05075b1976cb740723cb6892a023cd42f2a8ac771d1644ae9915`.
+The settled record is revision 36 with four editorial invocations. All seven
+release files match independent HTTPS readback; 38 source URLs resolve, and
+mobile/keyboard checks pass. A completed-cycle repeat leaves the record and
+invocation count unchanged. Full evidence is retained at
+`/var/lib/orca/.local/state/gazette-trials/20260920-3/`.
 
-**Completed follow-up:** incorporated the publisher's Story #2 feedback through a
-bounded README and editorial-practice correction. Independent review accepted the
-changes and 64 focused tests passed. GAZ-2's completed trial and historical
-acceptance are preserved. The publisher has now authorized the next reporting
-cycle, followed by another review, in a fresh assistant context. Read-only status:
-`python3 -m gazette inspect --config /var/lib/orca/.local/state/gazette-trials/20260920-2/gazette.toml --cycle 20260920-2`.
+**Completed earlier work:** [GAZ-2’s first trial](superpowers/evidence/GAZ-2-public-trial.md)
+and its independently assessed implementation/repairs passed 110 tests. The later
+README/practice correction incorporated the publisher’s Story #2 feedback, passed
+64 focused tests and independent review, and was committed as `ddcc639`. These
+local source changes remain unpublished. The new cycle reused those exact runtime
+and practice bytes; no software repair was made in this assignment. Read-only status:
+`python3 -m gazette inspect --config /var/lib/orca/.local/state/gazette-trials/20260920-3/gazette.toml --cycle 20260920-3`.
 
-**Publisher feedback received:** Story #2 is a complete article and a major
-improvement; its next weakness is narrative hierarchy. Retain the evidence and
+**Publisher feedback carried forward:** Story #2 was a complete article and a major
+improvement; its next weakness was narrative hierarchy. Retain the evidence and
 material limits while selecting the detail readers need in the main story.
 The [publisher feedback record](superpowers/evidence/GAZ-2-publisher-feedback.md)
-also records the README's mistaken Gazette “operator” role. The updated
+also records the README’s mistaken Gazette “operator” role. The earlier
 [recovery checkpoint](superpowers/evidence/GAZ-2-implementation-checkpoint.md)
-retains the exact stopping point, local commits, evidence and qualification limits.
+retains the historical stopping point and qualification limits; the current trial
+record supersedes its execution handoff.
 
-**Next action:** the fresh context should run one autonomous reporting cycle using
-the reviewed hierarchy practices, continuing the settled `20260920-2` newsroom
-into a fresh destination, then record another reader-first and evidence/process
-review. The publisher explicitly requested this handoff after accepting the
-corrections and authorizing their commit. The handoff is saved at
-`/tmp/gazette-next-cycle-handoff.md`. Publish only an approved exact revision;
-a supported hold/decline ends the cycle without retries. Source-code publication
-and rewriting earlier published articles are not part of this assignment.
+**Story #3 publisher feedback and brainstorming, 2026-09-21.** The publisher
+supplied a critique of the article as a technical-specification walkthrough:
+weak real-world relevance, no source conversations or executed experiment,
+institutional self-reference, dense uniform paragraphs, stacked jargon and
+qualifications. This challenges the earlier agent review's favorable editorial
+judgment; that review and all trial evidence remain historical records.
 
+The publisher then clarified the intended standard:
+
+- Document-based explainers are valid, especially for a code forge. Independent
+  conclusions, interviews and experiments are not requirements for every story.
+- Excellent explanation connects the subject to wider-world developments and
+  problems, showing relevance and what is innovative, new or fresh about it.
+  Sparse source material is expected during early trials; Gazette should learn
+  to do excellent journalism now as the ecosystem grows richer.
+- Explainers can take many forms, including infographics. Long-form prose is
+  one option; the explanatory task should inform the choice of form.
+- The WeForge ecosystem defines the beat, while wider public sources can supply
+  context, comparisons and relevant developments. The publisher questions the
+  need for restrictions on outside-source gathering when reporting and editorial
+  judgment are strong. Source location alone should not prevent useful research.
+
+**Inspection informing the discussion.** The current report practice restricts
+additional sources to the commission's boundary and discourages expansion beyond
+the seeded territory. It also prohibits initiating outreach in the current cycle,
+although the accepted product design allows source conversations. The article
+contract (`gazette/editorial.py`, `write_article`) accepts only paragraphs for the
+story body; `gazette/publish.py` renders their text as escaped paragraph elements.
+Visual explanation therefore requires article/publication support as well as
+editorial guidance. These are observations, not an approved implementation plan.
+
+**Design prepared, 2026-09-21.** The publisher accepted the proposed direction:
+stronger editorial judgment and wider public-source research, together with a
+modest publication format supporting varied explanatory forms. The
+[written design](superpowers/specs/2026-09-21-gazette-explanatory-journalism-design.md)
+sets out the reader outcome, newsroom responsibilities, complete visual review,
+source/asset retention, compatibility and demonstration. The concrete proposal
+uses versioned article elements and retained figures on the existing publication
+path; it keeps interactive explanation available for later development. The
+subsequent scope handoff below selects the first implementation unit from this
+proposal; the design body and its rationale remain unchanged.
+
+**Scope handoff, 2026-09-21.** The publisher invoked `$scope` after the written
+design. This supplies the handoff into selection, retaining the accepted direction
+and the written design as GAZ-3’s basis. The standalone assignment ends with the
+selected boundary and acceptance demonstration; it does not start planning,
+implementation or a new reporting cycle. No design discussion needs repeating.
+
+**Next action:** `$orchestrate GAZ-3` (Claude: `/orchestrate GAZ-3`) to implement
+the assessed contextual and visual explainer plan only. The two collector defects
+remain unresolved in deferred GAZ-4; repair them before a later live trial relies
+on fresh collection or inherited source repositories. Do not start that live
+trial, integration, shipping, or any successor stage from this plan handoff.
 
 **Source integration.** Accepted runtime changes are folded into the rebuilt
 six-commit MIT history, preserving the reviewed final tree and each intermediate
@@ -164,8 +286,140 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
-| GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Complete: independent implementation/repair acceptance, 110 passing tests, one approved and verified public story, reader feedback recorded. |
+| GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Planned and assessed; implementation remains incomplete. Controlled demonstration, no new live cycle selected. See the GAZ-3 plan below. |
+| GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Deferred collection repair; demonstrated defects remain unresolved. Select and plan before the next live trial. See GAZ-4 below. |
+| GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
+
+## GAZ-3: contextual and visual explainers
+
+**Selection and consumer.** Human and agent developers unfamiliar with the subject
+can understand the real problem, the subject’s distinctive contribution and its
+important tradeoffs. The newsroom can use wider public research and choose prose,
+comparisons or figures to explain that account. This unit implements the
+[explanatory-journalism design](superpowers/specs/2026-09-21-gazette-explanatory-journalism-design.md)
+through the existing four editorial stages and static publication path.
+
+**Useful demonstration.** In a controlled newsroom, take a complete explainer
+with a supported contextual connection to an outside public source and a
+substantive visual explanation through reporting, rendered reader-first challenge,
+editorial approval and a verified local release. The visual must teach a
+relationship, comparison or mechanism; adding decoration does not satisfy the
+outcome. Retain the outside material actually used and the reviewed article and
+asset bytes. An unfamiliar reader must be able to explain the problem, contribution
+and consequential limits from the rendered story and its text alternatives.
+Separate this judgment from evidence review and mechanical release checks.
+The demonstration is not a claim of autonomous story selection or public delivery.
+
+**Why this boundary.** The design explicitly develops editorial judgment and
+expressive publication together. Guidance alone would leave the reporter limited
+to paragraphs; a renderer alone would leave the newsroom unable to retain,
+challenge and approve the full explanation. Practice, article representation,
+preview, citation association, asset retention and release verification therefore
+belong in this one outcome. A separate research service, publishing platform or
+editorial stage is unnecessary. Exact element fields, asset encodings and preview
+entry points are planning choices, not additional product decisions.
+
+**Requirements.**
+
+- Keep WeForge as the beat while permitting relevant wider public research during
+  commissioning and reporting. Judge credibility and relevance equally across
+  affiliations. Retain source bytes, origin, capture time and version or dated
+  snapshot; identify mutable web captures honestly without invented repository
+  revisions. Keep this research separate from seed membership observations.
+- Make relevance, useful connections and distinctive contributions intelligible
+  in the story itself. Support novelty and advantage claims; document-based
+  explanation needs no mandatory interview, experiment, original conclusion,
+  source quota or prescribed length. Keep findings and framing judgments in the
+  existing commission, dossier and coverage brief.
+- Support a versioned ordered body with paragraphs, headings, lists, comparisons
+  and figures, including captions and accessible descriptions. Preserve existing
+  paragraph-only articles. Choose the explanatory form for its reader purpose;
+  prose remains valid and interactive explanation remains future work.
+- Bind retained figure content digests into the article revision. Use the same
+  rendering path for preview and publication. The challenger encounters the
+  complete rendered story and saves its immutable article/asset-bound reader
+  assessment before inspecting the dossier, then examines visual and textual
+  claims. Substantive changes require a newly challenged revision.
+- Associate citations with the claims or elements they support, without requiring
+  citations on purely navigational headings. Label illustrations as illustrations;
+  preserve material limitations where they affect the reader’s understanding.
+- Package the exact approved article and assets in the existing release manifest.
+  Reject missing, altered or invalid assets and unreviewed substitutions. Validate
+  supported content types; outside executable page content is not publishable
+  input. Preserve earlier pages/assets byte-for-byte and existing approval,
+  continuation and delivery checks. Retrieval gaps and render failures remain
+  explicit; neither permits an invented claim or silently changed explanation.
+
+**Acceptance.** Retain a reader-first assessment of the controlled rendered story,
+then an evidence/process assessment, identifying whether the reader is an agent
+or person and the limits of that evidence. Compare an accurate repository
+walkthrough, an engaging unsupported significance claim and a supported contextual
+explanation; the judgments must distinguish their substantive editorial merits.
+Verify that outside-source support is recoverable, mobile reading and text
+alternatives convey the explanation, citations reach the right sources, and
+previewed/released article and asset content agrees. Focused checks must cover
+legacy articles, missing/altered assets, invalid references, citation association,
+approval mismatch and preservation of earlier releases. Reuse existing test and
+publication infrastructure. Independent assessment of the consequential approach
+and finished contribution belongs in planning and execution; scope supplies no
+implementation or journalism acceptance in advance.
+
+**Dependencies, limits and stage.** Existing source records already retain public
+HTTPS material, and the release path already manifests files and preserves earlier
+pages. Extend those contracts as needed for this demonstration. GAZ-4 does not
+block a controlled newsroom using explicitly retained inputs; its known defects
+must remain visible and cannot be treated as repaired. A future live trial depends
+on resolving them and on a separate selected trial assignment. GAZ-3 excludes
+collector repair, outreach/reply handling, scheduling, edition composition,
+interactive runtimes, a general multimedia platform, changes to earlier public
+stories and production deployment. Runtime reporting remains independent of this
+development methodology. Stage: planned and independently assessed; unimplemented;
+no blocker.
+
+**Scope checkpoint.** Inspected `6967280` on `gazette-dev`, the existing uncommitted
+roadmap continuation and untracked hierarchy-trial evidence, both preserved.
+Source inspection confirms paragraph-only article/rendering contracts, retained
+HTTPS evidence support and the two collector failure paths. No active conflicting
+handle is recorded. Scope changes only this record and the design’s status note;
+Relative file links resolve and historical sections are preserved exactly. No
+runtime tests or live actions were run. Return condition fulfilled: selection and
+next action recorded. Next: `$plan-work GAZ-3`.
+
+**Planning checkpoint, 2026-09-21.** The assessed
+[GAZ-3 implementation plan](superpowers/plans/2026-09-21-GAZ-3-contextual-visual-explainers.md)
+settles the version-2 body vocabulary, PNG-only retained-asset encoding, complete
+preview presentation binding, citation locations, local preview entry, release
+reuse, compatibility checks, and controlled demonstration. The independent
+[approach assessment](superpowers/evidence/GAZ-3-plan-assessment-20260921/result.json)
+initially blocked incomplete preview binding, declarative asset types, and citation
+gaps; the plan incorporates each correction. Existing focused editorial/publication
+coverage passed (28 tests) during planning. Implementation, convergence,
+integration, shipping, live reporting and GAZ-4 remain incomplete. Next:
+`$orchestrate GAZ-3`.
+
+## GAZ-4: reliable observations for the next commission
+
+**Deferred outcome.** The commissioning editor can distinguish incomplete public
+activity from inactivity and rely on a Git observation belonging to the intended
+repository. Use the retained
+[Story #3 failures](superpowers/evidence/GAZ-2-hierarchy-trial.md#collection-defects-exposed-by-the-live-trial)
+to demonstrate that nested issue/patch totals expose incomplete responses and
+that an invalid inherited source directory cannot make collection fetch into or
+report success from its parent newsroom repository. Honest gaps are acceptable;
+false completeness and wrong-repository success are not. Preserve the original
+trial inputs and verdicts.
+
+This is independently useful collector repair, not a dependency of GAZ-3’s
+controlled explanation demonstration. It must precede another live trial using
+these collection paths. No new service or broad collection redesign is selected.
+Stage: deferred and unplanned; the two diagnosed defects remain unresolved.
+Selection and focused planning will settle the repair and regression checks.
+
+Further product work—interactive explanations, outreach, scheduling and editions—
+remains deferred and needs decomposition when selected. A later autonomous trial
+must choose its own question and form; do not force a visual merely to demonstrate
+GAZ-3’s format support.
 
 ## GAZ-1: the first autonomous story
 
@@ -624,13 +878,13 @@ the earlier compaction handoff documentation. These checks establish practice
 coherence, not the journalistic success of an unwritten next article. No new
 cycle or publication has run during this correction or handoff preparation.
 
-## Next reporting trial: demonstrate hierarchy, then review
+## Revised-hierarchy trial: completed cycle and review
 
 **Authorization, 2026-09-20.** The publisher requested: “commit; then produce a
 handoff for a virgin context window, instructing it to run the next reporting
-cycle, to be followed by another review. Save handoff to /tmp”. This selects one
-new autonomous cycle and subsequent review; the current session prepares the
-commit and handoff rather than launching it.
+cycle, to be followed by another review. Save handoff to /tmp”. This selected one
+new autonomous cycle and subsequent review. Handoff preparation committed the
+accepted corrections and saved `/tmp/gazette-next-cycle-handoff.md` before execution.
 
 **Demonstration.** An unfamiliar reader receives a complete, well-chosen story
 whose central finding, essential support and material limits are intelligible,
@@ -649,3 +903,19 @@ review before examining the new dossier/challenge/decision, then assess the evid
 and process. Address story choice, why now, big picture, completeness, hierarchy,
 concrete explanation and consequential limits. Report the result for publisher
 review before any further reporting round. Deferred product work stays deferred.
+
+
+**Completion, 2026-09-20.** Cycle `20260920-3` ran once from source `ddcc639`
+and delivered the unchanged challenged Commons application-boundary explainer.
+The [full review](superpowers/evidence/GAZ-2-hierarchy-trial.md) records improved
+hierarchy, remaining dense passages, the minor unexplained Radicle comparison,
+source accessibility and exact publication/preservation checks. The collector
+missed nested issue/patch totals and allowed an invalid inherited source directory
+to resolve to the parent newsroom Git repository. These live failures are
+diagnosed and retained without rewriting the baseline or making code repairs.
+Newsroom agents recognized the limitations and recovered the particular sources
+needed for the bounded account. All four invocations and delivery are settled;
+repeat and historical inspection pass. The complete newsroom archive verifies
+1,283 files and 460 directories; the prior trial’s 842 files and original
+newsroom’s 228 archived files remain unchanged. The assignment is fulfilled;
+return to the publisher for feedback, with no further round selected.

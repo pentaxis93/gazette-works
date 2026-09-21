@@ -1,8 +1,8 @@
 # Gazette: relevant stories and expressive explainers
 
-Written design for publisher review, 2026-09-21. The publisher accepted the
-direction in discussion; this document makes the proposed behavior concrete.
-Implementation has not been selected or authorized by approval of this draft.
+Written design, 2026-09-21. The publisher accepted the direction in discussion
+and subsequently invoked scope. That handoff selects GAZ-3 for implementation
+planning; implementation has not started.
 The [work record](../../roadmap.md) owns decisions, selection and next actions.
 This extends the [accepted product design](2026-09-19-gazette-design.md).
 

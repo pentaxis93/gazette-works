@@ -1,0 +1,30 @@
+{
+  "classification_reason": "The accepted GAZ-3 outcome and a bounded proposed approach are supplied; assess whether its interacting article, asset, review, compatibility and release contracts are the simplest sufficient implementation rather than establish new product intent.",
+  "config_path": "/var/lib/orca/.config/weforge/routing.json",
+  "config_schema_version": 3,
+  "config_sha256": "2cb43154ee024e37ed3f10bcc1c5f59b093f10a166ff56267d3cc7c5466eadf6",
+  "effort": "high",
+  "harness": "codex",
+  "harness_permissions": {
+    "claude": {
+      "permission_mode": "bypassPermissions"
+    },
+    "codex": {
+      "approval": "never",
+      "sandbox": "danger-full-access"
+    }
+  },
+  "model": "gpt-5.6-terra",
+  "permissions": {
+    "approval": "never",
+    "sandbox": "danger-full-access"
+  },
+  "permissions_evidence": "operator-configured backend permission profile supplied unchanged to the selected backend adapter",
+  "restrictions": {},
+  "schema_version": 2,
+  "tier": "established",
+  "tier_assignment": {
+    "harness": "codex",
+    "model": "gpt-5.6-terra"
+  }
+}
