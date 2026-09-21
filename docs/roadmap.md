@@ -849,7 +849,8 @@ Continuation:
   - Dispatch and evaluate the independent whole-contribution review, repair only justified findings, then rerun covering verification before Radicle publication and main integration.
 Checkpoint complete: e7f6b17c-d68f-4dba-bbc2-e047c56b51e9-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: e7f6b17c-d68f-4dba-bbc2-e047c56b51e9
 Run: bad20814-95c0-45d7-9318-3adef2af38be
 Checkpoint: e7f6b17c-d68f-4dba-bbc2-e047c56b51e9-3
@@ -874,6 +875,73 @@ Evidence:
 Continuation:
   - Disposition: continue. Return control to the invoking coordinator; the exact next action is a separately supplied ship GAZ-4 stage for established-seed replication and HTTPS readback, without beginning a live trial.
 Checkpoint complete: e7f6b17c-d68f-4dba-bbc2-e047c56b51e9-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-1
+Predecessor: e7f6b17c-d68f-4dba-bbc2-e047c56b51e9-3
+Phase: prepared
+Assignment: GAZ-4 is integrated on rad main at 0053e8624ed66b88fa04996b0755b06454df9c38 (merged patch 247ad5f79f62b9776c57ea5281f7dca3d571bb63; 138 tests pass on a clean archive). Coordinator observation: https://seed.weforge.build/z3uwKPq1r8VKRzdvFBNmyJbBouZUW.git still advertises refs/heads/main and the babbie namespace main at 7673ca7. Ship it: inspect local node and seed sync state (rad sync status takes the RID as a positional argument), announce/sync the integrated refs to the seed through the normal Radicle node mechanism, and verify that the seed's HTTPS .git endpoint advertises main at 0053e86 and that a fresh fetch's tree matches the tested head. Changing the seed's configuration or allow policy is not needed and not authorized. If replication cannot be made to complete, save the precise blocker with observations. Record delivery evidence in docs/roadmap.md, including GAZ-4's integrated and shipped status in the unit table and summary, and the exact next action (no live trial is selected; a later separately authorized trial may now rely on these collection paths). Commit the record on gazette-dev; do not push further commits to rad main in this stage. Environment: APPEND /opt/p93/bin to PATH (PATH=$PATH:/opt/p93/bin) or call /opt/p93/bin/rad by absolute path; never prepend it (it holds an old codex that breaks the advanced route). Git identity per command pentaxis93 <git@pentaxis93.dev>.
+Observation:
+  - Reconciled the supplied GAZ-4 shipping invocation, integrated-head evidence and established Radicle seed target.
+Execution observations:
+  - none recorded
+Decisions:
+  - Limit this stage to normal Radicle replication, HTTPS head and tree readback, delivery recording and checkpoint commits; do not change seed policy or begin a live trial.
+Evidence:
+  - Integrated Radicle main is 0053e8624ed66b88fa04996b0755b06454df9c38 through merged patch 247ad5f79f62b9776c57ea5281f7dca3d571bb63
+  - The exact integrated commit passed 138 tests on a clean archive in the convergence stage
+Continuation:
+  - Inspect the local node and seed sync state, announce or sync the integrated refs through the normal node mechanism, then verify the seed HTTPS advertisement and a fresh fetched tree.
+Checkpoint complete: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-2
+Predecessor: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-1
+Phase: in-progress
+Assignment: GAZ-4 is integrated on rad main at 0053e8624ed66b88fa04996b0755b06454df9c38 (merged patch 247ad5f79f62b9776c57ea5281f7dca3d571bb63; 138 tests pass on a clean archive). Coordinator observation: https://seed.weforge.build/z3uwKPq1r8VKRzdvFBNmyJbBouZUW.git still advertises refs/heads/main and the babbie namespace main at 7673ca7. Ship it: inspect local node and seed sync state (rad sync status takes the RID as a positional argument), announce/sync the integrated refs to the seed through the normal Radicle node mechanism, and verify that the seed's HTTPS .git endpoint advertises main at 0053e86 and that a fresh fetch's tree matches the tested head. Changing the seed's configuration or allow policy is not needed and not authorized. If replication cannot be made to complete, save the precise blocker with observations. Record delivery evidence in docs/roadmap.md, including GAZ-4's integrated and shipped status in the unit table and summary, and the exact next action (no live trial is selected; a later separately authorized trial may now rely on these collection paths). Commit the record on gazette-dev; do not push further commits to rad main in this stage. Environment: APPEND /opt/p93/bin to PATH (PATH=$PATH:/opt/p93/bin) or call /opt/p93/bin/rad by absolute path; never prepend it (it holds an old codex that breaks the advanced route). Git identity per command pentaxis93 <git@pentaxis93.dev>.
+Observation:
+  - Before synchronization, local Radicle main was 0053e8624ed66b88fa04996b0755b06454df9c38 while the WeForge seed HTTPS endpoint still advertised 7673ca79ff053c2034da4bfa0f4a9cc4dc96f383.
+Execution observations:
+  - Synchronized RID z3uwKPq1r8VKRzdvFBNmyJbBouZUW directly with established seed node z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2 through rad sync.
+  - Readback now reports babbie and the WeForge seed in sync at signed refs aa4a6b7881c00894e8612b296804067659cf4bfe.
+Decisions:
+  - No seed configuration or allow-policy change was required.
+Evidence:
+  - Seed HTTPS refs/heads/main is 0053e8624ed66b88fa04996b0755b06454df9c38
+  - Seed HTTPS babbie namespace refs/heads/main is 0053e8624ed66b88fa04996b0755b06454df9c38
+  - Seed HTTPS exposes merged patch 247ad5f79f62b9776c57ea5281f7dca3d571bb63
+Continuation:
+  - Fetch the HTTPS endpoint into a fresh repository, verify fetched commit identity, tree identity and connectivity against the tested integrated head, then update the durable delivery record.
+Checkpoint complete: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-2
+
+### Current advance
+Invocation: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2
+Run: bad20814-95c0-45d7-9318-3adef2af38be
+Checkpoint: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-3
+Predecessor: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-2
+Phase: returned
+Assignment: GAZ-4 is integrated on rad main at 0053e8624ed66b88fa04996b0755b06454df9c38 (merged patch 247ad5f79f62b9776c57ea5281f7dca3d571bb63; 138 tests pass on a clean archive). Coordinator observation: https://seed.weforge.build/z3uwKPq1r8VKRzdvFBNmyJbBouZUW.git still advertises refs/heads/main and the babbie namespace main at 7673ca7. Ship it: inspect local node and seed sync state (rad sync status takes the RID as a positional argument), announce/sync the integrated refs to the seed through the normal Radicle node mechanism, and verify that the seed's HTTPS .git endpoint advertises main at 0053e86 and that a fresh fetch's tree matches the tested head. Changing the seed's configuration or allow policy is not needed and not authorized. If replication cannot be made to complete, save the precise blocker with observations. Record delivery evidence in docs/roadmap.md, including GAZ-4's integrated and shipped status in the unit table and summary, and the exact next action (no live trial is selected; a later separately authorized trial may now rely on these collection paths). Commit the record on gazette-dev; do not push further commits to rad main in this stage. Environment: APPEND /opt/p93/bin to PATH (PATH=$PATH:/opt/p93/bin) or call /opt/p93/bin/rad by absolute path; never prepend it (it holds an old codex that breaks the advanced route). Git identity per command pentaxis93 <git@pentaxis93.dev>.
+Observation:
+  - GAZ-4 is integrated and shipped to the established Radicle seed at the exact tested head; no live trial or other product work is selected.
+Execution observations:
+  - Synchronized the integrated refs to the connected WeForge seed through the normal Radicle node mechanism without configuration or policy changes.
+  - Fetched seed HTTPS main into a fresh bare repository and ran full object-connectivity verification.
+Decisions:
+  - Mark the immutable Run endpoint fulfilled because the seed advertises and serves the exact integrated head and tree and the durable delivery record is complete.
+Evidence:
+  - Seed canonical and babbie namespace main: 0053e8624ed66b88fa04996b0755b06454df9c38
+  - Fresh HTTPS fetch tree: c45f1df36a0b12d804ef60e642878947f2d1c625, equal to the tested integrated head tree
+  - rad sync status reports babbie and WeForge seed signed refs aa4a6b7881c00894e8612b296804067659cf4bfe in sync
+  - docs/roadmap.md records GAZ-4 integrated and shipped status, target verification and the bounded handoff
+Continuation:
+  - Disposition: fulfilled. Return control to the invoking coordinator; no live trial is selected, and any later trial requires separate authorization but may rely on these repaired collection paths.
+Checkpoint complete: 088e7f64-3c46-4ad6-9ec9-77007cad4ca2-3
 
 # Gazette work record
 
@@ -917,8 +985,10 @@ Independent whole-contribution review accepted the exact reshaped range with no
 findings after fresh 32-test and 138-test runs and full evidence/history checks.
 GAZ-4 is integrated on Radicle `main` at
 `0053e8624ed66b88fa04996b0755b06454df9c38` through merged patch `247ad5f`; a
-fresh 138-test suite passes on the exact integrated commit. Verified seed delivery
-remains the next stage.
+fresh 138-test suite passes on the exact integrated commit. GAZ-4 is shipped to
+the established Radicle seed: the seed HTTPS endpoint advertises canonical and
+babbie `main` at that commit, and a fresh fetch verifies tree
+`c45f1df36a0b12d804ef60e642878947f2d1c625` with complete object connectivity.
 
 **Completed assignment:** one cycle using the reviewed practices, exact public
 delivery verification, an immutable reader-first assessment, and evidence/process
@@ -996,12 +1066,11 @@ and the written design as GAZ-3’s basis. The standalone assignment ends with t
 selected boundary and acceptance demonstration; it does not start planning,
 implementation or a new reporting cycle. No design discussion needs repeating.
 
-**Next action:** the coordinator may select `$ship GAZ-4` (Claude:
-`/ship GAZ-4`) for seed replication and HTTPS readback of integrated Radicle
-`main`. This convergence stage returns `continue`; verified shipping has not
-started. GAZ-3's Run `dad34da8` is fulfilled. Do not run a separately authorized
-live trial before GAZ-4 is shipped. The publisher may separately read the
-controlled GAZ-3 demonstration story.
+**Next action:** return GAZ-4's fulfilled Run to the invoking coordinator. No
+live trial or other product work is selected; a later separately authorized
+trial may rely on these repaired collection paths. GAZ-3's Run `dad34da8` is
+fulfilled. The publisher may separately read the controlled GAZ-3 demonstration
+story.
 
 **Source integration.** Accepted runtime changes are folded into the rebuilt
 six-commit MIT history, preserving the reviewed final tree and each intermediate
@@ -1120,7 +1189,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
 | GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383`; the seed HTTPS readback and exact tree are verified. Full integrated suite: 130 passing tests. No live cycle selected. See the demonstration and delivery records. |
-| GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented, independently accepted and integrated on Radicle `main` at `0053e8624ed66b88fa04996b0755b06454df9c38` through merged patch `247ad5f79f62b9776c57ea5281f7dca3d571bb63`. Independent convergence review found no findings; the exact integrated commit passes 138 tests. Seed delivery remains unfinished; no live trial was created. See GAZ-4 below. |
+| GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `0053e8624ed66b88fa04996b0755b06454df9c38` through merged patch `247ad5f79f62b9776c57ea5281f7dca3d571bb63`. Independent convergence review found no findings; the exact integrated commit passes 138 tests. The established seed advertises and serves the exact head and tree over HTTPS. No live trial was created. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
 
@@ -1417,6 +1486,24 @@ legacy main checkout remained untouched, and no seed replication, live trial,
 production deployment or publication occurred. GAZ-4 is integrated, not shipped;
 the next action is coordinator-selected `$ship GAZ-4` for established-seed
 replication and HTTPS readback.
+
+**Delivery checkpoint, 2026-09-21.** The local babbie node synchronized RID
+`z3uwKPq1r8VKRzdvFBNmyJbBouZUW` directly with the connected established WeForge
+seed `z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2` through the normal
+`rad sync` mechanism. Both nodes then reported signed refs
+`aa4a6b7881c00894e8612b296804067659cf4bfe` in sync; no seed configuration or
+allow policy changed. The seed HTTPS Git endpoint advertises canonical
+`refs/heads/main` and babbie's namespaced `main` at
+`0053e8624ed66b88fa04996b0755b06454df9c38`, and exposes merged patch
+`247ad5f79f62b9776c57ea5281f7dca3d571bb63`. A fresh bare fetch from
+`https://seed.weforge.build/z3uwKPq1r8VKRzdvFBNmyJbBouZUW.git` read back that
+exact commit, verified tree `c45f1df36a0b12d804ef60e642878947f2d1c625`
+against the tested integrated head, and passed full object-connectivity checking.
+GAZ-4 is shipped to its established Radicle target. This did not begin a live
+collection or editorial trial, deploy production software, publish an article,
+or touch the protected legacy main checkout. No live trial is selected; return
+the fulfilled Run to its invoking coordinator. A later separately authorized
+trial may rely on these repaired collection paths.
 
 Further product work—interactive explanations, outreach, scheduling and editions—
 remains deferred and needs decomposition when selected. A later autonomous trial
