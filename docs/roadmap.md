@@ -199,7 +199,8 @@ Continuation:
   - Finish read-through and existing checks; record exact runtime dependencies and preserve Python bytes; commit only practices and the owning record, then return continue.
 Checkpoint complete: 457b2e4b-44bc-4d78-936d-73e39fe8601b-2
 
-### Current advance
+### Advance history
+#### Previous complete advance
 Invocation: 457b2e4b-44bc-4d78-936d-73e39fe8601b
 Run: dad34da8-634d-4448-86d8-1623c3c74c4e
 Checkpoint: 457b2e4b-44bc-4d78-936d-73e39fe8601b-3
@@ -231,6 +232,72 @@ Continuation:
   - Disposition: continue. Return control to the invoking coordinator for a separately supplied GAZ-3 code stage addressing the recorded dependencies; do not select or launch it here.
   - After reading this returned checkpoint, commit the owning record and verify git status before submitting the runtime return. Preserve the two existing Python changes uncommitted.
 Checkpoint complete: 457b2e4b-44bc-4d78-936d-73e39fe8601b-3
+
+### Advance history
+#### Previous complete advance
+Invocation: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-1
+Predecessor: 457b2e4b-44bc-4d78-936d-73e39fe8601b-3
+Phase: prepared
+Assignment: Complete GAZ-3's code: adopt or replace the uncommitted stopped-stage changes in gazette/editorial.py and gazette/publish.py on their merits; implement commissioning-time public-source retention through existing source/evidence contracts; the local draft-preview builder and preview CLI prepared after reporting; persistent preview-manifest association and complete file/config validation (HTML, CSS, PNG assets, canonical article/dossier refs and digests, renderer identity, base URL) through reader assessment, challenge, edit approval and release preparation, with exact reuse of assessed bytes on release; challenge assignment carrying manifest ref/digest and intended reader. Add the plan's focused checks: legacy v1 articles, PNG signature/dimension/byte/path/story/symlink/collision failures, invalid and mislocated citations, uncited factual headings/headers, preview/asset/config mutations, preview-unbound assessments, approval mismatch, released-equals-assessed bytes, and preservation of earlier releases. Run the full suite to completion in the foreground and commit on gazette-dev. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra) routes. This stage must not edit gazette/practices/*. If agent-facing instruction text in code (e.g. stage-entry prompts in gazette/cycle.py that still direct article-first rather than preview-first reading) needs new wording, dispatch that wording to a worker routed to the open tier (astra) through the configured routing interface and integrate its text verbatim; record the dispatch evidence.
+Observation:
+  - Reconciled GAZ-3 plan, prior returned dependency checkpoint, current record and stopped editorial/publish changes on gazette-dev.
+Execution observations:
+  - none recorded
+Decisions:
+  - This managed stage implements only the remaining GAZ-3 code and focused checks; it excludes the controlled demonstration, independent implementation assessment, integration and shipping.
+Evidence:
+  - Initial status: modified gazette/editorial.py and gazette/publish.py only; current record SHA-256 c2d0314a115a653a540dbac8cf8ab7d5375e245a8dfd9f61d091d29de6350700.
+Continuation:
+  - Inspect stopped changes and existing contracts, implement the assessed preview, source, asset, citation and release bindings, then run focused and full checks.
+Checkpoint complete: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-1
+
+### Advance history
+#### Previous complete advance
+Invocation: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-2
+Predecessor: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-1
+Phase: in-progress
+Assignment: Complete GAZ-3's code: adopt or replace the uncommitted stopped-stage changes in gazette/editorial.py and gazette/publish.py on their merits; implement commissioning-time public-source retention through existing source/evidence contracts; the local draft-preview builder and preview CLI prepared after reporting; persistent preview-manifest association and complete file/config validation (HTML, CSS, PNG assets, canonical article/dossier refs and digests, renderer identity, base URL) through reader assessment, challenge, edit approval and release preparation, with exact reuse of assessed bytes on release; challenge assignment carrying manifest ref/digest and intended reader. Add the plan's focused checks: legacy v1 articles, PNG signature/dimension/byte/path/story/symlink/collision failures, invalid and mislocated citations, uncited factual headings/headers, preview/asset/config mutations, preview-unbound assessments, approval mismatch, released-equals-assessed bytes, and preservation of earlier releases. Run the full suite to completion in the foreground and commit on gazette-dev. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra) routes. This stage must not edit gazette/practices/*. If agent-facing instruction text in code (e.g. stage-entry prompts in gazette/cycle.py that still direct article-first rather than preview-first reading) needs new wording, dispatch that wording to a worker routed to the open tier (astra) through the configured routing interface and integrate its text verbatim; record the dispatch evidence.
+Observation:
+  - The stopped code had v2 rendering and partial reader-preview references but no local preview builder, manifest validation or assessed-byte release reuse.
+Execution observations:
+  - Implemented v1/v2 body validation, PNG-only retention checks, commissioning source retention, preview construction/CLI, manifest association, preview-bound challenge/edit checks and release reuse.
+  - Added focused GAZ-3 preview tests; 53 editorial/cycle/publication tests pass.
+Decisions:
+  - The preview manifest is the single immutable presentation contract: article and reporting-dossier digests, renderer identity, HTTPS base URL, and exactly the rendered HTML, one hashed stylesheet and retained PNG files.
+  - Used the configured open-tier Astra route for the required new challenge-stage wording; its returned wording was integrated verbatim.
+Evidence:
+  - Managed Astra wording dispatch: invocations/613efc3c-2f5b-4970-aaa1-23c2c1f4893e/workers/preview-wording/result.json.
+  - python3 -m unittest tests.test_gaz3_preview tests.test_editorial_context tests.test_cycle tests.test_publish: 53 passed.
+Continuation:
+  - Run the full suite in the foreground, inspect and commit the scoped implementation/tests and record checkpoint, then return control for the later controlled demonstration and assessment.
+Checkpoint complete: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-2
+
+### Current advance
+Invocation: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e
+Run: dad34da8-634d-4448-86d8-1623c3c74c4e
+Checkpoint: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-3
+Predecessor: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-2
+Phase: returned
+Assignment: Complete GAZ-3's code: adopt or replace the uncommitted stopped-stage changes in gazette/editorial.py and gazette/publish.py on their merits; implement commissioning-time public-source retention through existing source/evidence contracts; the local draft-preview builder and preview CLI prepared after reporting; persistent preview-manifest association and complete file/config validation (HTML, CSS, PNG assets, canonical article/dossier refs and digests, renderer identity, base URL) through reader assessment, challenge, edit approval and release preparation, with exact reuse of assessed bytes on release; challenge assignment carrying manifest ref/digest and intended reader. Add the plan's focused checks: legacy v1 articles, PNG signature/dimension/byte/path/story/symlink/collision failures, invalid and mislocated citations, uncited factual headings/headers, preview/asset/config mutations, preview-unbound assessments, approval mismatch, released-equals-assessed bytes, and preservation of earlier releases. Run the full suite to completion in the foreground and commit on gazette-dev. OPERATOR DIRECTIVE: all skill/practice and agent-facing instruction authoring must be done by astra (gpt-6-astra) routes. This stage must not edit gazette/practices/*. If agent-facing instruction text in code (e.g. stage-entry prompts in gazette/cycle.py that still direct article-first rather than preview-first reading) needs new wording, dispatch that wording to a worker routed to the open tier (astra) through the configured routing interface and integrate its text verbatim; record the dispatch evidence.
+Observation:
+  - The partial stopped-stage v2 changes were completed as one preview-bound contract; historical v1 article and release behavior remains covered.
+Execution observations:
+  - Committed GAZ-3 implementation at 1012dc96634e44c7c5dbaa4a722c83ade28189b1: source retention at commissioning, validated PNG assets, v2 citations/rendering, local preview CLI/manifests, preview-bound challenge/edit and exact assessed-byte release reuse.
+  - Integrated the required Astra-authored preview-first challenge entry wording verbatim and retained its managed dispatch result.
+Decisions:
+  - A preview is local-only and immutable; release refuses changed, missing, unbound or differently configured presentation rather than re-rendering it.
+  - This stage ends at committed code and full checks; controlled newsroom demonstration, independent implementation assessment, convergence, integration and shipping remain later work.
+Evidence:
+  - python3 -m unittest discover -s tests -p test_*.py completed OK: 117 tests in 67.810s.
+  - Focused preview/editorial/cycle/publication run completed OK: 53 tests.
+  - Managed Astra wording dispatch evidence: invocations/613efc3c-2f5b-4970-aaa1-23c2c1f4893e/workers/preview-wording/result.json.
+Continuation:
+  - Disposition: continue. The coordinator should supply the later controlled GAZ-3 newsroom demonstration and independent implementation assessment stage; do not select it here.
+Checkpoint complete: 613efc3c-2f5b-4970-aaa1-23c2c1f4893e-3
 
 # Gazette work record
 

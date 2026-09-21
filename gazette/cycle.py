@@ -98,7 +98,7 @@ def stage_for_record(record: dict) -> str | None:
 
 def _input_references(record: dict, stage: str) -> list[str]:
     refs = ["practices/charter.md", f"practices/{stage}.md"]
-    keys = (("article_ref", "dossier_ref", "baseline_ref", "selection_context_ref", "brief_ref")
+    keys = (("preview_ref", "article_ref", "dossier_ref", "baseline_ref", "selection_context_ref", "brief_ref")
             if stage == "challenge" else
             ("baseline_ref", "selection_context_ref", "brief_ref", "dossier_ref", "article_ref"))
     for key in keys:
@@ -141,9 +141,7 @@ def prepare_stage(newsroom: Path, record: dict, stage: str, *, route: dict | Non
     references = _input_references(record, stage)
     references.append(assignment_ref)
     reading_order = (
-        "First read the charter, challenge practice and exact article with its intended_reader. "
-        "Save the immutable reader assessment using the practice's reader-assessment helper BEFORE "
-        "opening the commission, dossier, baseline, brief or source evidence. Then examine those retained inputs. "
+        "First read the charter and challenge practice, then inspect the exact assigned rendered preview and its manifest, including the intended reader, figures, narrow-screen presentation and text alternatives. Save the immutable reader assessment using the practice’s reader-assessment helper, bound to that exact preview manifest and its digest, BEFORE opening the article JSON, commission, dossier, baseline, brief or source evidence. A missing, stale or incomplete preview is a prerequisite failure: return the prescribed blocked outcome, not a text-only review. Only after saving the assessment, examine those retained inputs and challenge factual support, story choice, completeness, visual claims and citations. Return findings associated with the exact assigned article and preview; do not rewrite or select an article. Do not publish, launch a successor, or change the stage’s authority. "
         if stage == "challenge" else "Read the supplied Gazette practice and all retained inputs. "
     )
     context = {"references": references,
@@ -166,6 +164,9 @@ def prepare_stage(newsroom: Path, record: dict, stage: str, *, route: dict | Non
         "editorial_inputs": {"stage": stage, "baseline_ref": record.get("baseline_ref"),
                              "brief_ref": record.get("brief_ref"), "dossier_ref": record.get("dossier_ref"),
                              "article_ref": record.get("article_ref"),
+                             "preview": inputs.get("preview"),
+                             "intended_reader": (record.get("article_ref") and json.loads(
+                                 (newsroom / record["article_ref"]).read_text(encoding="utf-8")).get("intended_reader")),
                              "selection_context_ref": record.get("selection_context_ref"),
                              "assignment_ref": assignment_ref,
                              "expected_inputs": inputs},

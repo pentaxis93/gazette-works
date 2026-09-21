@@ -16,6 +16,7 @@ import re
 import stat
 from typing import Any, Iterable
 from urllib.parse import urlsplit
+import zlib
 
 from .records import replace_record
 
@@ -28,7 +29,7 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 _STAGE_BEFORE = {"select": "observed", "report": "reporting",
                  "challenge": "challenging", "edit": "disposing"}
 _OUTCOME_FIELDS = {
-    "select": {"schema_version", "expected_inputs", "brief", "dossier", "decision", "evidence"},
+    "select": {"schema_version", "expected_inputs", "brief", "dossier", "decision", "evidence", "sources"},
     "report": {"schema_version", "expected_inputs", "findings", "gaps", "article", "evidence", "revisit_condition", "sources", "assets", "experiments"},
     "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
     "edit": {"schema_version", "expected_inputs", "brief", "decision", "dispositions", "evidence"},
@@ -313,7 +314,7 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
             value = _fields(item, where, {"type", "level", "text", "citation_refs"})
             if value["level"] not in (2, 3, 4): raise EditorialValidationError(where + ".level must be 2 through 4")
             result.append({"type": kind, "level": value["level"], "text": _text(value["text"], where + ".text"),
-                           "citation_refs": _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs", required=False)})
+                           "citation_refs": _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs")})
         elif kind == "list":
             value = _fields(item, where, {"type", "style", "items"})
             if value["style"] not in ("ordered", "unordered"): raise EditorialValidationError(where + ".style is invalid")
@@ -331,7 +332,7 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
                     cell=_fields(cell, label + f"[{pos}]", {"text", "citation_refs"})
                     out.append({"text": _text(cell["text"], label + ".text"), "citation_refs": _citation_refs(newsroom, cell["citation_refs"], label + ".citation_refs", required=not allow_empty)})
                 return out
-            headers=cells(value["headers"], where + ".headers", True)
+            headers=cells(value["headers"], where + ".headers")
             if not headers: raise EditorialValidationError(where + ".headers must not be empty")
             rows=[cells(row, where + f".rows[{pos}]") for pos,row in enumerate(_list(value["rows"], where + ".rows"))]
             if not rows or any(len(row) != len(headers) for row in rows): raise EditorialValidationError(where + ".rows must match headers")
@@ -342,7 +343,7 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
             expected=f"stories/{story_id}/assets/{asset.get('sha256')}.png"
             if asset.get("media_type") != "image/png" or asset.get("ref") != expected or not re.fullmatch(r"[0-9a-f]{64}", str(asset.get("sha256"))): raise EditorialValidationError(where + ".asset is not a derived PNG descriptor")
             path=newsroom / expected
-            if not path.is_file() or _sha256_bytes(path.read_bytes()) != asset["sha256"]: raise EditorialValidationError(where + ".asset bytes do not match retained PNG")
+            if path.is_symlink() or not path.is_file() or _sha256_bytes(path.read_bytes()) != asset["sha256"]: raise EditorialValidationError(where + ".asset bytes do not match retained PNG")
             result.append({"type":kind,"asset":dict(asset),"alt":_text(value["alt"],where+".alt"),"caption":_text(value["caption"],where+".caption"),"citation_refs":_citation_refs(newsroom,value["citation_refs"],where+".citation_refs")})
         else: raise EditorialValidationError(where + ".type is not supported")
     if not result: raise EditorialValidationError("article.body must not be empty")
@@ -355,15 +356,16 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
     v2 = source.get("schema_version") == 2
     source = _fields(source, "article", {"schema_version", "title", "standfirst", "body", "claims", "uncertainty", "disclosures", "byline"} if v2 else {"title", "standfirst", "paragraphs", "claims", "uncertainty", "disclosures", "byline"}, {"kind", "intended_reader"})
     paragraphs = []
-    for index, paragraph in enumerate(_list(source.get("paragraphs"), "article.paragraphs")):
-        value = _fields(paragraph, f"article.paragraphs[{index}]", {"text", "citation_refs"})
-        citations = [_source_provenance(newsroom, item, f"article.paragraphs[{index}].citation_refs[{position}]")[0]
-                     for position, item in enumerate(_list(value.get("citation_refs"),
-                                                          f"article.paragraphs[{index}].citation_refs"))]
-        if not citations:
-            raise EditorialValidationError(f"article.paragraphs[{index}].citation_refs must not be empty")
-        paragraphs.append({"text": _text(value.get("text"), f"article.paragraphs[{index}].text"),
-                           "citation_refs": citations})
+    if not v2:
+        for index, paragraph in enumerate(_list(source.get("paragraphs"), "article.paragraphs")):
+            value = _fields(paragraph, f"article.paragraphs[{index}]", {"text", "citation_refs"})
+            citations = [_source_provenance(newsroom, item, f"article.paragraphs[{index}].citation_refs[{position}]")[0]
+                         for position, item in enumerate(_list(value.get("citation_refs"),
+                                                              f"article.paragraphs[{index}].citation_refs"))]
+            if not citations:
+                raise EditorialValidationError(f"article.paragraphs[{index}].citation_refs must not be empty")
+            paragraphs.append({"text": _text(value.get("text"), f"article.paragraphs[{index}].text"),
+                               "citation_refs": citations})
     if not v2 and not paragraphs:
         raise EditorialValidationError("article.paragraphs must not be empty")
     claims = []
@@ -435,8 +437,30 @@ def resolve_article_citations(newsroom: Path, article_ref: str) -> list[dict]:
 
 
 def _png_dimensions(data: bytes) -> tuple[int, int]:
-    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR": raise EditorialValidationError("asset is not a PNG")
-    width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if len(data) < 45 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise EditorialValidationError("asset is not a PNG")
+    offset, width, height, saw_ihdr, saw_iend = 8, 0, 0, False, False
+    while offset < len(data):
+        if offset + 12 > len(data):
+            raise EditorialValidationError("asset has a truncated PNG chunk")
+        length = int.from_bytes(data[offset:offset + 4], "big")
+        end = offset + 12 + length
+        if end > len(data):
+            raise EditorialValidationError("asset has a truncated PNG chunk")
+        kind, payload = data[offset + 4:offset + 8], data[offset + 8:offset + 8 + length]
+        if (zlib.crc32(kind + payload) & 0xffffffff) != int.from_bytes(data[offset + 8 + length:end], "big"):
+            raise EditorialValidationError("asset has an invalid PNG checksum")
+        if not saw_ihdr:
+            if kind != b"IHDR" or length != 13:
+                raise EditorialValidationError("asset is not a PNG")
+            width, height, saw_ihdr = int.from_bytes(payload[:4], "big"), int.from_bytes(payload[4:8], "big"), True
+        elif kind == b"IEND":
+            if length != 0 or end != len(data):
+                raise EditorialValidationError("asset has an invalid PNG ending")
+            saw_iend = True
+        offset = end
+    if not saw_iend:
+        raise EditorialValidationError("asset has no PNG ending")
     if not width or not height or width * height > 16_000_000: raise EditorialValidationError("PNG dimensions exceed limit")
     return width, height
 
@@ -449,9 +473,13 @@ def _additional_assets(newsroom: Path, story_id: str, supplied: Any) -> list[dic
         except ValueError as exc: raise EditorialValidationError(f"assets[{index}].body_base64 is not base64: {exc}") from None
         if len(data) > 5*1024*1024: raise EditorialValidationError("PNG asset exceeds 5 MiB")
         _png_dimensions(data); digest=_sha256_bytes(data); ref=f"stories/{story_id}/assets/{digest}.png"; path=newsroom/ref; path.parent.mkdir(parents=True,exist_ok=True)
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise EditorialValidationError("PNG asset path must be a regular file")
         if path.exists() and path.read_bytes()!=data: raise EditorialValidationError("PNG asset collision")
         if not path.exists(): path.write_bytes(data)
         result.append({"ref":ref,"sha256":digest,"media_type":"image/png"})
+    if len({item["sha256"] for item in result}) != len(result):
+        raise EditorialValidationError("assets contains duplicate PNG bytes")
     return result
 
 
@@ -561,6 +589,55 @@ def _dossier(newsroom: Path, record: dict, *, story_id: str, commission: dict,
     return _immutable(newsroom, f"stories/{story_id}/revisions", f"{revision}.json", document)
 
 
+def preview_manifest(newsroom: Path, reference: Any) -> dict:
+    """Read one immutable preview manifest and verify every retained input it names."""
+    ref = _regular_ref(newsroom, reference, "preview manifest")
+    value = _fields(_read_json(newsroom, ref, "preview manifest"), "preview manifest", {
+        "schema_version", "article", "dossier", "renderer", "base_url", "files",
+    })
+    if value["schema_version"] != 1:
+        raise EditorialValidationError("preview manifest.schema_version must be 1")
+    for name in ("article", "dossier"):
+        pair = _fields(value[name], f"preview manifest.{name}", {"ref", "sha256"})
+        if pair != _digest_ref(newsroom, pair["ref"]):
+            raise EditorialValidationError(f"preview manifest {name} digest mismatch")
+    if value["renderer"] != "gazette.publish/1":
+        raise EditorialValidationError("preview manifest has an unknown renderer")
+    _public_url(value["base_url"], "preview manifest.base_url")
+    files = _object(value["files"], "preview manifest.files")
+    if not files:
+        raise EditorialValidationError("preview manifest.files must not be empty")
+    for path, digest in files.items():
+        if not isinstance(path, str) or not re.fullmatch(r"(?:site-[0-9a-f]{64}\.css|stories/[A-Za-z0-9][A-Za-z0-9._-]{0,127}/(?:index\.html|assets/[0-9a-f]{64}\.png))", path):
+            raise EditorialValidationError("preview manifest has an invalid visible-file path")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise EditorialValidationError("preview manifest has an invalid visible-file digest")
+        if _sha256_bytes((newsroom / _regular_ref(newsroom, f"previews/{Path(ref).stem}/{path}", "preview file")).read_bytes()) != digest:
+            raise EditorialValidationError("preview manifest visible-file digest mismatch")
+    article = _read_json(newsroom, value["article"]["ref"], "preview article")
+    story = Path(value["article"]["ref"]).parts[1]
+    expected = {f"stories/{story}/index.html"}
+    expected.update(element["asset"]["ref"] for element in article.get("body", [])
+                    if isinstance(element, dict) and element.get("type") == "figure")
+    stylesheets = {path for path in files if re.fullmatch(r"site-[0-9a-f]{64}\.css", path)}
+    if len(stylesheets) != 1 or set(files) != expected | stylesheets:
+        raise EditorialValidationError("preview manifest does not cover exactly the rendered presentation files")
+    return {"ref": ref, "sha256": _sha256_bytes((newsroom / ref).read_bytes()), **value}
+
+
+def associate_preview(newsroom: Path, record: dict, reference: str) -> dict:
+    """Attach a validated draft preview to the challenging record without publishing it."""
+    manifest = preview_manifest(newsroom, reference)
+    if record.get("stage") != "challenging":
+        raise EditorialValidationError("a preview may be prepared only for a challenging draft")
+    if manifest["article"] != _digest_ref(newsroom, record.get("article_ref")):
+        raise EditorialValidationError("preview manifest does not name the current draft article")
+    if manifest["dossier"] != _digest_ref(newsroom, record.get("dossier_ref")):
+        raise EditorialValidationError("preview manifest does not name the current reporting dossier")
+    updated = _cycle_update(record, preview_ref=manifest["ref"], editorial_contract=3)
+    return _write_record(newsroom, record, updated)
+
+
 def _previous_dossier(newsroom: Path, record: dict) -> dict:
     reference = record.get("dossier_ref")
     if not isinstance(reference, str):
@@ -580,7 +657,7 @@ def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
     if isinstance(baseline, str):
         values["baseline"] = _digest_ref(newsroom, baseline)
     for name, key in (("brief", "brief_ref"), ("dossier", "dossier_ref"), ("article", "article_ref"),
-                      ("selection_context", "selection_context_ref")):
+                      ("selection_context", "selection_context_ref"), ("preview", "preview_ref")):
         reference = record.get(key)
         if isinstance(reference, str):
             values[name] = _digest_ref(newsroom, reference)
@@ -614,7 +691,7 @@ def _cycle_update(record: dict, **values: Any) -> dict:
     if isinstance(cycle_id, str):
         previous = dict(cycles.get(cycle_id) or {})
         previous.update({key: result.get(key) for key in ("stage", "baseline_ref", "brief_ref", "dossier_ref",
-                                                            "article_ref", "editorial_outcome", "return_ref")})
+                                                            "article_ref", "preview_ref", "editorial_outcome", "return_ref")})
         return_ref = result.get("return_ref")
         if isinstance(return_ref, str):
             returns = list(previous.get("return_refs") or [])
@@ -632,7 +709,7 @@ def _write_record(newsroom: Path, current: dict, next_record: dict) -> dict:
 
 
 def _select(newsroom: Path, record: dict, outcome: dict) -> dict:
-    if record.get("editorial_contract") == 2:
+    if record.get("editorial_contract") in {2, 3}:
         coverage = _coverage_context(newsroom, outcome.get("brief", {}).get("coverage_context"))
         if coverage["observation_context"] != _digest_ref(newsroom, record["selection_context_ref"]):
             raise EditorialValidationError("selection must assess the assigned observation context")
@@ -651,8 +728,9 @@ def _select(newsroom: Path, record: dict, outcome: dict) -> dict:
             saved_story = _read_json(newsroom, prior_story.relative_to(newsroom).as_posix(), "prior story")
             if saved_story.get("cycle_id") != record.get("active_cycle"):
                 raise EditorialValidationError("a historical story identifier cannot be recommissioned")
+        selection_sources = _additional_sources(newsroom, story_id, outcome.get("sources", []))
         commission = _commission(newsroom, supplied.get("commission"))
-        if record.get("editorial_contract") == 2:
+        if record.get("editorial_contract") in {2, 3}:
             if not {"kind", "intended_reader", "selection_rationale", "coverage_context"} <= commission.keys():
                 raise EditorialValidationError("commission needs kind, intended reader, coverage context and selection rationale")
             if commission["coverage_context"] != coverage:
@@ -660,7 +738,7 @@ def _select(newsroom: Path, record: dict, outcome: dict) -> dict:
         dossier_ref = _dossier(newsroom, _cycle_update(record, brief_ref=brief_ref), story_id=story_id,
                                commission=commission, source_findings=[], article_ref=None,
                                challenge=None, dispositions=[], decision=decision,
-                               revisit_condition=decision["revisit_condition"])
+                               revisit_condition=decision["revisit_condition"], additional_sources=selection_sources)
         return _cycle_update(record, active_story=story_id, stage="reporting", brief_ref=brief_ref,
                              dossier_ref=dossier_ref, article_ref=None, editorial_outcome=None)
     if outcome.get("dossier") is not None:
@@ -674,7 +752,7 @@ def _report(newsroom: Path, record: dict, outcome: dict) -> dict:
     findings = _report_findings(newsroom, outcome.get("findings"))
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
     gaps = [_text(item, "gaps") for item in _list(outcome.get("gaps"), "gaps")]
-    sources = _additional_sources(newsroom, prior["story_id"], outcome.get("sources", []))
+    sources = list(prior.get("additional_sources", [])) + _additional_sources(newsroom, prior["story_id"], outcome.get("sources", []))
     _additional_assets(newsroom, prior["story_id"], outcome.get("assets", []))
     experiments = _experiments(newsroom, outcome.get("experiments", []))
     article_ref = None
@@ -701,6 +779,13 @@ def _challenge(newsroom: Path, record: dict, outcome: dict) -> dict:
         raise EditorialValidationError("challenge requires the reporter's exact article")
     findings = []
     article = _read_json(newsroom, article_ref, "challenged article")
+    preview_ref = record.get("preview_ref")
+    if record.get("editorial_contract") == 3 and not isinstance(preview_ref, str):
+        raise EditorialValidationError("challenge requires a complete rendered preview")
+    manifest = preview_manifest(newsroom, preview_ref) if isinstance(preview_ref, str) else None
+    if manifest is not None:
+        if manifest["article"] != _digest_ref(newsroom, article_ref) or manifest["dossier"] != _digest_ref(newsroom, record["dossier_ref"]):
+            raise EditorialValidationError("preview manifest does not match the challenged article and dossier")
     claim_ids = {claim["id"] for claim in article.get("claims", [])}
     for index, finding in enumerate(_list(outcome.get("findings"), "challenge.findings")):
         source = _fields(finding, f"challenge.findings[{index}]", {
@@ -731,10 +816,15 @@ def _challenge(newsroom: Path, record: dict, outcome: dict) -> dict:
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
     challenge = {"article_ref": article_ref, "dossier_ref": record["dossier_ref"],
                  "findings": findings, "examination_limits": limits}
-    if record.get("editorial_contract") == 2 or "reader_assessment_ref" in outcome:
+    if manifest is not None:
+        challenge["preview"] = {"ref": preview_ref, "sha256": manifest["sha256"]}
+    if record.get("editorial_contract") in {2, 3} or "reader_assessment_ref" in outcome:
         reference = _regular_ref(newsroom, outcome.get("reader_assessment_ref"), "reader_assessment_ref")
+        required_assessment = {"schema_version", "article", "intended_reader", *_READER_FIELDS}
+        if isinstance(preview_ref, str):
+            required_assessment.add("preview")
         assessment = _fields(_read_json(newsroom, reference, "reader assessment"), "reader_assessment",
-                             {"schema_version", "article", "intended_reader", *_READER_FIELDS})
+                             required_assessment)
         if assessment["schema_version"] != 1:
             raise EditorialValidationError("reader_assessment.schema_version must be 1")
         for field in _READER_FIELDS:
@@ -743,6 +833,8 @@ def _challenge(newsroom: Path, record: dict, outcome: dict) -> dict:
                 or assessment.get("intended_reader") != article.get("intended_reader")
                 or reference != _reader_assessment_path(record)):
             raise EditorialValidationError("reader assessment does not match the exact challenged article")
+        if isinstance(preview_ref, str) and assessment.get("preview") != _digest_ref(newsroom, preview_ref):
+            raise EditorialValidationError("reader assessment does not match the exact challenged preview")
         challenge["reader_assessment"] = _digest_ref(newsroom, reference)
     dossier_ref = _dossier(newsroom, record, story_id=prior["story_id"], commission=prior["commission"],
                            source_findings=prior["source_findings"], article_ref=article_ref,
@@ -793,6 +885,15 @@ def _edit(newsroom: Path, record: dict, outcome: dict) -> dict:
     else:
         if not isinstance(challenge, dict):
             raise EditorialValidationError("an article needs a separate saved challenge before disposition")
+        if record.get("editorial_contract") == 3:
+            preview_ref = record.get("preview_ref")
+            if not isinstance(preview_ref, str):
+                raise EditorialValidationError("approval requires the challenged preview")
+            manifest = preview_manifest(newsroom, preview_ref)
+            if challenge.get("preview") != {"ref": preview_ref, "sha256": manifest["sha256"]}:
+                raise EditorialValidationError("approval may select only the exact preview the challenger examined")
+            if manifest["article"] != _digest_ref(newsroom, article_ref) or manifest["dossier"] != _digest_ref(newsroom, challenge.get("dossier_ref")):
+                raise EditorialValidationError("approval preview does not match the challenged inputs")
         if decision["kind"] == "approve":
             selected = decision.get("article_ref")
             if selected != challenge.get("article_ref") or selected != article_ref:
@@ -896,5 +997,13 @@ def save_reader_assessment(newsroom: Path, record: dict, supplied: Any) -> str:
     document = {"schema_version": 1, "article": _digest_ref(newsroom, record["article_ref"]),
                 "intended_reader": _text(article.get("intended_reader"), "article.intended_reader"),
                 **{key: _text(value[key], f"reader_assessment.{key}") for key in value}}
+    preview_ref = record.get("preview_ref")
+    if record.get("editorial_contract") == 3:
+        if not isinstance(preview_ref, str):
+            raise EditorialValidationError("reader assessment requires a complete rendered preview")
+        manifest = preview_manifest(newsroom, preview_ref)
+        if manifest["article"] != document["article"] or manifest["dossier"] != _digest_ref(newsroom, record.get("dossier_ref")):
+            raise EditorialValidationError("reader assessment preview does not match the challenge inputs")
+        document["preview"] = {"ref": preview_ref, "sha256": manifest["sha256"]}
     path = Path(_reader_assessment_path(record))
     return _immutable(newsroom, path.parent.as_posix(), path.name, document)

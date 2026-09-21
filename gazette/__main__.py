@@ -12,14 +12,14 @@ from .observe import ObservationError
 from .records import LockBusy, RecordConflict, read_record, validate_cycle_id
 from .cycle import CycleError, run_editorial_cycle
 from .continuation import ContinuationError, continue_newsroom
-from .publish import PublicationError
+from .publish import PublicationError, prepare_preview
 from .run import RunError
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gazette")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("cycle", "inspect"):
+    for name in ("cycle", "inspect", "preview"):
         command = commands.add_parser(name)
         command.add_argument("--config", required=True)
         command.add_argument("--cycle")
@@ -63,12 +63,20 @@ def _cycle(config, cycle: str | None, continue_from: str | None = None) -> int:
     return status
 
 
+def _preview(config) -> int:
+    result = prepare_preview(config)
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         config = load_config(args.config)
         if args.command == "inspect":
             return _inspect(config, args.cycle)
+        if args.command == "preview":
+            return _preview(config)
         return _cycle(config, args.cycle, args.continue_from)
     except (ConfigError, ObservationError, LockBusy, RecordConflict, CycleError, ContinuationError,
             PublicationError, RunError, ValueError) as exc:
