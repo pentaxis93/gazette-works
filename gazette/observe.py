@@ -79,22 +79,48 @@ def _listing_heads(item: dict) -> dict[str, str]:
     return {str(name): str(commit) for name, commit in refs.items() if isinstance(commit, str)}
 
 
+def _listed_activity_counts(item: dict, kind: str) -> list[int]:
+    candidates = [item.get(kind)]
+    payloads = item.get("payloads")
+    project = payloads.get("xyz.radicle.project") if isinstance(payloads, dict) else None
+    meta = project.get("meta") if isinstance(project, dict) else None
+    candidates.append(meta.get(kind) if isinstance(meta, dict) else None)
+    return [sum(counts.values()) for counts in candidates
+            if (isinstance(counts, dict) and counts
+                and all(type(count) is int and count >= 0 for count in counts.values()))]
+
+
 def _fetch(config: Config, newsroom: Path, rid: str, heads: list[dict]) -> dict:
     source = newsroom / "sources" / rid
     source.parent.mkdir(exist_ok=True)
     url = config.seed_url + "/" + quote(rid, safe=":") + ".git"
+    initialized = not source.exists()
     try:
-        if not source.exists():
+        if initialized:
             subprocess.run(["git", "init", "--bare", str(source)], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(source), "remote", "add", "origin", url], check=True, capture_output=True)
+        validation = subprocess.run(
+            ["git", "--git-dir", str(source), "rev-parse", "--is-bare-repository"],
+            check=True, text=True, capture_output=True,
+        )
+        if validation.stdout.strip() != "true":
+            return {"outcome": "failed", "error":
+                    f"bare repository validation failed for intended source {source}"}
+        if initialized:
+            subprocess.run(["git", "--git-dir", str(source), "remote", "add", "origin", url],
+                           check=True, capture_output=True)
         # A named remote applies its tracking refmap in addition to this mirror
         # refspec, causing prune/update conflicts on subsequent observations.
-        subprocess.run(["git", "-C", str(source), "fetch", "--prune", url, "+refs/*:refs/*"], check=True, text=True, capture_output=True)
+        subprocess.run(["git", "--git-dir", str(source), "fetch", "--prune", url,
+                        "+refs/*:refs/*"], check=True, text=True, capture_output=True)
     except subprocess.CalledProcessError as exc:
-        return {"outcome": "failed", "error": (exc.stderr or exc.stdout or "git fetch failed").strip()}
+        detail = (exc.stderr or exc.stdout or "git command failed").strip()
+        return {"outcome": "failed", "error":
+                f"bare repository validation failed for intended source {source}: {detail}"
+                if "rev-parse" in exc.cmd else detail}
     try:
         delivered = subprocess.run(
-            ["git", "-C", str(source), "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"],
+            ["git", "--git-dir", str(source), "for-each-ref",
+             "--format=%(refname) %(objectname)", "refs/heads"],
             check=True, text=True, capture_output=True,
         )
     except subprocess.CalledProcessError as exc:
@@ -105,7 +131,9 @@ def _fetch(config: Config, newsroom: Path, rid: str, heads: list[dict]) -> dict:
         delivered_heads[ref] = commit
     observation_gaps = []
     for head in heads:
-        result = subprocess.run(["git", "-C", str(source), "show", "-s", "--format=%aI%x00%cI", head["commit"]], text=True, capture_output=True)
+        result = subprocess.run(["git", "--git-dir", str(source), "show", "-s",
+                                 "--format=%aI%x00%cI", head["commit"]],
+                                text=True, capture_output=True)
         if result.returncode == 0:
             authored, committed = result.stdout.strip().split("\x00", 1)
             head["authored_at"] = authored
@@ -210,11 +238,10 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
             # repository count leaves coverage uncertain (including when a seed
             # ignores the requested state filter). Capture timing may also differ.
             for item, listing_response in listings:
-                counts = item.get(kind)
-                if (item.get("rid") == rid and isinstance(counts, dict) and counts
-                        and all(type(count) is int and count >= 0 for count in counts.values())):
-                    listed_count = sum(counts.values())
-                    if complete and listed_count != returned_count:
+                if item.get("rid") == rid:
+                    for listed_count in _listed_activity_counts(item, kind):
+                        if listed_count == returned_count:
+                            continue
                         complete = False
                         gaps.append({"kind": "public_activity_count_mismatch", "rid": rid,
                                      "activity": kind, "listed_count": listed_count,

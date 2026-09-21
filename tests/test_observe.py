@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -67,6 +68,19 @@ publish_operation = "{self.root / 'publish'}"
         record = json.loads((self.newsroom / "record.json").read_text())
         return json.loads((self.newsroom / record["baseline_ref"]).read_text())
 
+    def git_parent_snapshot(self) -> dict:
+        git_dir = self.newsroom / ".git"
+        refs = subprocess.run(
+            ["git", "--git-dir", str(git_dir), "for-each-ref", "--format=%(refname) %(objectname)"],
+            check=True, text=True, capture_output=True).stdout
+        packed = git_dir / "packed-refs"
+        objects = {path.relative_to(git_dir).as_posix(): path.read_bytes()
+                   for path in sorted((git_dir / "objects").rglob("*")) if path.is_file()}
+        fetch_head = git_dir / "FETCH_HEAD"
+        return {"refs": refs, "packed_refs": packed.read_bytes() if packed.exists() else None,
+                "objects": objects,
+                "fetch_head": fetch_head.read_bytes() if fetch_head.exists() else None}
+
     def test_uses_show_all_and_retains_repository(self):
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
             result = self.cycle(self.config(seed.url))
@@ -104,6 +118,97 @@ publish_operation = "{self.root / 'publish'}"
         self.assertEqual((gap['listed_count'], gap['returned_count']), (5, 1))
         self.assertTrue((self.newsroom / gap['listing_evidence_ref']).is_file())
 
+    def test_nested_listing_counts_make_each_contradictory_channel_incomplete(self):
+        item = listing(RID, self.head) | {"payloads": {"xyz.radicle.project": {"meta": {
+            "issues": {"open": 1, "closed": 4},
+            "patches": {"open": 0, "draft": 0, "archived": 0, "merged": 10},
+        }}}}
+        with SeedFixture(self.git_root, pages=[[item]], activity_pages={
+                "issues": [[{"id": "only-open"}]], "patches": [[]]}) as seed:
+            result = self.cycle(self.config(seed.url))
+        self.assertEqual(result.returncode, 4, result.stderr)
+        manifest = self.manifest()
+        activity = manifest["repositories"][RID]["public_activity"]
+        self.assertFalse(activity["issues"]["complete"])
+        self.assertFalse(activity["patches"]["complete"])
+        mismatches = {(gap["activity"], gap["listed_count"], gap["returned_count"]): gap
+                      for gap in manifest["coverage_gaps"]
+                      if gap["kind"] == "public_activity_count_mismatch"}
+        self.assertEqual(set(mismatches), {("issues", 5, 1), ("patches", 10, 0)})
+        for gap in mismatches.values():
+            self.assertTrue((self.newsroom / gap["listing_evidence_ref"]).is_file())
+        for channel in activity.values():
+            for response in channel["responses"]:
+                self.assertTrue((self.newsroom / response["evidence_ref"]).is_file())
+
+    def test_nested_counts_keep_matching_channel_complete_in_both_directions(self):
+        cases = (
+            ("issues-match", {"issues": {"open": 1}, "patches": {"merged": 2}}, True, False),
+            ("patches-match", {"issues": {"open": 2}, "patches": {"merged": 0}}, False, True),
+        )
+        original_newsroom = self.newsroom
+        try:
+            for name, counts, issues_complete, patches_complete in cases:
+                with self.subTest(name=name):
+                    self.newsroom = self.root / f"newsroom-{name}"
+                    item = listing(RID, self.head) | {"payloads": {
+                        "xyz.radicle.project": {"meta": counts}}}
+                    with SeedFixture(self.git_root, pages=[[item]], activity_pages={
+                            "issues": [[{"id": "one"}]], "patches": [[]]}) as seed:
+                        result = self.cycle(self.config(seed.url), name)
+                    self.assertEqual(result.returncode, 4, result.stderr)
+                    activity = self.manifest()["repositories"][RID]["public_activity"]
+                    self.assertEqual(activity["issues"]["complete"], issues_complete)
+                    self.assertEqual(activity["patches"]["complete"], patches_complete)
+        finally:
+            self.newsroom = original_newsroom
+
+    def test_each_valid_count_location_can_expose_a_contradiction(self):
+        item = listing(RID, self.head) | {
+            "issues": {"open": 1},
+            "payloads": {"xyz.radicle.project": {"meta": {
+                "issues": {"open": 5}, "patches": {"merged": 0}}}},
+        }
+        with SeedFixture(self.git_root, pages=[[item]], activity_pages={
+                "issues": [[{"id": "one"}]], "patches": [[]]}) as seed:
+            result = self.cycle(self.config(seed.url))
+        self.assertEqual(result.returncode, 4, result.stderr)
+        manifest = self.manifest()
+        activity = manifest["repositories"][RID]["public_activity"]
+        self.assertFalse(activity["issues"]["complete"])
+        self.assertTrue(activity["patches"]["complete"])
+        self.assertTrue(any(gap["kind"] == "public_activity_count_mismatch"
+                            and gap["activity"] == "issues" and gap["listed_count"] == 5
+                            for gap in manifest["coverage_gaps"]))
+
+    def test_malformed_or_invalid_counts_do_not_claim_zero_or_raise(self):
+        invalid_meta = (
+            None,
+            [],
+            {},
+            {"issues": None},
+            {"issues": {}},
+            {"issues": {"open": True}},
+            {"issues": {"open": -1}},
+            {"issues": {"open": "0"}},
+        )
+        items = []
+        for meta in invalid_meta:
+            item = listing(RID, self.head)
+            if meta is not None:
+                item["payloads"] = {"xyz.radicle.project": {"meta": meta}}
+            items.append(item)
+        with SeedFixture(self.git_root, pages=[items], activity_pages={
+                "issues": [[]], "patches": [[]]}) as seed:
+            result = self.cycle(self.config(seed.url))
+        self.assertEqual(result.returncode, 4, result.stderr)
+        manifest = self.manifest()
+        activity = manifest["repositories"][RID]["public_activity"]
+        self.assertTrue(activity["issues"]["complete"])
+        self.assertTrue(activity["patches"]["complete"])
+        self.assertFalse(any(gap["kind"] == "public_activity_count_mismatch"
+                             for gap in manifest["coverage_gaps"]))
+
     def test_repeat_fetch_ignores_conflicting_legacy_tracking_refmap(self):
         from gazette.config import load_config
         from gazette.observe import _fetch
@@ -122,9 +227,147 @@ publish_operation = "{self.root / 'publish'}"
             remote = self.git_root / (RID + '.git')
             subprocess.run(['git', '-C', str(work), 'push', str(remote), 'HEAD'], check=True, capture_output=True)
             subprocess.run(['git', '--git-dir', str(remote), 'update-server-info'], check=True)
-            result = _fetch(config, self.newsroom, RID, [])
+            heads = [{"ref": "refs/heads/main", "commit": self.head}]
+            result = _fetch(config, self.newsroom, RID, heads)
             self.assertEqual(result['outcome'], 'fetched', result)
             self.assertTrue(result['delivered_heads'])
+            self.assertTrue(heads[0]["retrieved"])
+            self.assertIsNotNone(heads[0]["authored_at"])
+            self.assertIsNotNone(heads[0]["committed_at"])
+
+    def test_invalid_inherited_source_never_touches_newsroom_parent(self):
+        from gazette.config import load_config
+        from gazette.observe import capture_baseline
+        from gazette.records import create_newsroom
+
+        original_newsroom = self.newsroom
+        try:
+            for sentinel in (False, True):
+                with self.subTest(sentinel_fetch_head=sentinel):
+                    self.newsroom = self.root / f"newsroom-parent-{sentinel}"
+                    create_newsroom(self.newsroom)
+                    subprocess.run(["git", "-C", str(self.newsroom), "config", "user.email", "parent@example.invalid"], check=True)
+                    subprocess.run(["git", "-C", str(self.newsroom), "config", "user.name", "Parent"], check=True)
+                    (self.newsroom / "parent.txt").write_text("distinctive parent\n", encoding="utf-8")
+                    subprocess.run(["git", "-C", str(self.newsroom), "add", "parent.txt"], check=True)
+                    subprocess.run(["git", "-C", str(self.newsroom), "commit", "-m", "parent"], check=True, capture_output=True)
+                    subprocess.run(["git", "-C", str(self.newsroom), "branch", "distinctive-parent"], check=True)
+                    subprocess.run(["git", "-C", str(self.newsroom), "pack-refs", "--all"], check=True)
+                    if sentinel:
+                        (self.newsroom / ".git" / "FETCH_HEAD").write_bytes(b"sentinel fetch head\n")
+                    source = self.newsroom / "sources" / RID
+                    subprocess.run(["git", "init", "--bare", str(source)], check=True, capture_output=True)
+                    shutil.rmtree(source / "refs")
+                    before = self.git_parent_snapshot()
+                    item = listing(RID, self.head)
+                    with SeedFixture(self.git_root, pages=[[item]], activity_pages={
+                            "issues": [[]], "patches": [[]]}) as seed:
+                        _ref, manifest = capture_baseline(load_config(self.config(seed.url)), self.newsroom)
+                    repository = manifest["repositories"][RID]
+                    self.assertEqual(repository["retrieval"]["outcome"], "failed")
+                    self.assertIn(str(source), repository["retrieval"]["error"])
+                    self.assertIn("bare repository validation", repository["retrieval"]["error"])
+                    self.assertTrue(any(gap["kind"] == "retrieval_failed" and gap["rid"] == RID
+                                        for gap in manifest["coverage_gaps"]))
+                    self.assertFalse(any(f"/{RID}.git" in request for request in seed.requests))
+                    self.assertEqual(self.git_parent_snapshot(), before)
+                    self.assertNotIn("delivered_heads", repository["retrieval"])
+                    observation = repository["head_observations"][0]
+                    self.assertNotIn("retrieved", observation)
+                    self.assertNotIn("authored_at", observation)
+                    self.assertTrue(repository["public_activity"]["issues"]["complete"])
+        finally:
+            self.newsroom = original_newsroom
+
+    def test_non_bare_inherited_source_is_rejected_before_fetch(self):
+        from gazette.config import load_config
+        from gazette.observe import capture_baseline
+        from gazette.records import create_newsroom
+
+        create_newsroom(self.newsroom)
+        source = self.newsroom / "sources" / RID
+        subprocess.run(["git", "init", str(source)], check=True, capture_output=True)
+        with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]], activity_pages={
+                "issues": [[]], "patches": [[]]}) as seed:
+            _ref, manifest = capture_baseline(load_config(self.config(seed.url)), self.newsroom)
+        retrieval = manifest["repositories"][RID]["retrieval"]
+        self.assertEqual(retrieval["outcome"], "failed")
+        self.assertIn("bare repository validation", retrieval["error"])
+        self.assertFalse(any(f"/{RID}.git" in request for request in seed.requests))
+
+    def test_fresh_baselines_retain_contradictions_and_invalid_source_gaps_in_context(self):
+        from gazette.config import load_config
+        from gazette.observe import capture_baseline, selection_context
+        from gazette.records import create_newsroom
+
+        create_newsroom(self.newsroom)
+        subprocess.run(["git", "-C", str(self.newsroom), "config", "user.email", "parent@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(self.newsroom), "config", "user.name", "Parent"], check=True)
+        (self.newsroom / "parent.txt").write_text("acceptance parent\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.newsroom), "add", "parent.txt"], check=True)
+        subprocess.run(["git", "-C", str(self.newsroom), "commit", "-m", "parent"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(self.newsroom), "branch", "acceptance-parent"], check=True)
+        subprocess.run(["git", "-C", str(self.newsroom), "pack-refs", "--all"], check=True)
+        (self.newsroom / ".git" / "FETCH_HEAD").write_bytes(b"acceptance sentinel\n")
+        source = self.newsroom / "sources" / RID
+        subprocess.run(["git", "init", "--bare", str(source)], check=True, capture_output=True)
+        shutil.rmtree(source / "refs")
+        parent_before = self.git_parent_snapshot()
+        item = listing(RID, self.head) | {"payloads": {"xyz.radicle.project": {"meta": {
+            "issues": {"open": 1, "closed": 4}, "patches": {"merged": 10},
+        }}}}
+        with SeedFixture(self.git_root, pages=[[item]], activity_pages={
+                "issues": [[{"id": "one"}]], "patches": [[]]}) as seed:
+            config = load_config(self.config(seed.url))
+            first_ref, first = capture_baseline(config, self.newsroom)
+            first_bytes = (self.newsroom / first_ref).read_bytes()
+            second_ref, second = capture_baseline(config, self.newsroom)
+            context = selection_context(self.newsroom, second_ref)
+        self.assertNotEqual(first_ref, second_ref)
+        self.assertEqual(context["previous"]["ref"], first_ref)
+        self.assertEqual((self.newsroom / first_ref).read_bytes(), first_bytes)
+        self.assertEqual(self.git_parent_snapshot(), parent_before)
+        change = context["changes"][0]
+        self.assertEqual(change["public_activity"]["issues"]["comparison"], "unavailable")
+        self.assertEqual(change["public_activity"]["patches"]["comparison"], "unavailable")
+        for gaps in (context["gaps"]["previous"], context["gaps"]["current"]):
+            self.assertTrue(any(gap["kind"] == "retrieval_failed" for gap in gaps))
+            self.assertEqual({(gap["activity"], gap["listed_count"], gap["returned_count"])
+                              for gap in gaps if gap["kind"] == "public_activity_count_mismatch"},
+                             {("issues", 5, 1), ("patches", 10, 0)})
+        self.assertEqual(first["baseline_id"], Path(first_ref).stem)
+        self.assertEqual(second["baseline_id"], Path(second_ref).stem)
+        self.assertTrue(json.dumps(context, sort_keys=True))
+
+    def test_fresh_baselines_compare_each_independently_complete_channel(self):
+        from gazette.config import load_config
+        from gazette.observe import capture_baseline, selection_context
+        from gazette.records import create_newsroom
+
+        original_newsroom = self.newsroom
+        cases = (
+            ("issues-usable", {"issues": {"open": 1}, "patches": {"merged": 2}}, "issues", "patches"),
+            ("patches-usable", {"issues": {"open": 2}, "patches": {"merged": 0}}, "patches", "issues"),
+        )
+        try:
+            for name, counts, usable, unavailable in cases:
+                with self.subTest(name=name):
+                    self.newsroom = self.root / name
+                    create_newsroom(self.newsroom)
+                    item = listing(RID, self.head) | {"payloads": {
+                        "xyz.radicle.project": {"meta": counts}}}
+                    with SeedFixture(self.git_root, pages=[[item]], activity_pages={
+                            "issues": [[{"id": "one"}]], "patches": [[]]}) as seed:
+                        config = load_config(self.config(seed.url))
+                        first_ref, _first = capture_baseline(config, self.newsroom)
+                        second_ref, _second = capture_baseline(config, self.newsroom)
+                        context = selection_context(self.newsroom, second_ref)
+                    self.assertEqual(context["previous"]["ref"], first_ref)
+                    activity = context["changes"][0]["public_activity"]
+                    self.assertEqual(activity[usable]["comparison"], "unchanged")
+                    self.assertEqual(activity[unavailable]["comparison"], "unavailable")
+        finally:
+            self.newsroom = original_newsroom
 
     def test_head_observation_retains_listing_response_capture(self):
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
@@ -202,7 +445,9 @@ publish_operation = "{self.root / 'publish'}"
         source = self.newsroom / "sources" / RID
         source.mkdir(parents=True)
         def run(command, **kwargs):
-            if command[-3] == "for-each-ref":
+            if "rev-parse" in command:
+                return subprocess.CompletedProcess(command, 0, stdout="true\n", stderr="")
+            if "for-each-ref" in command:
                 raise subprocess.CalledProcessError(128, command, stderr="ref listing failed")
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
         with patch("gazette.observe.subprocess.run", side_effect=run):
