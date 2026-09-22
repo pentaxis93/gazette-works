@@ -193,8 +193,12 @@ the exact argv, stage and configuration key, semantic type, effective harness,
 model and effort, effort source, editorial contract and assignment reference/digest.
 It also records the configured catalog path, format version, digest and retained
 snapshot reference at `catalogs/<sha256>.toml`. Recovery checks that these facts
-agree with the retained snapshot, the stage, the saved assignment bytes and the argv
-rebuilt from the saved settings, without reading the current catalog or configuration. They establish requested settings, not which model a
+are consistent with each other: with the retained snapshot, the stage, the saved
+assignment bytes and the argv rebuilt from the saved settings. It reads neither the
+current catalog nor the configuration. The configured catalog path, the resolved
+executable path and an effort taken from `[agents]` are recorded as they were at
+launch; nothing independent remains to check them against. Like the root record,
+launch facts are not protected from an unrestricted agent that rewrites them. They establish requested settings, not which model a
 provider actually served. The harness starts only after the coordinator has saved
 its pid. SIGTERM or SIGINT to the coordinator terminates
 the agent's process group. If the coordinator stops in any other way, the next

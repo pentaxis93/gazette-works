@@ -91,9 +91,12 @@ Each invocation's `launch.json` records the stage and configuration key, semanti
 type, effective harness/model/effort, effort source (`catalog` or `agents-default`),
 exact argv, editorial contract and assignment reference/digest. Its catalog facts
 include configured path, format version, digest and snapshot reference. Recovery
-checks those facts against the retained snapshot, the stage, the saved assignment
-bytes and the argv rebuilt from the saved settings, rather than routing the
-invocation anew. These facts establish requested settings; they do not prove
+checks those facts for consistency with the retained snapshot, the stage, the saved
+assignment bytes and the argv rebuilt from the saved settings, rather than routing
+the invocation anew. The configured catalog path, resolved executable path and an
+`[agents]` default effort are recorded as launched, with nothing independent to
+check them against; this is an integrity check, not protection against an agent
+that rewrites its launch record. These facts establish requested settings; they do not prove
 which model a provider served.
 
 ## Investigation and writing
