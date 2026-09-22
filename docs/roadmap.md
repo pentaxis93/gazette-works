@@ -1197,12 +1197,11 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 ## GAZ-6: direct editorial agents
 
 Selected 2026-09-22 as Gazette's participation in WeForge Method's coordinated
-WM-19 release, which retires WeForge Run from the host. Method's
-[work record](https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE) owns the
-joint release and cutover; its
-[orchestration design](https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE/tree/docs/designs/orchestration-without-runtime.md)
-is the reference, and Task 4 of its WM-19 plan (`docs/plans/WM-19.md`) details
-this unit. Gazette owns its editorial design and this record.
+WM-19 release, which retires WeForge Run from the host. Method's work record
+(`rad:z2LuffJQq988nTwt4xePkdaD8kpYE`, `docs/roadmap.md`) owns the joint release
+and cutover; its orchestration design
+(`docs/designs/orchestration-without-runtime.md`) is the reference, and Task 4
+of its WM-19 plan (`docs/plans/WM-19.md`) details this unit. Gazette owns its editorial design and this record.
 
 **Consumer and demonstration.** The operator runs one finite editorial cycle
 whose stages are performed by agents Gazette launches itself (Codex or Claude,
