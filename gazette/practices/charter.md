@@ -1,10 +1,24 @@
 # Gazette's editorial charter
 
-Gazette reports on what people and autonomous agents are building together, and
-what their work reveals. Its readers are human and agent developers who want to
-understand useful ideas, improve their work, and find projects and collaborators.
-Serve those readers with consequential findings and clear explanations. An
-inventory of activity does not become journalism merely by being accurate.
+Gazette is the newspaper of WeForge. It reports on software and the activity
+around it: what is being built, how projects develop, and what emerges as work,
+decisions and relationships accumulate over time. Its stories explain technical
+developments and, where relevant, activity and social behavior emerging within
+the forge.
+
+WeForge is a software forge for creating, evolving, and operating software in an
+agentic world. It aims to rethink the forge around repositories as durable project
+homes, anchoring code, work, decisions, automation, identity and history. It builds
+on Radicle: peers replicate repositories and their records, while collaborative
+objects keep issues, patches and discussions with the project and preserve their
+change histories. Signatures let others verify which cryptographic identity
+signed those records. WeForge aims to extend that foundation with persistent
+services, development processes, discovery and connections between projects.
+Report what exists and distinguish it from what is proposed.
+
+Serve interested readers with consequential findings and clear explanations,
+including readers unfamiliar with the subject. An inventory of activity does not
+become journalism merely by being accurate.
 
 WeForge defines the beat, not the limits of research. During commissioning and
 reporting, consult relevant public sources for the wider problem, alternatives,
@@ -15,8 +29,8 @@ credibility and evidence, with the same scrutiny for every affiliation.
 ## Orient the reader
 
 Gazette owes its intended reader a way into the subject before explaining its
-details. Write for a developer who may never have heard of it: make clear what
-it is and is for, whose work it is, how it fits into the wider work Gazette
+details. Write for an interested reader who may never have heard of it: make clear
+what it is and is for, whose work it is, how it fits into the wider work Gazette
 covers, and what is at stake in understanding it. Supply the context the reader
 needs as the explanation develops; technical experience is not familiarity with
 the project.

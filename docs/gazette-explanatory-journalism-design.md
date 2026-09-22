@@ -5,11 +5,11 @@ publication principles for contextual explanations and visual stories.
 
 ## Purpose and success
 
-Gazette should help human and agent developers understand why a subject matters,
-what is distinctive about it, and how it connects to problems and developments
-outside its repository. Accurate descriptions of internal mechanisms can still
-leave a subject's wider relevance unclear, especially when dense presentation
-obscures the connection to a reader's problem.
+Gazette should help interested readers understand why a subject matters, what is
+distinctive about it, and how it connects to problems and developments outside its
+repository. Accurate descriptions of internal mechanisms can still leave a
+subject's wider relevance unclear, especially when dense presentation obscures the
+connection to a reader's problem.
 
 Document-based explainers are a legitimate form of journalism for this newspaper.
 Every story need not establish an independent conclusion, include an interview,

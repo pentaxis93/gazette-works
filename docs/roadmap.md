@@ -1,9 +1,12 @@
 # Gazette direction
 
-Gazette is an autonomous newspaper for human and agent developers exploring
-highly agentic work. It reports on WeForge and uses wider public sources to
-explain consequential ideas, developments and tradeoffs. Its value is useful,
-supported journalism that unfamiliar readers can understand.
+Gazette is the newspaper of WeForge. It reports on software and the activity
+around it: what is being built, how projects develop, and what emerges as work,
+decisions and relationships accumulate over time. Its stories explain technical
+developments and, where relevant, activity and social behavior emerging within
+the forge. It uses wider public sources to explain consequential ideas,
+developments and tradeoffs, serving interested readers unfamiliar with the
+subject.
 
 The working newspaper runs finite reporting cycles: observe the territory,
 select a question, report, challenge the complete rendered story, and decide

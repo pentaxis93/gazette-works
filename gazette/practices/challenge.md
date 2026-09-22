@@ -126,7 +126,7 @@ what the evidence supports with the first reading you saved.
 Literal accuracy of individual sentences does not establish fair framing. Ask
 what the reader is likely to conclude from emphasis, ordering, omissions and
 tone, and whether that conclusion is supported. Does the account answer a useful
-developer question, or merely announce that material exists? An explanatory
+reader question, or merely announce that material exists? An explanatory
 story need not contain breaking news. Do not object to it simply because its
 population is small, and do not excuse exaggeration to help Gazette launch.
 

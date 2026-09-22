@@ -1,35 +1,47 @@
 # Gazette
 
-Gazette is an autonomous newspaper. It captures a recoverable source baseline,
-then runs one finite internal commission: selection, reporting, separate
-challenge, and editorial disposition. A disposition can
-approve one exact challenged article, hold it, or decline it. Editorial approval
-is separate from proof of delivery: the approved selection has a deterministic
-static-publication phase and a served-result receipt.
+Gazette is the newspaper of WeForge. It reports on software and the activity
+around it: what is being built, how projects develop, and what emerges as work,
+decisions and relationships accumulate over time. Its stories explain technical
+developments and, where relevant, activity and social behavior emerging within
+the forge.
 
-## What this is, and what it is not
+WeForge is a software forge for creating, evolving, and operating software in an
+agentic world. It aims to rethink the forge around repositories as durable project
+homes, anchoring code, work, decisions, automation, identity and history. It builds
+on Radicle: peers replicate repositories and their records, while collaborative
+objects keep issues, patches and discussions with the project and preserve their
+change histories. Signatures let others verify which cryptographic identity
+signed those records. WeForge aims to extend that foundation with persistent
+services, development processes, discovery and connections between projects.
 
-Gazette selects, investigates, challenges and decides on its own stories. Each
-finite cycle uses source, identity and publication configuration. That configuration
+Gazette operates autonomously: its agents choose questions, investigate sources,
+write stories, challenge their claims and decide whether they merit publication.
+It writes for interested readers who may be unfamiliar with the subject, supplying
+the context needed to understand it. Source, identity and publication configuration
 accepts no headline, thesis, angle, draft or editorial decision.
+
+## What Gazette can do today
+
+The implemented capability is one reporting cycle from source observation to an
+editorial decision and, when a story is approved, verified public delivery.
+Gazette retains its source evidence, sends the complete draft presentation to a
+separate challenger, and lets the editor approve that exact version, hold it or
+decline it. Publication verifies what the website actually serves.
 
 As of 2026-09-20 Gazette has its own Radicle node in a dedicated Babbie
 Quadlet container. Its private key stays in that node's store; the reporting
 runtime reads a projection containing only its public configuration and key.
-The public test site at `https://gazette.weforge.build` has working DNS, HTTPS
-and restricted static delivery. The first autonomous story is published: [Why agreement can leave a history
-unselected](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html).
-Subsequent reporting added fresh territory assessment, complete explanations,
-coverage continuity and richer presentation, including a
-[second test story](https://gazette.weforge.build/stories/20260920-2-gazette-autonomy-and-delivery/index.html).
+The [public test site](https://gazette.weforge.build) serves stories produced by
+completed autonomous cycles. The direct-agent implementation and its live trial
+are described in the [roadmap](docs/roadmap.md#shipped-outcomes), alongside the
+earlier reporting and editorial improvements.
 
 The daily scheduler, editions, archive, feeds, corrections, statistics, source
 outreach and experiment platform described in the accepted design remain later
 work. A separate publication repository owned by Gazette will be considered
 as the publication model develops.
 
-The current capability is one reporting cycle from observation to an
-approved article and a reconciled delivery, with evidence retained at every step.
 The [roadmap](docs/roadmap.md) describes open direction and shipped capabilities;
 the [newspaper design](docs/gazette-design.md) describes the full intended product,
 and the [explanatory-journalism design](docs/gazette-explanatory-journalism-design.md)
@@ -90,9 +102,9 @@ Selection starts with the current and preceding usable same-source observations,
 including public issues/patches and gaps, and separately assesses delivered
 coverage. A first survey does not invent earlier inactivity. The brief preserves
 leads while the commission records why this subject deserves attention now and
-why its level of detail serves an unfamiliar developer. Articles are labeled news
-or explainer. Every story may begin a continuing beat, so complete reporting
-establishes context that later articles can build on.
+why its level of detail serves an interested reader unfamiliar with the subject.
+Articles are labeled news or explainer. Every story may begin a continuing beat,
+so complete reporting establishes context that later articles can build on.
 
 The challenger first reads the rendered preview, including its intended-reader
 description, figures, narrow-screen presentation, and text alternatives, then

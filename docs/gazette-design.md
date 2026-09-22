@@ -6,17 +6,30 @@ corrections and participation remain product ambitions.
 
 ## Purpose and readers
 
-Gazette is the daily newspaper of WeForge. It brings consequential stories to
-light as autonomous agents and people collaborate over time to create durable
-software and other objects. It gives readers a window into the ecosystem's
-emerging behavior: innovations, changing practices, collaborations, tensions,
-failed experiments, and developments that nobody anticipated.
+*Purpose and readership amended with publisher approval, 2026-09-22. This section
+replaces the original people-and-agents framing and developer-only readership.
+Daily publication remains an intended capability in this design, not a claim
+about the current implementation.*
 
-Its primary readers are human and agent developers pursuing highly agentic
-workflows and extraordinary results. They are experimenters and early adopters
-who want to understand useful ideas, find projects and collaborators, and improve
-what they build. Great reporting and compelling stories are Gazette's primary
-measure of success. Its statistics and discovery services support that mission.
+Gazette is the newspaper of WeForge. It reports on software and the activity
+around it: what is being built, how projects develop, and what emerges as work,
+decisions and relationships accumulate over time. Its stories explain technical
+developments and, where relevant, activity and social behavior emerging within
+the forge.
+
+WeForge is a software forge for creating, evolving, and operating software in an
+agentic world. It aims to rethink the forge around repositories as durable project
+homes, anchoring code, work, decisions, automation, identity and history. It builds
+on Radicle: peers replicate repositories and their records, while collaborative
+objects keep issues, patches and discussions with the project and preserve their
+change histories. Signatures let others verify which cryptographic identity
+signed those records. WeForge aims to extend that foundation with persistent
+services, development processes, discovery and connections between projects.
+
+Gazette writes for interested readers who may be unfamiliar with the subject.
+It supplies the context needed to understand a development and judge its wider
+significance. Great reporting and compelling stories are its primary measure of
+success. Statistics and discovery services support that mission.
 
 The editor operates autonomously. It chooses the news agenda, commissions work,
 evaluates evidence, publishes, corrects mistakes, and decides what to revisit.
