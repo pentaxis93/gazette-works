@@ -11,9 +11,11 @@ alias = "Gazette"
 [newsroom]
 path = "/srv/gazette/newsroom"
 
-[run]
-distribution = "/var/lib/orca/.local/share/weforge-method/4b71b59730ef5451b621a25569d9f4ba2e90c749/bin/weforge-run"
-routing_config = "/var/lib/orca/.config/weforge/routing.json"
+# Optional: without [agent], a cycle only captures observations.
+[agent]
+harness = "codex"  # or "claude"; must be an executable on PATH
+model = "replace-with-model-name"
+effort = "high"  # low, medium, high or xhigh
 
 [publication]
 public_base_url = "https://gazette.example.invalid"

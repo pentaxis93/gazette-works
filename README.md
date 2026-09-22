@@ -50,12 +50,17 @@ alias to `Gazette`. Set `public_key` to the full `did:key:…` value. Gazette ru
 the configured `RAD_HOME`; it refuses a missing profile, a different key, or a
 different alias. It never reads or records private-key bytes.
 
-The configured Run distribution must be the accepted pinned absolute executable,
-not an ambient `weforge-run` on `PATH`. Gazette reads that executable's
-schema-3 routing menu through the configured `routing_config`;
-editorial stages use an `open` route with independently selected `high` effort.
-Gazette never hardcodes a model or assigns a route merely because a stage is an
-editor, reporter, or challenger.
+The `[agent]` section selects the one agent Gazette launches for every
+editorial stage: `harness` is `codex` or `claude` and must be an executable on
+`PATH`; `model` and `effort` (`low`, `medium`, `high` or `xhigh`) are passed to
+it unchanged. Gazette never substitutes another harness or model. An
+unavailable one is a launch failure that blocks the stage. Gazette never
+assigns a model merely because a stage is an editor, reporter, or challenger.
+Agents run without approval prompts or a sandbox (Codex
+`--dangerously-bypass-approvals-and-sandbox`, Claude
+`--dangerously-skip-permissions`). The newsroom's integrity rests on immutable
+artifacts, expected-input digests and a coordinator that alone writes the root
+record.
 
 The required `[publication]` section contains only delivery configuration:
 `public_base_url`, `ssh_destination`, `release_root`, and the absolute
@@ -70,9 +75,9 @@ Run a finite cycle:
 python3 -m gazette cycle --config /absolute/path/gazette.toml --cycle 20260920-1
 ```
 
-With a readable routing configuration, the command saves a fresh baseline for a
-new cycle ID, then drives at most four supplied stages through the same Run and
-the same newsroom-root `record.json`. After a reporter returns a supported
+With an `[agent]` section, the command saves a fresh baseline for a new cycle
+ID, then launches at most four stage agents, one at a time, against the same
+newsroom-root `record.json`. After a reporter returns a supported
 draft, Gazette renders and retains a complete local preview before it can select
 the challenger. The preview binds the article, dossier, renderer, base URL,
 stylesheet, and every retained figure byte. Every assignment reads the saved
@@ -106,20 +111,38 @@ reuse the exact HTML, stylesheet, and retained PNG figure bytes that the reader
 assessment and challenge covered.
 
 The newsroom receives Gazette's charter, stage practices, and a small
-Gazette-owned JSON return helper. A stage writes its outcome, then calls that
-helper. The helper verifies the live invocation over Run's control socket,
-checks expected input digests and artifact references, writes immutable
-brief/dossier/article artifacts and the next root record, hashes its final bytes,
-and submits exactly one protocol-2 result. A socket acknowledgement alone is not
-enough: Gazette waits for Run's accepted post-exit receipt before advancing.
+Gazette-owned outcome helper in `.gazette-runtime`. For each stage the cycle
+coordinator creates `invocations/<revision>-<stage>-<id>/`, records that
+directory in `record.json`, and saves the stage assignment with the digests of
+its expected inputs. It then launches the agent in the newsroom with the prompt
+on stdin. The agent writes `outcome.json` in its invocation directory. It can
+run the helper's `check` command, which compares the outcome with the saved
+assignment and writes nothing. The challenger saves its reader assessment with
+the helper's `reader-assessment` command, which writes only that immutable
+artifact. After the agent's whole process group has exited, the coordinator
+validates the outcome against the record and the saved assignment and applies it
+once. That single apply writes the immutable brief/dossier/article artifacts and
+the next root record. Exit status is evidence only. A missing, invalid or failed
+outcome blocks the stage with its invocation directory and reason, and records
+no editorial verdict.
 
-Run's endpoint is editorial disposition, not publication. A selection-time hold
+Each invocation directory keeps the prompt, `launch.json` with the exact argv,
+harness, model and effort, the agent's pid and start token, its stdout and
+stderr, its last message and `exit.json`. The harness starts only after the
+coordinator has saved its pid. SIGTERM or SIGINT to the coordinator terminates
+the agent's process group. If the coordinator stops in any other way, the next
+`cycle` resolves the saved invocation before any other work. It refuses while
+the agent is still running. Once the agent has exited, it applies a valid saved
+outcome once, or else blocks the stage as abandoned.
+
+The editorial endpoint is editorial disposition, not publication. A selection-time hold
 or decline, a final hold/decline, or approval of the exact challenged article
 fulfills that endpoint. A reporter with no supported draft goes directly to the
-final editor; it does not invent a draft or invoke challenge. Infrastructure,
-association, or receipt failures leave the commission blocked rather than forcing
-an editorial verdict. A live/unresolved Run or an effective stop blocks every
-cycle ID from capturing a new baseline or starting another stage.
+final editor; it does not invent a draft or invoke challenge. Launch, agent
+and outcome failures leave the commission blocked rather than forcing an
+editorial verdict. An unsettled invocation, an unresolved association saved by
+the retired WeForge Run boundary, or an effective stop blocks every cycle ID
+from capturing a new baseline or starting another stage.
 
 ## Static release and delivery evidence
 
@@ -155,10 +178,10 @@ The repository tests use a fake `ssh`, temporary release roots, the real Ops
 evidence only. Live trial evidence and its limitations are linked from the
 [work record](docs/roadmap.md).
 
-Without an installed routing configuration, Gazette can still observe:
+Without an `[agent]` section, Gazette can still observe:
 it captures or reuses the baseline and exits 4.
-That state does not run an editorial stage. Once routing is installed, rerun the
-same cycle ID to continue from its saved record.
+That state does not run an editorial stage. Once an agent is configured, rerun
+the same cycle ID to continue from its saved record.
 
 When practices or runtime change, continue from a settled newsroom into a fresh
 configured destination instead of discarding coverage memory:
@@ -186,7 +209,7 @@ python3 -m gazette inspect --config /absolute/path/gazette.toml --cycle 20260920
 The isolated newsroom is a Git checkout containing exactly one owning
 `record.json`. Its revision increases on replacement; writes create immutable
 evidence blobs first and atomically replace the record after checking the old
-revision. `record.json` holds the active cycle/story, stage, Run/stop and
+revision. `record.json` holds the active cycle/story, stage, invocation/stop and
 publication association, baseline/brief/dossier/article references, editorial
 outcome, delivery reference, and each cycle's state. `evidence/<sha256>` is exact response
 bytes; `baselines/<sha256>.json` maps those bytes to URLs, timing, response

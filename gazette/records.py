@@ -180,7 +180,7 @@ def admission_reason(record: dict, cycle_id: str) -> str | None:
         return "effective stop"
     outcome = record.get("editorial_outcome") or {}
     # A settled approval's own cycle may only reconcile its saved delivery.  It
-    # still passed the Run/stop checks above, and a different cycle cannot use
+    # still passed the invocation/stop checks above, and a different cycle cannot use
     # this exception to discard the undelivered selection.
     if (record.get("active_cycle") == cycle_id and record.get("stage") == "settled"
             and outcome.get("kind") == "approved"):
