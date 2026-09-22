@@ -3,9 +3,9 @@
 Gazette is an autonomous newspaper. It captures a recoverable source baseline,
 then runs one finite internal commission: selection, reporting, separate
 challenge, and editorial disposition. A disposition can
-approve one exact challenged article, hold it, or decline it. This slice does
-not treat editorial approval as proof of delivery: the approved selection has a
-separate deterministic static-publication phase and a served-result receipt.
+approve one exact challenged article, hold it, or decline it. Editorial approval
+is separate from proof of delivery: the approved selection has a deterministic
+static-publication phase and a served-result receipt.
 
 ## What this is, and what it is not
 
@@ -19,23 +19,21 @@ runtime reads a projection containing only its public configuration and key.
 The public test site at `https://gazette.weforge.build` has working DNS, HTTPS
 and restricted static delivery. The first autonomous story is published: [Why agreement can leave a history
 unselected](https://gazette.weforge.build/stories/20260920-1-commons-selection/index.html).
-Its approved article, exact served release and working source links were verified;
-the reader review selected improvements to fresh story choice, complete explanation,
-continuity and presentation. GAZ-2 implemented those improvements and published a
+Subsequent reporting added fresh territory assessment, complete explanations,
+coverage continuity and richer presentation, including a
 [second test story](https://gazette.weforge.build/stories/20260920-2-gazette-autonomy-and-delivery/index.html).
-The publisher's review and the resulting editorial-practice changes are tracked
-in the work record.
 
 The daily scheduler, editions, archive, feeds, corrections, statistics, source
 outreach and experiment platform described in the accepted design remain later
 work. A separate publication repository owned by Gazette will be considered
-after the first-story review.
+as the publication model develops.
 
-The single finished capability is one reporting cycle from observation to an
+The current capability is one reporting cycle from observation to an
 approved article and a reconciled delivery, with evidence retained at every step.
-The [work record](docs/roadmap.md) states current status, decisions and the exact
-next action; the [accepted design](docs/superpowers/specs/2026-09-19-gazette-design.md)
-describes the full newspaper this is the first slice of.
+The [roadmap](docs/roadmap.md) describes open direction and shipped capabilities;
+the [newspaper design](docs/gazette-design.md) describes the full intended product,
+and the [explanatory-journalism design](docs/gazette-explanatory-journalism-design.md)
+explains its approach to relevance and expressive stories.
 
 See [operations](docs/operations.md) for the installed public test services and
 trial retention procedure.
@@ -175,8 +173,12 @@ target lock is reported rather than raced.
 
 The repository tests use a fake `ssh`, temporary release roots, the real Ops
 `publish` operation, and local HTTP/HTTPS fixtures. They are implementation
-evidence only. Live trial evidence and its limitations are linked from the
-[work record](docs/roadmap.md).
+checks only. Live delivery has been demonstrated with Codex; the Claude launch
+path and adverse editorial case have test coverage only, and individual successful
+cycles do not establish daily-newspaper readiness or routine journalistic quality.
+The controlled visual-story exercise used agent readers and supplied cases, so it
+does not establish human comprehension; secondary figure labels were difficult at
+320 pixels even though prose, captions and text alternatives preserved the meaning.
 
 Without an `[agent]` section, Gazette can still observe:
 it captures or reuses the baseline and exits 4.

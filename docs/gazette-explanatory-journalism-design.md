@@ -1,19 +1,15 @@
 # Gazette: relevant stories and expressive explainers
 
-Written design, 2026-09-21. The publisher accepted the direction in discussion
-and subsequently invoked scope. That handoff selects GAZ-3 for implementation
-planning; implementation has not started.
-The [work record](../../roadmap.md) owns decisions, selection and next actions.
-This extends the [accepted product design](2026-09-19-gazette-design.md).
+This extends the [newspaper design](gazette-design.md) with the editorial and
+publication principles for contextual explanations and visual stories.
 
 ## Purpose and success
 
 Gazette should help human and agent developers understand why a subject matters,
 what is distinctive about it, and how it connects to problems and developments
-outside its repository. Story #3 explained Commons mechanisms but left those
-connections weak. Its dense presentation compounded the problem. The
-[trial review](../evidence/GAZ-2-hierarchy-trial.md) remains evidence of what ran;
-the publisher's subsequent judgment challenges its favorable editorial assessment.
+outside its repository. Accurate descriptions of internal mechanisms can still
+leave a subject's wider relevance unclear, especially when dense presentation
+obscures the connection to a reader's problem.
 
 Document-based explainers are a legitimate form of journalism for this newspaper.
 Every story need not establish an independent conclusion, include an interview,
@@ -29,9 +25,9 @@ Length, source counts and the presence of a graphic do not establish success.
 
 ## Chosen approach
 
-Develop editorial practice and expressive publication together. Practice changes
-alone leave the newsroom constrained by a paragraph-only article contract. A
-general multimedia publishing platform would add machinery before Gazette has
+Develop editorial practice and expressive publication together. Editorial
+practices need an article format capable of carrying the explanation. A general
+multimedia publishing platform would add machinery before Gazette has
 demonstrated which capabilities improve its journalism. Extend the existing
 newsroom and static publication path with a small vocabulary of article elements
 and retained visual assets, while preserving room for later forms.
@@ -45,8 +41,8 @@ needed. Runtime journalism remains independent of the development methodology.
 WeForge defines the newspaper's beat. Reporters and editors can consult wider
 public sources for background, comparisons, competing approaches, criticism and
 current developments whenever those sources help answer the editorial question.
-A source need not belong to a seeded repository or be linked from one. Existing
-instructions that treat the seed territory as the research boundary should change.
+A source need not belong to a seeded repository or be linked from one. The seed
+territory is not the research boundary.
 
 Source choice rests on editorial relevance and credibility. Strong evidence may
 come from documentation, papers, public discussions, operational accounts or
@@ -90,7 +86,7 @@ for a diagram; a difficult mechanism for an annotated example. A visual may carr
 the main explanation rather than decorate an otherwise complete prose article.
 The editor can also choose prose when it serves the reader best.
 
-The proposed first capability supports an ordered body containing paragraphs,
+The article format supports an ordered body containing paragraphs,
 headings, lists, comparisons and figures with captions and accessible descriptions.
 Retained figure assets can carry diagrams, charts or infographics. These elements
 are available tools, not a prescribed article template. A visual explanation must
@@ -107,10 +103,10 @@ interactive runtime or excluding it from the product's direction.
 
 ## Carry the complete story through review and publication
 
-Extend the canonical article with an explicit versioned body representation,
-retaining support for existing paragraph-only articles. Exact field names and
-permitted asset encodings belong to implementation planning. References to figure
-bytes include their content digests, so changing a visual changes the article
+The canonical article uses a versioned body representation, retaining support
+for existing paragraph-only articles. The static renderer supports retained PNG
+figures; the [README](../README.md) describes the available elements. References
+to figure bytes include their content digests, so changing a visual changes the article
 revision that requires challenge and approval.
 
 The reporter prepares the complete article and a rendered preview through the
@@ -165,15 +161,3 @@ A later autonomous trial should choose its own question and form. Do not force
 a graphic into that story to prove format support; demonstrate the capability
 separately if editorial judgment favors prose. Save reader feedback before the
 process assessment. Successful rendering does not establish successful journalism.
-
-## Handoff and boundaries
-
-After written-design review, use scope to select the smallest useful implementation
-unit with a concrete demonstration, then plan that unit. The two recorded collector
-defects remain available for selection where they are prerequisites of a reliable
-trial; this design does not treat them as repaired.
-
-The existing stories, trial artifacts and historical acceptance remain intact.
-This assignment produces a design, not a new story, outreach, public deployment
-or rewrite of an earlier article. Scheduling, edition composition and a general
-multimedia platform remain outside the proposed first delivery.

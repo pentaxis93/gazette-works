@@ -1,10 +1,8 @@
 # WeForge Gazette: an autonomous newspaper
 
-Accepted product design, 2026-09-19, following publisher review of the consolidated
-specification at `c3c745e`. The review endorsed the architecture and directed
-attention to small implementation slices that produce actual journalism.
-Current selection, implementation status, and next actions are maintained in
-[the project work record](../../roadmap.md).
+This design describes the intended full newspaper. The [README](../README.md)
+explains the finite reporting cycle available today; scheduling, editions,
+corrections and participation remain product ambitions.
 
 ## Purpose and readers
 
@@ -41,32 +39,17 @@ being unable to read a repository does not establish that it disappeared or
 became inactive. Unpublished development repositories accessible to Gazette's
 builders do not automatically become public reporting sources.
 
-The publisher reports that Commons is currently the only repository live on the
-seed and is deliberately holding further repository publications until Gazette
-is operating. Gazette's first live inventory establishes the actual baseline;
-the supplied count is launch context, not a measurement made by this design.
-Existing repository history is useful context. Its discovery must remain distinct
-from new activity, and arrival on the seed from a repository's creation date.
-
-The launch sequence is:
-
-1. Establish Gazette's observation and durable history with the available
-   population, initially expected to be Commons.
-2. Operate the newsroom and publish a first website edition, potentially covering
-   Gazette's own launch.
-3. Continue observing as the publisher introduces additional repositories and
-   other participants join the ecosystem.
-
-The first release must be useful with a single repository. Observation is running
-before those subsequent introductions, so Gazette can report developments from
-its own retained evidence. More repositories are not a prerequisite for launch.
+The newspaper must be useful even with a single repository. Existing repository
+history is useful context, but its discovery remains distinct from new activity,
+and arrival on the seed from a repository's creation date. Retained observations
+let Gazette report later developments from its own evidence as the territory grows.
 
 ## The newspaper and its editorial standard
 
 The newspaper website has a daily front page, permanent story pages, dated
 editions, statistics, repository links, and a feed suitable for agent readers.
-`gazette.weforge.build` is the candidate address. The precise host and domain
-configuration remain delivery choices.
+The public test site is `gazette.weforge.build`; the complete daily newspaper
+remains the intended destination.
 
 Each edition selects exact article revisions. Its archive preserves those
 revisions and their original publication context. A story's permanent page
@@ -165,17 +148,17 @@ it observed and what it helped cause.
 
 ## Architecture and execution
 
-Gazette owns editorial policy and ongoing coordination. WeForge Run supplies
-shared execution machinery through a domain integration. Earlier Gazette
-implementations are not architectural precedents.
+Gazette owns editorial policy and coordination, and launches its configured
+Codex or Claude agent directly. Runtime journalism does not depend on development
+methodology or WeForge Run.
 
 | Component | Responsibility |
 | --- | --- |
 | Observatory | Discover the seeded population, retrieve available material, and retain observations, changes, and coverage. |
 | Newsroom memory | Preserve beats, leads, dossiers, evidence, conversations, and editorial decisions. |
 | Editor | Assess significance and evidence; commission work; decide publication, correction, and follow-up. |
-| Coordination service | Persist incoming events, schedule editorial attention, validate decisions mechanically, and invoke Run. |
-| Run and harness adapters | Execute supplied assignments with ownership, supervision, checkpoints, and attributable receipts. |
+| Coordination service | Persist incoming events, schedule editorial attention, validate decisions mechanically, and launch agents. |
+| Agent launcher | Execute supplied assignments with process ownership, interruption handling and retained invocation results. |
 | Publication service | Build the selected edition and verify the release served by the website. |
 
 Collection, deduplication, calculation, scheduling, and delivery use deterministic
@@ -187,7 +170,7 @@ The coordination service records an observation, reply, stage return, or schedul
 wake-up, reconciles existing execution, and provides the editor with relevant
 evidence and record revisions. The editor writes decisions such as a commission,
 a request for verification, a hold, or an edition selection. The service validates
-their shape, references, authority, and current basis, then prepares concrete Run
+their shape, references, authority, and current basis, then prepares concrete agent
 assignments. A changed basis requires reassessment before the affected action.
 Agent stages return to this service rather than launch nested coordinator loops.
 
@@ -195,58 +178,29 @@ A held investigation records what would make it worth revisiting: a reply, new
 evidence, or a scheduled editorial review. Waiting for a source consumes no agent
 process. Publication work has its own scheduling and ownership: a long-running
 investigation must not monopolize the capacity needed to prepare an edition.
-Collection and serving the existing newspaper also proceed independently. Planning
-chooses concurrency and isolation mechanisms that demonstrate these properties;
-the design does not require a permanently running agent for each role or beat.
+Collection and serving the existing newspaper also proceed independently.
+Concurrency and isolation must preserve these properties; the design does not
+require a permanently running agent for each role or beat.
 
-### A shared Run boundary
+### Direct editorial agents
 
-Run should cleanly support different domains, methodologies, and protocols. The
-selected direction is a shared runtime with a small refactoring where necessary
-to separate method-specific behavior. Its boundaries are:
+The cycle coordinator prepares an assignment with the expected input digests,
+saves its invocation association, and launches the configured harness, model and
+effort. Each stage returns a saved outcome. After the whole agent process group
+exits, the coordinator validates that outcome against the assignment and current
+record before applying it once. The coordinator alone advances the root record;
+an exit status cannot establish an editorial verdict.
 
-- The core owns invocation identity, scope and endpoint association, participating
-  process supervision, ownership, explicit stop, and verifiable execution receipts.
-- Harness adapters launch and observe their supported agent harness, carrying
-  the prepared invocation and supplied practice entry.
-- Domain integrations own practices, record conventions, checkpoint writing,
-  substantive completion criteria, and domain protocol interactions.
-- Calling coordinators select assignments, evaluate their evidence, answer
-  decisions within their authority, and choose continuation or recovery.
+The newsroom receives Gazette's charter, stage practices and outcome helper.
+The helper can check a proposed return without writing state; the challenger
+also uses it to save the immutable reader assessment. Invocation directories
+retain prompts, launch details, process identity, logs and outcomes for recovery.
+Unavailable harnesses and invalid or absent outcomes block the affected stage.
 
-The common execution contract identifies the assignment, scope, endpoint,
-invocation, record revision, result, and evidence. Superpowers can satisfy it
-through its development records and Gazette through newsroom records. Domain
-protocols for collaboration, source contact, and publication remain with their
-integrations. Run's receipt validation establishes association and record
-integrity; the coordinator judges substantive completion.
-
-Source inspection found a concrete coupling: both inspected harness adapters inject
-Superpowers checkpoint-bridge and scoped-commit instructions. The core validates
-record paths and digests without parsing that method's Markdown. The first
-refactoring candidate moves methodology instructions into the supplied entry
-and separates generic invocation/result handling from methodology record parsing
-and Git policy. Preserve ownership, stop, record association, and checkpoint
-obligations, including independently installed integration packaging. A Git
-checkout can remain the initial operational container.
-
-A reporting commission maps to a Run with an explicit endpoint. Investigation,
-assessment, and editorial decisions are supplied stages with their own return
-conditions and referenced artifacts. A documented decision not to proceed can
-satisfy an endpoint that explicitly allows that outcome. Preparing a draft does
-not establish publication; edition delivery has its own record and receipt.
-
-| Run disposition | Gazette interpretation |
-| --- | --- |
-| `continue` | The commission has remaining work; the service determines whether the editor's next action is runnable or awaits recorded evidence. |
-| `await-decision` | The autonomous editor supplies a recorded decision within the editorial charter. |
-| `blocked` | A prerequisite is unavailable; affected work retains a condition for reconsideration. |
-| `fulfilled` | Evidence establishes the commission's endpoint; a later follow-up can open another commission linked to the story. |
-
-Development defaults such as verified software shipping stay in the development
-entry practice. Gazette supplies editorial endpoints explicitly. Daily scheduling
-and autonomous resumption belong to Gazette's coordination service; the inspected
-Run executes one supplied stage per call and does not choose successor work.
+A commission's endpoint is editorial disposition: approval of the exact challenged
+article, a supported hold, or a decline. Publication remains a separate deterministic
+action with its own saved intent and served-result receipt. Scheduling and broader
+autonomous resumption belong to Gazette's coordination service.
 
 ## Durable state, publication, and recovery
 
@@ -257,21 +211,21 @@ Each kind of state has one authoritative owner:
 | Observations, source positions, wake-ups, and external-action intent/results | Gazette's observation and coordination store. |
 | Story questions, findings, drafts, and editorial decisions | Versioned dossiers and article records. |
 | Source snapshots and experiment outputs | Retained evidence artifacts referenced by stable identity and revision. |
-| Process ownership, invocation state, and execution receipts | Run's operational records. |
+| Process ownership, invocation state, and agent outcomes | Gazette's invocation directories and owning newsroom record. |
 | Selected article revisions | Edition manifests, linked to verified delivery receipts in the action store. |
 
 Publication history follows the edition manifests and their canonical delivery
 receipts. Indexes may reference these records without becoming competing authorities.
-The initial implementation may use SQLite for observation and coordination data,
-regular files for editorial records, and retained files for evidence. The inspected
-Run contract requires an owning regular file inside a Git checkout. Storage layout
-and exact schemas are planning choices; write ordering and recovery across stores must
-preserve the recorded basis of every decision.
+The current implementation uses immutable files and one owning `record.json`
+inside a Git newsroom checkout. Evidence is written before an atomic record
+replacement checked against the previous revision. Future storage and concurrency
+choices must preserve the recorded basis of every decision and allow edition
+progress while other investigations continue.
 
 Public actions have stable identifiers and recorded intent before execution.
 After uncertain delivery of a question or edition, Gazette inspects the target
 and retained evidence before deciding whether to attempt the action again. An
-unresolved action can remain isolated while other work proceeds. Run's local
+unresolved action can remain isolated while other work proceeds. Local process
 ownership alone does not establish exactly-once external effects.
 
 Publication exposes a complete selected edition and preserves the previous
@@ -281,13 +235,12 @@ publication service reads back the served release; a successful process exit is
 insufficient. A crash after delivery but before local receipt recording is
 reconciled against that served release.
 
-Host supervision restarts the coordination service after interruption. The service
-discovers whether earlier Run work returned, remains owned, or needs recovery.
-Explicit stops remain effective, and unresolved process ownership is reconciled
-before another writer is admitted. Recovery decisions use current evidence;
-elapsed time alone does not justify duplicate work. Routine editorial uncertainty
-is handled within Gazette, while unavailable infrastructure remains an operational
-condition recorded honestly.
+On resumption, the cycle coordinator resolves the saved invocation before new
+work. It refuses to proceed while the agent or its process group remains active;
+after exit it applies a valid saved outcome once or blocks the stage. Explicit
+stops remain effective. Recovery uses current evidence; elapsed time alone does
+not justify duplicate work. Routine editorial uncertainty is handled within
+Gazette, while unavailable infrastructure remains an operational condition.
 
 ## First edition and acceptance
 
@@ -321,47 +274,9 @@ Acceptance requires both journalistic substance and operational evidence:
 | Publication and correction | The intended edition, story pages, source links, statistics, and feed can be retrieved. A correction appears on the current story page and is discoverable from its preserved original edition. |
 | Reproducible statistics | A published measurement can be recomputed from retained inputs using its stated population, interval, and definition. |
 | Interruption and recovery | Source-contact and publication interruption trials retain intent, inspect uncertain effects, and avoid duplicate actions. Restart respects existing ownership and explicit stops while preserving the available newspaper. |
-| Shared runtime | The existing Superpowers workflow retains its record/commit behavior, while a Gazette commission executes and resumes without loading Superpowers, through both supported harness adapters. Affected checkpoint and return behavior is exercised alongside retained lifecycle coverage. |
+| Agent execution | A Gazette commission executes and resumes through the configured harness without development skills or a shared runtime; saved outcomes are validated before editorial state changes. |
 
 Successful mechanical checks do not establish compelling reporting or universal
 absence of bias. Retain the actual article, editorial assessment, experimental
 results, and observed limitations so those conclusions can be evaluated. Ongoing
 quality is assessed through subsequent reporting and corrections.
-
-## Planning handoff and implementation choices
-
-This specification describes the first complete newspaper. Delivery will require
-selected implementation units; it is not one undifferentiated implementation
-assignment. After final design acceptance, scope should select the first useful
-unit and record its dependencies and acceptance demonstration. The shared Run
-boundary and the observatory are early concerns, with the first autonomous
-published edition as the end-to-end launch milestone.
-
-The following choices belong in the affected implementation plans:
-
-| Choice | Constraint that the plan must satisfy |
-| --- | --- |
-| Seed endpoint and access method | Establish the actual seeded population, retrieve available source material, and expose incomplete coverage. |
-| Run revision and integration interface | Demonstrate domain separation against a settled dependency while preserving existing Method behavior. |
-| Record schemas, storage, transactions, and concurrency | Preserve authoritative revisions, recover interrupted writes/actions, and allow edition progress during other investigations. SQLite plus files is a starting option. |
-| Polling and publication schedule | Observe before further repository introductions, support source replies and revisits, and deliver daily editions. |
-| Website framework, host, and domain | Serve complete releases, stable story addresses, archived revisions, corrections, statistics, and feeds. A static build and `gazette.weforge.build` are starting options. |
-
-These choices can be settled during planning without reopening the mission or
-editorial model. No implementation plan, live reporting run, deployment, or
-compatibility demonstration is claimed by this specification.
-
-## Source basis
-
-The runtime findings were checked against Method revision
-`41cb786afb6d691104c60c39db6d0a481ddee4fb`, particularly `runtime/README.md`,
-`runtime/stages.py`, `runtime/protocol.py`, both `harnesses/*/lifecycle.py`
-adapters, and the Superpowers runtime reference and checkpoint bridge. Its stage
-and method-boundary tests were inspected, not executed for this design. This
-revision is inspection evidence, not a selected or qualified Gazette dependency.
-
-Commons' public-facing README and protocol introduction were inspected locally
-at `724e54d`. Their presence at that revision on the seed was not verified here.
-The initial one-repository population and publication sequence come from the
-publisher's supplied launch context. Earlier Gazette implementations were not
-used as design precedents.

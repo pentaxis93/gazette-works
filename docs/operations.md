@@ -2,9 +2,9 @@
 
 Gazette runs one finite commission at a time. The operator supplies its territory,
 identity and delivery destination; Gazette chooses the question and decides whether
-to publish. The current site is <https://gazette.weforge.build>. Read
-[the work record](roadmap.md) before starting another trial: reader review separates
-reporting rounds, and a held story is not permission to keep trying until one passes.
+to publish. The current site is <https://gazette.weforge.build>. Reader review
+separates reporting rounds; a held story is not permission to keep trying until
+one passes.
 
 ## Installed services
 
@@ -17,8 +17,8 @@ is `/var/mnt/stores/gazette/radicle`. Its alias is `Gazette`, and its DID is
 The reporting operator can verify that identity using
 `/var/home/core/src/.gazette-radicle-public`, which contains only `config.json`
 and `keys/radicle.pub`. It has no signing key or node-control authority.
-Future publication-repository authorship must use Gazette's own node; that design
-is deferred until the first-story review.
+Future publication-repository authorship must use Gazette's own node; that capability
+remains future work.
 
 WeForge Ops owns the public VPS account, Caddy declaration, SELinux rules and
 `/usr/local/libexec/weforge-seed/gazette-publish`. Follow its `host/gazette/`
@@ -66,16 +66,12 @@ invocation directory and reason. Inspect the prompt, launch argv, logs and
 outcome retained there before changing state. A cycle refuses to start while a
 saved invocation's agent is still running.
 
-The first live trial's configuration and evidence are under
-`/var/lib/orca/.local/state/gazette-trials/20260920-1/`; its newsroom is the
-`newsroom/` child. Preserve the baseline, source objects, installed practices and
-runtime, all article/dossier revisions, challenge, decisions, intent, release,
-receipt, invocation directories (Run records for trials before GAZ-6) and
-software bundle. Record source-head differences between
-trials separately from software changes. The
-[trial evidence index](superpowers/evidence/GAZ-1-public-trial.md) links the
-operational checks and editorial outcome. These retained artifacts are independent
-of the software repository's rewritten history.
+Preserve each trial's baseline, source objects, installed practices and runtime,
+all article/dossier revisions, challenge, decisions, intent, release, receipt,
+invocation directories and software bundle. Earlier newsrooms may also contain
+legacy Run records. Record source-head differences between trials separately from
+software changes. Keep these operational artifacts independently of the software
+repository so a later investigation can recover the reporting basis.
 
 This site is a public test newspaper. A single successful cycle does not establish
 continuous observation, scheduling, edition composition or daily-newspaper readiness.
