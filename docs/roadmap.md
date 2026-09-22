@@ -1188,10 +1188,45 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
+| GAZ-6 | Gazette completes its finite editorial cycle through agents it launches directly, with WeForge Run removed from the host. | Method WM-19 reference design and plan; GAZ-1–GAZ-4 editorial, evidence and publication contracts. | Selected 2026-09-22 as Gazette's part of the coordinated WM-19 release; implementation in progress on branch `gaz-6`. See GAZ-6 below. |
 | GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383`; the seed HTTPS readback and exact tree are verified. Full integrated suite: 130 passing tests. No live cycle selected. See the demonstration and delivery records. |
 | GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `0053e8624ed66b88fa04996b0755b06454df9c38` through merged patch `247ad5f79f62b9776c57ea5281f7dca3d571bb63`. Independent convergence review found no findings; the exact integrated commit passes 138 tests. The established seed advertises and serves the exact head and tree over HTTPS. No live trial was created. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
 | GAZ-1 | A reader can read one sourced story Gazette autonomously selected, investigated, challenged and published. | Public Commons/Gazette seed; pinned Run; dedicated Babbie identity and prepared Ops hosting now authorized for completion. | Tasks 1–3 implemented; trial source `b06b8bc` passes 73 tests. Ops `ea2060d` deployed, integrated through `88893ca`; Babbie `d733d03` integrated and node active. Task 4 delivered one autonomous approved story. Exact release, 16 source links and repeat recognition verified. Final independent assessment accepts GAZ-1; reader review is next. |
+
+## GAZ-6: direct editorial agents
+
+Selected 2026-09-22 as Gazette's participation in WeForge Method's coordinated
+WM-19 release, which retires WeForge Run from the host. Method's
+[work record](https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE) owns the
+joint release and cutover; its
+[orchestration design](https://seed.weforge.build/z2LuffJQq988nTwt4xePkdaD8kpYE/tree/docs/designs/orchestration-without-runtime.md)
+is the reference, and Task 4 of its WM-19 plan (`docs/plans/WM-19.md`) details
+this unit. Gazette owns its editorial design and this record.
+
+**Consumer and demonstration.** The operator runs one finite editorial cycle
+whose stages are performed by agents Gazette launches itself (Codex or Claude,
+configured in `[agent]`), with no Run executable, control socket or receipt. A
+valid cycle selects, reports, challenges, edits and publishes exactly the selected
+article with readback; an adverse cycle whose reporter makes an unsupported
+material claim is narrowed or held without publication.
+
+**Binding requirements.** Preserve source evidence, independent challenge,
+editorial disposition of the exact article and publication readback. Agent exit
+never establishes editorial acceptance: the coordinator, as the only record
+writer, validates each saved outcome against the record and the stage's expected
+inputs before applying it. Do not recreate Run's supervisor, socket or receipt
+protocol inside Gazette. Gazette does not read Method's routing configuration or
+call development skills. Operator directive (2026-09-21) stands: agent-facing
+editorial instruction text, including `gazette/practices/*.md` and stage-entry
+text in code, is authored only on the astra (`gpt-6-astra`) route.
+
+**Exclusions.** No newspaper expansion, new editorial stage or GAZ-1 contract
+change beyond the execution boundary. A live trial belongs to the joint WM-19
+cutover, not this implementation.
+
+**Next action:** implement per Method WM-19 plan Task 4, with practice and entry
+text on the astra route; then independent review and integration.
 
 ## GAZ-3: contextual and visual explainers
 
