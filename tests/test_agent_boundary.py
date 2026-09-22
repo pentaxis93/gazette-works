@@ -811,6 +811,134 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertFalse((self.invocations()[0] / "fake-agent.json").exists())
 
 
+class _Abort(BaseException):
+    """Stops a coordinator after a launch, like a crash, without a signal handler."""
+
+
+class ContinuationRoutingTests(AgentNewsroom, unittest.TestCase):
+    """--continue-from reads the catalog once, and never before recovery of existing work."""
+
+    def continued(self, plan: dict, *, launch=None):
+        from gazette import agents
+        from gazette.__main__ import _cycle
+
+        def fresh_baseline(_config, newsroom):
+            (newsroom / "baselines" / "next.json").write_text(json.dumps({"schema_version": 1, "usable": True}))
+            return "baselines/next.json", {"usable": True}
+
+        config = replace(self.config(), newsroom=self.destination)
+        with patch.dict(os.environ, self.env(plan), clear=True), \
+                patch("gazette.__main__.verify_operational_config"), \
+                patch("gazette.observe.capture_baseline", side_effect=fresh_baseline), \
+                patch("gazette.cycle._deliver_settled_approval", return_value=0), \
+                patch("gazette.agents.launch", side_effect=launch or agents.launch):
+            return _cycle(config, "cycle-2", str(self.newsroom))
+
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.cycle({"select": "hold"}), 0)
+        self.destination = self.root / "continued"
+
+    def launches(self) -> list[dict]:
+        """Launch facts of this destination's own invocations, not imported history."""
+        imported = {path.name for path in self.invocations()}
+        return [json.loads((path / "launch.json").read_text())
+                for path in sorted((self.destination / "invocations").iterdir()) if path.name not in imported]
+
+    def test_one_catalog_snapshot_serves_import_and_launch(self):
+        from gazette import continuation, routing
+
+        original = _sha(self.catalog)
+        real_continue, real_load = continuation.continue_newsroom, routing.load_snapshot
+
+        def import_then_change_catalog(*args):
+            result = real_continue(*args)
+            self.catalog.write_text(self.catalog.read_text().replace("fixture-astra", "fixture-astra-next"))
+            return result
+
+        with patch("gazette.__main__.continue_newsroom", side_effect=import_then_change_catalog), \
+                patch("gazette.routing.load_snapshot", side_effect=real_load) as load:
+            self.assertEqual(self.continued({"select": "hold"}), 0)
+        self.assertEqual(load.call_count, 1)
+        launch = self.launches()[0]
+        self.assertEqual((launch["model"], launch["catalog"]["sha256"]), ("fixture-astra", original))
+        self.assertNotEqual(_sha(self.catalog), original)
+
+    def test_repeated_continuation_recovers_before_reading_a_missing_catalog(self):
+        from gazette import agents, routing
+        from gazette.records import read_record
+        from gazette.routing import RoutingError
+
+        real_launch = agents.launch
+
+        def launch_then_stop(*args, **kwargs):
+            real_launch(*args, **kwargs)
+            raise _Abort()
+
+        with self.assertRaises(_Abort):
+            self.continued({}, launch=launch_then_stop)
+        pending = read_record(self.destination)
+        self.assertIsNotNone(pending["invocation"])
+        self.catalog.unlink()
+        with patch("gazette.routing.load_snapshot", wraps=routing.load_snapshot) as load:
+            with self.assertRaisesRegex(RoutingError, "cannot be read"):
+                self.continued({})
+        self.assertEqual(load.call_count, 1)
+        recovered = read_record(self.destination)
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", pending["revision"] + 1))
+        self.assertIsNone(recovered.get("blocker"))
+        self.assertEqual(len(self.launches()), 1)
+
+
+class LaunchProvenanceTests(AgentNewsroom, unittest.TestCase):
+    """Recovery accepts an outcome only with complete, self-consistent saved launch facts."""
+
+    def test_each_saved_launch_fact_is_required_and_checked(self):
+        from gazette.cycle import recover_invocation
+
+        coordinator = self.coordinator(inject="before-apply")
+        coordinator.communicate(timeout=30)
+        self.assertEqual(coordinator.returncode, 9)
+        backup = self.root / "pending-newsroom"
+        shutil.copytree(self.newsroom, backup, symlinks=True)
+        directory = self.invocations()[0].relative_to(self.newsroom)
+        saved = self.launch(self.invocations()[0])
+        required = ["schema_version", "stage", "stage_key", "invocation_dir", "editorial_contract", "assignment",
+                    "catalog", "semantic_type", "harness", "model", "effort", "effort_source", "argv", "cwd", "stdin"]
+        argv = saved["argv"]
+        altered = {
+            "stage_key": "write", "invocation_dir": "invocations/other", "editorial_contract": 3,
+            "assignment": dict(saved["assignment"], sha256="0" * 64),
+            "catalog": dict(saved["catalog"], configured_path="agent-types.toml"),
+            "catalog.format": dict(saved["catalog"], format_version=2),
+            "effort": "low", "effort_source": "catalog",
+            "argv": argv[:argv.index("--model") + 1] + ["fixture-other"] + argv[argv.index("--model") + 2:],
+            "argv.extra": argv + ["--sandbox"], "argv.executable": ["/usr/bin/other"] + argv[1:],
+            "cwd": "/tmp", "stdin": "other.txt",
+        }
+        cases = [(f"missing {field}", {k: v for k, v in saved.items() if k != field}) for field in required]
+        cases += [(f"altered {name}", dict(saved, **{name.split(".")[0]: value})) for name, value in altered.items()]
+        cases.append(("assignment bytes", saved))
+        for name, launch in cases:
+            with self.subTest(case=name):
+                shutil.rmtree(self.newsroom)
+                shutil.copytree(backup, self.newsroom, symlinks=True)
+                (self.newsroom / directory / "launch.json").write_text(json.dumps(launch))
+                if name == "assignment bytes":
+                    path = self.newsroom / saved["assignment"]["ref"]
+                    path.write_bytes(path.read_bytes() + b" ")
+                recover_invocation(self.newsroom, self.record())
+                self.assert_blocked("select", "launch provenance")
+                self.assertEqual(len(self.invocations()), 1)
+        shutil.rmtree(self.newsroom)
+        shutil.copytree(backup, self.newsroom, symlinks=True)
+        pending = self.record()
+        self.catalog.unlink()
+        recovered = recover_invocation(self.newsroom, pending)
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", pending["revision"] + 1))
+        self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
+
+
 class LegacyContractTests(AgentNewsroom, unittest.TestCase):
     """Unfinished pre-contract-4 commissions are refused, not reinterpreted."""
 

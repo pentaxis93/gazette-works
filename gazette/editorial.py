@@ -18,7 +18,7 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 import zlib
 
-from .records import replace_record
+from .records import RecordConflict, replace_record, write_immutable_artifact
 
 
 class EditorialValidationError(ValueError):
@@ -142,29 +142,25 @@ def _read_json(newsroom: Path, reference: str, where: str) -> dict:
     return _object(value, where)
 
 
+def _write_artifact(newsroom: Path, reference: str, payload: bytes) -> str:
+    try:
+        return write_immutable_artifact(newsroom, reference, payload)
+    except RecordConflict as exc:
+        raise EditorialValidationError(str(exc)) from None
+
+
 def _immutable(newsroom: Path, directory: str, name: str, value: dict) -> str:
-    target = newsroom / directory / name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    payload = _json_bytes(value)
-    if target.exists():
-        if target.read_bytes() != payload:
-            raise EditorialValidationError(f"immutable artifact collision at {target.relative_to(newsroom)}")
-    else:
-        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-    return str(target.relative_to(newsroom))
+    return _write_artifact(newsroom, f"{directory}/{name}", _json_bytes(value))
 
 
 class _Pending:
     """Immutable artifacts an outcome would write, validated before any is written.
 
-    A preflight computes the same pending set and discards it.  Acceptance
-    commits it, syncing files and their directories, before the root record
-    names any of it.  Re-deriving the same outcome yields identical bytes, so a
-    repeat after interruption completes once; different bytes are a collision.
+    Every acceptance validates completely while collecting its artifacts here,
+    and a preflight discards them.  Acceptance then commits them through the
+    one immutable writer before the root record names any of them.
+    Re-deriving the same outcome yields identical bytes, so a repeat after
+    interruption completes once; different bytes are a collision.
     """
 
     def __init__(self, newsroom: Path):
@@ -201,26 +197,8 @@ class _Pending:
         return _sha256_bytes((self.newsroom / reference).read_bytes())
 
     def commit(self) -> None:
-        directories = set()
         for reference, payload in self.files.items():
-            target = self.newsroom / reference
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if not target.exists():
-                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "wb") as handle:
-                    handle.write(payload)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-            elif target.read_bytes() != payload:
-                raise EditorialValidationError(f"immutable artifact collision at {reference}")
-            directories.update(parent for parent in target.parents
-                               if parent == self.newsroom or self.newsroom in parent.parents)
-        for directory in sorted(directories, key=lambda path: len(path.parts), reverse=True):
-            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
+            _write_artifact(self.newsroom, reference, payload)
 
 
 def _next_revision(newsroom: Path, reference: str | None, where: str) -> tuple[int, str | None]:
@@ -233,7 +211,8 @@ def _next_revision(newsroom: Path, reference: str | None, where: str) -> tuple[i
     return revision + 1, reference
 
 
-def _brief(newsroom: Path, predecessor: str | None, supplied: Any, *, updated_by: str) -> str:
+def _brief(pending: _Pending, predecessor: str | None, supplied: Any, *, updated_by: str) -> str:
+    newsroom = pending.newsroom
     source = _fields(supplied, "brief", {"questions"}, {"coverage_context"})
     questions = _list(source.get("questions"), "brief.questions")
     normal = []
@@ -245,7 +224,7 @@ def _brief(newsroom: Path, predecessor: str | None, supplied: Any, *, updated_by
             "id": _id(value.get("id"), f"brief.questions[{index}].id"),
             "question": _text(value.get("question"), f"brief.questions[{index}].question"),
             "why_it_matters": _text(value.get("why_it_matters"), f"brief.questions[{index}].why_it_matters"),
-            "evidence": _validate_refs(newsroom, value.get("evidence"), f"brief.questions[{index}].evidence"),
+            "evidence": pending.refs(value.get("evidence"), f"brief.questions[{index}].evidence"),
             "hypotheses": [_text(item, f"brief.questions[{index}].hypotheses")
                            for item in _list(value.get("hypotheses"), f"brief.questions[{index}].hypotheses")],
             "revisit_condition": _text(value.get("revisit_condition"), f"brief.questions[{index}].revisit_condition"),
@@ -261,17 +240,18 @@ def _brief(newsroom: Path, predecessor: str | None, supplied: Any, *, updated_by
         prior = _read_json(newsroom, predecessor, "brief predecessor")
         if "coverage_context" in prior:
             document["coverage_context"] = prior["coverage_context"]
-    return _immutable(newsroom, "briefs", f"{revision}.json", document)
+    return pending.json(f"briefs/{revision}.json", document)
 
 
-def _commission(newsroom: Path, value: Any) -> dict:
+def _commission(pending: _Pending, value: Any) -> dict:
+    newsroom = pending.newsroom
     source = _fields(value, "dossier.commission", {
         "question", "reader_value", "return_condition", "source_boundary", "initial_evidence", "constraints",
     }, {"kind", "intended_reader", "selection_rationale", "coverage_context"})
     fields = ("question", "reader_value", "return_condition")
     result = {field: _text(source.get(field), f"dossier.commission.{field}") for field in fields}
-    result["source_boundary"] = _validate_refs(newsroom, source.get("source_boundary"), "dossier.commission.source_boundary")
-    result["initial_evidence"] = _validate_refs(newsroom, source.get("initial_evidence"), "dossier.commission.initial_evidence")
+    result["source_boundary"] = pending.refs(source.get("source_boundary"), "dossier.commission.source_boundary")
+    result["initial_evidence"] = pending.refs(source.get("initial_evidence"), "dossier.commission.initial_evidence")
     result["constraints"] = [_text(item, "dossier.commission.constraints")
                              for item in _list(source.get("constraints"), "dossier.commission.constraints")]
     for field in ("kind", "intended_reader"):
@@ -285,7 +265,7 @@ def _commission(newsroom: Path, value: Any) -> dict:
         result["selection_rationale"] = {
             "why_now": _text(rationale["why_now"], "selection_rationale.why_now"),
             "why_this_scope": _text(rationale["why_this_scope"], "selection_rationale.why_this_scope"),
-            "evidence_refs": _validate_refs(newsroom, rationale["evidence_refs"], "selection_rationale.evidence_refs")}
+            "evidence_refs": pending.refs(rationale["evidence_refs"], "selection_rationale.evidence_refs")}
         if not result["selection_rationale"]["evidence_refs"]:
             raise EditorialValidationError("selection rationale needs retained evidence")
     if "coverage_context" in source:
@@ -825,6 +805,27 @@ def _verified_inventory(newsroom: Path, dossier: dict) -> list[dict]:
     return inventory
 
 
+def verified_reader_assessment(newsroom: Path, challenge: Any) -> dict:
+    """Return a challenge's saved reader assessment pair after re-checking its bytes and binding.
+
+    Edit and publication rely on this first reading, so it must still be the
+    exact saved assessment of the challenged article and preview.
+    """
+    challenge = _object(challenge, "challenge")
+    saved = _fields(challenge.get("reader_assessment"), "challenge.reader_assessment", {"ref", "sha256"})
+    try:
+        current = _digest_ref(newsroom, saved["ref"])
+    except EditorialValidationError:
+        raise EditorialValidationError("the challenger's reader assessment is missing") from None
+    if current != saved:
+        raise EditorialValidationError("the challenger's reader assessment changed after challenge")
+    assessment = _read_json(newsroom, saved["ref"], "reader assessment")
+    if (assessment.get("article") != _digest_ref(newsroom, challenge.get("article_ref"))
+            or assessment.get("preview") != challenge.get("preview")):
+        raise EditorialValidationError("the reader assessment does not bind the challenged article and preview")
+    return saved
+
+
 def _next_dossier(pending: _Pending, record: dict, prior: dict, **changes: Any) -> str:
     """Write the next contract-4 dossier revision, preserving its commission and evidence."""
     document = {key: prior[key] for key in _DOSSIER_CARRIED}
@@ -932,6 +933,8 @@ def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
         if dossier.get("schema_version") == 2:
             inventory = _verified_inventory(newsroom, dossier)
             values["retained_evidence"] = {"entries": len(inventory), "sha256": _sha256_bytes(_json_bytes(inventory))}
+            if isinstance(dossier.get("challenge"), dict):
+                values["reader_assessment"] = verified_reader_assessment(newsroom, dossier["challenge"])
     return values
 
 
@@ -994,7 +997,7 @@ def _select(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _ret
     coverage = _coverage_context(newsroom, _object(outcome.get("brief"), "outcome.brief").get("coverage_context"))
     if coverage["observation_context"] != _digest_ref(newsroom, record.get("selection_context_ref")):
         raise EditorialValidationError("selection must assess the assigned observation context")
-    brief_ref = _brief(newsroom, record.get("brief_ref"), outcome.get("brief"), updated_by="selection")
+    brief_ref = _brief(pending, record.get("brief_ref"), outcome.get("brief"), updated_by="selection")
     decision = _decision(outcome.get("decision"), {"commission", "hold", "decline"})
     evidence = _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
     if decision["kind"] != "commission":
@@ -1013,11 +1016,9 @@ def _select(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _ret
         saved_story = _read_json(newsroom, prior_story.relative_to(newsroom).as_posix(), "prior story")
         if saved_story.get("cycle_id") != record.get("active_cycle"):
             raise EditorialValidationError("a historical story identifier cannot be recommissioned")
-    # The commission may name the sources this selection retains, so they are saved first.
-    retained = _Pending(newsroom)
-    sources = _retain_sources(newsroom, story_id, outcome.get("sources", []), retained)
-    retained.commit()
-    commission = _commission(newsroom, supplied.get("commission"))
+    # The commission may name the sources this selection retains.
+    sources = _retain_sources(newsroom, story_id, outcome.get("sources", []), pending)
+    commission = _commission(pending, supplied.get("commission"))
     if not {"kind", "intended_reader", "selection_rationale", "coverage_context"} <= commission.keys():
         raise EditorialValidationError("commission needs kind, intended reader, coverage context and selection rationale")
     if commission["coverage_context"] != coverage:
@@ -1409,6 +1410,7 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
             raise EditorialValidationError("approval may select only the exact preview the challenger examined")
         if manifest["article"] != _digest_ref(newsroom, article_ref) or manifest["dossier"] != _digest_ref(newsroom, challenge.get("dossier_ref")):
             raise EditorialValidationError("approval preview does not match the challenged inputs")
+        verified_reader_assessment(newsroom, challenge)
         if decision["kind"] == "approve":
             selected = decision.get("article_ref")
             if selected != challenge.get("article_ref") or selected != article_ref:
@@ -1422,7 +1424,7 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
                           and item["status"] != "resolved"]
             if unresolved:
                 raise EditorialValidationError("an unresolved material challenge finding blocks approval")
-    brief_ref = _brief(newsroom, record.get("brief_ref"), outcome.get("brief"), updated_by="disposition")
+    brief_ref = _brief(pending, record.get("brief_ref"), outcome.get("brief"), updated_by="disposition")
     dossier_ref = _next_dossier(pending, _cycle_update(record, brief_ref=brief_ref), prior,
                                 dispositions=dispositions, decision=decision,
                                 revisit_condition=decision["revisit_condition"])

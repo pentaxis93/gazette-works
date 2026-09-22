@@ -20,9 +20,9 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
 from .editorial import (EditorialValidationError, associate_preview, preview_manifest,
-                        read_retained_png, resolve_article_citations)
+                        read_retained_png, resolve_article_citations, verified_reader_assessment)
 from .records import (RecordConflict, newsroom_lock, read_record, replace_record,
-                      sha256_bytes, write_immutable_json)
+                      sha256_bytes, write_immutable_artifact, write_immutable_json)
 
 
 class PublicationError(RuntimeError):
@@ -467,16 +467,13 @@ def _draft_files(newsroom: Path, selection: dict, public_base_url: str) -> tuple
 
 
 def _write_preview(newsroom: Path, preview_id: str, files: dict[str, bytes], manifest: dict) -> str:
-    root = newsroom / "previews" / preview_id
-    for name, content in files.items():
-        target = root / _relative(name, "preview file")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            if target.is_symlink() or target.read_bytes() != content:
-                raise PublicationError("immutable preview file collision")
-        else:
-            target.write_bytes(content)
-    return write_immutable_json(newsroom, f"previews/{preview_id}.json", manifest)
+    try:
+        for name, content in files.items():
+            _relative(name, "preview file")
+            write_immutable_artifact(newsroom, f"previews/{preview_id}/{name}", content)
+        return write_immutable_json(newsroom, f"previews/{preview_id}.json", manifest)
+    except RecordConflict as exc:
+        raise PublicationError(f"immutable preview file collision: {exc}") from None
 
 
 def prepare_preview(config) -> dict:
@@ -539,6 +536,10 @@ def _assessed_preview(newsroom: Path, selection: dict, public_base_url: str) -> 
     preview_pair = {"ref": reference, "sha256": manifest["sha256"]}
     if not isinstance(current_dossier.get("challenge"), dict) or current_dossier["challenge"].get("preview") != preview_pair:
         raise PublicationError("approved dossier does not preserve the assessed preview")
+    try:
+        verified_reader_assessment(newsroom, current_dossier["challenge"])
+    except EditorialValidationError as exc:
+        raise PublicationError(f"approved article's reader assessment is invalid: {exc}") from exc
     challenged_dossier = manifest["dossier"]
     if (current_dossier["challenge"].get("article_ref") != selection["article_ref"]
             or current_dossier["challenge"].get("dossier_ref") != challenged_dossier["ref"]

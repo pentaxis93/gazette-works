@@ -375,6 +375,43 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
         dossier_path.write_bytes(approved_bytes)
         prepare_publication(self.config())
 
+    def reader_assessment(self) -> Path:
+        dossier = json.loads((self.newsroom / self.record()["dossier_ref"]).read_text())
+        return self.newsroom / dossier["challenge"]["reader_assessment"]["ref"]
+
+    def test_edit_requires_the_challengers_unchanged_reader_assessment(self):
+        self.to_disposing(self.v2_report())
+        path = self.reader_assessment()
+        original = path.read_bytes()
+        edit = self.edit()
+        altered = json.loads(original)
+        altered["opening_understanding"] = "A different first reading."
+        for name, change in (("deleted", path.unlink), ("altered", lambda: path.write_text(json.dumps(altered)))):
+            with self.subTest(assessment=name):
+                change()
+                with self.assertRaisesRegex(EditorialValidationError, "reader assessment"):
+                    self.expected("edit")
+                with self.assertRaisesRegex(EditorialValidationError, "reader assessment"):
+                    self.apply("edit", edit)
+                path.write_bytes(original)
+        self.assertIn("reader_assessment", edit["expected_inputs"])
+        self.assertEqual(self.apply("edit", edit)["editorial_outcome"]["kind"], "approved")
+
+    def test_publication_revalidates_the_reader_assessment(self):
+        self.preview_to_approval()
+        path = self.reader_assessment()
+        original = path.read_bytes()
+        prepare_publication(self.config())
+        altered = json.loads(original)
+        altered["preview"] = {"ref": "previews/other.json", "sha256": "0" * 64}
+        for name, change in (("deleted", path.unlink), ("altered", lambda: path.write_text(json.dumps(altered)))):
+            with self.subTest(assessment=name):
+                change()
+                with self.assertRaisesRegex(PublicationError, "reader assessment"):
+                    prepare_publication(self.config())
+                path.write_bytes(original)
+        prepare_publication(self.config())
+
     def test_investigation_findings_can_reference_sources_retained_by_that_investigation(self):
         self.apply("select", self.selection())
         reference = SOURCE

@@ -56,26 +56,62 @@ def _relative_artifact(reference: str) -> Path:
     return path
 
 
+def _fsync_directory(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def write_immutable_artifact(newsroom: Path, reference: str, payload: bytes) -> str:
-    """Create an artifact once, or prove a repeat supplies its original bytes."""
+    """Create an artifact once, durably and atomically, or prove a repeat supplies its bytes.
+
+    This is Gazette's one writer of immutable newsroom artifacts.  The bytes are
+    written and synced in a temporary sibling, then published under the final
+    name with an exclusive hard link, so the final name is either absent or
+    complete even if the process stops mid-write.  The containing directory, and
+    the parent of any directory this call creates, are synced before returning.
+    Identical existing bytes are success; different bytes are a collision.
+    """
     newsroom = Path(newsroom)
     relative = _relative_artifact(reference)
     target = newsroom / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists():
-        if not target.is_file() or target.read_bytes() != payload:
+    created = []
+    current = newsroom
+    for part in relative.parts[:-1]:
+        current = current / part
+        if current.is_symlink():
+            raise RecordConflict(f"immutable artifact path {reference} traverses a symlink")
+        if not current.exists():
+            current.mkdir()
+            created.append(current)
+
+    def existing_matches() -> bool:
+        if target.is_symlink() or not target.is_file():
+            return False
+        return target.read_bytes() == payload
+
+    if target.exists() or target.is_symlink():
+        if not existing_matches():
             raise RecordConflict(f"immutable artifact collision at {reference}")
         return reference
+    fd, temporary = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
     try:
-        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        if not target.is_file() or target.read_bytes() != payload:
-            raise RecordConflict(f"immutable artifact collision at {reference}")
-        return reference
-    with os.fdopen(descriptor, "wb") as handle:
-        handle.write(payload)
-        handle.flush()
-        os.fsync(handle.fileno())
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            if not existing_matches():
+                raise RecordConflict(f"immutable artifact collision at {reference}") from None
+    finally:
+        os.unlink(temporary)
+    _fsync_directory(target.parent)
+    for directory in reversed(created):
+        _fsync_directory(directory.parent)
     return reference
 
 

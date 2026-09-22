@@ -180,22 +180,45 @@ def launch_facts(snapshot: Snapshot, stage: str) -> dict:
             "catalog": snapshot.catalog_facts()}
 
 
-def launch_provenance_problem(newsroom: Path, stage: str, launch: dict | None) -> str | None:
-    """Explain why saved launch facts do not match their retained catalog snapshot, or None.
+def launch_provenance_problem(newsroom: Path, invocation: dict, assignment: str, launch: dict | None) -> str | None:
+    """Explain why an invocation's saved launch facts are not its own consistent facts, or None.
 
-    Recovery uses only these saved facts; it never re-reads the configured catalog.
+    Recovery uses only these saved facts, the saved assignment and the retained
+    catalog snapshot; it never reads the configured catalog or configuration.
+    This is an integrity check of Gazette's own records, not a security boundary
+    against an unrestricted agent.
     """
+    from .agents import PROMPT, build_argv
+
+    newsroom = Path(newsroom)
+    stage = invocation.get("stage")
     if launch is None:
         return "the invocation has no saved launch facts"
     if launch.get("schema_version") != LAUNCH_FACTS_VERSION or launch.get("stage") != stage:
         return "the invocation's launch facts are not current launch facts for this stage"
+    if stage not in STAGE_KEYS or launch.get("stage_key") != STAGE_KEYS[stage]:
+        return "the invocation's saved stage_key does not match its stage"
+    if launch.get("invocation_dir") != invocation.get("dir"):
+        return "the invocation's launch facts name a different invocation directory"
+    if launch.get("editorial_contract") != 4:
+        return "the invocation's launch facts name a different editorial contract"
+    try:
+        assignment_bytes = (newsroom / assignment).read_bytes()
+    except OSError:
+        return f"the invocation's assignment {assignment} is missing"
+    if launch.get("assignment") != {"ref": assignment, "sha256": hashlib.sha256(assignment_bytes).hexdigest()}:
+        return "the invocation's launch facts do not match its saved assignment"
+    if launch.get("cwd") != str(newsroom) or launch.get("stdin") != PROMPT:
+        return "the invocation's saved working directory or stdin is not its newsroom prompt"
     catalog = launch.get("catalog")
-    if not isinstance(catalog, dict):
-        return "the invocation's launch facts name no catalog snapshot"
-    digest = catalog.get("sha256")
-    if not isinstance(digest, str) or catalog.get("snapshot_ref") != f"catalogs/{digest}.toml":
-        return "the invocation's catalog snapshot reference is malformed"
-    snapshot = Path(newsroom) / catalog["snapshot_ref"]
+    if not isinstance(catalog, dict) or set(catalog) != {"configured_path", "format_version", "sha256", "snapshot_ref"}:
+        return "the invocation's launch facts do not describe a catalog snapshot"
+    digest = catalog["sha256"]
+    if (not isinstance(catalog["configured_path"], str) or not Path(catalog["configured_path"]).is_absolute()
+            or catalog["format_version"] != CATALOG_FORMAT or not isinstance(digest, str)
+            or catalog["snapshot_ref"] != f"catalogs/{digest}.toml"):
+        return "the invocation's catalog snapshot facts are malformed"
+    snapshot = newsroom / catalog["snapshot_ref"]
     try:
         data = snapshot.read_bytes()
     except OSError:
@@ -210,6 +233,13 @@ def launch_provenance_problem(newsroom: Path, stage: str, launch: dict | None) -
         return "the invocation's saved harness or model does not match its catalog snapshot"
     fixed = tier.effort is not None
     if (launch.get("effort_source") != ("catalog" if fixed else "agents-default")
-            or (fixed and launch.get("effort") != tier.effort)):
+            or (fixed and launch.get("effort") != tier.effort) or launch.get("effort") not in AGENT_EFFORTS):
         return "the invocation's saved effort does not match its catalog snapshot"
+    argv = launch.get("argv")
+    settings = Resolution(STAGE_KEYS[stage], tier.name, tier.harness, tier.model, launch["effort"],
+                          launch["effort_source"])
+    expected = build_argv(settings, newsroom / invocation["dir"])
+    if (not isinstance(argv, list) or not argv or not isinstance(argv[0], str)
+            or Path(argv[0]).name != expected[0] or argv[1:] != expected[1:]):
+        return "the invocation's saved argv does not match its saved harness, model and effort"
     return None

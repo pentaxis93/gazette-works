@@ -18,7 +18,8 @@ import uuid
 
 from .editorial import EDITORIAL_CONTRACT, EditorialValidationError, expected_inputs
 from .records import (RecordConflict, admission_reason, read_record, replace_record, sha256_bytes,
-                      transition_to_cycle, validate_cycle_id, write_immutable_json)
+                      transition_to_cycle, validate_cycle_id, write_immutable_artifact,
+                      write_immutable_json)
 
 
 STAGES = {"observed": "select", "investigating": "investigate", "writing": "write",
@@ -185,23 +186,16 @@ def assignment_ref(revision: int, stage: str) -> str:
 def _assignment_file(newsroom: Path, record: dict, stage: str, inputs: dict) -> str:
     """Save a concrete stage brief that the outcome check can later cross-check."""
     relative = assignment_ref(record["revision"], stage)
-    target = newsroom / relative
-    target.parent.mkdir(exist_ok=True)
     document = {"schema_version": 1, "stage": stage, "editorial_contract": record.get("editorial_contract"),
                 "cycle_id": record.get("active_cycle"),
                 "story_id": record.get("active_story"), "record_revision": record["revision"],
                 "expected_inputs": inputs, "references": _input_references(record, stage),
                 "return_condition": _RETURN[stage], "blocked_return": _BLOCKED_RETURN}
     payload = (json.dumps(document, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    if target.exists():
-        if target.read_bytes() != payload:
-            raise CycleError(f"saved assignment {relative} does not match its record basis")
-    else:
-        with target.open("xb") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-    return relative
+    try:
+        return write_immutable_artifact(newsroom, relative, payload)
+    except RecordConflict:
+        raise CycleError(f"saved assignment {relative} does not match its record basis") from None
 
 
 def prepare_stage(newsroom: Path, record: dict, stage: str) -> dict:
@@ -384,7 +378,8 @@ def _settle_invocation(newsroom: Path, record: dict, *, failure: str | None = No
                   else "abandoned invocation: the coordinator stopped and no outcome.json was saved")
         return _block_invocation(newsroom, record, reason)
     stage = invocation["stage"]
-    problem = launch_provenance_problem(newsroom, stage, agents.read_json(directory / agents.LAUNCH))
+    problem = launch_provenance_problem(newsroom, invocation, assignment_ref(invocation["revision"], stage),
+                                        agents.read_json(directory / agents.LAUNCH))
     if problem:
         return _block_invocation(newsroom, record, f"launch provenance: {problem}; its outcome was not considered")
     try:
@@ -422,7 +417,6 @@ def execute_stage(config, record: dict, stage: str, *, snapshot=None, env: dict[
     saved with the launch before the harness is released.
     """
     from . import agents
-    from .records import write_immutable_artifact
     from .routing import launch_facts, load_snapshot
 
     newsroom = Path(config.newsroom)
@@ -454,7 +448,8 @@ def execute_stage(config, record: dict, stage: str, *, snapshot=None, env: dict[
     return _settle_invocation(newsroom, record)
 
 
-def _load_launch_snapshot(config):
+def load_launch_snapshot(config):
+    """Read and resolve the configured catalog once and verify its harness executables."""
     from .routing import load_snapshot, verify_executables
 
     snapshot = load_snapshot(config.agents)
@@ -475,21 +470,26 @@ def _launch_snapshot(config, record: dict, cycle_id: str, loaded=None):
     if conflict:
         raise CycleError(f"newsroom file {conflict} was installed by a different Gazette release; "
                          "continue into a fresh newsroom with `gazette cycle --continue-from`")
-    return loaded if loaded is not None else _load_launch_snapshot(config)
+    return loaded if loaded is not None else load_launch_snapshot(config)
 
 
-def run_editorial_cycle(config, cycle_id: str) -> int:
-    """Run the serial commission after observation has selected its record basis."""
+def run_editorial_cycle(config, cycle_id: str, *, snapshot=None) -> int:
+    """Run the serial commission after observation has selected its record basis.
+
+    ``snapshot`` is a catalog snapshot this command already read before creating
+    or importing the newsroom; otherwise the catalog is read once, after recovery.
+    """
     cycle_id = validate_cycle_id(cycle_id)
     from .records import create_newsroom, newsroom_lock
     from .observe import verify_seed
 
     configured = getattr(config, "agents", None) is not None
-    loaded = None
+    loaded = snapshot
     if not config.newsroom.exists():
         # A new newsroom has nothing to recover, so its catalog is checked
         # before anything is created.
-        loaded = _load_launch_snapshot(config) if configured else None
+        if configured and loaded is None:
+            loaded = load_launch_snapshot(config)
         verify_seed(config)
         create_newsroom(config.newsroom)
     agentless_status = None

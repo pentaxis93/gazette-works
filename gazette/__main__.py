@@ -4,17 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 
 from .config import ConfigError, load_config, verify_operational_config
 from .observe import ObservationError
 from .records import LockBusy, RecordConflict, read_record, validate_cycle_id
-from .cycle import CycleError, run_editorial_cycle
+from .cycle import CycleError, load_launch_snapshot, run_editorial_cycle
 from .continuation import ContinuationError, continue_newsroom
 from .publish import PublicationError, prepare_preview
-from .routing import load_snapshot, verify_executables
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -57,12 +55,15 @@ def _cycle(config, cycle: str | None, continue_from: str | None = None) -> int:
         raise ValueError("cycle requires --cycle ID")
     validate_cycle_id(cycle)
     verify_operational_config(config)
+    snapshot = None
     if continue_from:
-        if config.agents is not None:
-            # Refuse a configuration that cannot launch before importing anything.
-            verify_executables(load_snapshot(config.agents), os.environ.get("PATH"))
+        if config.agents is not None and not Path(config.newsroom).exists():
+            # A fresh import has nothing to recover: refuse a configuration that
+            # cannot launch before importing, and launch from this same snapshot.
+            # An existing destination recovers first, before any catalog read.
+            snapshot = load_launch_snapshot(config)
         continue_newsroom(config, Path(continue_from), cycle)
-    status = run_editorial_cycle(config, cycle)
+    status = run_editorial_cycle(config, cycle, snapshot=snapshot)
     record = read_record(config.newsroom)
     print(json.dumps({"cycle": cycle, "stage": record.get("stage"),
                       "editorial_outcome": record.get("editorial_outcome")}, sort_keys=True))
