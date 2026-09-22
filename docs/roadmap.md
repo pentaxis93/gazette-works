@@ -1188,7 +1188,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
-| GAZ-6 | Gazette completes its finite editorial cycle through agents it launches directly, with WeForge Run removed from the host. | Method WM-19 reference design and plan; GAZ-1–GAZ-4 editorial, evidence and publication contracts. | Selected 2026-09-22 as Gazette's part of the coordinated WM-19 release; implementation in progress on branch `gaz-6`. See GAZ-6 below. |
+| GAZ-6 | Gazette completes its finite editorial cycle through agents it launches directly, with WeForge Run removed from the host. | Method WM-19 reference design and plan; GAZ-1–GAZ-4 editorial, evidence and publication contracts. | Implemented on branch `gaz-6`; 148 tests and local fake-harness approved, mutation and adverse trials pass; independent review repairs applied, under re-review. Not integrated; the live cycle belongs to the WM-19 cutover. See GAZ-6 below. |
 | GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383`; the seed HTTPS readback and exact tree are verified. Full integrated suite: 130 passing tests. No live cycle selected. See the demonstration and delivery records. |
 | GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `0053e8624ed66b88fa04996b0755b06454df9c38` through merged patch `247ad5f79f62b9776c57ea5281f7dca3d571bb63`. Independent convergence review found no findings; the exact integrated commit passes 138 tests. The established seed advertises and serves the exact head and tree over HTTPS. No live trial was created. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
@@ -1224,8 +1224,44 @@ text in code, is authored only on the astra (`gpt-6-astra`) route.
 change beyond the execution boundary. A live trial belongs to the joint WM-19
 cutover, not this implementation.
 
-**Next action:** implement per Method WM-19 plan Task 4, with practice and entry
-text on the astra route; then independent review and integration.
+**Implementation, 2026-09-22.** Implemented on branch `gaz-6`:
+- `gazette/agents.py` launches Codex or Claude with bypass flags, the prompt on
+  stdin and a pid/FIFO/start-token handshake, and terminates the process group on
+  SIGTERM and SIGINT.
+- `gazette/outcome.py` provides a write-free `check` and a `reader-assessment`
+  helper.
+- `gazette/cycle.py` is the only record writer. It records each invocation,
+  validates the saved outcome after the whole process group exits, applies it
+  once, and blocks with `agent_failure` otherwise.
+- Liveness-first recovery runs at admission.
+- `run.py`, `return_bridge.py` and `[run]` are gone, replaced by `[agent]`.
+
+The code was implemented by a Claude `claude-opus-5[1m]` worker (commits `88cb73f`,
+`741abfc`, `eba912c` and `2c29372`). The agent-facing return instruction and the
+challenge practice's helper command were authored on the astra route (`0db3989`).
+Local fake-harness trials passed:
+- an approved four-stage cycle, published through the real publish script to a
+  local HTTPS target with digest-equal readback;
+- a refusal for each of the four artifacts when mutated before release;
+- an adverse cycle whose unsupported claim was held without publication.
+
+Independent review (Codex `gpt-5.6-sol`, `general`/high, `0053e86..0db3989`)
+required three code repairs:
+- malformed outcome shapes crashed validation;
+- recovery was skipped without `[agent]`;
+- a surviving process group was treated as exited.
+
+It also flagged this stale record. The code repairs are in `c69c9a1`; 148 tests
+pass.
+
+Limits: no real Codex or Claude agent has run a Gazette stage yet. Existing
+newsrooms carry an older runtime copy, so the live cycle continues into a fresh
+newsroom with `--continue-from`. An unrestricted agent could rewrite the record;
+the coordinator detects that but it is not a security boundary.
+
+**Next action:** independent review of the repair, integration on Radicle `main`
+(which also merges GAZ-4 record patch `0acba4f`), then the live cycle in Method's
+WM-19 cutover.
 
 ## GAZ-3: contextual and visual explainers
 
