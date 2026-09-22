@@ -44,6 +44,20 @@ class ImmutableWriterTests(unittest.TestCase):
         with self.assertRaisesRegex(RecordConflict, "symlink"):
             write_immutable_artifact(self.root, "linked/b.json", b"{}\n")
 
+    def test_replay_of_an_unsynced_artifact_syncs_its_directories(self):
+        from gazette import records
+
+        # Stop after the complete file is linked but before any directory is synced.
+        with patch.object(records, "_fsync_directory", side_effect=OSError("stopped before sync")):
+            with self.assertRaises(OSError):
+                records.write_immutable_artifact(self.root, "stories/s/revisions/1.json", b"{}\n")
+        self.assertEqual((self.root / "stories/s/revisions/1.json").read_bytes(), b"{}\n")
+        synced = []
+        with patch.object(records, "_fsync_directory", side_effect=synced.append):
+            records.write_immutable_artifact(self.root, "stories/s/revisions/1.json", b"{}\n")
+        self.assertEqual(synced, [self.root / "stories/s/revisions", self.root / "stories/s",
+                                  self.root / "stories", self.root])
+
 
 class ValidateFirstTests(ContractFourNewsroom, unittest.TestCase):
     def assert_nothing_written(self, stage: str, outcome: dict, message: str):

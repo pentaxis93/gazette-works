@@ -70,14 +70,15 @@ def write_immutable_artifact(newsroom: Path, reference: str, payload: bytes) -> 
     This is Gazette's one writer of immutable newsroom artifacts.  The bytes are
     written and synced in a temporary sibling, then published under the final
     name with an exclusive hard link, so the final name is either absent or
-    complete even if the process stops mid-write.  The containing directory, and
-    the parent of any directory this call creates, are synced before returning.
+    complete even if the process stops mid-write.  Every directory from the
+    artifact's parent up to the newsroom is synced before returning, including
+    when a replay finds identical bytes left by an interrupted earlier attempt,
+    so a root record written afterwards never names an entry that is not durable.
     Identical existing bytes are success; different bytes are a collision.
     """
     newsroom = Path(newsroom)
     relative = _relative_artifact(reference)
     target = newsroom / relative
-    created = []
     current = newsroom
     for part in relative.parts[:-1]:
         current = current / part
@@ -85,7 +86,14 @@ def write_immutable_artifact(newsroom: Path, reference: str, payload: bytes) -> 
             raise RecordConflict(f"immutable artifact path {reference} traverses a symlink")
         if not current.exists():
             current.mkdir()
-            created.append(current)
+
+    def sync_directories() -> None:
+        directory = target.parent
+        while True:
+            _fsync_directory(directory)
+            if directory == newsroom:
+                return
+            directory = directory.parent
 
     def existing_matches() -> bool:
         if target.is_symlink() or not target.is_file():
@@ -95,6 +103,7 @@ def write_immutable_artifact(newsroom: Path, reference: str, payload: bytes) -> 
     if target.exists() or target.is_symlink():
         if not existing_matches():
             raise RecordConflict(f"immutable artifact collision at {reference}")
+        sync_directories()
         return reference
     fd, temporary = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
     try:
@@ -109,9 +118,7 @@ def write_immutable_artifact(newsroom: Path, reference: str, payload: bytes) -> 
                 raise RecordConflict(f"immutable artifact collision at {reference}") from None
     finally:
         os.unlink(temporary)
-    _fsync_directory(target.parent)
-    for directory in reversed(created):
-        _fsync_directory(directory.parent)
+    sync_directories()
     return reference
 
 
