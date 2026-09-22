@@ -847,6 +847,15 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
                         self.cycle(config=config)
                 self.assertEqual(_fingerprint(self.newsroom), before)
 
+    def test_preview_refuses_a_legacy_challenging_draft_without_writing(self):
+        from gazette.publish import PublicationError, prepare_preview
+
+        self.legacy(3, "challenging", article_ref="stories/old/articles/draft.json")
+        before = _fingerprint(self.newsroom)
+        with self.assertRaisesRegex(PublicationError, "contract-4"):
+            prepare_preview(self.config())
+        self.assertEqual(_fingerprint(self.newsroom), before)
+
     def test_settled_legacy_approval_still_delivers(self):
         self.legacy(3, "settled", editorial_outcome={"kind": "approved"})
         with patch("gazette.cycle._deliver_settled_approval", return_value=0) as deliver, \

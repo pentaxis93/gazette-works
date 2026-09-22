@@ -484,6 +484,9 @@ def prepare_preview(config) -> dict:
     publication = _publication_config(config)
     newsroom = Path(config.newsroom)
     try:
+        if read_record(newsroom).get("editorial_contract") != 4:
+            raise PublicationError("a preview can be prepared only for a contract-4 commission; finish an "
+                                   "earlier commission with the Gazette release that started it")
         selection = _article_selection(newsroom, approved=False)
     except RecordConflict as exc:
         raise PublicationError(f"draft selection cannot be read: {exc}") from exc
