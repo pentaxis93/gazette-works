@@ -68,9 +68,13 @@ must assign all five keys: `commission`, `investigate`, `write`, `challenge` and
 The stage and practice file for commissioning remain named `select`; `commission`
 is its configuration key.
 
-Babbie installs the shared catalog at `~/.config/weforge/agent-types.toml` from
-Method's `config/agent-types.toml`. Set `agents.catalog` to the expanded absolute
-path in the runtime's profile; TOML paths do not expand `~`. Catalog format 1 has
+Babbie installs the shared catalog from Method's `config/agent-types.toml`. Inside
+the Orca controller, set `agents.catalog` to
+`/var/lib/orca/.config/weforge/agent-types.toml`, as in the example configuration.
+Its host-side placement is
+`/var/mnt/stores/orca/controller-profile/.config/weforge/agent-types.toml`.
+Gazette requires an absolute path visible to its runtime; TOML paths do not expand
+`~`. Catalog format 1 has
 `tiers` entries mapping type names to a description, harness, model and optional
 fixed effort. A type's fixed effort overrides `[agents].effort`. Gazette validates
 all five assignments and their harness executables before admitting new work;

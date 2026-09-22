@@ -16,7 +16,7 @@ preparation, startup and public-profile export. The node's only persistent mount
 is `/var/mnt/stores/gazette/radicle`. Its alias is `Gazette`, and its DID is
 `did:key:z6MkwJbwfkGRArQzVQEVdfYdAGRc7fg3DYqPMuSb76hTxux9`.
 
-The reporting operator can verify that identity using
+The reporting runtime can verify that identity using
 `/var/home/core/src/.gazette-radicle-public`, which contains only `config.json`
 and `keys/radicle.pub`. It has no signing key or node-control authority.
 Future publication-repository authorship must use Gazette's own node; that capability
@@ -26,7 +26,7 @@ WeForge Ops owns the public VPS account, Caddy declaration, SELinux rules and
 `/usr/local/libexec/weforge-seed/gazette-publish`. Follow its `host/gazette/`
 runbook and `host/radicle/install-tooling`; do not edit the generated live
 configuration. DNS points `gazette.weforge.build` to `162.19.220.109`.
-The operator's `gazette-publication` SSH alias uses a dedicated restricted key.
+The reporting runtime's `gazette-publication` SSH alias uses a dedicated restricted key.
 It can inspect or conditionally activate releases under `/var/www/gazette`.
 It cannot run arbitrary commands or forward connections.
 
@@ -44,9 +44,13 @@ target state before another activation.
 ## Run and retain a trial
 
 Copy [the example configuration](../config/gazette.example.toml) to an absolute
-configuration path. Supply the full `did:key:…` value. Under `[agents]`, name the
-expanded absolute path to the shared catalog installed by Babbie at
-`~/.config/weforge/agent-types.toml` from Method's `config/agent-types.toml`.
+configuration path. Supply the full `did:key:…` value. Under `[agents]`, set
+`catalog` to `/var/lib/orca/.config/weforge/agent-types.toml` inside the Orca
+controller. Babbie installs it from Method's `config/agent-types.toml`; its
+host-side placement is
+`/var/mnt/stores/orca/controller-profile/.config/weforge/agent-types.toml`.
+Gazette requires an absolute path visible to its runtime; TOML paths do not expand
+`~`.
 Assign every `[agents.stages]` key: `commission`, `investigate`, `write`,
 `challenge` and `edit`. Commissioning keeps the internal stage/file name `select`.
 The example uses `advanced` for commissioning and writing, `general` for the rest.
