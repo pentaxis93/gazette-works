@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import zlib
 
 from .records import RecordConflict, replace_record, write_immutable_artifact
+from .render import RENDERER, RenderError, digests, render_files
 
 
 class EditorialValidationError(ValueError):
@@ -26,9 +27,11 @@ class EditorialValidationError(ValueError):
 
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
-# Editorial contract 4 separates investigation from writing.  Records of earlier
-# contracts remain readable history; this release does not apply their stages.
-EDITORIAL_CONTRACT = 4
+# Editorial contract 4 separated investigation from writing; contract 5 requires
+# the writer to read its own rendered page before returning an article.  Records
+# of earlier contracts remain readable history; this release does not apply
+# their stages.
+EDITORIAL_CONTRACT = 5
 _STAGE_BEFORE = {"select": "observed", "investigate": "investigating", "write": "writing",
                  "challenge": "challenging", "edit": "disposing"}
 _OUTCOME_FIELDS = {
@@ -49,8 +52,8 @@ _INVESTIGATE_FIELDS = {
 # Writing returns exactly one closed variant.  None of them accepts new evidence.
 _WRITE_COMMON = {"schema_version", "expected_inputs", "kind", "evidence"}
 _WRITE_VARIANTS = {
-    "article": ({"article"}, {"assets"}),
-    "narrowed_article": ({"article", "narrowing"}, {"assets"}),
+    "article": ({"article", "reader_pass"}, {"assets"}),
+    "narrowed_article": ({"article", "narrowing", "reader_pass"}, {"assets"}),
     "investigation_request": ({"request"}, set()),
     "unresolved": ({"reason", "gap_ids", "revisit_condition"}, set()),
 }
@@ -352,7 +355,7 @@ def _source_provenance(newsroom: Path, reference: Any, where: str) -> tuple[str,
 
 
 class _ArticleRules:
-    """Contract-4 writing: cite only admitted source descriptors, show only supplied assets."""
+    """Writing: cite only admitted source descriptors, show only supplied assets."""
 
     def __init__(self, admitted_sources: set[str], assets: dict[str, bytes]):
         self.admitted_sources = admitted_sources
@@ -511,7 +514,11 @@ def _article_document(newsroom: Path, supplied: Any, story_id: str, rules: _Arti
 
 def resolve_article_citations(newsroom: Path, article_ref: str) -> list[dict]:
     """Resolve an article's typed citations to immutable public-source provenance."""
-    article = _read_json(Path(newsroom), article_ref, "article")
+    return article_citations(newsroom, _read_json(Path(newsroom), article_ref, "article"))
+
+
+def article_citations(newsroom: Path, article: dict) -> list[dict]:
+    """Resolve the typed citations of an article document, saved or not, in rendering order."""
     citations = []
     if article.get("schema_version") == 2:
         parts=[]
@@ -827,7 +834,7 @@ def verified_reader_assessment(newsroom: Path, challenge: Any) -> dict:
 
 
 def _next_dossier(pending: _Pending, record: dict, prior: dict, **changes: Any) -> str:
-    """Write the next contract-4 dossier revision, preserving its commission and evidence."""
+    """Write the next dossier revision, preserving its commission and evidence."""
     document = {key: prior[key] for key in _DOSSIER_CARRIED}
     document.update({
         "schema_version": 2, "story_id": prior["story_id"], "revision": prior["revision"] + 1,
@@ -855,7 +862,7 @@ def preview_manifest(newsroom: Path, reference: Any) -> dict:
         pair = _fields(value[name], f"preview manifest.{name}", {"ref", "sha256"})
         if pair != _digest_ref(newsroom, pair["ref"]):
             raise EditorialValidationError(f"preview manifest {name} digest mismatch")
-    if value["renderer"] != "gazette.publish/1":
+    if value["renderer"] != RENDERER:
         raise EditorialValidationError("preview manifest has an unknown renderer")
     _public_url(value["base_url"], "preview manifest.base_url")
     files = _object(value["files"], "preview manifest.files")
@@ -885,7 +892,8 @@ def associate_preview(newsroom: Path, record: dict, reference: str) -> dict:
     if record.get("stage") != "challenging":
         raise EditorialValidationError("a preview may be prepared only for a challenging draft")
     if record.get("editorial_contract") != EDITORIAL_CONTRACT:
-        raise EditorialValidationError("a preview may be associated only with a contract-4 commission")
+        raise EditorialValidationError(f"a preview may be associated only with a contract-{EDITORIAL_CONTRACT} "
+                                       "commission")
     if manifest["article"] != _digest_ref(newsroom, record.get("article_ref")):
         raise EditorialValidationError("preview manifest does not name the current draft article")
     if manifest["dossier"] != _digest_ref(newsroom, record.get("dossier_ref")):
@@ -900,14 +908,14 @@ def _previous_dossier(newsroom: Path, record: dict) -> dict:
         raise EditorialValidationError("the commission has no saved story dossier")
     dossier = _read_json(newsroom, reference, "saved dossier")
     if dossier.get("schema_version") != 2:
-        raise EditorialValidationError("the saved dossier is not a contract-4 dossier")
+        raise EditorialValidationError("the saved dossier is not a current story dossier")
     return dossier
 
 
 def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
     """Return the exact durable input digests a stage must echo on return.
 
-    Besides the root record and its named artifacts, a contract-4 stage binds
+    Besides the root record and its named artifacts, a current-contract stage binds
     its original commission, any pending investigation request and a digest of
     the dossier's retained-evidence inventory.  Computing it verifies every
     retained evidence byte, so altered evidence cannot advance a stage.
@@ -1219,7 +1227,7 @@ def _gap_ids(values: Any, where: str, gaps: dict[str, dict]) -> list[str]:
 
 
 def _written_article(newsroom: Path, prior: dict, outcome: dict, pending: _Pending,
-                     retained: set[str]) -> tuple[str, list[dict]]:
+                     retained: set[str]) -> tuple[str, dict, list[dict], dict[str, bytes]]:
     commission, story_id = prior["commission"], prior["story_id"]
     article = _object(outcome["article"], "article")
     for field in ("kind", "intended_reader"):
@@ -1237,7 +1245,114 @@ def _written_article(newsroom: Path, prior: dict, outcome: dict, pending: _Pendi
         if claim["material"] and any(not findings[item]["source_refs"] for item in claim["finding_ids"]):
             raise EditorialValidationError(f"material claim {claim['id']} names a finding without retained support")
     reference = f"stories/{story_id}/articles/{_sha256_bytes(_json_bytes(document))}.json"
-    return pending.json(reference, document), assets
+    return pending.json(reference, document), document, assets, data
+
+
+def _rendered(newsroom: Path, story_id: str, document: dict, figures: dict[str, bytes],
+              base_url: str) -> dict[str, bytes]:
+    try:
+        return render_files(document, story_id, article_citations(newsroom, document), figures, base_url)[0]
+    except RenderError as exc:
+        raise EditorialValidationError(f"the article cannot be rendered: {exc}") from None
+
+
+_PUBLIC_PATH_FIELDS = ({"claim", "claim_ids", "location", "public_path"},
+                       {"claim", "claim_ids", "location", "no_public_path"})
+
+
+def _reader_pass(newsroom: Path, pending: _Pending, story_id: str, article_ref: str, document: dict,
+                 figures: dict[str, bytes], findings: dict[str, dict], supplied: Any) -> str:
+    """Retain the writer's reading of its own rendered page, bound to that page's exact files.
+
+    The pass records judgment the validator cannot check.  What it can check is
+    that the recorded files are a render of this article, so the writer's
+    reading concerns the page readers receive rather than the article JSON, and
+    that every material observation claim has a public-path entry.  Material
+    limitations have no identifiers in the article, so their entries (with empty
+    claim_ids) remain the writer's editorial duty.
+    """
+    value = _fields(supplied, "reader_pass", _READER_FIELDS | {"public_paths", "render"})
+    render = _fields(value["render"], "reader_pass.render", {"base_url", "files"})
+    base_url = _public_url(render["base_url"], "reader_pass.render.base_url")
+    if render["files"] != digests(_rendered(newsroom, story_id, document, figures, base_url)):
+        raise EditorialValidationError(
+            "reader_pass.render does not match a render of the returned article; render the final "
+            "article, read that page and record its printed render")
+    claim_ids = {claim["id"] for claim in document["claims"]}
+    paths = []
+    for index, entry in enumerate(_list(value["public_paths"], "reader_pass.public_paths")):
+        where = f"reader_pass.public_paths[{index}]"
+        source = _object(entry, where)
+        shape = next((fields for fields in _PUBLIC_PATH_FIELDS if set(source) == fields), None)
+        if shape is None:
+            raise EditorialValidationError(
+                f"{where} must have claim, claim_ids, location and exactly one of public_path or no_public_path")
+        paths.append({key: _text(source[key], f"{where}.{key}") for key in sorted(shape - {"claim_ids"})})
+        paths[-1]["claim_ids"] = _ids(source["claim_ids"], f"{where}.claim_ids", claim_ids)
+    observed = [claim["id"] for claim in document["claims"] if claim["material"]
+                and any(findings[item]["kind"] == "observation" for item in claim["finding_ids"])]
+    uncovered = [item for item in observed if not any(item in entry["claim_ids"] for entry in paths)]
+    if uncovered:
+        raise EditorialValidationError("reader_pass.public_paths has no entry for material observation claim(s): "
+                                       + ", ".join(uncovered))
+    result = {"schema_version": 1, "article": {"ref": article_ref, "sha256": pending.digest(article_ref)},
+              "render": {"base_url": base_url, "files": render["files"]},
+              **{key: _text(value[key], f"reader_pass.{key}") for key in sorted(_READER_FIELDS)},
+              "public_paths": paths}
+    return pending.json(f"stories/{story_id}/reader-passes/{_sha256_bytes(_json_bytes(result))}.json", result)
+
+
+def render_candidate(newsroom: Path, record: dict, outcome: Any, base_url: str) -> dict[str, bytes]:
+    """Render the article of a candidate writing return exactly as its preview will be, writing nothing.
+
+    The article receives the same validation as acceptance; the reader pass is
+    not required, since the writer records it after reading this render.
+    """
+    newsroom = Path(newsroom)
+    if record.get("editorial_contract") != EDITORIAL_CONTRACT or record.get("stage") != "writing":
+        raise EditorialValidationError("only a current writing stage can render a candidate article")
+    returned = _object(outcome, "outcome")
+    if returned.get("kind") not in {"article", "narrowed_article"}:
+        raise EditorialValidationError("only an article or narrowed_article return has a page to render")
+    _object(returned.get("article"), "outcome.article")
+    prior = _previous_dossier(newsroom, record)
+    retained = {entry["ref"] for entry in prior["retained_evidence"]}
+    _reference, document, _assets, figures = _written_article(newsroom, prior, returned, _Pending(newsroom),
+                                                              retained)
+    return _rendered(newsroom, prior["story_id"], document, figures, _public_url(base_url, "render base URL"))
+
+
+def writer_render_problem(newsroom: Path, record: dict) -> str | None:
+    """Explain why the challenging preview is not the page the writer read, or None.
+
+    Rendering depends only on the article bytes, its cited source descriptors,
+    the stylesheet and the base URL, so any difference is a defect in that chain
+    rather than an expected variation.
+    """
+    newsroom = Path(newsroom)
+    try:
+        dossier = _previous_dossier(newsroom, record)
+        saved = (dossier.get("writing_result") or {}).get("reader_pass")
+        if not isinstance(saved, dict):
+            return "the writing return has no reader pass for this article"
+        if _digest_ref(newsroom, saved.get("ref")) != saved:
+            return "the writer's reader pass changed after writing was accepted"
+        reader_pass = _read_json(newsroom, saved["ref"], "reader pass")
+        if reader_pass.get("article") != _digest_ref(newsroom, record.get("article_ref")):
+            return "the writer's reader pass concerns a different article"
+        manifest = preview_manifest(newsroom, record.get("preview_ref"))
+    except EditorialValidationError as exc:
+        return str(exc)
+    render = reader_pass.get("render") or {}
+    if manifest["base_url"] != render.get("base_url"):
+        return (f"the preview was rendered for {manifest['base_url']}, but the writer read a render "
+                f"for {render.get('base_url')}")
+    if manifest["files"] != render.get("files"):
+        written = render.get("files") if isinstance(render.get("files"), dict) else {}
+        differing = sorted(name for name in set(manifest["files"]) | set(written)
+                           if manifest["files"].get(name) != written.get(name))
+        return "the preview's visible files differ from the page the writer read: " + ", ".join(differing)
+    return None
 
 
 def _write(newsroom: Path, record: dict, outcome: dict, pending: _Pending, return_ref: str) -> dict:
@@ -1251,9 +1366,14 @@ def _write(newsroom: Path, record: dict, outcome: dict, pending: _Pending, retur
     _retained_refs(outcome["evidence"], "outcome.evidence", retained)
     gaps = {gap["id"]: gap for gap in prior["gaps"]}
     result = {"kind": kind, "return_ref": return_ref, "reason": None, "narrowing": None, "gap_ids": [],
-              "assets": []}
+              "assets": [], "reader_pass": None}
     if kind in {"article", "narrowed_article"}:
-        article_ref, result["assets"] = _written_article(newsroom, prior, outcome, pending, retained)
+        article_ref, document, result["assets"], figures = _written_article(newsroom, prior, outcome, pending,
+                                                                            retained)
+        pass_ref = _reader_pass(newsroom, pending, prior["story_id"], article_ref, document, figures,
+                                {finding["id"]: finding for finding in prior["source_findings"]},
+                                outcome["reader_pass"])
+        result["reader_pass"] = {"ref": pass_ref, "sha256": pending.digest(pass_ref)}
         if kind == "narrowed_article":
             narrowing = _fields(outcome["narrowing"], "narrowing", {"scope", "reason", "gap_ids"})
             result["gap_ids"] = _gap_ids(narrowing["gap_ids"], "narrowing.gap_ids", gaps)
@@ -1527,7 +1647,7 @@ def save_reader_assessment(newsroom: Path, record: dict, supplied: Any) -> str:
     prove comprehension.
     """
     if record.get("stage") != "challenging" or record.get("editorial_contract") != EDITORIAL_CONTRACT:
-        raise EditorialValidationError("reader assessment belongs to a contract-4 challenge stage")
+        raise EditorialValidationError("reader assessment belongs to a current challenge stage")
     value = _fields(supplied, "reader_assessment", _READER_FIELDS)
     article = _read_json(newsroom, record["article_ref"], "article")
     document = {"schema_version": 1, "article": _digest_ref(newsroom, record["article_ref"]),

@@ -200,7 +200,9 @@ def launch_provenance_problem(newsroom: Path, invocation: dict, assignment: str,
         return "the invocation's saved stage_key does not match its stage"
     if launch.get("invocation_dir") != invocation.get("dir"):
         return "the invocation's launch facts name a different invocation directory"
-    if launch.get("editorial_contract") != 4:
+    from .editorial import EDITORIAL_CONTRACT
+
+    if launch.get("editorial_contract") != EDITORIAL_CONTRACT:
         return "the invocation's launch facts name a different editorial contract"
     try:
         assignment_bytes = (newsroom / assignment).read_bytes()

@@ -86,23 +86,60 @@ depends on consequence, not on whether the fact sounds technical.
 
 ## Read for understanding, then check the evidence
 
-Before returning the draft, perform both passes:
+Before returning `article` or `narrowed_article`, render the candidate and perform
+one reader pass on that page: read for understanding first, then check its claims
+against retained evidence. Article JSON alone cannot show what a citation marker
+appears to support or what the presentation makes intelligible.
 
-1. Reader pass, element by element: what new thing does the reader understand;
-   is it important enough to interrupt the narrative here; could it be more
-   concrete; does it advance the story? Repair equal-weight inventories and
-   repeated qualification chains without reducing the story to a summary.
-2. Evidence pass, material claim by material claim: what supports it; are its
+Write the candidate to the Invocation block's `outcome` path with `kind`, `article`
+and any `assets`; `reader_pass` is not needed yet. From the newsroom directory,
+run the supplied `render_command` with its actual paths:
+
+`PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.gazette-runtime python3 -m gazette.outcome render --assignment <assignment> --outcome <outcome> --output <invocation_dir>/render`
+
+The command validates the article as acceptance would and replaces any earlier
+render in that invocation directory with the article HTML, content-addressed
+stylesheet and every figure PNG. It changes no newsroom artifact or record.
+Exit 0 succeeds; for 2 (not strict JSON) or 3 (validation failure), correct the
+diagnostic and rerun; for 4 (stale stage), stop without changing the assignment or
+record. Open the rendered page and review it in this order:
+
+1. Read for understanding, element by element: what new thing does the reader
+   understand; is it important enough to interrupt the narrative here; could it
+   be more concrete; does it advance the story? Repair equal-weight inventories
+   and repeated qualification chains without reducing the story to a summary.
+   Answer the four reader questions in `reader_pass` below from this presentation.
+2. Check the evidence, material claim by material claim: what supports it; are its
    limits represented accurately; can the supporting evidence be inspected; did
    relocating detail remove necessary context or only verification mechanics?
    Check title, standfirst, headings, list items, comparison headers and cells,
    figure relationships, labels, quantities, captions and alternatives, uncertainty
    and disclosures together. A visual omission can mislead as much as a sentence.
+   Record in `public_paths` each material observation claim and material limitation,
+   its rendered location and the public path available there, or its absence.
+   Name the covered article claim IDs in each entry's `claim_ids`, without duplicates;
+   use an empty list for a limitation, which has no claim ID.
 
-Make the returned article embody consequential placement decisions and both
-passes. Do not add a review checklist field or change investigative findings.
-Complete these passes on the exact draft returned for challenge; they add no
-editorial invocation.
+Trace each marker to its numbered source and check what that source establishes
+using the retained bytes. A single superscript after a sentence carrying three
+claims does not establish all three merely because it resolves. Internal findings
+may support a claim without giving the reader a public path from that location.
+When a rendered citation cannot carry its claim, choose the honest route:
+
+- Rewrite the claim to what its citation supports.
+- State the limitation as a newsroom observation in the article's `uncertainty`
+  field, rather than attaching a citation that cannot carry it. Keep its retained
+  evidential basis and record the absence of a public path candidly.
+- Return an `investigation_request` to establish a citable public basis.
+
+Make the article embody consequential judgments from this reader pass. You may
+revise and render as often as useful within this invocation. After any article or
+asset revision, render again, read that final page and update the pass. Copy the
+`render` object from the command's printed JSON into `reader_pass.render`; do not
+construct its hashes yourself. Acceptance re-renders the returned article and
+refuses a pass whose files differ. The base URL must be the assignment's
+`render.base_url`, supplied by the coordinator from publication configuration.
+Record the pass only in the prescribed fields; do not change investigative findings.
 
 ## Choose elements that teach the answer
 
@@ -153,13 +190,17 @@ the supplied bytes; renaming another format does not make it PNG. Do not embed
 remote images, SVG, HTML or executable source-page content. A changed figure
 changes the article revision requiring review.
 
-Read the explanation at a narrow width and through its text alternatives.
-Labels, comparisons and qualifications must remain intelligible in both. Return
-the complete article and retained assets for the local preview prepared before
-challenge. That preview must use the publication renderer and cover the article
-HTML, stylesheet and every figure, with exact article/dossier associations and
-renderer/base-URL inputs. Missing assets or a failed render leave it unready;
-do not silently drop a figure, substitute prose or claim it was reviewed.
+During the reader pass, read the rendered explanation at a narrow width and
+through its text alternatives. Labels, comparisons and qualifications must remain
+intelligible in both. Return the complete article, assets and pass for the local
+preview prepared before challenge. The writer's command and that preview use the
+same publication renderer for the article HTML, stylesheet and every figure.
+The preview binds the exact article/dossier associations and renderer/base-URL
+inputs; its visible files must equal the writer's recorded render before challenge
+can launch. A mismatch blocks the commission with `blocker.kind: render_mismatch`
+and its reason; neither rendering substitutes for the other. Missing assets or a
+failed render leave it unready; do not silently drop a figure, substitute prose or
+claim it was reviewed.
 
 ## Choose the honest return
 
@@ -209,10 +250,47 @@ Add only the fields for the selected variant:
 
 | `kind` | Required additional fields | Optional fields |
 | --- | --- | --- |
-| `article` | `article` | `assets` |
-| `narrowed_article` | `article`, `narrowing: {scope, reason, gap_ids}` | `assets` |
+| `article` | `article`, `reader_pass` | `assets` |
+| `narrowed_article` | `article`, `narrowing: {scope, reason, gap_ids}`, `reader_pass` | `assets` |
 | `investigation_request` | `request: {reason, items}` | None |
 | `unresolved` | `reason`, `gap_ids`, `revisit_condition` | None |
+
+`reader_pass` has exactly six fields:
+
+- `render`: exactly `{base_url, files}`, copied from the render command's printed
+  `render` object. `files` maps each visible-file path to its sha256 digest.
+- `opening_understanding`: nonempty text explaining what the opening makes
+  intelligible to the intended reader, including the subject and question worth
+  understanding.
+- `whole_story_understanding`: nonempty text stating the central finding and
+  essential support learned from the complete rendered story, including its visuals.
+- `unanswered_questions`: nonempty text identifying confusion, missing context or
+  questions left open; distinguish consequential gaps from reasonable scope limits.
+- `detail_and_context`: nonempty text judging whether the sequence earns its
+  technical detail, how form helps or obstructs understanding, and what narrow-screen
+  reading and text alternatives convey. Name concrete elements and their effects.
+- `public_paths`: one entry per material observation claim and per material
+  limitation on the rendered page. Each entry is exactly
+  `{claim, claim_ids, location, public_path}` or
+  `{claim, claim_ids, location, no_public_path}`. `claim_ids` lists the IDs from
+  `article.claims` that the entry covers, without duplicates; use `[]` for a
+  material limitation, which has no claim ID. All other values are nonempty text.
+  Give the claim as it appears and its rendered element and marker (or say there
+  is no marker). Describe the public path a reader can follow from there, such as
+  the numbered source reached and what it establishes, or explicitly state that
+  no public path exists there. Acceptance requires every material observation
+  claim's ID to appear in some entry's `claim_ids`: these are claims with
+  `material: true` whose `finding_ids` name at least one dossier finding of kind
+  `observation`. Material limitations have no identifiers, so recording their
+  entries remains your editorial duty; the validator cannot check their coverage.
+
+The four understanding fields answer the same questions as challenge's independent
+first-reader assessment. They do not replace it. The coordinator saves the accepted
+pass at `stories/<story>/reader-passes/<sha256>.json`, binding the article reference
+and digest, render and responses. The dossier's `writing_result.reader_pass` names
+it as `{ref, sha256}`. Do not include `reader_pass` in an `investigation_request` or
+`unresolved` return: neither has a page to render, and the field is undefined for
+those variants (the coordinator records their saved pass reference as null).
 
 `scope`, `reason` and `revisit_condition` are nonempty text. Each `gap_ids` list
 must name at least one current dossier gap, without duplicates. For `unresolved`,

@@ -1,4 +1,4 @@
-"""A contract-4 newsroom and stage outcomes applied directly, without agents."""
+"""A current-contract newsroom and stage outcomes applied directly, without agents."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def source(source_id: str = "source-note", body: bytes = SOURCE_BYTES) -> dict:
 
 
 class ContractFourNewsroom:
-    """Mixin for unittest cases: an observed contract-4 cycle and outcome builders."""
+    """Mixin for unittest cases: an observed current-contract cycle and outcome builders."""
 
     def setUp(self):
         from gazette.records import create_newsroom, read_record, replace_record
@@ -39,7 +39,7 @@ class ContractFourNewsroom:
             {"schema_version": 1, "usable": True, "repositories": {}, "coverage_gaps": []}), encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": BASELINE,
-                       "selection_context_ref": BASELINE, "editorial_contract": 4})
+                       "selection_context_ref": BASELINE, "editorial_contract": 5})
         replace_record(self.newsroom, record, record["revision"])
 
     def tearDown(self):
@@ -154,6 +154,24 @@ class ContractFourNewsroom:
                 "disclosures": "Gazette conducted this reporting and any later review is internal Gazette review.",
                 "byline": "Gazette", "kind": "explainer", "intended_reader": READER} | changes
 
+    def reader_pass(self, outcome: dict, base_url: str = "https://gazette.example.invalid") -> dict:
+        """The writer's reading of the page its outcome renders to; a placeholder if it cannot render."""
+        from gazette.editorial import EditorialValidationError, render_candidate
+        from gazette.render import digests
+
+        try:
+            files = digests(render_candidate(self.newsroom, self.record(), outcome, base_url))
+        except EditorialValidationError:
+            files = {}
+        return {"render": {"base_url": base_url, "files": files},
+                "opening_understanding": "The opening names a bounded observation.",
+                "whole_story_understanding": "The page explains a retained interval and its limits.",
+                "unanswered_questions": "What later evidence would change the account?",
+                "detail_and_context": "Each paragraph carries one claim beside its marker.",
+                "public_paths": [{"claim": "The baseline records an observation interval.", "claim_ids": ["claim-1"],
+                                  "location": "First paragraph, marker [1].",
+                                  "public_path": "[1] https://example.invalid/source-note"}]}
+
     def writing(self, kind: str = "article", **changes) -> dict:
         result = {"schema_version": 1, "expected_inputs": self.expected("write"), "kind": kind,
                   "evidence": [BASELINE]}
@@ -171,7 +189,10 @@ class ContractFourNewsroom:
         if kind == "unresolved":
             result.update(reason="The essential participation count is unavailable.", gap_ids=["gap-1"],
                           revisit_condition="A public participation count becomes available.")
-        return result | changes
+        result |= changes
+        if kind in {"article", "narrowed_article"} and "reader_pass" not in changes:
+            result["reader_pass"] = self.reader_pass(result)
+        return result
 
     def to_writing(self, **investigation):
         self.apply("select", self.selection())

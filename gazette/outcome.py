@@ -6,6 +6,8 @@ memory, so an agent can correct a return before exiting.  The coordinator
 applies the same check before its single artifact-producing apply, which
 remains the only acceptance.  ``reader-assessment`` saves only the
 immutable reader assessment of the challenge stage, never the root record.
+``render`` writes the writer's candidate article page into its own invocation
+directory; nothing else in the newsroom, and no record, changes.
 
 Exit codes: 0 valid, 2 not strict JSON, 3 validation failure, 4 stale stage
 (the newsroom record no longer selects this assignment).
@@ -15,13 +17,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+import shutil
 import sys
 from typing import Any
 
 from .cycle import STAGES, assignment_ref
 from .editorial import (EditorialValidationError, _regular_ref, expected_inputs, preflight_stage_outcome,
-                        save_reader_assessment)
+                        render_candidate, save_reader_assessment)
+from .render import digests
 from .records import RecordConflict, read_record
 
 
@@ -136,6 +141,9 @@ def check_outcome(assignment_path: str | Path, outcome: dict) -> dict:
             preflight_stage_outcome(newsroom, record, stage, outcome)
         except EditorialValidationError as exc:
             raise OutcomeError(EXIT_INVALID, str(exc)) from None
+        if stage == "write" and outcome.get("kind") in {"article", "narrowed_article"}:
+            if outcome["reader_pass"]["render"]["base_url"] != _render_base_url(assignment):
+                raise OutcomeError(EXIT_INVALID, "reader_pass.render must use the assignment's render base URL")
         return assignment
     for where, value in _existing_refs(stage, outcome):
         try:
@@ -143,6 +151,50 @@ def check_outcome(assignment_path: str | Path, outcome: dict) -> dict:
         except EditorialValidationError as exc:
             raise OutcomeError(EXIT_INVALID, str(exc)) from None
     return assignment
+
+
+def _render_base_url(assignment: dict) -> str:
+    render = assignment.get("render")
+    if not isinstance(render, dict) or not isinstance(render.get("base_url"), str):
+        raise OutcomeError(EXIT_INVALID, "the write assignment names no render base URL")
+    return render["base_url"]
+
+
+def render_outcome(assignment_path: str | Path, outcome: dict, output: str | Path) -> dict:
+    """Render a candidate writing return's article into its invocation's render directory.
+
+    That directory is replaced on every render, so the files present are always
+    the latest page.  No other output is accepted, and no path component inside
+    the newsroom may be a symlink, so the replacement cannot reach other files.
+    """
+    newsroom, assignment, record = load_assignment(assignment_path)
+    if assignment["stage"] != "write":
+        raise OutcomeError(EXIT_STALE, "only the write assignment renders a candidate article")
+    base_url = _render_base_url(assignment)
+    invocation = record.get("invocation")
+    if not isinstance(invocation, dict) or invocation.get("revision") != record["revision"]:
+        raise OutcomeError(EXIT_STALE, "the newsroom record has no pending write invocation")
+    target = newsroom / invocation["dir"] / "render"
+    if Path(output).resolve() != target.resolve():
+        raise OutcomeError(EXIT_INVALID, f"the render output must be the write invocation's {target.relative_to(newsroom)}")
+    current = newsroom
+    for part in target.relative_to(newsroom).parts:
+        current /= part
+        if current.is_symlink():
+            raise OutcomeError(EXIT_INVALID, f"the render output path {current.relative_to(newsroom)} is a symlink")
+    if target.exists() and not target.is_dir():
+        raise OutcomeError(EXIT_INVALID, "the render output is not a directory")
+    try:
+        files = render_candidate(newsroom, record, outcome, base_url)
+    except EditorialValidationError as exc:
+        raise OutcomeError(EXIT_INVALID, str(exc)) from None
+    if target.exists():
+        shutil.rmtree(target)
+    for name, data in files.items():
+        path = target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return {"output": os.path.relpath(target, newsroom), "render": {"base_url": base_url, "files": digests(files)}}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -154,6 +206,10 @@ def _parser() -> argparse.ArgumentParser:
     reader = commands.add_parser("reader-assessment")
     reader.add_argument("--assignment", required=True)
     reader.add_argument("--assessment", required=True)
+    render = commands.add_parser("render")
+    render.add_argument("--assignment", required=True)
+    render.add_argument("--outcome", required=True)
+    render.add_argument("--output", required=True)
     return parser
 
 
@@ -163,6 +219,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             assignment = check_outcome(args.assignment, load_strict(args.outcome, "outcome"))
             print(json.dumps({"checked": assignment["stage"], "outcome": args.outcome}, sort_keys=True))
+        elif args.command == "render":
+            print(json.dumps(render_outcome(args.assignment, load_strict(args.outcome, "outcome"), args.output),
+                             sort_keys=True))
         else:
             assessment = load_strict(args.assessment, "reader assessment")
             newsroom, assignment, record = load_assignment(args.assignment)

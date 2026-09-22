@@ -15,6 +15,7 @@ import shutil
 import tempfile
 from typing import Iterator
 
+from .editorial import EDITORIAL_CONTRACT
 from .records import (RecordConflict, admission_reason, create_newsroom, read_record, replace_record,
                       newsroom_lock, transition_to_cycle, validate_cycle_id,
                       write_immutable_json)
@@ -275,7 +276,7 @@ def continue_newsroom(config, source_newsroom: Path, cycle_id: str) -> dict:
             write_immutable_json(temporary, manifest_ref, manifest)
             fresh["continuation"] = {"source": str(source), "source_record_sha256": source_digest,
                                       "archive_ref": manifest_ref}
-            fresh["editorial_contract"] = 4
+            fresh["editorial_contract"] = EDITORIAL_CONTRACT
             replace_record(temporary, fresh, source_record.get("revision"))
             _sync_tree(temporary)
             os.rename(temporary, destination)

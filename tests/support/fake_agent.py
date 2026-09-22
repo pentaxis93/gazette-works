@@ -256,6 +256,31 @@ def main() -> int:
     if mode == "invalid":
         outcome["expected_inputs"]["record"]["sha256"] = "0" * 64
     (directory / "outcome.json").write_text(json.dumps(outcome), encoding="utf-8")
+    if stage == "write" and "article" in outcome:
+        kinds = {finding["id"]: finding["kind"] for finding in _json(record["dossier_ref"])["source_findings"]}
+        # Render the draft and read the page, as the write practice requires.
+        rendered = subprocess.run([sys.executable, "-m", "gazette.outcome", "render", "--assignment", assignment,
+                                   "--outcome", str(directory / "outcome.json"),
+                                   "--output", str(directory / "render")],
+                                  env=os.environ | {"PYTHONPATH": ".gazette-runtime"}, capture_output=True,
+                                  text=True)
+        notes["render_exit"] = rendered.returncode
+        notes["render_stderr"] = rendered.stderr
+        render = json.loads(rendered.stdout)["render"] if rendered.returncode == 0 else {}
+        outcome["reader_pass"] = {
+            "render": render, "opening_understanding": "The opening names a bounded observation.",
+            "whole_story_understanding": "The page explains a retained interval.",
+            "unanswered_questions": "What later evidence would change the account?",
+            "detail_and_context": "One claim sits beside each marker.",
+            "public_paths": [{"claim": f"The rendered sentence carrying {claim['id']}.", "claim_ids": [claim["id"]],
+                              "location": f"Paragraph {position + 1}, marker [1].",
+                              "public_path": "[1] the retained public source"}
+                             for position, claim in enumerate(outcome["article"]["claims"])
+                             if claim["material"] and any(kinds.get(item) == "observation"
+                                                          for item in claim["finding_ids"])]}
+        if mode == "no-pass":
+            del outcome["reader_pass"]
+        (directory / "outcome.json").write_text(json.dumps(outcome), encoding="utf-8")
     checked = subprocess.run([sys.executable, "-m", "gazette.outcome", "check", "--assignment", assignment,
                               "--outcome", str(directory / "outcome.json")],
                              env=os.environ | {"PYTHONPATH": ".gazette-runtime"}, capture_output=True, text=True)

@@ -71,6 +71,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
             "disclosures": "Gazette conducted this reporting and any later review is internal Gazette review.",
             "byline": "Gazette", "kind": "explainer", "intended_reader": "Developer new to this project",
         }
+        report["reader_pass"] = self.reader_pass(report)
         return report
 
     def preview_to_approval(self):
@@ -94,7 +95,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
         def challenge_only(_config, record, stage, **_launch):
             stages.append(stage)
             self.assertEqual(stage, "challenge")
-            self.assertEqual(record["editorial_contract"], 4)
+            self.assertEqual(record["editorial_contract"], 5)
             self.assertIsInstance(record.get("preview_ref"), str)
             return dict(record, stage="blocked")
 
@@ -104,7 +105,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
 
         self.assertEqual(stages, ["challenge"])
         record = read_record(self.newsroom)
-        self.assertEqual(record["editorial_contract"], 4)
+        self.assertEqual(record["editorial_contract"], 5)
         self.assertIsInstance(record.get("preview_ref"), str)
 
     def test_preview_manifest_binds_all_reader_visible_bytes_and_release_reuses_them(self):
@@ -212,6 +213,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
         report = self.v2_report()
         report["article"]["body"][0].update(text="How this guide works", citation_refs=[])
         report["article"]["body"][3]["headers"][0]["citation_refs"] = []
+        report["reader_pass"] = self.reader_pass(report)
         self.apply("write", report)
 
     def test_png_validation_rejects_malformed_and_replaced_retained_bytes(self):
@@ -255,6 +257,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
         report["assets"][0]["body_base64"] = base64.b64encode(rgba_palette).decode()
         digest = hashlib.sha256(rgba_palette).hexdigest()
         report["article"]["body"][-1]["asset"].update(ref=f"stories/commons-explained/assets/{digest}.png", sha256=digest)
+        report["reader_pass"] = self.reader_pass(report)
         self.apply("write", report)
 
     def test_png_asset_paths_reject_duplicate_collision_and_symlinks(self):
@@ -347,12 +350,11 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
         record = self.record()
         article = json.loads((self.newsroom / record["article_ref"]).read_text())
         from gazette.editorial import resolve_article_citations
-        from gazette.publish import _render_article
+        from gazette.render import RenderError, render_article
         citations = resolve_article_citations(self.newsroom, record["article_ref"])
         citations[0], citations[1] = citations[1], citations[0]
-        with self.assertRaisesRegex(PublicationError, "citation resolution"):
-            _render_article({"article": article, "story_id": "commons-explained"}, citations,
-                            "https://gazette.example.invalid", "site.css")
+        with self.assertRaisesRegex(RenderError, "citation resolution"):
+            render_article(article, "commons-explained", citations, "https://gazette.example.invalid", "site.css")
 
     def test_approved_challenge_findings_cannot_change_before_release(self):
         self.preview_to_approval()

@@ -74,7 +74,7 @@ def _fingerprint(root: Path) -> dict[str, str]:
 
 
 class AgentNewsroom:
-    """An observed contract-4 newsroom, a fixture catalog and fake codex/claude harnesses."""
+    """An observed current-contract newsroom, a fixture catalog and fake codex/claude harnesses."""
 
     setUp_publisher = test_publish.PublisherTests.setUp
     tearDown = test_publish.PublisherTests.tearDown
@@ -89,7 +89,7 @@ class AgentNewsroom:
             encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": "baselines/baseline.json",
-                       "selection_context_ref": "baselines/baseline.json", "editorial_contract": 4})
+                       "selection_context_ref": "baselines/baseline.json", "editorial_contract": 5})
         replace_record(self.newsroom, record, record["revision"])
         for name in ("codex", "claude"):
             shutil.copyfile(FAKE_AGENT, self.bin / name)
@@ -414,7 +414,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                         record = execute_stage(self.config(), record, stage)
                         record = _prepare_pending_preview(self.config(), record)
                 record = _open_invocation(self.newsroom, record, target)
-                prepare_stage(self.newsroom, record, target)
+                prepare_stage(self.newsroom, record, target, public_base_url=self.config().publication.public_base_url)
                 outcome = {"schema_version": 1,
                            "expected_inputs": expected_inputs(self.newsroom, record, target),
                            **malformed}
@@ -684,7 +684,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                     self.assertIn(f'model_reasoning_effort="{effort}"', launch["argv"])
                 self.assertEqual(self.notes(directory)["argv"][1:], launch["argv"][1:])
                 self.assertEqual(launch["assignment"]["ref"], f"assignments/{directory.name[:8]}-{stage}.json")
-                self.assertEqual(launch["editorial_contract"], 4)
+                self.assertEqual(launch["editorial_contract"], 5)
         self.assertEqual((self.newsroom / f"catalogs/{catalog_sha}.toml").read_bytes(), self.catalog.read_bytes())
 
     def test_catalog_change_takes_effect_on_the_next_command_not_mid_command(self):
@@ -940,7 +940,7 @@ class LaunchProvenanceTests(AgentNewsroom, unittest.TestCase):
 
 
 class LegacyContractTests(AgentNewsroom, unittest.TestCase):
-    """Unfinished pre-contract-4 commissions are refused, not reinterpreted."""
+    """Unfinished earlier-contract commissions are refused, not reinterpreted."""
 
     def legacy(self, contract, stage: str, **values):
         from gazette.records import replace_record
@@ -980,7 +980,7 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
 
         self.legacy(3, "challenging", article_ref="stories/old/articles/draft.json")
         before = _fingerprint(self.newsroom)
-        with self.assertRaisesRegex(PublicationError, "contract-4"):
+        with self.assertRaisesRegex(PublicationError, "contract-5"):
             prepare_preview(self.config())
         self.assertEqual(_fingerprint(self.newsroom), before)
 

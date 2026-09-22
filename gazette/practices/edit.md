@@ -124,7 +124,8 @@ Return the recorded decision; do not publish or launch successor work yourself.
 
 ## Judge selection and completeness
 
-Read the saved first-reader assessment alongside the rendered article. Source
+Read challenge’s saved first-reader assessment and the writer’s retained reader
+pass, named in `writing_result.reader_pass`, alongside the rendered article. Source
 knowledge cannot supply context absent from the public explanation. Judge whether
 the complete reporting sustained selection_rationale.why_now and why_this_scope,
 against the coverage_context: significant developments, foundational omissions
@@ -137,10 +138,10 @@ first installment, ask what later coverage can assume the reader now understands
 Judge hierarchy as well: is the central finding apparent, does the essential
 support earn its space, and does explanation answer an intelligible question
 before introducing machinery? Read the element sequence for progress rather
-than an inventory of correct facts. Use the saved reader pass and the subsequent
-evidence pass together: proof may move out of the narrative, but material limits
-must remain prominent and cited support must be reachable. An internal evidence
-reference alone does not make that evidence public.
+than an inventory of correct facts. Use both saved readings and challenge’s
+subsequent evidence examination together: proof may move out of the narrative,
+but material limits must remain prominent and cited support must be reachable.
+An internal evidence reference alone does not make that evidence public.
 
 Do not approve an assurance report merely because every detail is supported, or
 hold a useful long story simply for being long. Name the reader consequence when

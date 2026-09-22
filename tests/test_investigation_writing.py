@@ -21,7 +21,7 @@ SECOND = f"stories/{STORY}/sources/second-capture.json"
 
 
 class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
-    """Direct application of contract-4 returns, without agents."""
+    """Direct application of current-contract returns, without agents."""
 
     def request(self):
         self.apply("write", self.writing("investigation_request"))
@@ -393,7 +393,7 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
 
         def check(stage: str, outcome: dict) -> subprocess.CompletedProcess:
             record = _open_invocation(self.newsroom, self.record(), stage)
-            prepare_stage(self.newsroom, record, stage)
+            prepare_stage(self.newsroom, record, stage, public_base_url="https://gazette.example.invalid")
             outcome["expected_inputs"] = self.expected(stage)
             path = Path(self.temp.name) / f"{stage}-outcome.json"
             path.write_text(json.dumps(outcome))

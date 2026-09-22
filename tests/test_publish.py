@@ -521,7 +521,7 @@ raise SystemExit(result.returncode)
             self._selected_newsroom(public_url=server.url + "/source")
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             first = self._run(publish_selected, self._config(server.url), environment=environment)
-            with patch("gazette.publish._render_article", side_effect=AssertionError("must reuse delivered bytes")):
+            with patch("gazette.publish.render_files", side_effect=AssertionError("must reuse delivered bytes")):
                 repeated = self._run(publish_selected, self._config(server.url), environment=environment)
             self.assertEqual(repeated["release_id"], first["release_id"])
             self.assertEqual(self._activate_count(), 1)
@@ -689,7 +689,7 @@ publish_selected(config)
             self._selected_newsroom(public_url=server.url + "/source")
             record = read_record(self.newsroom)
             record['stage'] = 'disposing'
-            record['editorial_contract'] = 4
+            record['editorial_contract'] = 5
             record['baseline_ref'] = 'baselines/existing.json'
             (self.newsroom / record['baseline_ref']).write_text('{}')
             approved = record.pop('editorial_outcome')

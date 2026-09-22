@@ -9,7 +9,7 @@ from tests.support.editorial import BASELINE, ContractFourNewsroom
 
 
 class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
-    """Retained editorial fixtures for Gazette's contract-4 commission."""
+    """Retained editorial fixtures for Gazette's current-contract commission."""
 
     def test_assignments_read_saved_brief_commission_and_dossier_revisions(self):
         from gazette.cycle import prepare_stage
@@ -21,7 +21,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
         self.assertEqual(investigate["editorial_inputs"]["commission_ref"], self.record()["commission_ref"])
 
         self.apply("investigate", self.investigation())
-        write = prepare_stage(self.newsroom, self.record(), "write")
+        write = prepare_stage(self.newsroom, self.record(), "write", public_base_url="https://gazette.example.invalid")
         self.assertIn(self.record()["dossier_ref"], write["context"]["references"])
         self.assertEqual(write["editorial_inputs"]["expected_inputs"]["retained_evidence"]["entries"],
                          len(self.dossier()["retained_evidence"]))
@@ -239,7 +239,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
                 self.assertEqual(updated["active_cycle"], f"later-explicit-cycle-{kind}")
                 self.assertEqual(updated["baseline_ref"], captured[0])
                 self.assertEqual(updated["stage"], "observed")
-                self.assertEqual(updated["editorial_contract"], 4)
+                self.assertEqual(updated["editorial_contract"], 5)
 
     def test_fresh_cycle_clears_prior_preview_and_commission_associations(self):
         from gazette.records import transition_to_cycle
@@ -254,7 +254,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
         history = fresh["cycles"]["cycle-1"]
         self.assertEqual(history["preview_ref"], settled["preview_ref"])
         self.assertEqual(history["commission_ref"], settled["commission_ref"])
-        self.assertEqual(history["editorial_contract"], 4)
+        self.assertEqual(history["editorial_contract"], 5)
 
     def test_unresolved_approved_publication_blocks_a_different_cycle(self):
         from gazette.config import Config

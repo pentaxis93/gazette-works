@@ -72,12 +72,14 @@ Replace it with the catalog path, effort choice and all five stage types; one ol
 concrete model is not automatically mapped to them. The retired `[run]` table is
 also unsupported. Omitting `[agents]` enables observation-only operation.
 
-Use a fresh newsroom when installed runtime or practice files change: the
-coordinator refuses incompatible files. Unfinished contract-2/3 or unversioned
-work, including a legacy `observed` record, must finish with the release that
-started it (`19b8cd8` or earlier for the last four-stage release). The new release
-never treats an old `report` return as investigation or writing. Continue the
-settled source into a fresh configured destination with
+New commissions use editorial contract 5. Use a fresh newsroom when installed
+runtime or practice files change: the coordinator refuses incompatible files.
+Unfinished contract-4, contract-2/3 or unversioned work, including a legacy
+`observed` record, must finish with the release that started it (`a6ff453` is the
+last contract-4 release; `19b8cd8` is the last four-stage release). Settled contract-4
+history, including trial `20260922-2`, remains readable, continuable and publishable.
+The new release never treats an old `report` return as investigation or writing.
+Continue the settled source into a fresh configured contract-5 destination with
 `cycle --continue-from /absolute/path/previous-newsroom`. This command imports and
 immediately proceeds into the requested cycle. The import preserves reporting history and verified delivery, archives old execution
 state, and gives the new newsroom fresh authority. It refuses unresolved ownership,
@@ -89,15 +91,52 @@ python3 -m gazette cycle --config /absolute/path/gazette.toml --cycle TRIAL_ID
 python3 -m gazette inspect --config /absolute/path/gazette.toml --cycle TRIAL_ID
 ```
 
+The writer renders any article or narrowed article with the Invocation block's
+`render_command`, reads the resulting page and returns a required `reader_pass`.
+The command writes HTML, the stylesheet and figure PNGs only inside the invocation's
+`render` directory, replacing an earlier render without changing newsroom artifacts
+or the record. The pass includes the printed base URL and visible-file digests,
+four understanding responses, and the rendered location and public path (or explicit
+absence) for every material observation claim and limitation. Each `public_paths`
+entry includes `claim_ids`, listing covered IDs from `article.claims` without
+duplicates, or `[]` for a material limitation. Acceptance requires every claim with
+`material: true` whose `finding_ids` name at least one dossier finding of kind
+`observation` to appear in some entry's `claim_ids`. Limitations have no claim IDs;
+recording their entries remains the writer's editorial duty, which the validator
+cannot check. Revisions require another render and reading. Acceptance checks the
+pass against the returned article at the configured public base URL and retains it at
+`stories/<story>/reader-passes/<sha256>.json`; the dossier names it in
+`writing_result.reader_pass`. Investigation requests and unresolved returns omit it.
+
+The coordinator then prepares the preview and refuses to launch challenge unless
+its visible files exactly match the writer's recorded render. A mismatch sets the
+commission to `blocked` with `blocker: {kind: render_mismatch, stage: challenge,
+preview_ref, reason}`. It names no invocation directory. Compare the preview named
+by `blocker.preview_ref` (its manifest and files under `previews/`) with the writer's
+reader pass, referenced by `writing_result.reader_pass` in the dossier: check its
+`render.files` and `render.base_url`. Trace the rendering inputs too: article bytes,
+cited source descriptors, stylesheet and configured base URL. A mismatch is a defect
+in that chain, not an expected difference; neither rendering substitutes for the
+other. Like other blocked commissions, it refuses every later cycle command,
+whether the cycle ID is the same or different.
+
+One renderer, `gazette/render.py`, serves both paths and joins `site.css` in
+`.gazette-runtime`; `gazette/publish.py` keeps release construction and delivery.
+Challenge still saves its own immutable first-reader assessment before opening other
+reporting inputs, including the writer's pass. Only then may it read that pass, which
+never substitutes for its own reading or satisfies its assessment requirement.
+
 An approved exact article proceeds to delivery in the same cycle. A hold or decline
 ends editorial work without publication. Repeating a completed cycle checks its
-saved delivery; it does not commission a new article. A blocked stage names its
-invocation directory and reason. Inspect the prompt, launch argv, logs and
-outcome retained there before changing state. A cycle refuses to start while a
-saved invocation's agent is still running.
+saved delivery; it does not commission a new article. For agent or stage failures,
+the blocker names its invocation directory and reason. Inspect the prompt, launch
+argv, logs and outcome retained there before changing state. For `render_mismatch`,
+use the preview and reader-pass comparison above. A cycle refuses to start while
+a saved invocation's agent is still running.
 
 Preserve each trial's baseline, source objects, installed practices and runtime,
-all article/dossier revisions, challenge, decisions, intent, release, receipt,
+all article/dossier revisions, writer reader passes, previews, challenge reader
+assessments, challenge, decisions, intent, release, receipt,
 invocation directories, catalog snapshots and the Gazette release used. Preserve
 writing requests, investigation responses and the retained-evidence inventory too.
 Earlier newsrooms may also contain legacy Run records. Record source-head differences between trials separately from

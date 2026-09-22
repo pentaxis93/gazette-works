@@ -235,7 +235,8 @@ def admission_reason(record: dict, cycle_id: str) -> str | None:
         return "unresolved publication"
     blocker = record.get("blocker") or {}
     if record.get("stage") == "blocked" and blocker.get("kind") in {
-            "run_failure", "association_failure", "return_failure", "stage_prerequisite", "agent_failure"}:
+            "run_failure", "association_failure", "return_failure", "stage_prerequisite", "agent_failure",
+            "render_mismatch"}:
         return "blocked editorial commission"
     if (record.get("active_cycle") == cycle_id and record.get("stage") == "settled"):
         return "reuse"

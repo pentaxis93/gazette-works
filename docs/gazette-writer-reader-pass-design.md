@@ -6,10 +6,10 @@ numbers them across the article, places their markers and applies the stylesheet
 The writer therefore never sees the artifact everyone downstream judges. Challenge
 opens that page as a first reader, and edit disposes of what challenge finds.
 
-This document proposes closing that gap: the writer renders its candidate article
-and records a reader pass before returning it. It describes intended behavior, not
-an implemented capability. The [runtime documentation](../README.md) remains the
-guide to the current cycle.
+This document records the rationale for closing that gap: the writer renders its
+candidate article and records a reader pass before returning it. The design is
+implemented as editorial contract 5. The [runtime documentation](../README.md)
+remains the guide to the current cycle.
 
 ## The evidence for it
 

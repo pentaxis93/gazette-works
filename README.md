@@ -133,14 +133,31 @@ publication. When investigation establishes essential evidence as unavailable,
 the writer can narrow to a useful supported account within the commission or,
 if that cannot fulfill it, send unresolved work to edit for hold or decline.
 
-After writing returns an article, Gazette renders and retains a complete local
-preview before it can select the challenger. The preview binds the article,
-dossier, renderer, base URL, stylesheet, and every retained figure byte. Every assignment reads the saved
-brief, dossier and evidence revisions named in its prepared input; the
-challenger first reads that exact rendered preview and saves an immutable
-preview-bound reader assessment before opening the dossier or source evidence.
-The final editor cannot approve a replacement article or presentation the
-challenger did not examine, or an article with an undisposed material challenge
+Before returning an article or supported narrowing, the writer renders its final
+candidate with the Invocation block's `render_command` and reads that page. Its
+required `reader_pass` records what the opening and whole story convey, unanswered
+questions, and whether detail and context serve the reader. It also records each
+material observation claim and limitation's rendered location and public path to
+support, or explicitly states that no public path exists there. Each `public_paths`
+entry includes `claim_ids`, listing the covered IDs from `article.claims` without
+duplicates, or `[]` for a material limitation. Acceptance requires coverage of every
+claim with `material: true` whose `finding_ids` name at least one dossier finding of
+kind `observation`. Limitations have no claim IDs, so their entries remain the
+writer's editorial duty rather than a validator check. Revising the article requires
+rendering and reading it again; acceptance checks the recorded visible-file digests
+against a fresh render of the returned article at the configured base URL.
+
+After accepting the article and pass, Gazette retains the pass at
+`stories/<story>/reader-passes/<sha256>.json`, named by the dossier's
+`writing_result.reader_pass`, and prepares the complete local preview. The preview
+binds the article, dossier, renderer, base URL, stylesheet and every retained figure
+byte. Before launching challenge, the coordinator checks that its visible files
+exactly match the writer's recorded render. A mismatch blocks the commission with
+`blocker.kind: render_mismatch` and its reason; neither rendering substitutes for
+the other. Investigation requests and unresolved returns carry no reader pass.
+Every assignment uses the saved brief, dossier and evidence revisions named in its
+prepared input. The final editor cannot approve a replacement article or presentation
+the challenger did not examine, or an article with an undisposed material challenge
 finding.
 
 Selection starts with the current and preceding usable same-source observations,
@@ -154,9 +171,11 @@ so complete reporting establishes context that later articles can build on.
 The challenger first reads the rendered preview, including its intended-reader
 description, figures, narrow-screen presentation, and text alternatives, then
 saves an immutable reader assessment before examining the dossier and sources.
-It tests choice, completeness and emphasis as well as factual support. The
-editor can hold an accurate article that fails those duties; a substantive
-revision changes the preview and requires another challenge.
+Only then may it read the writer’s retained pass, which never satisfies challenge’s
+assessment requirement or substitutes for reading the page. It tests choice,
+completeness and emphasis as well as factual support. The editor can hold an
+accurate article that fails those duties; a substantive revision changes the
+preview and requires another challenge.
 
 `python3 -m gazette preview --config /absolute/path/gazette.toml` is the
 local, pre-challenge entry for inspecting or recovering the current draft
@@ -166,9 +185,13 @@ it can reuse the exact HTML, stylesheet, and retained PNG figure bytes that the 
 assessment and challenge covered.
 
 The newsroom receives Gazette's charter, stage practices, and a small
-Gazette-owned outcome helper in `.gazette-runtime`. For each stage the cycle
-coordinator creates `invocations/<revision>-<stage>-<id>/`, records that
-directory in `record.json`, and saves the stage assignment with the digests of
+Gazette-owned outcome helper in `.gazette-runtime`. The runtime also includes
+`gazette/render.py` and `site.css`: one renderer serves the writer’s command and
+the coordinator’s preview, while `gazette/publish.py` keeps release construction
+and delivery. The writer’s render writes only files inside its invocation directory,
+replacing an earlier render without changing newsroom artifacts or the record.
+For each stage the cycle coordinator creates
+`invocations/<revision>-<stage>-<id>/`, records that directory in `record.json`, and saves the stage assignment with the digests of
 its expected inputs. It then launches the agent in the newsroom with the prompt
 on stdin. The agent writes `outcome.json` in its invocation directory. It can
 run the helper's `check` command, which compares the outcome with the saved
@@ -262,13 +285,14 @@ the baseline and exits 4, without running an editorial stage. A current-contract
 observation can continue under the same cycle ID after configuring agents. Earlier
 releases' observation-only records are subject to the legacy refusal below.
 
-New commissions use editorial contract 4. Unfinished contract-2/3 or unversioned
-records cannot launch stages with this release; an older observation-only record
-at `observed` is refused too. Finish that work with the Gazette release that
-started it (the last four-stage release, `19b8cd8` or earlier), then use
-`--continue-from` into a fresh newsroom. An old `report` outcome is never interpreted
-as investigation or writing. Settled legacy history remains readable for
-continuation and publication chaining.
+New commissions use editorial contract 5. Unfinished contract-4, contract-2/3 or
+unversioned records cannot launch stages with this release; an older observation-only
+record at `observed` is refused too. Finish that work with the Gazette release that
+started it (`a6ff453` is the last contract-4 release; `19b8cd8` is the last four-stage
+release), then use `--continue-from` into a fresh contract-5 newsroom. An old `report`
+outcome is never interpreted as investigation or writing. Settled contract-4 history,
+including trial `20260922-2`, remains readable, continuable and publishable; earlier
+settled history remains usable for continuation and publication chaining.
 
 When installed practices or helper files differ from this release, the coordinator
 refuses new work in that newsroom. Finish active work with its original release,

@@ -555,7 +555,7 @@ publish_operation = "{self.root / 'publish'}"
                                       str(self.config(seed.url, extra=missing))],
                                      cwd=Path(__file__).parents[1], text=True, capture_output=True)
         self.assertEqual(inspect.returncode, 0, inspect.stderr)
-        self.assertEqual(json.loads(inspect.stdout)["editorial_contract"], 4)
+        self.assertEqual(json.loads(inspect.stdout)["editorial_contract"], 5)
 
     def test_new_cycle_is_refused_and_inspect_never_uses_network(self):
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:

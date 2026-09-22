@@ -26,18 +26,18 @@ STAGES = {"observed": "select", "investigating": "investigate", "writing": "writ
           "challenging": "challenge", "disposing": "edit"}
 
 _PRACTICES = ("charter.md", "select.md", "investigate.md", "write.md", "challenge.md", "edit.md")
-_RUNTIME = ("__init__.py", "records.py", "editorial.py", "cycle.py", "outcome.py")
+_RUNTIME = ("__init__.py", "records.py", "editorial.py", "render.py", "site.css", "cycle.py", "outcome.py")
 _WORK = {
     "select": "Assess current and preceding observations, developments, published coverage and missing reader context. Weigh saved leads as memory and select a fresh commission, or retain a reasoned hold or decline.",
     "investigate": "Read the commission, current dossier and any pending writing request. Investigate relevant public sources and authorized small experiments; retain evidence, test findings and explain corrections, contradictions and gaps. Answer every requested item. Return the complete current evidence basis, never an article.",
-    "write": "Read the commission, current dossier and retained evidence. Develop a complete supported story, with clear reader orientation, hierarchy, citations and any useful figures. Do not gather evidence or amend findings: request further investigation explicitly. Narrow within the commission when useful, or return unresolved work when essential evidence is unavailable. The pre-challenge investigation/writing loop has no round cap or promise of publication.",
-    "challenge": "First read the exact rendered preview and intended_reader and save the immutable preview-bound reader assessment. Then examine the commission, dossier and sources; challenge factual support, story choice and completeness. Return findings; do not rewrite or select an article.",
+    "write": "Read the commission, current dossier and retained evidence. Develop a complete supported story, with clear reader orientation, hierarchy, citations and any useful figures. Use the Invocation block’s render_command to render the final article you return. Read that page for understanding, then check its evidence and record reader_pass, including each material observation claim and limitation’s rendered location and public path or explicit absence. Re-render and update the pass after revising. If a citation cannot carry its claim, rewrite to its support, state the limitation as a newsroom observation in article.uncertainty, or request investigation for a citable public basis. Do not gather evidence or amend findings: request further investigation explicitly. Narrow within the commission when useful, or return unresolved work when essential evidence is unavailable. The pre-challenge investigation/writing loop has no round cap or promise of publication.",
+    "challenge": "First read the exact rendered preview and intended_reader and save the immutable preview-bound reader assessment. Only after saving your own assessment, examine the commission, dossier, sources and writer’s reader pass named in writing_result.reader_pass; that pass never substitutes for reading the page or satisfies your assessment requirement. Challenge factual support, story choice and completeness. Return findings; do not rewrite or select an article.",
     "edit": "Dispose of every material challenge finding and select the exact challenged article, or hold or decline with a revisit condition. For unresolved writing without an article, assess the unavailable essential evidence and hold or decline. Do not reopen investigation or writing after challenge.",
 }
 _RETURN = {
     "select": "A saved commission or reasoned hold/decline, with an updated coverage brief.",
     "investigate": "A schema_version 1 outcome echoing expected_inputs, with findings, finding_changes, contradictions, gaps, open_questions, new sources and experiments, evidence, revisit_condition and request_response (null unless a request is pending). The coordinator saves a dossier revision and returns to writing; no article or publication decision.",
-    "write": "A schema_version 1 outcome echoing expected_inputs, with evidence and exactly one kind: article with article, narrowed_article with article and narrowing, investigation_request with request, or unresolved with reason, essential unavailable gap_ids and revisit_condition. Only article variants may supply PNG assets. Evidence and citations must already be admitted by the dossier; no new sources, experiments or findings.",
+    "write": "A schema_version 1 outcome echoing expected_inputs, with evidence and exactly one kind: article with article and reader_pass, narrowed_article with article, narrowing and reader_pass, investigation_request with request, or unresolved with reason, essential unavailable gap_ids and revisit_condition. Only article variants may supply PNG assets. reader_pass has exactly render (the printed base_url and files), opening_understanding, whole_story_understanding, unanswered_questions, detail_and_context and public_paths. Each public_paths entry has exactly claim, claim_ids, location and one of public_path or no_public_path. claim_ids lists covered IDs from article.claims without duplicates; use an empty list for a material limitation, which has no claim ID. The other values are nonempty text. Acceptance requires every claim with material: true whose finding_ids name at least one dossier finding of kind observation to appear in some entry’s claim_ids. Recording material limitations remains the writer’s editorial duty; the validator cannot check their coverage. Record the exact final rendered page; investigation_request and unresolved must omit reader_pass. Evidence and citations must already be admitted by the dossier; no new sources, experiments or findings.",
     "challenge": "Saved internal challenge findings and a reader_assessment_ref associated with the exact supplied article and rendered preview.",
     "edit": "A saved approval of that exact challenged article, or a saved hold/decline; no publication.",
 }
@@ -67,17 +67,22 @@ class CycleError(RuntimeError):
 
 
 LEGACY_DIAGNOSTIC = (
-    "the newsroom's unfinished commission uses editorial contract {contract}, the earlier four-stage "
-    "reporting contract, which this Gazette release does not continue or reinterpret. Finish that "
-    "commission with the Gazette release that started it (the last four-stage release, 19b8cd8 or "
-    "earlier), then continue into a fresh newsroom with `gazette cycle --continue-from`"
+    "the newsroom's unfinished commission uses editorial contract {contract}, {description}, "
+    "which this Gazette release does not continue or reinterpret. Finish that commission with the "
+    "Gazette release that started it ({release} or earlier), then continue into a fresh newsroom "
+    "with `gazette cycle --continue-from`"
 )
+# The last release that applies each earlier contract's stages.
+_LEGACY_RELEASES = {
+    4: ("the contract whose writer never reads its rendered page", "the last contract-4 release, a6ff453"),
+}
+_FOUR_STAGE = ("the earlier four-stage reporting contract", "the last four-stage release, 19b8cd8")
 
 
 def legacy_refusal(record: dict, *, launching: bool) -> str | None:
-    """Explain why an unfinished pre-contract-4 commission cannot proceed, or None.
+    """Explain why an unfinished earlier-contract commission cannot proceed, or None.
 
-    A pending legacy invocation is never recovered with contract-4 validation.
+    A pending legacy invocation is never recovered with current validation.
     With agents configured, no stage is launched for an unfinished legacy record.
     Settled legacy history, including delivery of its approval, remains usable.
     """
@@ -86,7 +91,9 @@ def legacy_refusal(record: dict, *, launching: bool) -> str | None:
         return None
     # "reporting" is the legacy stage between selection and challenge.
     if pending_invocation(record) is not None or (launching and record.get("stage") in {*STAGES, "reporting"}):
-        return LEGACY_DIAGNOSTIC.format(contract=contract if contract is not None else "(unversioned)")
+        description, release = _LEGACY_RELEASES.get(contract, _FOUR_STAGE)
+        return LEGACY_DIAGNOSTIC.format(contract=contract if contract is not None else "(unversioned)",
+                                        description=description, release=release)
     return None
 
 
@@ -102,16 +109,30 @@ def _deliver_settled_approval(config, record: dict) -> int:
 
 
 def _prepare_pending_preview(config, record: dict) -> dict:
-    """Bind a challenging draft to its rendered presentation before challenge."""
-    if (record.get("stage") != "challenging" or record.get("preview_ref")
-            or record.get("editorial_contract") != EDITORIAL_CONTRACT):
+    """Bind a challenging draft to its rendered presentation, the page its writer read, before challenge.
+
+    A preview whose visible files differ from the writer's recorded render
+    blocks the stage with its reason; neither rendering substitutes for the other.
+    """
+    if record.get("stage") != "challenging" or record.get("editorial_contract") != EDITORIAL_CONTRACT:
         return record
+    from .editorial import writer_render_problem
     from .publish import PublicationError, prepare_preview
 
-    try:
-        prepare_preview(config)
-    except PublicationError as exc:
-        raise CycleError(f"cannot prepare the draft preview: {exc}") from exc
+    if not record.get("preview_ref"):
+        try:
+            prepare_preview(config)
+        except PublicationError as exc:
+            raise CycleError(f"cannot prepare the draft preview: {exc}") from exc
+        record = read_record(config.newsroom)
+    problem = writer_render_problem(config.newsroom, record)
+    if problem is None:
+        return record
+    blocked = dict(record)
+    blocked.update({"stage": "blocked", "blocker": {
+        "kind": "render_mismatch", "stage": "challenge", "preview_ref": record.get("preview_ref"),
+        "reason": problem}})
+    replace_record(config.newsroom, blocked, record["revision"])
     return read_record(config.newsroom)
 
 
@@ -183,7 +204,8 @@ def assignment_ref(revision: int, stage: str) -> str:
     return f"assignments/{revision:08d}-{stage}.json"
 
 
-def _assignment_file(newsroom: Path, record: dict, stage: str, inputs: dict) -> str:
+def _assignment_file(newsroom: Path, record: dict, stage: str, inputs: dict,
+                     public_base_url: str | None) -> str:
     """Save a concrete stage brief that the outcome check can later cross-check."""
     relative = assignment_ref(record["revision"], stage)
     document = {"schema_version": 1, "stage": stage, "editorial_contract": record.get("editorial_contract"),
@@ -191,6 +213,9 @@ def _assignment_file(newsroom: Path, record: dict, stage: str, inputs: dict) -> 
                 "story_id": record.get("active_story"), "record_revision": record["revision"],
                 "expected_inputs": inputs, "references": _input_references(record, stage),
                 "return_condition": _RETURN[stage], "blocked_return": _BLOCKED_RETURN}
+    if stage == "write":
+        # The writer renders with the base URL the coordinator's preview will use.
+        document["render"] = {"base_url": public_base_url}
     payload = (json.dumps(document, sort_keys=True, indent=2) + "\n").encode("utf-8")
     try:
         return write_immutable_artifact(newsroom, relative, payload)
@@ -198,18 +223,24 @@ def _assignment_file(newsroom: Path, record: dict, stage: str, inputs: dict) -> 
         raise CycleError(f"saved assignment {relative} does not match its record basis") from None
 
 
-def prepare_stage(newsroom: Path, record: dict, stage: str) -> dict:
-    """Build a saved-input assignment for one stage; the root record is not changed here."""
+def prepare_stage(newsroom: Path, record: dict, stage: str, *, public_base_url: str | None = None) -> dict:
+    """Build a saved-input assignment for one stage; the root record is not changed here.
+
+    Writing needs the configured public base URL so the writer can render the
+    page its preview will show.
+    """
     newsroom = Path(newsroom)
     if stage_for_record(record) != stage:
         raise CycleError(f"stage {stage!r} is not selected by the current newsroom record")
+    if stage == "write" and not public_base_url:
+        raise CycleError("the write assignment needs the configured public base URL for its render")
     install_newsroom_practices(newsroom)
     inputs = expected_inputs(newsroom, record, stage)
-    assignment_ref = _assignment_file(newsroom, record, stage, inputs)
+    assignment_ref = _assignment_file(newsroom, record, stage, inputs, public_base_url)
     references = _input_references(record, stage)
     references.append(assignment_ref)
     reading_order = (
-        "First read the charter and challenge practice, then inspect the exact assigned rendered preview and its manifest, including the intended reader, figures, narrow-screen presentation and text alternatives. Save the immutable reader assessment using the practice’s reader-assessment helper, bound to that exact preview manifest and its digest, BEFORE opening the article JSON, commission, dossier, baseline, brief or source evidence. A missing, stale or incomplete preview is a prerequisite failure: return the prescribed blocked outcome, not a text-only review. Only after saving the assessment, examine those retained inputs and challenge factual support, story choice, completeness, visual claims and citations. Return findings associated with the exact assigned article and preview; do not rewrite or select an article. Do not publish, launch a successor, or change the stage’s authority. "
+        "First read the charter and challenge practice, then inspect the exact assigned rendered preview and its manifest, including the intended reader, figures, narrow-screen presentation and text alternatives. Save the immutable reader assessment using the practice’s reader-assessment helper, bound to that exact preview manifest and its digest, BEFORE opening the article JSON, commission, dossier, baseline, brief, writer’s reader pass or source evidence. A missing, stale or incomplete preview is a prerequisite failure: return the prescribed blocked outcome, not a text-only review. Only after saving the assessment, examine those retained inputs, including the writer’s reader pass named in the dossier’s writing_result.reader_pass. The writer’s pass shows what it claimed to have checked; it never substitutes for reading the page, satisfies your assessment requirement or supplies your reader_assessment_ref. Challenge factual support, story choice, completeness, visual claims and citations. Return findings associated with the exact assigned article and preview; do not rewrite or select an article. Do not publish, launch a successor, or change the stage’s authority. "
         if stage == "challenge" else "Read the supplied Gazette practice and all retained inputs. "
     )
     context = {"references": references,
@@ -328,6 +359,9 @@ def _invocation_facts(invocation: dict, stage: str) -> dict:
     if stage == "challenge":
         facts["reader_assessment_command"] = (
             f"{helper} reader-assessment --assignment {assignment} --assessment ASSESSMENT.json")
+    if stage == "write":
+        facts["render_command"] = (
+            f"{helper} render --assignment {assignment} --outcome {outcome} --output {invocation['dir']}/render")
     return facts
 
 
@@ -424,7 +458,7 @@ def execute_stage(config, record: dict, stage: str, *, snapshot=None, env: dict[
     record = _open_invocation(newsroom, record, stage)
     invocation = record["invocation"]
     try:
-        prepared = prepare_stage(newsroom, record, stage)
+        prepared = prepare_stage(newsroom, record, stage, public_base_url=config.publication.public_base_url)
         assignment = assignment_ref(invocation["revision"], stage)
         facts = launch_facts(snapshot, stage) | {
             "invocation_dir": invocation["dir"], "editorial_contract": record.get("editorial_contract"),
@@ -509,7 +543,10 @@ def run_editorial_cycle(config, cycle_id: str, *, snapshot=None) -> int:
             record, _reused, usable = _capture_new_cycle_baseline(config, config.newsroom, record, cycle_id)
             if not usable:
                 return 2
-            record = _prepare_pending_preview(config, record)
+            if record.get("stage") == "challenging":
+                record = _prepare_pending_preview(config, record)
+                if record.get("stage") == "blocked":
+                    return 2
 
             while True:
                 stage = stage_for_record(record)
@@ -524,6 +561,8 @@ def run_editorial_cycle(config, cycle_id: str, *, snapshot=None) -> int:
                 # before the challenger is selected, including when a prior command
                 # stopped after writing and this one resumes at challenge.
                 record = _prepare_pending_preview(config, record)
+                if record.get("stage") == "blocked":
+                    return 2
 
     # Publication acquires the same lock and revalidates the saved selection.
     # Release editorial coordination's lock before handing over to it.
