@@ -26,9 +26,6 @@ class ObserveCommandTests(unittest.TestCase):
         self.newsroom = self.root / "newsroom"
         self.rad_home = self.root / "rad"
         self.rad_home.mkdir()
-        self.run = self.root / "weforge-run"
-        self.run.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        self.run.chmod(self.run.stat().st_mode | stat.S_IXUSR)
         self.rad_bin = self.root / "bin"
         self.rad_bin.mkdir()
         rad = self.rad_bin / "rad"
