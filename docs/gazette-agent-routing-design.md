@@ -1,51 +1,54 @@
 # Semantic agent routing and separate investigation and writing
 
-Gazette should spend its strongest authoring and reasoning capability on choosing
-stories and writing them, while using general capability for investigation,
-challenge and editorial disposition. Each newsroom stage has a configured semantic
-agent type. A shared catalog resolves those types to current harnesses and models,
-so a change of model generation does not require a Gazette code change.
+Gazette assigns a semantic agent type to each editorial stage, spending stronger
+authoring capability on choosing stories and writing them. A shared catalog maps
+those types to harnesses and models, so a model-generation change can take effect
+without a Gazette code change. Investigation gathers and tests evidence; writing
+develops the complete account from that retained basis and can request further
+investigation before the article reaches challenge.
 
-This document records the agreed editorial design and proposes the configuration
-and integration details below. It describes intended behavior, not an implemented
-capability. The current [runtime documentation](../README.md) remains the guide to
-the existing four-stage cycle.
+This document records the implemented design under editorial contract 4, including
+the configuration, return and compatibility decisions settled during planning.
+The [README](../README.md) explains the runtime, and the
+[operations guide](operations.md) covers the public test installation. Implementation
+and fixture verification do not establish deployment or a live trial of this design.
 
 ## Stage assignments
 
-| Stage | Type | Responsibility |
+| Stage | Example type | Responsibility |
 | --- | --- | --- |
-| Commission | `advanced` | Choose the story, its reader value and the investigation's question. |
-| Investigate | `general` | Gather sources, test claims and assemble the evidence dossier. |
-| Write | `advanced` | Develop a complete sourced article from the dossier. |
-| Challenge | `general` | Independently examine the exact article and its supporting evidence. |
-| Edit | `general` | Resolve findings and approve the exact article, hold or decline. |
+| Select (configured as `commission`) | `advanced` | Choose the story, its reader value and investigation question. |
+| Investigate | `general` | Gather sources, test findings and assemble the evidence dossier. |
+| Write | `advanced` | Develop a complete sourced article from retained evidence. |
+| Challenge | `general` | Examine the exact rendered article, then its supporting evidence. |
+| Edit | `general` | Resolve findings and approve the exact reviewed article, hold or decline. |
 
-These are preconfigured assignments, editable in Gazette configuration. Gazette
-does not dynamically classify assignments or embed a stage-to-model table in code.
-The initial assignments are deliberate editorial choices; development practices
-do not determine Gazette's editorial review policy.
+These assignments are explicit in Gazette configuration, not a stage-to-model
+table or dynamic classification in code. The commissioning stage, assignment names
+and practice file remain `select`; only its configuration key is `commission`.
+Development practices do not determine production editorial review policy.
 
-## Shared catalog and consumer configuration
+## Shared catalog and configuration
 
-Extract the semantic catalog currently located in Orchestrate's `routing.toml`
-into an ordinary configuration artifact outside the development skill directories.
-Both Orchestrate and Gazette consume the same installed catalog. Preserve the
-existing type names and concrete mappings during extraction. Describe each type's
-capability independently of a development role.
+Method maintains the catalog at `config/agent-types.toml`. Babbie installs it
+independently of skill directories at `~/.config/weforge/agent-types.toml`, for
+consumers including Gazette and Orchestrate. Gazette reads the configured catalog
+file only; it does not import Method code, read Orchestrate selection policy or
+command templates, or invoke development skills. Gazette owns its Codex and Claude
+launch adapters, process lifecycle and output handling.
 
-The catalog contains a format version and `tiers` entries with a description,
-harness, model and optional fixed effort. Orchestrate's development selection
-guidance, including its review restrictions, stays with the development practices.
-Its command templates can also stay with that consumer: Gazette already owns its
-Codex and Claude launch adapters, process lifecycle and output handling. Sharing
-the type vocabulary does not require a shared process supervisor or routing service.
+This supersedes the historical GAZ-6 prohibition on reading Method routing. Sharing
+a capability vocabulary and model mappings preserves the separation between
+Gazette's production editorial practices and its development workflow.
 
-Proposed Gazette configuration:
+Catalog format 1 contains `format_version = 1` and `tiers` entries, each with
+`description`, `harness`, `model` and optional fixed `effort`. Development selection
+guidance and review restrictions belong to Orchestrate, not to the shared catalog.
+Gazette configuration names all five stage types:
 
 ```toml
 [agents]
-catalog = "/absolute/path/to/agent-types.toml"
+catalog = "/absolute/profile/path/.config/weforge/agent-types.toml"
 effort = "high"
 
 [agents.stages]
@@ -56,109 +59,162 @@ challenge = "general"
 edit = "general"
 ```
 
-The path is illustrative, not a deployment location. The supplied example contains
-all five assignments. An explicitly supplied table must name every stage and use
-existing catalog types. There is no implicit fallback for an invalid assignment.
-Omitting agent configuration preserves observation-only operation.
+Use the expanded absolute path in the runtime's profile; TOML does not expand
+`~`. The path above illustrates the shape. Omitting `[agents]` preserves
+observation-only operation. If supplied, it must name a catalog and every stage;
+there are no implicit stage assignments. `effort` is optional, defaults to `high`,
+and accepts `low`, `medium`, `high` or `xhigh`. A catalog type's fixed effort takes
+precedence over this default. Capability and effort remain separate choices.
 
-The proposed `effort` setting supplies effort when the selected catalog type fixes
-none. A catalog type's fixed effort takes precedence. `high` retains the current
-Gazette example's choice; it is a proposed default, not a new editorial requirement.
-Model capability and effort remain separate settings.
+All five assigned types must resolve to supported harnesses and effective efforts,
+and their `codex` or `claude` executables must be on `PATH` before new work is
+admitted. Unknown types, invalid catalog shapes, unsupported assigned settings and
+unavailable executables fail explicitly without substitution. Catalog entries
+unused by Gazette still need valid catalog structure, but may name harnesses or
+efforts Gazette cannot launch; a development-only type need not block the newsroom.
 
-Load and validate a catalog snapshot for each cycle command. Resolve each launch
-from that snapshot and save its semantic type, effective harness/model/effort and
-catalog identity with the existing launch facts. Configuration changes take effect
-on a subsequent command; recovery of an already launched invocation uses its saved
-facts. Unsupported settings or unavailable harnesses fail explicitly without
-substitution. Requested settings do not prove which model a provider served.
+### Snapshot timing and launch provenance
 
-Method can continue maintaining the catalog's source, but its delivery must place
-the catalog independently of skills. Update the host placement consumer and both
-readers together. Exact source and installation paths belong in the implementation
-plan after examining the placement code. Gazette's runtime does not invoke or
-load development practices.
+A command that may launch stages loads the catalog bytes once, resolves all five
+assignments and uses that snapshot for every new launch in the command. It retains
+the exact bytes at `catalogs/<sha256>.toml`. Configuration or catalog changes take
+effect on a later command, even if it continues the same commission.
+
+Before consulting the current catalog, recovery resolves any pending invocation
+using its saved facts and retained snapshot. A live agent prevents new work; a
+settled invocation's outcome is validated and applied once or records a blocker.
+A command that only reconciles a settled approval needs no current catalog. For a
+new newsroom, and before a continuation import, catalog and executable checks
+precede destination creation.
+
+Each invocation's `launch.json` records the stage and configuration key, semantic
+type, effective harness/model/effort, effort source (`catalog` or `agents-default`),
+exact argv, editorial contract and assignment reference/digest. Its catalog facts
+include configured path, format version, digest and snapshot reference. Recovery
+checks the retained snapshot against the saved launch settings rather than routing
+the invocation anew. These facts establish requested settings; they do not prove
+which model a provider served.
 
 ## Investigation and writing
 
-Commission creates the saved assignment and initial dossier. Investigation returns
-retained sources, tested claims, findings, contradictions, limitations and open
-questions. It produces the evidence basis for writing, without requiring an article.
+Selection saves the commission and initial schema-version-2 dossier. Investigation
+returns retained sources, tested findings, contradictions, limitations and open
+questions. It returns no article. Writing reads the dossier and actual retained
+source bytes, then owns narrative structure, explanation, prose and presentation,
+including supported figures. Every material article claim must be associated with
+current findings that have retained support. Reading that evidence is part of
+writing; gathering more evidence or changing findings belongs to investigation.
 
-Writing reads that dossier and its retained evidence. It owns narrative structure,
-explanation, prose and presentation, including supported visual elements. Each
-material article claim must remain associated with dossier evidence. Reading that
-evidence is part of writing; gathering additional evidence belongs to investigation.
+When the dossier is incomplete, writing returns an explicit investigation request
+explaining what is missing, why it matters and what needs establishing. It cannot
+quietly fetch a source or perform an informal evidential check. The coordinator
+sends the request, commission and current dossier to investigation. Each request
+item receives an answer or an explanation of what remains partial or unavailable.
 
-When the dossier is incomplete, the writer returns a saved investigation request
-explaining what is missing, why it matters and what needs to be established. It
-does not turn the question into an informal source check. The coordinator sends
-the request, commission and current dossier to investigation.
+The updated dossier preserves the evidence, earlier revisions and request-response
+association. Findings may be corrected, superseded or withdrawn with reasons;
+every earlier finding changed or omitted needs a change entry. Sources and
+experiments accumulate, while findings, contradictions, gaps and open questions
+are returned as complete current sets. Preserving evidence does not preserve a
+disproved conclusion as current. Writing resumes from that updated dossier.
 
-Investigation returns an updated dossier addressing each request or explaining
-why it could not be resolved. Preserve earlier dossier revisions, evidence and the
-request-response association. Findings may be corrected or superseded with reasons;
-preserving evidence does not require preserving a disproved conclusion as current.
-The writer resumes from the updated dossier. This loop continues as necessary to
-produce a supported story, with no launch allowance, round cap or automatic pause.
+This pre-challenge loop has no launch allowance, round cap or automatic pause.
+It remains one commission, not continuous commissioning, and does not promise
+eventual publication. Investigation must record when essential evidence is
+unavailable. Writing can narrow to a useful supported account within the commission;
+if that cannot fulfill it, writing returns unresolved work to edit for hold or
+decline. An open gap alone cannot support that unresolved return. Evidence limits
+are editorial inputs; process failures and missing runtime prerequisites are blockers.
 
-If investigation establishes that essential evidence is unavailable, the limitation
-must be explicit. Writing may narrow the article to a useful supported account
-within the commission. If that cannot fulfill the commission, the unresolved work
-goes to edit for hold or decline. An evidence limitation is an editorial input,
-distinct from a failed agent process or missing operational prerequisite.
+Only an article proceeds to rendered preview and challenge. Challenge first saves
+an immutable assessment of the exact preview as a reader, then examines the dossier
+and sources. Edit may approve only the exact reviewed article and presentation
+with material findings resolved. Publication and public readback follow approval.
+Substantive repair after challenge requires a hold and later explicit cycle;
+there is no post-challenge rewriting loop.
 
-Only a completed article proceeds to the existing rendered-preview and challenge
-boundary. Challenge examines the exact article and dossier. Edit may approve only
-the exact reviewed article with material findings disposed of. Publication and
-readback remain downstream of that approval. This change does not add a separate
-post-challenge rewriting loop.
+### Return contracts and retained associations
 
-## Coordinator and compatibility
+Every stage outcome uses `schema_version: 1` and copies `expected_inputs` exactly
+from its saved assignment. The envelope binds the root record and available
+baseline, brief, dossier, article, selection context, preview, commission and
+current request as `{ref, sha256}` pairs. Its `retained_evidence` binding contains
+an entry count and inventory digest; computing it rechecks every admitted artifact's
+bytes. Select, challenge and edit keep their existing envelopes. There is no
+universal `kind`/`assignment` wrapper.
 
-The coordinator remains the only root-record writer. Add distinct investigation
-and writing states and validated returns, plus the writer's return-to-investigation
-transition. Save requests and updated dossiers as durable artifacts. Bind every
-return to its assignment and expected input digests so stale writing or investigation
-results cannot replace newer evidence or advance the wrong stage. Agent exit alone
-continues to establish no editorial acceptance.
+- Investigation returns `findings`, `finding_changes`, `contradictions`, `gaps`,
+  `open_questions`, new `sources` and `experiments`, `evidence`, `revisit_condition`
+  and `request_response`. All are required. The response is `null` without a
+  pending request; otherwise it binds the current request's `{ref, sha256}` and
+  addresses every item exactly once. Partial or unavailable answers name gaps.
+- Writing adds `kind` and `evidence`, then exactly one payload: `article`;
+  `narrowed_article` with `article` and `{scope, reason, gap_ids}` narrowing;
+  `investigation_request` with `{reason, items}` request; or `unresolved` with
+  `reason`, `gap_ids` and `revisit_condition`. Unresolved gaps must all be essential
+  and unavailable. Only article variants may add `assets`.
+- Any stage can instead return exactly `schema_version`, `expected_inputs` and
+  `blocked: {reason, evidence_refs}` for a detectable prerequisite failure. It
+  records no editorial verdict.
 
-The existing `select` implementation supplies commissioning behavior; the existing
-`report` implementation and practice must be divided by responsibility. Preserve
-article schemas, source retention, claim validation, preview integrity, independent
-challenge and publication guarantees through that division.
+The [investigation practice](../gazette/practices/investigate.md#return-contract)
+and [writing practice](../gazette/practices/write.md#return-contract) specify every
+nested field and reference rule. Writing rejects new sources, experiments, findings
+and fields from another variant. Citations must name admitted source descriptors,
+and figures must use PNG bytes supplied in the same writing return. This enforces
+the return boundary; unrestricted agents are not prevented by an OS sandbox from
+reading other material, so the practice also governs their actions.
 
-Introduce an explicit editorial contract version for the changed transitions.
-Historical articles and settled records retain their bytes and meaning. The
-implementation plan must define how an unfinished legacy reporting commission
-continues without reinterpreting an old return as a new investigation or writing
-return. Likewise, make migration from the old single `[agent]` configuration explicit;
-do not silently assign its one concrete model to all five new stages.
+Requests are immutable artifacts under `stories/<story>/investigation-requests/`.
+They record the root record revision, base dossier `{ref, sha256}` and
+`writer_return_ref`. The response in the next investigation dossier records the
+request `{ref, sha256}` and its own `return_ref`. These links use saved returns
+and record binding rather than a separate assignment pair. Dossier predecessors
+and retained returns preserve the exchange after the current request is cleared.
 
-The GAZ-6 statement prohibiting Gazette from reading Method's routing configuration
-must be revised alongside this work. The new dependency is the shared agent catalog.
-The separation of production editorial practices from development practices remains.
+The coordinator alone writes the root record. For investigation and writing,
+`gazette.outcome check` fully validates shape and references without writing
+artifacts; the older stages retain their existing narrower checks. The stage
+runs its supplied check command before exiting. Acceptance still belongs to the
+coordinator after the whole process group exits successfully. An exit status or
+valid JSON alone establishes no editorial acceptance.
 
-## Verification and delivery scope
+## Compatibility and continuation
 
-Demonstrate the five configured type resolutions and exact effective launch settings
-with fake harnesses, including fixed effort and invalid catalog or stage entries.
-Show that changing a catalog model changes launches without changing Gazette code.
+New work uses editorial contract 4. This release refuses stage launches for
+unfinished contract-2/3 or unversioned records, including legacy observation-only
+records still at `observed`, and does not recover a pending legacy invocation
+under the new contract. Finish the commission with the Gazette release that
+started it (the last four-stage release, `19b8cd8` or earlier), then use
+`gazette cycle --continue-from` to import settled history into a fresh newsroom.
+No old `report` return is reinterpreted as investigation or writing.
 
-Exercise a successful article, a writer request followed by further investigation
-and successful writing, multiple investigation returns without an artificial cap,
-and unavailable evidence leading to narrowing or editorial hold/decline. Verify
-that writing cannot return newly gathered sources through its outcome contract.
-That contract check supports the responsibility boundary; it is not an operating
-system restriction on an unrestricted agent.
+Settled legacy history remains readable for continuation, earlier story pages
+and publication chaining. Continuation preserves verified delivery and coverage
+memory without carrying forward execution or approval authority. Resolve uncertain
+effects and approved-but-undelivered work in the source first. The command imports
+and immediately continues the requested cycle; it is not just configuration setup.
 
-Cover stale returns, interruption and recovery at both directions of the new loop,
-preserved evidence and request history, and approval/publication of the exact
-challenged article. Retain applicable process-lifecycle and publication tests.
-Verify that Orchestrate still resolves the shared catalog and that host installation
-makes the same catalog available to both consumers.
+The old `[agent]` table is refused with a migration diagnostic, including when
+both `[agent]` and `[agents]` appear. Configure a catalog path, an effort choice
+and all five stage types explicitly; Gazette never silently spreads one concrete
+model across them. There is no legacy execution lane or content-addressed runtime
+bundle mechanism. Installed practices and helpers that differ from this release
+cause refusal before new work; retain the original release to finish active work,
+then continue settled history into a fresh newsroom.
 
-The implementation spans Gazette, the catalog and development-skill source in
-Method, and the host placement consumer. This design does not authorize deployment
-or a live reporting trial. Remaining planning decisions are the catalog's source
-and installation paths, concrete return schemas and legacy continuation strategy.
+## Verification and delivery boundary
+
+Repository tests exercise the five resolutions and effective launch settings with
+fake harnesses, including fixed effort, catalog changes, invalid configuration and
+saved launch provenance. They cover repeated investigation requests beyond the old
+invocation limit, retained evidence and corrections, narrowing, unresolved-to-edit,
+closed writing returns, stale inputs, interruption and recovery, and exact preview
+approval and publication protections. They establish implementation behavior,
+not editorial quality or real-provider model service.
+
+Catalog extraction and installation belong to Method and Babbie, with their own
+consumer and placement verification. Gazette's delivery target remains integrated
+Radicle `main` served by the established seed. This design does not itself authorize
+deployment or a live reporting trial. Catalog source and installation paths,
+return shapes and legacy continuation are settled decisions, not open planning work.

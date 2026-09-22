@@ -60,12 +60,38 @@ alias to `Gazette`. Set `public_key` to the full `did:key:…` value. Gazette ru
 the configured `RAD_HOME`; it refuses a missing profile, a different key, or a
 different alias. It never reads or records private-key bytes.
 
-The `[agent]` section selects the one agent Gazette launches for every
-editorial stage: `harness` is `codex` or `claude` and must be an executable on
-`PATH`; `model` and `effort` (`low`, `medium`, `high` or `xhigh`) are passed to
-it unchanged. Gazette never substitutes another harness or model. An
-unavailable one is a launch failure that blocks the stage. Gazette never
-assigns a model merely because a stage is an editor, reporter, or challenger.
+The `[agents]` section names an absolute `catalog` path and an optional `effort`
+(`low`, `medium`, `high` or `xhigh`, default `high`). Its `[agents.stages]` table
+must assign all five keys: `commission`, `investigate`, `write`, `challenge` and
+`edit`. Each value names a semantic type in the catalog. The example assigns
+`advanced` to commissioning and writing, and `general` to the other three stages.
+The stage and practice file for commissioning remain named `select`; `commission`
+is its configuration key.
+
+Babbie installs the shared catalog at `~/.config/weforge/agent-types.toml` from
+Method's `config/agent-types.toml`. Set `agents.catalog` to the expanded absolute
+path in the runtime's profile; TOML paths do not expand `~`. Catalog format 1 has
+`tiers` entries mapping type names to a description, harness, model and optional
+fixed effort. A type's fixed effort overrides `[agents].effort`. Gazette validates
+all five assignments and their harness executables before admitting new work;
+missing types, unsupported assigned settings and unavailable executables fail
+explicitly, without substitution. Gazette supports `codex` and `claude` harnesses.
+Unassigned catalog types need not use a harness or effort Gazette can launch.
+
+A command that may launch stages reads the catalog once and uses that snapshot
+for every new launch in the command. Changes take effect on a later command.
+Pending invocation recovery uses saved launch facts before loading the current
+catalog; reconciling a settled approval does not require it. Gazette reads only
+the shared catalog, owns its editorial assignments and launch adapters, and does
+not read Orchestrate policy or command templates or invoke development skills.
+This supersedes the historical GAZ-6 prohibition on reading Method routing while
+preserving the separation of production reporting from development practices.
+
+The old `[agent]` table is rejected with a migration diagnostic, including when
+`[agents]` is also present. Replace it with a catalog path, effort choice and all
+five explicit stage types; Gazette does not spread the old concrete model across
+stages. The retired `[run]` table is also unsupported.
+
 Agents run without approval prompts or a sandbox (Codex
 `--dangerously-bypass-approvals-and-sandbox`, Claude
 `--dangerously-skip-permissions`). The newsroom's integrity rests on immutable
@@ -79,18 +105,33 @@ thesis, draft, or other editorial input. `public_base_url` and every cited sourc
 URL are HTTPS; the two filesystem paths must be absolute. See
 `config/gazette.example.toml` for the complete shape.
 
-Run a finite cycle:
+Run one editorial cycle:
 
 ```sh
 python3 -m gazette cycle --config /absolute/path/gazette.toml --cycle 20260920-1
 ```
 
-With an `[agent]` section, the command saves a fresh baseline for a new cycle
-ID, then launches at most four stage agents, one at a time, against the same
-newsroom-root `record.json`. After a reporter returns a supported
-draft, Gazette renders and retains a complete local preview before it can select
-the challenger. The preview binds the article, dossier, renderer, base URL,
-stylesheet, and every retained figure byte. Every assignment reads the saved
+With an `[agents]` section, the command saves a fresh baseline for a new cycle
+ID, then launches selection, investigation and writing, one stage at a time,
+against the same newsroom-root `record.json`. Investigation gathers and retains
+evidence and returns a dossier without drafting. Writing reads that evidence and
+returns a complete article, a supported narrowing, an explicit request for more
+investigation, or unresolved work for edit. It cannot gather new evidence or amend
+investigative findings through its return.
+
+A writing request returns the commission and current dossier to investigation.
+Every requested item must receive an answer or an explanation of what remains
+partial or unavailable. Findings can be corrected or withdrawn with reasons;
+evidence, prior dossier revisions and request-response links remain retained.
+There is no round cap or automatic pause in this pre-challenge loop. It serves
+one commission, not continuous commissioning, and does not promise eventual
+publication. When investigation establishes essential evidence as unavailable,
+the writer can narrow to a useful supported account within the commission or,
+if that cannot fulfill it, send unresolved work to edit for hold or decline.
+
+After writing returns an article, Gazette renders and retains a complete local
+preview before it can select the challenger. The preview binds the article,
+dossier, renderer, base URL, stylesheet, and every retained figure byte. Every assignment reads the saved
 brief, dossier and evidence revisions named in its prepared input; the
 challenger first reads that exact rendered preview and saves an immutable
 preview-bound reader assessment before opening the dossier or source evidence.
@@ -116,8 +157,8 @@ revision changes the preview and requires another challenge.
 `python3 -m gazette preview --config /absolute/path/gazette.toml` is the
 local, pre-challenge entry for inspecting or recovering the current draft
 preview. It never publishes. A normal `cycle` performs the same association
-automatically after reporting, and release refuses to proceed unless it can
-reuse the exact HTML, stylesheet, and retained PNG figure bytes that the reader
+automatically after writing returns an article. Release refuses to proceed unless
+it can reuse the exact HTML, stylesheet, and retained PNG figure bytes that the reader
 assessment and challenge covered.
 
 The newsroom receives Gazette's charter, stage practices, and a small
@@ -127,7 +168,13 @@ directory in `record.json`, and saves the stage assignment with the digests of
 its expected inputs. It then launches the agent in the newsroom with the prompt
 on stdin. The agent writes `outcome.json` in its invocation directory. It can
 run the helper's `check` command, which compares the outcome with the saved
-assignment and writes nothing. The challenger saves its reader assessment with
+assignment and writes nothing. Investigation and writing receive full shape and
+reference validation there, including retained-evidence byte checks; the older
+stages retain their narrower preflight checks. All stage outcomes use
+`schema_version: 1` and copy `expected_inputs` exactly. The
+[investigation](gazette/practices/investigate.md#return-contract) and
+[writing](gazette/practices/write.md#return-contract) practices give their exact
+return fields and variants. The challenger saves its reader assessment with
 the helper's `reader-assessment` command, which writes only that immutable
 artifact. After the agent's whole process group has exited, the coordinator
 validates the outcome against the record and the saved assignment and applies it
@@ -136,10 +183,15 @@ the next root record. Exit status is evidence only. A missing, invalid or failed
 outcome blocks the stage with its invocation directory and reason, and records
 no editorial verdict.
 
-Each invocation directory keeps the prompt, `launch.json` with the exact argv,
-harness, model and effort, the agent's pid and start token, its stdout and
-stderr, its last message and `exit.json`. The harness starts only after the
-coordinator has saved its pid. SIGTERM or SIGINT to the coordinator terminates
+Each invocation directory keeps the prompt, `launch.json`, the agent's pid and
+start token, stdout and stderr, last message and `exit.json`. `launch.json` records
+the exact argv, stage and configuration key, semantic type, effective harness,
+model and effort, effort source, editorial contract and assignment reference/digest.
+It also records the configured catalog path, format version, digest and retained
+snapshot reference at `catalogs/<sha256>.toml`. Recovery checks the saved catalog
+bytes against these facts. They establish requested settings, not which model a
+provider actually served. The harness starts only after the coordinator has saved
+its pid. SIGTERM or SIGINT to the coordinator terminates
 the agent's process group. If the coordinator stops in any other way, the next
 `cycle` resolves the saved invocation before any other work. It refuses while
 the agent is still running. Once the agent has exited, it applies a valid saved
@@ -147,9 +199,12 @@ outcome once, or else blocks the stage as abandoned.
 
 The editorial endpoint is editorial disposition, not publication. A selection-time hold
 or decline, a final hold/decline, or approval of the exact challenged article
-fulfills that endpoint. A reporter with no supported draft goes directly to the
-final editor; it does not invent a draft or invoke challenge. Launch, agent
-and outcome failures leave the commission blocked rather than forcing an
+fulfills that endpoint. An `unresolved` writing return names essential dossier
+gaps marked `unavailable` and goes directly to the final editor, without a draft
+or challenge. After challenge, any needed substantive rewriting or investigation
+requires a hold and a later explicit cycle; the editor can approve only the exact
+reviewed article. Launch, agent and outcome failures leave the commission blocked
+rather than forcing an
 editorial verdict. An unsettled invocation, an unresolved association saved by
 the retired WeForge Run boundary, or an effective stop blocks every cycle ID
 from capturing a new baseline or starting another stage.
@@ -185,27 +240,41 @@ target lock is reported rather than raced.
 
 The repository tests use a fake `ssh`, temporary release roots, the real Ops
 `publish` operation, and local HTTP/HTTPS fixtures. They are implementation
-checks only. Live delivery has been demonstrated with Codex; the Claude launch
+checks only. An earlier four-stage release demonstrated live delivery with Codex;
+the new routing and investigation/writing loop have fixture coverage. The Claude launch
 path and adverse editorial case have test coverage only, and individual successful
 cycles do not establish daily-newspaper readiness or routine journalistic quality.
 The controlled visual-story exercise used agent readers and supplied cases, so it
 does not establish human comprehension; secondary figure labels were difficult at
 320 pixels even though prose, captions and text alternatives preserved the meaning.
 
-Without an `[agent]` section, Gazette can still observe:
-it captures or reuses the baseline and exits 4.
-That state does not run an editorial stage. Once an agent is configured, rerun
-the same cycle ID to continue from its saved record.
+Without an `[agents]` section, Gazette can still observe: it captures or reuses
+the baseline and exits 4, without running an editorial stage. A current-contract
+observation can continue under the same cycle ID after configuring agents. Earlier
+releases' observation-only records are subject to the legacy refusal below.
 
-When practices or runtime change, continue from a settled newsroom into a fresh
-configured destination instead of discarding coverage memory:
+New commissions use editorial contract 4. Unfinished contract-2/3 or unversioned
+records cannot launch stages with this release; an older observation-only record
+at `observed` is refused too. Finish that work with the Gazette release that
+started it (the last four-stage release, `19b8cd8` or earlier), then use
+`--continue-from` into a fresh newsroom. An old `report` outcome is never interpreted
+as investigation or writing. Settled legacy history remains readable for
+continuation and publication chaining.
+
+When installed practices or helper files differ from this release, the coordinator
+refuses new work in that newsroom. Finish active work with its original release,
+then continue from the settled newsroom into a fresh configured destination. This
+preserves coverage memory without replacing historical runtime or practice bytes:
 
 ```sh
 python3 -m gazette cycle --config /absolute/path/new-gazette.toml --cycle NEXT_ID \
   --continue-from /absolute/path/previous-newsroom
 ```
 
-Continuation checks settlement, stops, ownership and delivery before importing.
+This command imports and immediately continues the requested cycle; it is not a
+configuration-only operation. Continuation checks settlement, stops, ownership and
+delivery before importing. With agents configured, it checks the catalog and
+harness executables before creating or importing the destination.
 Resolve uncertain effects and approved-but-undelivered work in the source newsroom
 first. Import independently copies and verifies evidence, source objects and
 editorial history, archives earlier execution records as inert evidence, and starts
@@ -232,8 +301,14 @@ dates, and explicit coverage gaps. Bare source repositories live in
 `sources/<rid>/`. `briefs/<revision>.json` retains continuing questions, reader
 value, evidence, hypotheses, and revisit conditions. Immutable
 `stories/<id>/revisions/<revision>.json` dossiers retain their predecessor plus
-commission, findings, newly retained source descriptors, optional experiment
-records, article, challenge, dispositions, decision, and revisit condition.
+commission, current findings and reasoned changes, contradictions, open or
+unavailable gaps, open questions, cumulative source descriptors, experiments and
+retained-evidence inventory. They also retain writing results, request/response
+associations, article, challenge, dispositions, decision and revisit condition.
+Requests live in `stories/<id>/investigation-requests/<digest>.json`, bound to the
+base dossier and writer return. The response in its successor dossier names the
+request digest and investigation return. Earlier revisions preserve the full
+exchange even after the current request has been answered.
 `stories/<id>/articles/<digest>.json` contains the canonical title, standfirst,
 material claims, uncertainty, disclosure, and Gazette byline. Version 1 keeps
 paragraphs with typed source references; version 2 uses an ordered body of

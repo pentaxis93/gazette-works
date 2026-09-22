@@ -28,16 +28,16 @@ _PRACTICES = ("charter.md", "select.md", "investigate.md", "write.md", "challeng
 _RUNTIME = ("__init__.py", "records.py", "editorial.py", "cycle.py", "outcome.py")
 _WORK = {
     "select": "Assess current and preceding observations, developments, published coverage and missing reader context. Weigh saved leads as memory and select a fresh commission, or retain a reasoned hold or decline.",
-    "investigate": "PLACEHOLDER: authored separately",
-    "write": "PLACEHOLDER: authored separately",
-    "challenge": "First read the exact article and intended_reader and save the immutable reader assessment. Then examine the commission, dossier and sources; challenge factual support, story choice and completeness. Return findings; do not rewrite or select an article.",
-    "edit": "Dispose of every material finding and select the exact challenged article, or hold or decline with a revisit condition.",
+    "investigate": "Read the commission, current dossier and any pending writing request. Investigate relevant public sources and authorized small experiments; retain evidence, test findings and explain corrections, contradictions and gaps. Answer every requested item. Return the complete current evidence basis, never an article.",
+    "write": "Read the commission, current dossier and retained evidence. Develop a complete supported story, with clear reader orientation, hierarchy, citations and any useful figures. Do not gather evidence or amend findings: request further investigation explicitly. Narrow within the commission when useful, or return unresolved work when essential evidence is unavailable. The pre-challenge investigation/writing loop has no round cap or promise of publication.",
+    "challenge": "First read the exact rendered preview and intended_reader and save the immutable preview-bound reader assessment. Then examine the commission, dossier and sources; challenge factual support, story choice and completeness. Return findings; do not rewrite or select an article.",
+    "edit": "Dispose of every material challenge finding and select the exact challenged article, or hold or decline with a revisit condition. For unresolved writing without an article, assess the unavailable essential evidence and hold or decline. Do not reopen investigation or writing after challenge.",
 }
 _RETURN = {
     "select": "A saved commission or reasoned hold/decline, with an updated coverage brief.",
-    "investigate": "PLACEHOLDER: authored separately",
-    "write": "PLACEHOLDER: authored separately",
-    "challenge": "Saved internal challenge findings associated with the exact supplied article.",
+    "investigate": "A schema_version 1 outcome echoing expected_inputs, with findings, finding_changes, contradictions, gaps, open_questions, new sources and experiments, evidence, revisit_condition and request_response (null unless a request is pending). The coordinator saves a dossier revision and returns to writing; no article or publication decision.",
+    "write": "A schema_version 1 outcome echoing expected_inputs, with evidence and exactly one kind: article with article, narrowed_article with article and narrowing, investigation_request with request, or unresolved with reason, essential unavailable gap_ids and revisit_condition. Only article variants may supply PNG assets. Evidence and citations must already be admitted by the dossier; no new sources, experiments or findings.",
+    "challenge": "Saved internal challenge findings and a reader_assessment_ref associated with the exact supplied article and rendered preview.",
     "edit": "A saved approval of that exact challenged article, or a saved hold/decline; no publication.",
 }
 _BLOCKED_RETURN = (

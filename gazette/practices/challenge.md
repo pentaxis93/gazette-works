@@ -18,7 +18,8 @@ HTML, stylesheet, every figure asset, renderer identity and public base URL.
 Confirm the supplied association without opening the dossier or source contents.
 If the preview is absent, stale, incomplete or unreadable, report the missing
 prerequisite. Do not replace a failed render with a text-only review or record a
-clean challenge. There is no draft challenge when the reporter returned no draft.
+clean challenge. There is no draft challenge when writing returned unresolved
+work without an article.
 
 Read from title through ending, including comparisons, figures, captions,
 uncertainty and disclosures. Examine the page at a narrow width and assess what
@@ -85,8 +86,9 @@ material limits remain clear. An internal evidence path alone is not public acce
 ## Test the claims, then the story they add up to
 
 For every consequential claim, open the actual retained evidence and read the
-relevant surrounding context. Do not verify a claim against the reporter's
-paraphrase, a citation's presence or another paragraph making the same assertion.
+relevant surrounding context. Do not verify a claim against the investigator's
+summary or the writer's paraphrase, a citation's presence or another paragraph
+making the same assertion.
 Check the source's identity, revision and capture time, and whether it supports
 the claim's strength and scope. If evidence is missing, identify what cannot be
 checked. A current mutable page cannot silently substitute for the historical
@@ -98,7 +100,7 @@ Concentrate scrutiny on the things that could change the reader's understanding:
   Are observation, attribution and interpretation distinguishable? Is a source's
   statement being laundered into an established fact?
 - Could the claimed explanation have another credible cause? Seek evidence that
-  would distinguish the reporter's account from the strongest plausible
+  would distinguish the article's account from the strongest plausible
   alternative. Identify unsupported causal links and generalizations. A possible
   alternative deserves weight proportional to its evidence, not automatic parity.
 - Are chronology and population honest? Look for old work presented as new,
@@ -172,8 +174,9 @@ account, not by how easy a sentence would be to change.
 Explain what would resolve a material concern: for example, evidence for a
 particular assertion, a narrower scope, a necessary disclosure or removal of an
 unsupported implication. These are findings for editorial judgment, not rewritten
-copy or instructions to run another reporting round. The editor must hold this
-cycle if resolving them requires substantive revision or further reporting.
+copy or instructions to reopen the investigation/writing loop after challenge.
+The editor must hold this cycle if resolving them requires substantive revision
+or further reporting.
 
 Do not manufacture objections to sound rigorous. “Seems biased” or “needs more
 sources” is not an actionable finding without a named claim, evidential basis
@@ -186,3 +189,15 @@ Save the findings and examination limits in the story dossier against the exact
 article revision and preview manifest. Preserve the draft and earlier records.
 Return the challenge for the editor's dispositions; do not select, publish or
 replace the article.
+
+Return the existing envelope: `schema_version: 1`, the assignment's exact
+`expected_inputs`, `findings`, `examination_limits`, `evidence` and the required
+preview-bound `reader_assessment_ref`. Each finding has exactly `id`,
+`affected_claim_ids`, `article_ref`, `dossier_ref`, `material`, `evidence_refs`,
+`finding` and `resolution_condition`. Claim IDs must belong to the assigned
+article; article and dossier references must match the assigned versions.
+`findings`, `examination_limits` (text) and `evidence` (references) are lists.
+The coordinator saves these in a new dossier revision. Do not add a top-level
+`kind` or `assignment` wrapper; use the Invocation block's outcome path and check
+command before exiting. A prerequisite failure uses the prescribed blocked
+return instead of findings or a reader assessment claim.

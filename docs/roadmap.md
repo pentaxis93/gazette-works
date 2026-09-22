@@ -8,10 +8,12 @@ the forge. It uses wider public sources to explain consequential ideas,
 developments and tradeoffs, serving interested readers unfamiliar with the
 subject.
 
-The working newspaper runs finite reporting cycles: observe the territory,
-select a question, report, challenge the complete rendered story, and decide
-whether to approve, hold or decline it. Approved stories proceed to static
-publication with verification of the exact content readers receive.
+The working newspaper runs one commission at a time: observe the territory,
+select a question, investigate, write, challenge the complete rendered story,
+and decide whether to approve, hold or decline it. Writing can request more
+investigation before challenge, with no round cap or guarantee of publication.
+Unavailable evidence can lead to a useful narrowing or editorial hold/decline.
+Approved stories proceed to static publication with verification of the exact content readers receive.
 
 ## Open direction
 
@@ -28,6 +30,14 @@ Keep improving story choice, wider context and explanatory form. Interactive
 explanations remain a possible extension of static visual stories; publishing
 machinery should grow in response to a useful editorial purpose.
 
+The implemented [agent-routing design](gazette-agent-routing-design.md) separates
+investigation from writing and assigns each stage a semantic agent type. Gazette
+reads the shared catalog maintained in Method and installed by Babbie, while
+owning editorial assignments and execution. This supersedes the historical GAZ-6
+routing prohibition; Gazette does not read Orchestrate policy or templates or
+invoke development skills. The new loop and routing have fixture test coverage;
+they do not inherit the earlier live cycle's delivery evidence.
+
 The [newspaper design](gazette-design.md) describes the intended full product.
 The [explanatory-journalism design](gazette-explanatory-journalism-design.md)
 sets out its approach to relevance, public sources and expressive articles.
@@ -35,7 +45,7 @@ The [operations guide](operations.md) covers the public test installation.
 
 ## Shipped outcomes
 
-- Autonomous selection, reporting, separate challenge and editorial disposition, with sourced stories published on the public test site.
+- Autonomous story selection, sourced reporting, separate challenge and editorial disposition, demonstrated on the public test site.
 - Fresh territory assessment, complete-story editorial practices, safe newsroom continuation and preservation of earlier published pages.
 - Versioned article bodies with comparisons and PNG figures, localized citations and exact preview binding through review, approval and release.
 - Reliable activity completeness checks and Git observations that reject invalid source repositories and expose collection gaps.

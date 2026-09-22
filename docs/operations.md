@@ -1,10 +1,12 @@
 # Running the public test newspaper
 
-Gazette runs one finite commission at a time. The operator supplies its territory,
-identity and delivery destination; Gazette chooses the question and decides whether
-to publish. The current site is <https://gazette.weforge.build>. Reader review
-separates reporting rounds; a held story is not permission to keep trying until
-one passes.
+Gazette runs one commission at a time. Configuration supplies its territory,
+identity and delivery destination; its agents choose the question, investigate,
+write, challenge and decide whether the story merits publication. The current
+site is <https://gazette.weforge.build>. Investigation and writing may repeat
+through explicit requests before challenge, without a round cap or promise of
+publication. After challenge, needed substantive repair leads to a hold for a
+later explicit cycle; a held story is not automatically retried.
 
 ## Installed services
 
@@ -41,15 +43,39 @@ target state before another activation.
 
 ## Run and retain a trial
 
-Copy [the example configuration](../config/gazette.example.toml) to an
-operator-owned absolute path. Supply the full `did:key:…` value and the
-`[agent]` harness, model and effort; the harness must be an executable on the
-operator's `PATH`. Gazette rejects earlier configurations with a `[run]`
-section; replace it with `[agent]`. Use a fresh newsroom when runtime or
-practice files change: the coordinator deliberately refuses incompatible files
-in an existing newsroom. Continue a settled source newsroom into the new configured
-destination with `cycle --continue-from /absolute/path/previous-newsroom`. The
-import preserves reporting history and verified delivery, archives old execution
+Copy [the example configuration](../config/gazette.example.toml) to an absolute
+configuration path. Supply the full `did:key:…` value. Under `[agents]`, name the
+expanded absolute path to the shared catalog installed by Babbie at
+`~/.config/weforge/agent-types.toml` from Method's `config/agent-types.toml`.
+Assign every `[agents.stages]` key: `commission`, `investigate`, `write`,
+`challenge` and `edit`. Commissioning keeps the internal stage/file name `select`.
+The example uses `advanced` for commissioning and writing, `general` for the rest.
+`effort` defaults to `high`; a catalog type's fixed effort takes precedence.
+
+All five assignments must resolve, and their Codex or Claude executables must be
+on `PATH`, before new work is admitted or a newsroom created or imported.
+Gazette refuses invalid assigned settings without substituting models or harnesses.
+It snapshots the catalog once per command that may launch stages and retains the
+bytes under `catalogs/<sha256>.toml`. Each invocation's `launch.json` records that
+snapshot, semantic type, effective settings, effort source, exact argv and assignment
+digest. These are requested settings, not proof of the model served. Pending
+invocations recover from saved facts before the current catalog is loaded; later
+commands use catalog changes for new launches. See the
+[routing design](gazette-agent-routing-design.md) for the catalog boundary.
+
+The old `[agent]` table is a migration error, including alongside `[agents]`.
+Replace it with the catalog path, effort choice and all five stage types; one old
+concrete model is not automatically mapped to them. The retired `[run]` table is
+also unsupported. Omitting `[agents]` enables observation-only operation.
+
+Use a fresh newsroom when installed runtime or practice files change: the
+coordinator refuses incompatible files. Unfinished contract-2/3 or unversioned
+work, including a legacy `observed` record, must finish with the release that
+started it (`19b8cd8` or earlier for the last four-stage release). The new release
+never treats an old `report` return as investigation or writing. Continue the
+settled source into a fresh configured destination with
+`cycle --continue-from /absolute/path/previous-newsroom`. This command imports and
+immediately proceeds into the requested cycle. The import preserves reporting history and verified delivery, archives old execution
 state, and gives the new newsroom fresh authority. It refuses unresolved ownership,
 stops and pending, uncertain or approved-but-undelivered publication. Resolve those
 conditions in the source first. Keep earlier newsrooms and their Git/source objects.
@@ -68,8 +94,9 @@ saved invocation's agent is still running.
 
 Preserve each trial's baseline, source objects, installed practices and runtime,
 all article/dossier revisions, challenge, decisions, intent, release, receipt,
-invocation directories and software bundle. Earlier newsrooms may also contain
-legacy Run records. Record source-head differences between trials separately from
+invocation directories, catalog snapshots and the Gazette release used. Preserve
+writing requests, investigation responses and the retained-evidence inventory too.
+Earlier newsrooms may also contain legacy Run records. Record source-head differences between trials separately from
 software changes. Keep these operational artifacts independently of the software
 repository so a later investigation can recover the reporting basis.
 
