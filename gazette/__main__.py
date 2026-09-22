@@ -13,7 +13,6 @@ from .records import LockBusy, RecordConflict, read_record, validate_cycle_id
 from .cycle import CycleError, run_editorial_cycle
 from .continuation import ContinuationError, continue_newsroom
 from .publish import PublicationError, prepare_preview
-from .run import RunError
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -40,7 +39,8 @@ def _inspect(config, cycle: str | None) -> int:
             selected = historical | {"active_cycle": cycle}
     summary = {key: selected.get(key) for key in ("active_cycle", "active_story", "stage", "baseline_ref",
                                                   "brief_ref", "dossier_ref", "article_ref", "editorial_outcome",
-                                                  "delivery_ref", "publication", "blocker", "run")}
+                                                  "delivery_ref", "publication", "blocker", "run",
+                                                  "invocation")}
     if selected.get("baseline_ref"):
         manifest = json.loads((config.newsroom / selected["baseline_ref"]).read_text(encoding="utf-8"))
         summary["coverage"] = {"repositories": len(manifest["repositories"]), "gaps": len(manifest["coverage_gaps"])}
@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
             return _preview(config)
         return _cycle(config, args.cycle, args.continue_from)
     except (ConfigError, ObservationError, LockBusy, RecordConflict, CycleError, ContinuationError,
-            PublicationError, RunError, ValueError) as exc:
+            PublicationError, ValueError) as exc:
         print(f"gazette: {exc}", file=sys.stderr)
         return 2
 

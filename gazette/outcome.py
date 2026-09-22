@@ -1,0 +1,160 @@
+"""Socket-free checks a stage agent runs against its saved Gazette assignment.
+
+``check`` is a pure preflight of a stage outcome: it writes nothing.  The
+coordinator applies the same check before its single artifact-producing apply,
+which remains the only acceptance.  ``reader-assessment`` saves only the
+immutable reader assessment of the challenge stage, never the root record.
+
+Exit codes: 0 valid, 2 not strict JSON, 3 validation failure, 4 stale stage
+(the newsroom record no longer selects this assignment).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+from .cycle import STAGES, assignment_ref
+from .editorial import EditorialValidationError, _regular_ref, expected_inputs, save_reader_assessment
+from .records import RecordConflict, read_record
+
+
+EXIT_OK, EXIT_INVALID_JSON, EXIT_INVALID, EXIT_STALE = 0, 2, 3, 4
+
+
+class OutcomeError(RuntimeError):
+    def __init__(self, code: int, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str):
+    raise ValueError(f"non-standard JSON constant {value}")
+
+
+def load_strict(path: str | Path, what: str) -> dict:
+    """Load one strict UTF-8 JSON object: no duplicate keys, NaN or Infinity."""
+    try:
+        result = json.loads(Path(path).read_bytes().decode("utf-8"), object_pairs_hook=_unique,
+                            parse_constant=_reject_constant)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise OutcomeError(EXIT_INVALID_JSON, f"{what} is not strict UTF-8 JSON: {exc}") from None
+    if not isinstance(result, dict):
+        raise OutcomeError(EXIT_INVALID_JSON, f"{what} must be a JSON object")
+    return result
+
+
+def load_assignment(path: str | Path) -> tuple[Path, dict, dict]:
+    """Return ``(newsroom, assignment, record)`` for a saved assignment that is still current."""
+    resolved = Path(path).resolve()
+    newsroom = resolved.parent.parent
+    assignment = load_strict(resolved, "assignment")
+    stage, revision = assignment.get("stage"), assignment.get("record_revision")
+    if stage not in STAGES.values() or not isinstance(revision, int):
+        raise OutcomeError(EXIT_INVALID, "assignment has no Gazette stage and record revision")
+    if resolved != newsroom / assignment_ref(revision, stage):
+        raise OutcomeError(EXIT_INVALID, "assignment is not at its saved newsroom path")
+    try:
+        record = read_record(newsroom)
+    except RecordConflict as exc:
+        raise OutcomeError(EXIT_INVALID, str(exc)) from None
+    if record.get("revision") != revision or STAGES.get(record.get("stage")) != stage:
+        raise OutcomeError(EXIT_STALE, f"the newsroom record no longer selects this {stage} assignment")
+    try:
+        current = expected_inputs(newsroom, record, stage)
+    except EditorialValidationError as exc:
+        raise OutcomeError(EXIT_INVALID, str(exc)) from None
+    if assignment.get("expected_inputs") != current:
+        raise OutcomeError(EXIT_STALE, "the saved assignment's expected inputs no longer match the newsroom")
+    return newsroom, assignment, record
+
+
+def _existing_refs(stage: str, outcome: dict) -> list[tuple[str, Any]]:
+    """References that must already exist when a stage returns (not ones its apply will write)."""
+    refs = [(f"evidence[{i}]", value) for i, value in enumerate(outcome.get("evidence") or [])]
+    blocked = outcome.get("blocked")
+    if isinstance(blocked, dict):
+        refs += [(f"blocked.evidence_refs[{i}]", v) for i, v in enumerate(blocked.get("evidence_refs") or [])]
+    if "reader_assessment_ref" in outcome:
+        refs.append(("reader_assessment_ref", outcome["reader_assessment_ref"]))
+    decision = outcome.get("decision")
+    if isinstance(decision, dict) and "article_ref" in decision:
+        refs.append(("decision.article_ref", decision["article_ref"]))
+    if stage == "challenge":
+        for i, finding in enumerate(outcome.get("findings") or []):
+            if isinstance(finding, dict):
+                refs += [(f"findings[{i}].{key}", finding.get(key)) for key in ("article_ref", "dossier_ref")]
+                refs += [(f"findings[{i}].evidence_refs[{j}]", v)
+                         for j, v in enumerate(finding.get("evidence_refs") or [])]
+    if stage == "edit":
+        for i, item in enumerate(outcome.get("dispositions") or []):
+            if isinstance(item, dict):
+                refs += [(f"dispositions[{i}].evidence_refs[{j}]", v)
+                         for j, v in enumerate(item.get("evidence_refs") or [])]
+    return refs
+
+
+def check_outcome(assignment_path: str | Path, outcome: dict) -> dict:
+    """Preflight a loaded outcome against its saved assignment; returns the assignment."""
+    newsroom, assignment, _record = load_assignment(assignment_path)
+    stage = assignment["stage"]
+    if outcome.get("schema_version") != 1:
+        raise OutcomeError(EXIT_INVALID, "outcome.schema_version must be 1")
+    if outcome.get("expected_inputs") != assignment["expected_inputs"]:
+        raise OutcomeError(EXIT_INVALID, "outcome.expected_inputs does not echo the saved assignment")
+    for where, value in _existing_refs(stage, outcome):
+        try:
+            _regular_ref(newsroom, value, where)
+        except EditorialValidationError as exc:
+            raise OutcomeError(EXIT_INVALID, str(exc)) from None
+    return assignment
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="gazette-outcome")
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check")
+    check.add_argument("--assignment", required=True)
+    check.add_argument("--outcome", required=True)
+    reader = commands.add_parser("reader-assessment")
+    reader.add_argument("--assignment", required=True)
+    reader.add_argument("--assessment", required=True)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "check":
+            assignment = check_outcome(args.assignment, load_strict(args.outcome, "outcome"))
+            print(json.dumps({"checked": assignment["stage"], "outcome": args.outcome}, sort_keys=True))
+        else:
+            assessment = load_strict(args.assessment, "reader assessment")
+            newsroom, assignment, record = load_assignment(args.assignment)
+            if assignment["stage"] != "challenge":
+                raise OutcomeError(EXIT_STALE, "reader assessment belongs to the challenge assignment")
+            try:
+                reference = save_reader_assessment(newsroom, record, assessment)
+            except (EditorialValidationError, RecordConflict) as exc:
+                raise OutcomeError(EXIT_INVALID, str(exc)) from None
+            print(json.dumps({"reader_assessment_ref": reference}, sort_keys=True))
+        return EXIT_OK
+    except OutcomeError as exc:
+        print(f"gazette-outcome: {exc}", file=sys.stderr)
+        return exc.code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

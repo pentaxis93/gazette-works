@@ -49,9 +49,6 @@ public_key = "z6Gazette"
 alias = "Gazette"
 [newsroom]
 path = "{self.newsroom}"
-[run]
-distribution = "{self.run}"
-routing_config = "{self.root / 'routing.json'}"
 [publication]
 public_base_url = "https://gazette.example.invalid"
 ssh_destination = "fixture-target"
@@ -440,8 +437,7 @@ publish_operation = "{self.root / 'publish'}"
         from gazette.config import Config
         config = Config(seed_url="https://seed.invalid", node_id=NODE_ID,
                         rad_home=self.rad_home, public_key="z6Gazette", alias="Gazette",
-                        newsroom=self.newsroom, run_distribution=self.run,
-                        routing_config=self.root / "routing.json")
+                        newsroom=self.newsroom)
         source = self.newsroom / "sources" / RID
         source.mkdir(parents=True)
         def run(command, **kwargs):

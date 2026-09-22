@@ -60,8 +60,7 @@ class ContinuationTests(unittest.TestCase):
         })
         replace_record(self.source, record, record["revision"])
         self.config = Config(seed_url="https://seed.invalid", node_id="node", rad_home=self.root,
-                             public_key="key", alias="Gazette", newsroom=self.destination,
-                             run_distribution=self.root / "run", routing_config=self.root / "missing-routing")
+                             public_key="key", alias="Gazette", newsroom=self.destination)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -106,15 +105,21 @@ class ContinuationTests(unittest.TestCase):
             continue_newsroom(self.config, self.source, "next-cycle")
         self.assertFalse(self.destination.exists())
 
-    def test_active_run_cannot_be_bypassed_without_its_inspector(self):
+    def test_unsettled_invocation_or_legacy_run_association_is_not_history(self):
         from gazette.continuation import ContinuationError, continue_newsroom
         from gazette.records import read_record, replace_record
 
         record = read_record(self.source)
-        record["run"] = {"id": "run", "body": "body", "ownership": "settled"}
+        record["invocation"] = {"stage": "edit", "dir": "invocations/pending", "revision": record["revision"] + 1}
         replace_record(self.source, record, record["revision"])
-        with self.assertRaisesRegex(ContinuationError, "cannot inspect source Run ownership"):
+        with self.assertRaisesRegex(ContinuationError, "unresolved agent invocation"):
             continue_newsroom(self.config, self.source, "next-cycle")
+        record = read_record(self.source)
+        record.update(invocation=None, run={"id": "run", "body": "body", "ownership": "returning"})
+        replace_record(self.source, record, record["revision"])
+        with self.assertRaisesRegex(ContinuationError, "unresolved Run ownership"):
+            continue_newsroom(self.config, self.source, "next-cycle")
+        self.assertFalse(self.destination.exists())
 
     def test_historical_cycle_cannot_be_recommissioned(self):
         from gazette.records import RecordConflict, read_record, transition_to_cycle

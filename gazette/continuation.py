@@ -14,7 +14,6 @@ from pathlib import Path
 import shutil
 import tempfile
 from typing import Iterator
-from dataclasses import replace
 
 from .records import (RecordConflict, admission_reason, create_newsroom, read_record, replace_record,
                       newsroom_lock, transition_to_cycle, validate_cycle_id,
@@ -93,7 +92,7 @@ def _archive_runtime(source: Path, destination: Path, archive_id: str, source_re
     archive_root = destination / "history" / archive_id
     archive_root.mkdir(parents=True, exist_ok=True)
     (archive_root / "record.json").write_bytes(source_record)
-    # Preserve a complete inert historical image.  In particular, Run's journal,
+    # Preserve a complete inert historical image.  In particular, a retired Run journal,
     # practices and source object database remain inspectable but are not active
     # under the destination's .git or runtime paths.
     for entry in sorted(source.iterdir(), key=lambda path: path.name):
@@ -111,39 +110,12 @@ def _archive_runtime(source: Path, destination: Path, archive_id: str, source_re
     return f"history/{archive_id}/record.json"
 
 
-def _source_discovery(config, source: Path, record: dict) -> dict | None:
-    """Use the configured Run inspector when the source has Run associations."""
-    association = record.get("run") or {}
-    routing = getattr(config, "routing_config", None)
-    if not association and not (routing and Path(routing).is_file()):
-        return None
-    if not (routing and Path(routing).is_file()):
-        raise ContinuationError("cannot inspect source Run ownership without configured routing")
-    from . import run
-    try:
-        source_config = replace(config, newsroom=source)
-        discovered = run.discover(source_config, source)
-        body = discovered.get("body") or association.get("body")
-        run_id = discovered.get("run_id") or association.get("id")
-        if isinstance(body, str) and isinstance(run_id, str):
-            inspection = run.inspect(source_config, source, body, run_id)
-            # Discovery fields drive admission; the saved inspection is evidence
-            # that an extant Run was not silently ignored.
-            discovered = dict(discovered) | {"inspection": inspection}
-            for field in ("stop_requested", "unsettled_attempts", "barriers", "execution_status"):
-                if field in inspection:
-                    discovered[field] = inspection[field]
-        return discovered
-    except run.RunError as exc:
-        raise ContinuationError(f"cannot inspect source Run ownership: {exc}") from exc
-
-
-def source_settlement_reason(record: dict, discovered: dict | None = None) -> str | None:
+def source_settlement_reason(record: dict) -> str | None:
     """Return a reason an imported newsroom cannot yet be treated as history."""
     if record.get("stage") != "settled":
         return "source newsroom is not settled"
     probe = "continuation-probe"
-    reason = admission_reason(record, probe, discovered=discovered)
+    reason = admission_reason(record, probe)
     if reason:
         return reason
     outcome = record.get("editorial_outcome") or {}
@@ -276,7 +248,7 @@ def continue_newsroom(config, source_newsroom: Path, cycle_id: str) -> dict:
         source_digest = hashlib.sha256(source_record_bytes).hexdigest()
         if destination.exists():
             raise ContinuationError("configured continuation destination is not fresh")
-        reason = source_settlement_reason(source_record, _source_discovery(config, source, source_record))
+        reason = source_settlement_reason(source_record)
         if reason:
             raise ContinuationError(f"cannot continue source newsroom: {reason}")
         _verify_delivery_receipt(source, source_record)

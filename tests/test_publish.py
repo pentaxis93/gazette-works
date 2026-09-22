@@ -242,7 +242,6 @@ raise SystemExit(result.returncode)
         return Config(
             seed_url="https://seed.invalid", node_id="z6fixture", rad_home=self.root,
             public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
-            run_distribution=self.root / "run", routing_config=self.root / "routing.json",
             publication=PublicationConfig(
                 public_base_url=public_base_url, ssh_destination="fixture-target",
                 release_root=self.target, publish_operation=OPS_PUBLISH,
@@ -569,7 +568,6 @@ from gazette.config import Config, PublicationConfig
 from gazette.publish import publish_selected
 config = Config(seed_url='https://seed.invalid', node_id='z6fixture', rad_home=Path(__import__('sys').argv[1]),
                 public_key='z6fixture', alias='Gazette', newsroom=Path(__import__('sys').argv[2]),
-                run_distribution=Path(__import__('sys').argv[1]) / 'run', routing_config=Path(__import__('sys').argv[1]) / 'routing.json',
                 publication=PublicationConfig(public_base_url=__import__('sys').argv[3], ssh_destination='fixture-target',
                                                 release_root=Path(__import__('sys').argv[4]), publish_operation=Path(__import__('sys').argv[5])))
 publish_selected(config)
@@ -695,19 +693,18 @@ publish_selected(config)
             (self.newsroom / record['baseline_ref']).write_text('{}')
             approved = record.pop('editorial_outcome')
             replace_record(self.newsroom, record, record['revision'])
-            config = self._config(server.url)
-            config.routing_config.write_text('{}')
+            from dataclasses import replace
+            from gazette.config import AgentConfig
 
-            def accept_receipt(newsroom, record, receipt):
+            config = replace(self._config(server.url), agent=AgentConfig('codex', 'fixture-model', 'high'))
+
+            def approve(config, record, stage):
                 record['stage'] = 'settled'
                 record['editorial_outcome'] = approved
-                replace_record(newsroom, record, record['revision'])
-                return read_record(newsroom)
+                replace_record(config.newsroom, record, record['revision'])
+                return read_record(config.newsroom)
 
-            receipt = type('Receipt', (), {'disposition': 'fulfilled'})()
-            with patch('gazette.run.discover', return_value={}), \
-                    patch('gazette.run.execute_stage', return_value=receipt), \
-                    patch('gazette.run.record_receipt', side_effect=accept_receipt):
+            with patch('gazette.cycle.execute_stage', side_effect=approve):
                 status = self._run(run_editorial_cycle, config, 'cycle',
                                    environment=self.environment | {'SSL_CERT_FILE': str(server.certificate)})
             self.assertEqual(status, 0)

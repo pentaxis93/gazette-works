@@ -90,7 +90,7 @@ def _record_path(newsroom: Path) -> Path:
 def initial_record() -> dict:
     return {
         "schema_version": 1, "revision": 0, "active_cycle": None, "active_story": None,
-        "stage": "idle", "run": None, "stop": None, "publication": None,
+        "stage": "idle", "invocation": None, "stop": None, "publication": None,
         "baseline_ref": None, "brief_ref": None, "dossier_ref": None, "article_ref": None,
         "editorial_outcome": None, "return_ref": None, "delivery_ref": None, "cycles": {},
     }
@@ -159,21 +159,17 @@ def newsroom_lock(newsroom: Path) -> Iterator[None]:
         handle.close()
 
 
-def admission_reason(record: dict, cycle_id: str, *, discovered: dict | None = None) -> str | None:
+def admission_reason(record: dict, cycle_id: str) -> str | None:
     """Return the durable condition that prevents a new stage or baseline.
 
-    The root record is Gazette's state, while Run's discovery report remains the
-    authority for live ownership and an effective stop.  A different cycle ID
-    never creates a second owning record to evade either one.
+    The root record is Gazette's state.  A different cycle ID never creates a
+    second owning record to evade an unsettled invocation or an effective stop.
     """
     validate_cycle_id(cycle_id)
-    if discovered:
-        if discovered.get("stop_requested"):
-            return "effective stop"
-        if discovered.get("unsettled_attempts") or discovered.get("barriers"):
-            return "unresolved Run ownership"
-        if discovered.get("execution_status") in {"running", "ownership-blocked"}:
-            return "unresolved Run ownership"
+    invocation = record.get("invocation")
+    if isinstance(invocation, dict) and invocation.get("revision") == record.get("revision"):
+        return "unresolved agent invocation"
+    # Associations saved by the retired WeForge Run boundary remain binding history.
     run = record.get("run") or {}
     if run.get("ownership") in {"live", "returning", "unresolved"}:
         return "unresolved Run ownership"
@@ -196,7 +192,7 @@ def admission_reason(record: dict, cycle_id: str, *, discovered: dict | None = N
         return "unresolved publication"
     blocker = record.get("blocker") or {}
     if record.get("stage") == "blocked" and blocker.get("kind") in {
-            "run_failure", "association_failure", "return_failure", "stage_prerequisite"}:
+            "run_failure", "association_failure", "return_failure", "stage_prerequisite", "agent_failure"}:
         return "blocked editorial commission"
     if (record.get("active_cycle") == cycle_id and record.get("stage") == "settled"):
         return "reuse"
@@ -214,7 +210,7 @@ def cycle_snapshot(record: dict) -> dict:
     """Capture the current cycle's inspectable association before superseding it."""
     return {key: record.get(key) for key in (
         "stage", "active_story", "baseline_ref", "selection_context_ref", "brief_ref", "dossier_ref", "article_ref",
-        "editorial_outcome", "return_ref", "delivery_ref", "publication", "run", "stop",
+        "editorial_outcome", "return_ref", "delivery_ref", "publication", "run", "invocation", "stop",
     )}
 
 
@@ -222,7 +218,7 @@ def transition_to_cycle(record: dict, cycle_id: str) -> dict:
     """Make one settled newsroom ready for a *new* cycle.
 
     This is intentionally a record-only transition.  Callers must first apply
-    :func:`admission_reason`, including Run discovery, while holding the
+    :func:`admission_reason`, including invocation recovery, while holding the
     newsroom lock.  It retains newsroom memory and delivery history but clears
     every per-cycle authority-bearing field.
     """
@@ -253,6 +249,7 @@ def transition_to_cycle(record: dict, cycle_id: str) -> dict:
         "return_ref": None,
         "publication": None,
         "run": None,
+        "invocation": None,
         "stop": None,
         "blocker": None,
         "cycles": cycles,

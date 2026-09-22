@@ -106,8 +106,6 @@ class ContinuationSafetyTests(unittest.TestCase):
                 before = (self.source / 'record.json').read_bytes()
                 for cycle_id in ('old-cycle', 'earlier-cycle'):
                     with self.subTest(cycle_id=cycle_id), patch(
-                            'gazette.continuation._source_discovery',
-                            return_value={'execution_status': 'returned', 'stop_requested': False}), patch(
                             'gazette.continuation._copy_retained_artifacts',
                             side_effect=AssertionError('reused cycle reached copying')):
                         with self.assertRaisesRegex(ContinuationError, 'new cycle ID'):
@@ -158,17 +156,13 @@ class ContinuationSafetyTests(unittest.TestCase):
                 run_editorial_cycle(config, "old-cycle")
             deliver.assert_not_called()
 
-    def test_source_inspection_runs_in_source_newsroom_before_destination_exists(self):
-        from dataclasses import replace
-        routing = self.root / "routing.json"
-        routing.write_text('{}')
-        config = replace(self.config, routing_config=routing)
-        def discover(observed_config, newsroom):
-            self.assertEqual(observed_config.newsroom, self.source)
-            self.assertEqual(newsroom, self.source)
-            return {"execution_status": "returned", "stop_requested": False}
-        with patch("gazette.run.discover", side_effect=discover):
-            continue_newsroom(config, self.source, "new-cycle")
+    def test_settled_legacy_run_association_is_retained_as_history(self):
+        record = read_record(self.source)
+        record['run'] = {'id': 'old-run', 'body': 'old-body', 'ownership': 'settled'}
+        replace_record(self.source, record, record['revision'])
+        continued = continue_newsroom(self.config, self.source, "new-cycle")
+        self.assertIsNone(continued["run"])
+        self.assertEqual(continued["cycles"]["old-cycle"]["run"]["id"], "old-run")
 
     def test_receipt_label_without_verified_bytes_is_insufficient(self):
         record = read_record(self.source)

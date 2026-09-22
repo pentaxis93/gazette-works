@@ -9,7 +9,6 @@ import struct
 import unittest
 import zlib
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from gazette.config import Config, PublicationConfig
@@ -52,7 +51,6 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         root = Path(self.temp.name)
         return Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=root,
                       public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
-                      run_distribution=root / "run", routing_config=root / "routing.json",
                       publication=PublicationConfig(base_url, "fixture-target", root / "release", root / "publish"))
 
     def v2_report(self) -> dict:
@@ -105,20 +103,20 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
 
         self.select_complete()
         self.apply("report", self.v2_report())
-        config = self.config()
-        config.routing_config.write_text("{}", encoding="utf-8")
+        from dataclasses import replace
+        from gazette.config import AgentConfig
+
+        config = replace(self.config(), agent=AgentConfig("codex", "fixture-model", "high"))
         stages = []
 
-        def challenge_only(_config, _newsroom, record, stage):
+        def challenge_only(_config, record, stage):
             stages.append(stage)
             self.assertEqual(stage, "challenge")
             self.assertEqual(record["editorial_contract"], 3)
             self.assertIsInstance(record.get("preview_ref"), str)
-            return SimpleNamespace(disposition="blocked")
+            return dict(record, stage="blocked")
 
-        with patch("gazette.run.discover", return_value={}), \
-                patch("gazette.run.execute_stage", side_effect=challenge_only), \
-                patch("gazette.run.record_receipt", side_effect=lambda _n, record, _r: record):
+        with patch("gazette.cycle.execute_stage", side_effect=challenge_only):
             self.assertEqual(run_editorial_cycle(config, "cycle-1"), 2)
 
         self.assertEqual(stages, ["challenge"])

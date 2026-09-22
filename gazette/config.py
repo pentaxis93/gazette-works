@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import tomllib
 from urllib.parse import urlsplit
@@ -24,6 +25,19 @@ class PublicationConfig:
     publish_operation: Path
 
 
+AGENT_HARNESSES = ("codex", "claude")
+AGENT_EFFORTS = ("low", "medium", "high", "xhigh")
+
+
+@dataclass(frozen=True)
+class AgentConfig:
+    """The one harness, model and effort Gazette launches for every editorial stage."""
+
+    harness: str
+    model: str
+    effort: str
+
+
 @dataclass(frozen=True)
 class Config:
     seed_url: str
@@ -32,16 +46,15 @@ class Config:
     public_key: str
     alias: str
     newsroom: Path
-    run_distribution: Path
-    routing_config: Path
     publication: PublicationConfig | None = None
+    agent: AgentConfig | None = None
 
 
 _SHAPE = {
     "seed": {"base_url", "node_id"},
     "identity": {"rad_home", "public_key", "alias"},
     "newsroom": {"path"},
-    "run": {"distribution", "routing_config"},
+    "agent": {"harness", "model", "effort"},
     "publication": {"public_base_url", "ssh_destination", "release_root", "publish_operation"},
 }
 
@@ -69,6 +82,22 @@ def _ssh_destination(value: object) -> str:
     return value
 
 
+# Without an [agent] table Gazette only captures observations, as it did before
+# an operator configured editorial agents.
+_OPTIONAL = {"agent"}
+
+
+def _agent(value: dict) -> AgentConfig:
+    harness, model, effort = value["harness"], value["model"], value["effort"]
+    if harness not in AGENT_HARNESSES:
+        raise ConfigError(f"agent.harness must be one of {', '.join(AGENT_HARNESSES)}")
+    if not isinstance(model, str) or not model or model.startswith("-") or any(c.isspace() for c in model):
+        raise ConfigError("agent.model must be a non-empty model name")
+    if effort not in AGENT_EFFORTS:
+        raise ConfigError(f"agent.effort must be one of {', '.join(AGENT_EFFORTS)}")
+    return AgentConfig(harness=harness, model=model, effort=effort)
+
+
 def load_config(path: str | Path) -> Config:
     with Path(path).open("rb") as handle:
         raw = tomllib.load(handle)
@@ -77,6 +106,8 @@ def load_config(path: str | Path) -> Config:
         raise ConfigError(f"unknown configuration key {sorted(unknown_sections)[0]}")
     for section, keys in _SHAPE.items():
         value = raw.get(section)
+        if value is None and section in _OPTIONAL:
+            continue
         if not isinstance(value, dict):
             raise ConfigError(f"missing [{section}] section")
         unknown = set(value) - keys
@@ -88,7 +119,6 @@ def load_config(path: str | Path) -> Config:
     seed = raw["seed"]
     identity = raw["identity"]
     newsroom = raw["newsroom"]
-    run = raw["run"]
     publication = raw["publication"]
     for key, value in (("seed.base_url", seed["base_url"]), ("seed.node_id", seed["node_id"]),
                        ("identity.public_key", identity["public_key"]), ("identity.alias", identity["alias"])):
@@ -98,14 +128,13 @@ def load_config(path: str | Path) -> Config:
         seed_url=seed["base_url"].rstrip("/"), node_id=seed["node_id"],
         rad_home=_absolute(identity["rad_home"], "identity.rad_home"), public_key=identity["public_key"],
         alias=identity["alias"], newsroom=_absolute(newsroom["path"], "newsroom.path"),
-        run_distribution=_absolute(run["distribution"], "run.distribution"),
-        routing_config=_absolute(run["routing_config"], "run.routing_config"),
         publication=PublicationConfig(
             public_base_url=_public_https(publication["public_base_url"], "publication.public_base_url"),
             ssh_destination=_ssh_destination(publication["ssh_destination"]),
             release_root=_absolute(publication["release_root"], "publication.release_root"),
             publish_operation=_absolute(publication["publish_operation"], "publication.publish_operation"),
         ),
+        agent=_agent(raw["agent"]) if "agent" in raw else None,
     )
 
 
@@ -113,8 +142,8 @@ def verify_operational_config(config: Config) -> None:
     """Verify only public identity facts; no profile material is copied or printed."""
     if not config.rad_home.is_dir():
         raise ConfigError("configured RAD_HOME does not exist")
-    if not (config.run_distribution.is_file() and os.access(config.run_distribution, os.X_OK)):
-        raise ConfigError("configured Run distribution is not executable")
+    if config.agent is not None and shutil.which(config.agent.harness) is None:
+        raise ConfigError(f"configured agent harness {config.agent.harness} is not an executable on PATH")
     env = os.environ | {"RAD_HOME": str(config.rad_home)}
     try:
         did = subprocess.run(["rad", "self", "--did"], env=env, text=True, capture_output=True, check=True).stdout.strip()

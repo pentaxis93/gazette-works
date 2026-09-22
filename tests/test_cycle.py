@@ -195,13 +195,13 @@ class EditorialCycleTests(unittest.TestCase):
         self.assertEqual(prepared["editorial_inputs"]["article_ref"], article_ref)
         self.assertTrue((self.newsroom / article_ref).is_file())
 
-    def test_prepared_stage_installs_gazettes_own_return_helper_in_newsroom(self):
+    def test_prepared_stage_installs_gazettes_own_outcome_helper_in_newsroom(self):
         from gazette.cycle import prepare_stage
 
-        prepared = prepare_stage(self.newsroom, self.record(), "select")
-        helper = self.newsroom / ".gazette-runtime" / "gazette" / "return_bridge.py"
+        prepare_stage(self.newsroom, self.record(), "select")
+        helper = self.newsroom / ".gazette-runtime" / "gazette" / "outcome.py"
         self.assertTrue(helper.is_file())
-        self.assertIn(".gazette-runtime", prepared["entry"]["text"])
+        self.assertFalse((self.newsroom / ".gazette-runtime" / "gazette" / "return_bridge.py").exists())
 
     def test_stale_expected_digest_is_refused(self):
         from gazette.editorial import EditorialValidationError
@@ -370,9 +370,7 @@ class EditorialCycleTests(unittest.TestCase):
         from gazette.records import replace_record
 
         config = Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=Path(self.temp.name),
-                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
-                        run_distribution=Path(self.temp.name) / "run",
-                        routing_config=Path(self.temp.name) / "missing-routing.json")
+                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom)
         original_baseline = self.record()["baseline_ref"]
         for kind in ("hold", "decline"):
             with self.subTest(kind=kind):
@@ -411,9 +409,7 @@ class EditorialCycleTests(unittest.TestCase):
                        "publication": {"status": "pending"}})
         replace_record(self.newsroom, record, record["revision"])
         config = Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=Path(self.temp.name),
-                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
-                        run_distribution=Path(self.temp.name) / "run",
-                        routing_config=Path(self.temp.name) / "missing-routing.json")
+                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom)
         with self.assertRaisesRegex(CycleError, "unresolved publication"):
             run_editorial_cycle(config, "later-explicit-cycle")
         self.assertEqual(self.record()["active_cycle"], "cycle-1")
