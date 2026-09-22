@@ -195,6 +195,33 @@ def _settle_group(pgid: int, grace: float) -> bool:
     return False
 
 
+class _Interruption:
+    """SIGTERM/SIGINT handling for one launch: terminate the agent's group, never orphan it."""
+
+    def __init__(self):
+        self.child: subprocess.Popen | None = None
+        self.received: list[int] = []
+        self.previous: dict = {}
+
+    def _handle(self, signum, _frame):
+        self.received.append(signum)
+        if self.child is not None:
+            try:
+                os.killpg(self.child.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+    def __enter__(self):
+        if threading.current_thread() is threading.main_thread():
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                self.previous[sig] = signal.signal(sig, self._handle)
+        return self
+
+    def __exit__(self, *_exc):
+        for sig, handler in self.previous.items():
+            signal.signal(sig, handler)
+
+
 def launch(agent, newsroom: Path, directory: Path, prompt: str, *, env: dict[str, str] | None = None,
            handshake_timeout: float = 30.0, settle_grace: float = 10.0) -> dict:
     """Run one stage agent to completion and return its saved exit facts.
@@ -215,57 +242,45 @@ def launch(agent, newsroom: Path, directory: Path, prompt: str, *, env: dict[str
                                      "argv": argv, "cwd": str(newsroom), "stdin": PROMPT})
     fifo = directory / RELEASE
     os.mkfifo(fifo, 0o600)
-    # Held read-write so the wrapper's read blocks until release, and sees EOF if we die.
-    gate = os.open(fifo, os.O_RDWR | os.O_CLOEXEC)
-    try:
-        with (directory / PROMPT).open("rb") as stdin, (directory / STDOUT).open("wb") as stdout, \
-                (directory / STDERR).open("wb") as stderr:
-            child = subprocess.Popen([sys.executable, "-c", _WRAPPER, str(directory), *argv], cwd=newsroom,
-                                     stdin=stdin, stdout=stdout, stderr=stderr, env=environment,
-                                     start_new_session=True, close_fds=True)
-        deadline = time.monotonic() + handshake_timeout
-        while not (directory / CHILD_PID).exists():
-            if child.poll() is not None or time.monotonic() >= deadline:
-                if child.poll() is None:
-                    os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
-                raise LaunchError(f"agent wrapper did not start (status {child.returncode}); see {STDERR}")
-            time.sleep(0.01)
-        pid = int((directory / CHILD_PID).read_text(encoding="ascii"))
-        token = start_token(pid)
-        if pid != child.pid or token is None:
-            os.killpg(child.pid, signal.SIGKILL)
-            child.wait()
-            raise LaunchError("agent wrapper published an unexpected pid")
-        _write_json(directory / PROCESS, {"pid": pid, "pgid": pid, "start_token": token})
-        os.write(gate, b"release\n")
-    finally:
-        os.close(gate)
-    fifo.unlink()
-    return _wait(child, directory, settle_grace)
-
-
-def _wait(child: subprocess.Popen, directory: Path, settle_grace: float) -> dict:
-    received: list[int] = []
-    previous = {}
-
-    def terminate(signum, _frame):
-        received.append(signum)
+    with _Interruption() as interruption:
+        # Held read-write so the wrapper's read blocks until release, and sees EOF if we die.
+        gate = os.open(fifo, os.O_RDWR | os.O_CLOEXEC)
         try:
-            os.killpg(child.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+            with (directory / PROMPT).open("rb") as stdin, (directory / STDOUT).open("wb") as stdout, \
+                    (directory / STDERR).open("wb") as stderr:
+                child = subprocess.Popen([sys.executable, "-c", _WRAPPER, str(directory), *argv], cwd=newsroom,
+                                         stdin=stdin, stdout=stdout, stderr=stderr, env=environment,
+                                         start_new_session=True, close_fds=True)
+            interruption.child = child
+            deadline = time.monotonic() + handshake_timeout
+            while not (directory / CHILD_PID).exists() and not interruption.received:
+                if child.poll() is not None or time.monotonic() >= deadline:
+                    if child.poll() is None:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
+                    raise LaunchError(f"agent wrapper did not start (status {child.returncode}); see {STDERR}")
+                time.sleep(0.01)
+            if not interruption.received:
+                pid = int((directory / CHILD_PID).read_text(encoding="ascii"))
+                token = start_token(pid)
+                if pid != child.pid or token is None:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
+                    raise LaunchError("agent wrapper published an unexpected pid")
+                _write_json(directory / PROCESS, {"pid": pid, "pgid": pid, "start_token": token})
+            # An interruption before this point leaves the harness unreleased: the
+            # wrapper then reads EOF and exits without running it.
+            if not interruption.received:
+                os.write(gate, b"release\n")
+                fifo.unlink()
+        finally:
+            os.close(gate)
+        return _wait(child, directory, settle_grace, interruption.received)
 
-    main = threading.current_thread() is threading.main_thread()
-    if main:
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            previous[sig] = signal.signal(sig, terminate)
-    try:
-        returncode = child.wait()
-        group_killed = _settle_group(child.pid, 5.0 if received else settle_grace)
-    finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
+
+def _wait(child: subprocess.Popen, directory: Path, settle_grace: float, received: list[int]) -> dict:
+    returncode = child.wait()
+    group_killed = _settle_group(child.pid, 5.0 if received else settle_grace)
     if (directory / STDOUT).exists() and not (directory / LAST_MESSAGE).exists():
         _claude_last_message(directory)
     facts = {"returncode": returncode, "group_killed": group_killed,
