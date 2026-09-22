@@ -211,6 +211,7 @@ def cycle_snapshot(record: dict) -> dict:
     return {key: record.get(key) for key in (
         "stage", "active_story", "baseline_ref", "selection_context_ref", "brief_ref", "dossier_ref", "article_ref",
         "editorial_outcome", "return_ref", "delivery_ref", "publication", "run", "invocation", "stop",
+        "editorial_contract", "commission_ref", "investigation_request_ref", "preview_ref",
     )}
 
 
@@ -245,6 +246,9 @@ def transition_to_cycle(record: dict, cycle_id: str) -> dict:
         "delivery_ref": record.get("delivery_ref") or (record.get("publication") or {}).get("receipt_ref"),
         "dossier_ref": None,
         "article_ref": None,
+        "preview_ref": None,
+        "commission_ref": None,
+        "investigation_request_ref": None,
         "editorial_outcome": None,
         "return_ref": None,
         "publication": None,

@@ -1,8 +1,10 @@
 """Socket-free checks a stage agent runs against its saved Gazette assignment.
 
-``check`` is a pure preflight of a stage outcome: it writes nothing.  The
-coordinator applies the same check before its single artifact-producing apply,
-which remains the only acceptance.  ``reader-assessment`` saves only the
+``check`` is a pure preflight of a stage outcome: it writes nothing.  For
+investigation and writing it performs the complete editorial validation in
+memory, so an agent can correct a return before exiting.  The coordinator
+applies the same check before its single artifact-producing apply, which
+remains the only acceptance.  ``reader-assessment`` saves only the
 immutable reader assessment of the challenge stage, never the root record.
 
 Exit codes: 0 valid, 2 not strict JSON, 3 validation failure, 4 stale stage
@@ -18,7 +20,8 @@ import sys
 from typing import Any
 
 from .cycle import STAGES, assignment_ref
-from .editorial import EditorialValidationError, _regular_ref, expected_inputs, save_reader_assessment
+from .editorial import (EditorialValidationError, _regular_ref, expected_inputs, preflight_stage_outcome,
+                        save_reader_assessment)
 from .records import RecordConflict, read_record
 
 
@@ -122,12 +125,18 @@ def _existing_refs(stage: str, outcome: dict) -> list[tuple[str, Any]]:
 
 def check_outcome(assignment_path: str | Path, outcome: dict) -> dict:
     """Preflight a loaded outcome against its saved assignment; returns the assignment."""
-    newsroom, assignment, _record = load_assignment(assignment_path)
+    newsroom, assignment, record = load_assignment(assignment_path)
     stage = assignment["stage"]
     if outcome.get("schema_version") != 1:
         raise OutcomeError(EXIT_INVALID, "outcome.schema_version must be 1")
     if outcome.get("expected_inputs") != assignment["expected_inputs"]:
         raise OutcomeError(EXIT_INVALID, "outcome.expected_inputs does not echo the saved assignment")
+    if stage in {"investigate", "write"}:
+        try:
+            preflight_stage_outcome(newsroom, record, stage, outcome)
+        except EditorialValidationError as exc:
+            raise OutcomeError(EXIT_INVALID, str(exc)) from None
+        return assignment
     for where, value in _existing_refs(stage, outcome):
         try:
             _regular_ref(newsroom, value, where)

@@ -689,18 +689,25 @@ publish_selected(config)
             self._selected_newsroom(public_url=server.url + "/source")
             record = read_record(self.newsroom)
             record['stage'] = 'disposing'
+            record['editorial_contract'] = 4
             record['baseline_ref'] = 'baselines/existing.json'
             (self.newsroom / record['baseline_ref']).write_text('{}')
             approved = record.pop('editorial_outcome')
             replace_record(self.newsroom, record, record['revision'])
             from dataclasses import replace
-            from gazette.config import AgentConfig
+            from tests.support.catalog import agents_config, write_catalog
 
-            config = replace(self._config(server.url), agent=AgentConfig('codex', 'fixture-model', 'high'))
+            catalog = write_catalog(self.root / 'agent-types.toml')
+            (self.bin / 'codex').write_text('#!/bin/sh\nexit 1\n')
+            (self.bin / 'codex').chmod(0o755)
+            config = replace(self._config(server.url), agents=agents_config(catalog))
 
-            def approve(config, record, stage):
+            def approve(config, record, stage, **_launch):
                 record['stage'] = 'settled'
                 record['editorial_outcome'] = approved
+                # This fixture's approval has no assessed preview, so it is
+                # delivered as a draft-rendered (pre-contract-3) approval.
+                record.pop('editorial_contract')
                 replace_record(config.newsroom, record, record['revision'])
                 return read_record(config.newsroom)
 

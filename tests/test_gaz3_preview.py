@@ -11,10 +11,9 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
-from gazette.config import Config, PublicationConfig
 from gazette.editorial import EditorialValidationError, save_reader_assessment, write_article
 from gazette.publish import PublicationError, prepare_preview, prepare_publication
-from tests import test_editorial_context
+from tests.support.editorial import SOURCE, ContractFourNewsroom
 
 
 def _chunk(kind: bytes, value: bytes) -> bytes:
@@ -46,18 +45,15 @@ def _png_parts(*, bit_depth: int, color_type: int, row: bytes, palette: bytes | 
     return b"".join(parts + [_chunk(b"IDAT", zlib.compress(row)), _chunk(b"IEND", b"")])
 
 
-class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
-    def config(self, base_url: str = "https://gazette.example.invalid") -> Config:
-        root = Path(self.temp.name)
-        return Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=root,
-                      public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
-                      publication=PublicationConfig(base_url, "fixture-target", root / "release", root / "publish"))
-
+class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
     def v2_report(self) -> dict:
-        report = self.report()
+        """A writing return with a schema-2 article and one derived PNG figure."""
+        if self.record()["stage"] in {"observed", "investigating"}:
+            self.to_writing()
+        report = self.writing()
         image = _png()
         digest = hashlib.sha256(image).hexdigest()
-        source = "stories/commons-explained/sources/source-note.json"
+        source = SOURCE
         report["assets"] = [{"id": "relationship", "body_base64": base64.b64encode(image).decode()}]
         report["article"] = {
             "schema_version": 2,
@@ -78,22 +74,8 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         return report
 
     def preview_to_approval(self):
-        self.select_complete()
-        self.apply("report", self.v2_report())
-        preview = prepare_preview(self.config())
-        assessment = save_reader_assessment(self.newsroom, self.record(), {
-            "opening_understanding": "A bounded observation exists.",
-            "whole_story_understanding": "The relationship is explained with a labelled diagram.",
-            "unanswered_questions": "What later evidence would change the account?",
-            "detail_and_context": "The visual adds a small, sourced comparison.",
-        })
-        challenge = self.challenge()
-        challenge["expected_inputs"] = self.expected("challenge")
-        challenge["reader_assessment_ref"] = assessment
-        self.apply("challenge", challenge)
-        edit = self.edit()
-        edit["expected_inputs"] = self.expected("edit")
-        self.apply("edit", edit)
+        preview = self.to_disposing(self.v2_report())
+        self.apply("edit", self.edit())
         return preview
 
     def test_cycle_prepares_and_binds_preview_before_challenge(self):
@@ -101,27 +83,28 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         from gazette.cycle import run_editorial_cycle
         from gazette.records import read_record
 
-        self.select_complete()
-        self.apply("report", self.v2_report())
+        self.apply("write", self.v2_report())
         from dataclasses import replace
-        from gazette.config import AgentConfig
+        from tests.support.catalog import agents_config, write_catalog
 
-        config = replace(self.config(), agent=AgentConfig("codex", "fixture-model", "high"))
+        catalog = write_catalog(Path(self.temp.name) / "agent-types.toml")
+        config = replace(self.config(), agents=agents_config(catalog))
         stages = []
 
-        def challenge_only(_config, record, stage):
+        def challenge_only(_config, record, stage, **_launch):
             stages.append(stage)
             self.assertEqual(stage, "challenge")
-            self.assertEqual(record["editorial_contract"], 3)
+            self.assertEqual(record["editorial_contract"], 4)
             self.assertIsInstance(record.get("preview_ref"), str)
             return dict(record, stage="blocked")
 
-        with patch("gazette.cycle.execute_stage", side_effect=challenge_only):
+        with patch("gazette.cycle.execute_stage", side_effect=challenge_only), \
+                patch("gazette.routing.verify_executables"):
             self.assertEqual(run_editorial_cycle(config, "cycle-1"), 2)
 
         self.assertEqual(stages, ["challenge"])
         record = read_record(self.newsroom)
-        self.assertEqual(record["editorial_contract"], 3)
+        self.assertEqual(record["editorial_contract"], 4)
         self.assertIsInstance(record.get("preview_ref"), str)
 
     def test_preview_manifest_binds_all_reader_visible_bytes_and_release_reuses_them(self):
@@ -152,8 +135,7 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
             prepare_publication(self.config())
 
     def test_reader_assessment_requires_the_exact_preview_and_renderer(self):
-        self.select_complete()
-        self.apply("report", self.v2_report())
+        self.apply("write", self.v2_report())
         preview = prepare_preview(self.config())
         assessment = save_reader_assessment(self.newsroom, self.record(), {
             "opening_understanding": "A draft exists.", "whole_story_understanding": "A relationship is shown.",
@@ -163,8 +145,7 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         document = json.loads(assessment_path.read_text())
         del document["preview"]
         assessment_path.write_text(json.dumps(document))
-        challenge = self.challenge()
-        challenge["expected_inputs"] = self.expected("challenge")
+        challenge = self.challenge(assessed=False)
         challenge["reader_assessment_ref"] = assessment
         with self.assertRaisesRegex(EditorialValidationError, "reader_assessment"):
             self.apply("challenge", challenge)
@@ -200,50 +181,41 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         ])
 
     def test_approval_requires_the_challenged_preview_and_valid_png(self):
-        self.select_complete()
         report = self.v2_report()
         report["assets"][0]["body_base64"] = base64.b64encode(b"<svg onload=alert(1)>").decode()
         with self.assertRaisesRegex(EditorialValidationError, "PNG"):
-            self.apply("report", report)
+            self.apply("write", report)
 
-        self.apply("report", self.v2_report())
+        self.apply("write", self.v2_report())
         prepare_preview(self.config())
-        challenge = self.challenge()
-        challenge["expected_inputs"] = self.expected("challenge")
-        challenge["reader_assessment_ref"] = save_reader_assessment(self.newsroom, self.record(), {
-            "opening_understanding": "A draft exists.", "whole_story_understanding": "A relationship is shown.",
-            "unanswered_questions": "What changes it?", "detail_and_context": "The diagram has text alternative.",
-        })
-        self.apply("challenge", challenge)
+        self.apply("challenge", self.challenge())
         record = self.record()
         record["preview_ref"] = record["article_ref"]
         from gazette.records import replace_record
         replace_record(self.newsroom, record, record["revision"])
-        edit = self.edit(); edit["expected_inputs"] = self.expected("edit")
+        edit = self.edit()
         with self.assertRaisesRegex(EditorialValidationError, "preview"):
             self.apply("edit", edit)
 
     def test_v2_factual_heading_and_header_need_local_citations(self):
-        self.select_complete()
         report = self.v2_report()
         report["article"]["body"][0]["citation_refs"] = []
         with self.assertRaisesRegex(EditorialValidationError, "citation_refs"):
-            self.apply("report", report)
+            self.apply("write", report)
         report = self.v2_report()
         report["article"]["body"][3]["headers"][0]["text"] = "Measured interval"
         report["article"]["body"][3]["headers"][0]["citation_refs"] = []
         with self.assertRaisesRegex(EditorialValidationError, "citation_refs"):
-            self.apply("report", report)
+            self.apply("write", report)
 
     def test_v2_navigation_labels_can_be_uncited_but_factual_labels_cannot(self):
-        self.select_complete()
         report = self.v2_report()
         report["article"]["body"][0].update(text="How this guide works", citation_refs=[])
         report["article"]["body"][3]["headers"][0]["citation_refs"] = []
-        self.apply("report", report)
+        self.apply("write", report)
 
     def test_png_validation_rejects_malformed_and_replaced_retained_bytes(self):
-        self.select_complete()
+        self.to_writing()
         cases = {
             "missing image data": _png(include_idat=False),
             "invalid chunk checksum": _png()[:-1] + b"x",
@@ -259,7 +231,7 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
                 report = self.v2_report()
                 report["assets"][0]["body_base64"] = base64.b64encode(data).decode()
                 with self.assertRaises(EditorialValidationError):
-                    self.apply("report", report)
+                    self.apply("write", report)
 
         report = self.v2_report()
         malformed = _png(include_idat=False)
@@ -270,27 +242,26 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         report["assets"] = []
         report["article"]["body"][-1]["asset"].update(ref=f"stories/commons-explained/assets/{digest}.png", sha256=digest)
         with self.assertRaisesRegex(EditorialValidationError, "PNG"):
-            self.apply("report", report)
+            self.apply("write", report)
 
         report = self.v2_report()
         report["assets"] = []
         report["article"]["body"][-1]["asset"]["ref"] = "stories/other/assets/" + report["article"]["body"][-1]["asset"]["sha256"] + ".png"
-        with self.assertRaisesRegex(EditorialValidationError, "derived PNG"):
-            self.apply("report", report)
+        with self.assertRaisesRegex(EditorialValidationError, "PNG supplied in this writing return"):
+            self.apply("write", report)
 
         report = self.v2_report()
         rgba_palette = _png_parts(bit_depth=8, color_type=6, row=b"\0\0\0\0\0", palette=b"\0\0\0")
         report["assets"][0]["body_base64"] = base64.b64encode(rgba_palette).decode()
         digest = hashlib.sha256(rgba_palette).hexdigest()
         report["article"]["body"][-1]["asset"].update(ref=f"stories/commons-explained/assets/{digest}.png", sha256=digest)
-        self.apply("report", report)
+        self.apply("write", report)
 
     def test_png_asset_paths_reject_duplicate_collision_and_symlinks(self):
-        self.select_complete()
         report = self.v2_report()
         report["assets"].append({"id": "same-bytes", "body_base64": report["assets"][0]["body_base64"]})
         with self.assertRaisesRegex(EditorialValidationError, "duplicate"):
-            self.apply("report", report)
+            self.apply("write", report)
 
         report = self.v2_report()
         data = _png(3, 3)
@@ -301,7 +272,7 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         collision.parent.mkdir(parents=True, exist_ok=True)
         collision.write_bytes(b"not the retained PNG")
         with self.assertRaisesRegex(EditorialValidationError, "collision"):
-            self.apply("report", report)
+            self.apply("write", report)
 
         report = self.v2_report()
         outside = Path(self.temp.name) / "outside-assets"
@@ -372,8 +343,7 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
             read_retained_png(self.newsroom, "../../escape", {"ref": "stories/../../escape/assets/" + "0" * 64 + ".png", "sha256": "0" * 64, "media_type": "image/png"}, "test asset")
 
     def test_renderer_rejects_shifted_citation_locations(self):
-        self.select_complete()
-        self.apply("report", self.v2_report())
+        self.apply("write", self.v2_report())
         record = self.record()
         article = json.loads((self.newsroom / record["article_ref"]).read_text())
         from gazette.editorial import resolve_article_citations
@@ -405,12 +375,10 @@ class PreviewBoundContracts(test_editorial_context.CompleteStoryContracts):
         dossier_path.write_bytes(approved_bytes)
         prepare_publication(self.config())
 
-    def test_report_findings_can_reference_sources_retained_by_that_report(self):
-        self.select_complete()
-        report = self.v2_report()
-        reference = "stories/commons-explained/sources/source-note.json"
-        report["findings"][0]["source_refs"] = [reference]
-        self.apply("report", report)
+    def test_investigation_findings_can_reference_sources_retained_by_that_investigation(self):
+        self.apply("select", self.selection())
+        reference = SOURCE
+        self.apply("investigate", self.investigation(findings=[self.finding(sources=[reference])]))
         dossier = json.loads((self.newsroom / self.record()["dossier_ref"]).read_text())
         self.assertEqual(dossier["source_findings"][0]["source_refs"], [reference])
         source = json.loads((self.newsroom / reference).read_text())

@@ -79,7 +79,7 @@ class ContinuationTests(unittest.TestCase):
         self.assertIsNone(imported["publication"])
         self.assertIsNone(imported["editorial_outcome"])
         self.assertIsNone(imported["run"])
-        self.assertEqual(imported["editorial_contract"], 2)
+        self.assertEqual(imported["editorial_contract"], 4)
         self.assertEqual(imported["cycles"]["old-cycle"]["article_ref"], "stories/old/articles/1.json")
         self.assertEqual(imported["cycles"]["next-cycle"]["stage"], "idle")
         copied = self.destination / "sources" / "rad:z6source" / "objects" / "object"
@@ -93,6 +93,20 @@ class ContinuationTests(unittest.TestCase):
         before = (self.destination / "record.json").read_bytes()
         self.assertEqual(continue_newsroom(self.config, self.source, "next-cycle"), imported)
         self.assertEqual((self.destination / "record.json").read_bytes(), before)
+
+    def test_settled_contract_three_history_continues_under_contract_four(self):
+        from gazette.continuation import continue_newsroom
+        from gazette.records import read_record, replace_record
+
+        record = read_record(self.source)
+        record.update(editorial_contract=3, preview_ref="previews/old.json", dossier_ref="stories/old/revisions/3.json")
+        replace_record(self.source, record, record["revision"])
+        imported = continue_newsroom(self.config, self.source, "next-cycle")
+        self.assertEqual(imported["editorial_contract"], 4)
+        for key in ("preview_ref", "dossier_ref", "commission_ref", "investigation_request_ref"):
+            self.assertIsNone(imported[key], key)
+        history = imported["cycles"]["old-cycle"]
+        self.assertEqual((history["editorial_contract"], history["preview_ref"]), (3, "previews/old.json"))
 
     def test_unresolved_approval_is_never_imported_as_history(self):
         from gazette.continuation import ContinuationError, continue_newsroom

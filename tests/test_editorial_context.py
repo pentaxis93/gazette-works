@@ -6,56 +6,19 @@ import unittest
 from pathlib import Path
 
 from gazette.editorial import EditorialValidationError, save_reader_assessment
-from gazette.records import create_newsroom, replace_record
-from tests import test_cycle
+from gazette.records import create_newsroom
+from tests.support.editorial import ContractFourNewsroom
 
 
-class CompleteStoryContracts(unittest.TestCase):
-    setUp = test_cycle.EditorialCycleTests.setUp
-    tearDown = test_cycle.EditorialCycleTests.tearDown
-    record = test_cycle.EditorialCycleTests.record
-    expected = test_cycle.EditorialCycleTests.expected
-    apply = test_cycle.EditorialCycleTests.apply
-    selection = test_cycle.EditorialCycleTests.selection
-    report = test_cycle.EditorialCycleTests.report
-    challenge = test_cycle.EditorialCycleTests.challenge
-    edit = test_cycle.EditorialCycleTests.edit
-    # Use existing legacy fixtures so these checks also exercise opt-in contracts.
-    def enable_contract(self):
-        context = {"ref": "baselines/baseline.json", "sha256": hashlib.sha256(
-            (self.newsroom / "baselines/baseline.json").read_bytes()).hexdigest()}
-        record = self.record()
-        record.update(editorial_contract=2, selection_context_ref=context["ref"])
-        replace_record(self.newsroom, record, record["revision"])
-        return {"observation_context": context, "developments": [], "published_coverage": [],
-                "missing_context": [{"assessment": "No delivered explanation of this subject.",
-                                     "evidence_refs": [context["ref"]]}],
-                "saved_leads": "Retain the prior narrow lead, but assess the territory afresh."}
-
-    def select_complete(self):
-        coverage = self.enable_contract()
-        outcome = self.selection()
-        outcome["brief"]["coverage_context"] = coverage
-        outcome["dossier"]["commission"].update(
-            coverage_context=coverage, kind="explainer", intended_reader="Developer new to this project",
-            selection_rationale={"why_now": "Unexplained context matters to interpreting the observed work.",
-                                 "why_this_scope": "Explain the reader's decision before technical mechanisms.",
-                                 "evidence_refs": ["baselines/baseline.json"]})
-        return self.apply("select", outcome)
-
-    def test_new_contract_requires_sourced_selection_context(self):
-        self.enable_contract()
-        with self.assertRaises(EditorialValidationError):
-            self.apply("select", self.selection())
-
+class CompleteStoryContracts(ContractFourNewsroom, unittest.TestCase):
     def test_metadata_and_first_reader_assessment_are_exact_and_immutable(self):
-        self.select_complete()
-        report = self.report()
+        self.to_writing()
+        writing = self.writing()
+        writing["article"]["kind"] = "news"
         with self.assertRaisesRegex(EditorialValidationError, 'article.kind'):
-            self.apply("report", report)
-        report["article"].update(kind="explainer", intended_reader="Developer new to this project")
-        self.apply("report", report)
-        outcome = self.challenge()
+            self.apply("write", writing)
+        self.to_challenge()
+        outcome = self.challenge(assessed=False)
         with self.assertRaisesRegex(EditorialValidationError, "reader_assessment_ref"):
             self.apply("challenge", outcome)
         value = {"opening_understanding": "An observation exists; the subject is unclear.",
@@ -78,10 +41,7 @@ class CompleteStoryContracts(unittest.TestCase):
         self.assertEqual(brief["coverage_context"], dossier["commission"]["coverage_context"])
 
     def test_challenge_rejects_incomplete_reader_assessment_written_outside_helper(self):
-        self.select_complete()
-        report = self.report()
-        report["article"].update(kind="explainer", intended_reader="Developer new to this project")
-        self.apply("report", report)
+        self.to_challenge()
         record = self.record()
         ref = f"stories/{record['active_story']}/reader-assessments/{Path(record['article_ref']).name}"
         path = self.newsroom / ref
@@ -90,7 +50,7 @@ class CompleteStoryContracts(unittest.TestCase):
             "article": {"ref": record["article_ref"], "sha256": hashlib.sha256(
                 (self.newsroom / record["article_ref"]).read_bytes()).hexdigest()},
             "intended_reader": "Developer new to this project"}))
-        outcome = self.challenge()
+        outcome = self.challenge(assessed=False)
         outcome["reader_assessment_ref"] = ref
         with self.assertRaisesRegex(EditorialValidationError, "reader_assessment"):
             self.apply("challenge", outcome)

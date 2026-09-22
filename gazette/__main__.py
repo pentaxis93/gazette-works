@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -13,6 +14,7 @@ from .records import LockBusy, RecordConflict, read_record, validate_cycle_id
 from .cycle import CycleError, run_editorial_cycle
 from .continuation import ContinuationError, continue_newsroom
 from .publish import PublicationError, prepare_preview
+from .routing import load_snapshot, verify_executables
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -37,10 +39,11 @@ def _inspect(config, cycle: str | None) -> int:
             if not isinstance(historical, dict):
                 raise ValueError(f"no saved state for cycle {cycle}")
             selected = historical | {"active_cycle": cycle}
-    summary = {key: selected.get(key) for key in ("active_cycle", "active_story", "stage", "baseline_ref",
-                                                  "brief_ref", "dossier_ref", "article_ref", "editorial_outcome",
-                                                  "delivery_ref", "publication", "blocker", "run",
-                                                  "invocation")}
+    summary = {key: selected.get(key) for key in ("active_cycle", "active_story", "stage", "editorial_contract",
+                                                  "baseline_ref", "brief_ref", "commission_ref", "dossier_ref",
+                                                  "investigation_request_ref", "article_ref", "preview_ref",
+                                                  "editorial_outcome", "delivery_ref", "publication", "blocker",
+                                                  "run", "invocation")}
     if selected.get("baseline_ref"):
         manifest = json.loads((config.newsroom / selected["baseline_ref"]).read_text(encoding="utf-8"))
         summary["coverage"] = {"repositories": len(manifest["repositories"]), "gaps": len(manifest["coverage_gaps"])}
@@ -55,6 +58,9 @@ def _cycle(config, cycle: str | None, continue_from: str | None = None) -> int:
     validate_cycle_id(cycle)
     verify_operational_config(config)
     if continue_from:
+        if config.agents is not None:
+            # Refuse a configuration that cannot launch before importing anything.
+            verify_executables(load_snapshot(config.agents), os.environ.get("PATH"))
         continue_newsroom(config, Path(continue_from), cycle)
     status = run_editorial_cycle(config, cycle)
     record = read_record(config.newsroom)

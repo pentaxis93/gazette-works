@@ -531,6 +531,32 @@ publish_operation = "{self.root / 'publish'}"
         self.assertIn("headline", result.stderr)
         self.assertFalse(self.newsroom.exists())
 
+    def test_agent_configuration_errors_are_reported_before_newsroom_write(self):
+        legacy = '[agent]\nharness = "codex"\nmodel = "gpt-fixture"\neffort = "high"\n'
+        missing = (f'[agents]\ncatalog = "{self.root / "absent-agent-types.toml"}"\n[agents.stages]\n'
+                   'commission = "advanced"\ninvestigate = "general"\nwrite = "advanced"\n'
+                   'challenge = "general"\nedit = "general"\n')
+        with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
+            old = self.cycle(self.config(seed.url, extra=legacy))
+            absent = self.cycle(self.config(seed.url, extra=missing))
+        self.assertEqual(old.returncode, 2)
+        self.assertIn("[agent] is no longer supported", old.stderr)
+        self.assertEqual(absent.returncode, 2)
+        self.assertIn("agent catalog", absent.stderr)
+        self.assertFalse(self.newsroom.exists())
+
+    def test_inspect_does_not_read_the_agent_catalog(self):
+        missing = (f'[agents]\ncatalog = "{self.root / "absent-agent-types.toml"}"\n[agents.stages]\n'
+                   'commission = "advanced"\ninvestigate = "general"\nwrite = "advanced"\n'
+                   'challenge = "general"\nedit = "general"\n')
+        with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
+            self.assertEqual(self.cycle(self.config(seed.url)).returncode, 4)
+            inspect = subprocess.run([sys.executable, "-m", "gazette", "inspect", "--config",
+                                      str(self.config(seed.url, extra=missing))],
+                                     cwd=Path(__file__).parents[1], text=True, capture_output=True)
+        self.assertEqual(inspect.returncode, 0, inspect.stderr)
+        self.assertEqual(json.loads(inspect.stdout)["editorial_contract"], 4)
+
     def test_new_cycle_is_refused_and_inspect_never_uses_network(self):
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
             first = self.cycle(self.config(seed.url))

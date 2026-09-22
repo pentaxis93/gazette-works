@@ -525,7 +525,7 @@ def _assessed_preview(newsroom: Path, selection: dict, public_base_url: str) -> 
         raise PublicationError("assessed preview was rendered with a different public base URL")
     challenge = selection["record"].get("editorial_outcome")
     dossier = selection["record"].get("dossier_ref")
-    # The approval dossier may be newer than the reporting dossier in the preview,
+    # The approval dossier may be newer than the writing dossier in the preview,
     # but it must preserve the challenge's exact preview association.
     try:
         current_dossier = json.loads((newsroom / _relative(dossier, "approved dossier")).read_text(encoding="utf-8"))
@@ -609,7 +609,9 @@ def prepare_publication(config) -> dict:
                 "files": manifest["files"], "manifest": manifest, "manifest_bytes": manifest_bytes,
                 "manifest_sha256": _sha256(manifest_bytes), "release_path": predecessor["release_path"],
                 "predecessor": predecessor}
-    assessed = selection["record"].get("editorial_contract") == 3
+    # Contract 3 and 4 approvals release the exact preview their challenger
+    # assessed; earlier settled approvals render from their retained draft.
+    assessed = selection["record"].get("editorial_contract") in {3, 4}
     if assessed:
         _preview, new_files, stylesheet, article_path, source_urls = _assessed_preview(
             newsroom, selection, publication.public_base_url)

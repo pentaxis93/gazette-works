@@ -26,19 +26,33 @@ class EditorialValidationError(ValueError):
 
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
-_STAGE_BEFORE = {"select": "observed", "report": "reporting",
+# Editorial contract 4 separates investigation from writing.  Records of earlier
+# contracts remain readable history; this release does not apply their stages.
+EDITORIAL_CONTRACT = 4
+_STAGE_BEFORE = {"select": "observed", "investigate": "investigating", "write": "writing",
                  "challenge": "challenging", "edit": "disposing"}
 _OUTCOME_FIELDS = {
     "select": {"schema_version", "expected_inputs", "brief", "dossier", "decision", "evidence", "sources"},
-    "report": {"schema_version", "expected_inputs", "findings", "gaps", "article", "evidence", "revisit_condition", "sources", "assets", "experiments"},
     "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
     "edit": {"schema_version", "expected_inputs", "brief", "decision", "dispositions", "evidence"},
 }
 _OUTCOME_REQUIRED = {
     "select": {"schema_version", "expected_inputs", "brief", "decision", "evidence"},
-    "report": {"schema_version", "expected_inputs", "findings", "gaps", "evidence", "revisit_condition"},
-    "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence"},
+    "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
     "edit": {"schema_version", "expected_inputs", "brief", "decision", "evidence"},
+}
+# Investigation returns a complete evidence basis; empty collections are explicit.
+_INVESTIGATE_FIELDS = {
+    "schema_version", "expected_inputs", "findings", "finding_changes", "contradictions", "gaps",
+    "open_questions", "sources", "experiments", "evidence", "revisit_condition", "request_response",
+}
+# Writing returns exactly one closed variant.  None of them accepts new evidence.
+_WRITE_COMMON = {"schema_version", "expected_inputs", "kind", "evidence"}
+_WRITE_VARIANTS = {
+    "article": ({"article"}, {"assets"}),
+    "narrowed_article": ({"article", "narrowing"}, {"assets"}),
+    "investigation_request": ({"request"}, set()),
+    "unresolved": ({"reason", "gap_ids", "revisit_condition"}, set()),
 }
 
 
@@ -144,6 +158,71 @@ def _immutable(newsroom: Path, directory: str, name: str, value: dict) -> str:
     return str(target.relative_to(newsroom))
 
 
+class _Pending:
+    """Immutable artifacts an outcome would write, validated before any is written.
+
+    A preflight computes the same pending set and discards it.  Acceptance
+    commits it, syncing files and their directories, before the root record
+    names any of it.  Re-deriving the same outcome yields identical bytes, so a
+    repeat after interruption completes once; different bytes are a collision.
+    """
+
+    def __init__(self, newsroom: Path):
+        self.newsroom = newsroom
+        self.files: dict[str, bytes] = {}
+
+    def add(self, reference: str, payload: bytes) -> str:
+        if self.files.get(reference, payload) != payload:
+            raise EditorialValidationError(f"immutable artifact collision at {reference}")
+        target = self.newsroom / reference
+        if target.is_symlink() or (target.exists() and (not target.is_file() or target.read_bytes() != payload)):
+            raise EditorialValidationError(f"immutable artifact collision at {reference}")
+        self.files[reference] = payload
+        return reference
+
+    def json(self, reference: str, value: Any) -> str:
+        return self.add(reference, _json_bytes(value))
+
+    def ref(self, value: Any, where: str) -> str:
+        """Validate a reference to an existing artifact or to one this outcome writes."""
+        if isinstance(value, str) and value in self.files:
+            return value
+        reference = _regular_ref(self.newsroom, value, where)
+        if reference == "record.json":
+            raise EditorialValidationError(f"{where} cannot name the mutable root record")
+        return reference
+
+    def refs(self, values: Any, where: str) -> list[str]:
+        return [self.ref(value, f"{where}[{index}]") for index, value in enumerate(_list(values, where))]
+
+    def digest(self, reference: str) -> str:
+        if reference in self.files:
+            return _sha256_bytes(self.files[reference])
+        return _sha256_bytes((self.newsroom / reference).read_bytes())
+
+    def commit(self) -> None:
+        directories = set()
+        for reference, payload in self.files.items():
+            target = self.newsroom / reference
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists():
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(payload)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            elif target.read_bytes() != payload:
+                raise EditorialValidationError(f"immutable artifact collision at {reference}")
+            directories.update(parent for parent in target.parents
+                               if parent == self.newsroom or self.newsroom in parent.parents)
+        for directory in sorted(directories, key=lambda path: len(path.parts), reverse=True):
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+
+
 def _next_revision(newsroom: Path, reference: str | None, where: str) -> tuple[int, str | None]:
     if reference is None:
         return 1, None
@@ -235,7 +314,7 @@ def _coverage_context(newsroom: Path, supplied: Any) -> dict:
     return result
 
 
-def _report_findings(newsroom: Path, supplied: Any) -> list[dict]:
+def _findings(pending: _Pending, supplied: Any) -> list[dict]:
     result = []
     for index, finding in enumerate(_list(supplied, "findings")):
         value = _fields(finding, f"findings[{index}]", {
@@ -250,7 +329,7 @@ def _report_findings(newsroom: Path, supplied: Any) -> list[dict]:
         result.append({"id": _id(value.get("id"), f"findings[{index}].id"),
                        "claim": _text(value.get("claim"), f"findings[{index}].claim"),
                        "material": material, "kind": kind,
-                       "source_refs": _validate_refs(newsroom, value.get("source_refs"), f"findings[{index}].source_refs"),
+                       "source_refs": pending.refs(value.get("source_refs"), f"findings[{index}].source_refs"),
                        "support": _text(value.get("support"), f"findings[{index}].support"),
                        "limits": _text(value.get("limits"), f"findings[{index}].limits")})
     if len({item["id"] for item in result}) != len(result):
@@ -292,9 +371,23 @@ def _source_provenance(newsroom: Path, reference: Any, where: str) -> tuple[str,
     return citation_ref, source
 
 
-def _citation_refs(newsroom: Path, value: Any, where: str, *, required: bool = True) -> list[str]:
+class _ArticleRules:
+    """Contract-4 writing: cite only admitted source descriptors, show only supplied assets."""
+
+    def __init__(self, admitted_sources: set[str], assets: dict[str, bytes]):
+        self.admitted_sources = admitted_sources
+        self.assets = assets
+
+
+def _citation_refs(newsroom: Path, value: Any, where: str, *, required: bool = True,
+                   rules: _ArticleRules | None = None) -> list[str]:
     refs = [_source_provenance(newsroom, item, f"{where}[{index}]")[0]
             for index, item in enumerate(_list(value, where))]
+    if rules is not None:
+        for index, reference in enumerate(refs):
+            if reference not in rules.admitted_sources:
+                raise EditorialValidationError(
+                    f"{where}[{index}] cites a source descriptor the assigned dossier has not admitted")
     if required and not refs:
         raise EditorialValidationError(f"{where} must not be empty")
     return refs
@@ -306,10 +399,10 @@ _NAVIGATIONAL_LABEL = re.compile(
 )
 
 
-def _label_citations(newsroom: Path, value: Any, where: str) -> list[str]:
+def _label_citations(newsroom: Path, value: Any, where: str, rules: _ArticleRules | None = None) -> list[str]:
     """Permit a deliberately small set of non-factual navigation labels uncited."""
     text = _text(value["text"], where + ".text")
-    refs = _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs", required=False)
+    refs = _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs", required=False, rules=rules)
     if not refs and not _NAVIGATIONAL_LABEL.fullmatch(text.strip()):
         raise EditorialValidationError(where + ".citation_refs must support a substantive label")
     return refs
@@ -331,7 +424,7 @@ def _asset_path(newsroom: Path, story_id: str, digest: str, where: str) -> Path:
     return path
 
 
-def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
+def _body(newsroom: Path, body: Any, story_id: str, rules: _ArticleRules | None = None) -> list[dict]:
     result = []
     for index, element in enumerate(_list(body, "article.body")):
         item = _object(element, f"article.body[{index}]")
@@ -340,19 +433,19 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
         if kind == "paragraph":
             value = _fields(item, where, {"type", "text", "citation_refs"})
             result.append({"type": kind, "text": _text(value["text"], where + ".text"),
-                           "citation_refs": _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs")})
+                           "citation_refs": _citation_refs(newsroom, value["citation_refs"], where + ".citation_refs", rules=rules)})
         elif kind == "heading":
             value = _fields(item, where, {"type", "level", "text", "citation_refs"})
             if value["level"] not in (2, 3, 4): raise EditorialValidationError(where + ".level must be 2 through 4")
             result.append({"type": kind, "level": value["level"], "text": _text(value["text"], where + ".text"),
-                           "citation_refs": _label_citations(newsroom, value, where)})
+                           "citation_refs": _label_citations(newsroom, value, where, rules)})
         elif kind == "list":
             value = _fields(item, where, {"type", "style", "items"})
             if value["style"] not in ("ordered", "unordered"): raise EditorialValidationError(where + ".style is invalid")
             items=[]
             for pos, entry in enumerate(_list(value["items"], where + ".items")):
                 entry=_fields(entry, where + f".items[{pos}]", {"text", "citation_refs"})
-                items.append({"text": _text(entry["text"], where + ".items.text"), "citation_refs": _citation_refs(newsroom, entry["citation_refs"], where + ".items.citation_refs")})
+                items.append({"text": _text(entry["text"], where + ".items.text"), "citation_refs": _citation_refs(newsroom, entry["citation_refs"], where + ".items.citation_refs", rules=rules)})
             if not items: raise EditorialValidationError(where + ".items must not be empty")
             result.append({"type": kind, "style": value["style"], "items": items})
         elif kind == "comparison":
@@ -361,7 +454,7 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
                 out=[]
                 for pos, cell in enumerate(_list(raw, label)):
                     cell=_fields(cell, label + f"[{pos}]", {"text", "citation_refs"})
-                    out.append({"text": _text(cell["text"], label + ".text"), "citation_refs": _citation_refs(newsroom, cell["citation_refs"], label + ".citation_refs", required=not allow_empty)})
+                    out.append({"text": _text(cell["text"], label + ".text"), "citation_refs": _citation_refs(newsroom, cell["citation_refs"], label + ".citation_refs", required=not allow_empty, rules=rules)})
                 return out
             headers=cells(value["headers"], where + ".headers", allow_empty=True)
             for position, header in enumerate(headers):
@@ -374,8 +467,12 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
         elif kind == "figure":
             value=_fields(item, where, {"type","asset","alt","caption","citation_refs"})
             asset=_fields(value["asset"], where + ".asset", {"ref","sha256","media_type"})
-            read_retained_png(newsroom, story_id, asset, where + ".asset")
-            result.append({"type":kind,"asset":dict(asset),"alt":_text(value["alt"],where+".alt"),"caption":_text(value["caption"],where+".caption"),"citation_refs":_citation_refs(newsroom,value["citation_refs"],where+".citation_refs")})
+            if rules is None:
+                read_retained_png(newsroom, story_id, asset, where + ".asset")
+            elif (asset.get("media_type") != "image/png" or asset.get("ref") not in rules.assets
+                    or asset.get("sha256") != _sha256_bytes(rules.assets[asset["ref"]])):
+                raise EditorialValidationError(where + ".asset must be a PNG supplied in this writing return")
+            result.append({"type":kind,"asset":dict(asset),"alt":_text(value["alt"],where+".alt"),"caption":_text(value["caption"],where+".caption"),"citation_refs":_citation_refs(newsroom,value["citation_refs"],where+".citation_refs",rules=rules)})
         else: raise EditorialValidationError(where + ".type is not supported")
     if not result: raise EditorialValidationError("article.body must not be empty")
     return result
@@ -383,6 +480,13 @@ def _body(newsroom: Path, body: Any, story_id: str) -> list[dict]:
 
 def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned") -> str:
     """Write a canonical immutable article and return its newsroom-relative reference."""
+    document = _article_document(newsroom, supplied, story_id)
+    return _immutable(newsroom, f"stories/{story_id}/articles", f"{_sha256_bytes(_json_bytes(document))}.json", document)
+
+
+def _article_document(newsroom: Path, supplied: Any, story_id: str, rules: _ArticleRules | None = None) -> dict:
+    """Validate an article without writing it; its digest names the canonical article."""
+    _id(story_id, "article.story_id")
     source = _object(supplied, "article")
     v2 = source.get("schema_version") == 2
     source = _fields(source, "article", {"schema_version", "title", "standfirst", "body", "claims", "uncertainty", "disclosures", "byline"} if v2 else {"title", "standfirst", "paragraphs", "claims", "uncertainty", "disclosures", "byline"}, {"kind", "intended_reader"})
@@ -390,11 +494,8 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
     if not v2:
         for index, paragraph in enumerate(_list(source.get("paragraphs"), "article.paragraphs")):
             value = _fields(paragraph, f"article.paragraphs[{index}]", {"text", "citation_refs"})
-            citations = [_source_provenance(newsroom, item, f"article.paragraphs[{index}].citation_refs[{position}]")[0]
-                         for position, item in enumerate(_list(value.get("citation_refs"),
-                                                              f"article.paragraphs[{index}].citation_refs"))]
-            if not citations:
-                raise EditorialValidationError(f"article.paragraphs[{index}].citation_refs must not be empty")
+            citations = _citation_refs(newsroom, value.get("citation_refs"), f"article.paragraphs[{index}].citation_refs",
+                                       rules=rules)
             paragraphs.append({"text": _text(value.get("text"), f"article.paragraphs[{index}].text"),
                                "citation_refs": citations})
     if not v2 and not paragraphs:
@@ -417,7 +518,7 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
                 "title": _text(source.get("title"), "article.title"), "standfirst": _text(source.get("standfirst"), "article.standfirst"), "claims": claims,
                 "uncertainty": _text(source.get("uncertainty"), "article.uncertainty"),
                 "disclosures": _text(source.get("disclosures"), "article.disclosures"), "byline": _text(source.get("byline"), "article.byline")}
-    document["body" if v2 else "paragraphs"] = _body(newsroom, source["body"], story_id) if v2 else paragraphs
+    document["body" if v2 else "paragraphs"] = _body(newsroom, source["body"], story_id, rules) if v2 else paragraphs
     if document["byline"] != "Gazette":
         raise EditorialValidationError("article.byline must be Gazette")
     for field in ("kind", "intended_reader"):
@@ -425,18 +526,7 @@ def write_article(newsroom: Path, supplied: Any, *, story_id: str = "unassigned"
             document[field] = _text(source[field], f"article.{field}")
     if "kind" in document and document["kind"] not in {"news", "explainer"}:
         raise EditorialValidationError("article.kind must be news or explainer")
-    digest = _sha256_bytes(_json_bytes(document))
-    _id(story_id, "article.story_id")
-    return _immutable(newsroom, f"stories/{story_id}/articles", f"{digest}.json", document)
-
-
-def _validate_article_findings(newsroom: Path, article_ref: str, findings: list[dict]) -> None:
-    article = _read_json(newsroom, article_ref, "article")
-    finding_ids = {finding["id"] for finding in findings}
-    cited = {source for claim in article["claims"] for source in claim["finding_ids"]}
-    unknown = sorted(cited - finding_ids)
-    if unknown:
-        raise EditorialValidationError("article claims cite unknown finding IDs: " + ", ".join(unknown))
+    return document
 
 
 def resolve_article_citations(newsroom: Path, article_ref: str) -> list[dict]:
@@ -598,26 +688,29 @@ def read_retained_png(newsroom: Path, story_id: str, asset: Any, where: str) -> 
     return data
 
 
-def _additional_assets(newsroom: Path, story_id: str, supplied: Any) -> list[dict]:
-    result=[]
-    for index,item in enumerate(_list(supplied, "assets")):
-        value=_fields(item, f"assets[{index}]", {"id","body_base64"}); _id(value["id"], f"assets[{index}].id")
-        try: data=base64.b64decode(_text(value["body_base64"], f"assets[{index}].body_base64"), validate=True)
-        except ValueError as exc: raise EditorialValidationError(f"assets[{index}].body_base64 is not base64: {exc}") from None
-        _validate_png(data); digest=_sha256_bytes(data); ref=f"stories/{story_id}/assets/{digest}.png"; path=_asset_path(newsroom, story_id, digest, "PNG asset path")
-        path.parent.mkdir(parents=True,exist_ok=True)
-        if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise EditorialValidationError("PNG asset path must be a regular file")
-        if path.exists() and path.read_bytes()!=data: raise EditorialValidationError("PNG asset collision")
-        if not path.exists(): path.write_bytes(data)
-        result.append({"ref":ref,"sha256":digest,"media_type":"image/png"})
-    if len({item["sha256"] for item in result}) != len(result):
-        raise EditorialValidationError("assets contains duplicate PNG bytes")
-    return result
+def _retain_assets(newsroom: Path, story_id: str, supplied: Any, pending: _Pending) -> tuple[list[dict], dict[str, bytes]]:
+    """Validate supplied PNG presentation assets and add them to the pending artifacts."""
+    result, data_by_ref = [], {}
+    for index, item in enumerate(_list(supplied, "assets")):
+        value = _fields(item, f"assets[{index}]", {"id", "body_base64"})
+        _id(value["id"], f"assets[{index}].id")
+        try:
+            data = base64.b64decode(_text(value["body_base64"], f"assets[{index}].body_base64"), validate=True)
+        except ValueError as exc:
+            raise EditorialValidationError(f"assets[{index}].body_base64 is not base64: {exc}") from None
+        _validate_png(data)
+        digest = _sha256_bytes(data)
+        _asset_path(newsroom, story_id, digest, "PNG asset path")
+        reference = pending.add(f"stories/{story_id}/assets/{digest}.png", data)
+        if reference in data_by_ref:
+            raise EditorialValidationError("assets contains duplicate PNG bytes")
+        data_by_ref[reference] = data
+        result.append({"ref": reference, "sha256": digest, "media_type": "image/png"})
+    return result, data_by_ref
 
 
-def _additional_sources(newsroom: Path, story_id: str, supplied: Any) -> list[str]:
-    """Retain newly collected public source bytes and their immutable provenance."""
+def _retain_sources(newsroom: Path, story_id: str, supplied: Any, pending: _Pending) -> list[str]:
+    """Validate newly collected public source bytes and their immutable provenance as pending artifacts."""
     sources = []
     for index, item in enumerate(_list(supplied, "sources")):
         value = _fields(item, f"sources[{index}]", {
@@ -631,15 +724,7 @@ def _additional_sources(newsroom: Path, story_id: str, supplied: Any) -> list[st
         except ValueError as exc:
             raise EditorialValidationError(f"sources[{index}].body_base64 is not base64: {exc}") from None
         digest = _sha256_bytes(body)
-        evidence = newsroom / "evidence" / digest
-        if evidence.exists():
-            if evidence.read_bytes() != body:
-                raise EditorialValidationError("source evidence digest collision")
-        else:
-            with evidence.open("xb") as handle:
-                handle.write(body)
-                handle.flush()
-                os.fsync(handle.fileno())
+        pending.add(f"evidence/{digest}", body)
         document = {
             "schema_version": 1, "id": source_id,
             "origin": _text(value.get("origin"), f"sources[{index}].origin"),
@@ -651,13 +736,14 @@ def _additional_sources(newsroom: Path, story_id: str, supplied: Any) -> list[st
             "content_type": _text(value.get("content_type"), f"sources[{index}].content_type"),
             "evidence_ref": f"evidence/{digest}", "sha256": digest,
         }
-        sources.append(_immutable(newsroom, f"stories/{story_id}/sources", f"{source_id}.json", document))
-    if len(set(sources)) != len(sources):
-        raise EditorialValidationError("sources contains duplicate IDs")
+        reference = f"stories/{story_id}/sources/{source_id}.json"
+        if reference in sources:
+            raise EditorialValidationError("sources contains duplicate IDs")
+        sources.append(pending.json(reference, document))
     return sources
 
 
-def _experiments(newsroom: Path, supplied: Any) -> list[dict]:
+def _experiments(pending: _Pending, supplied: Any) -> list[dict]:
     """Validate optional direct-experiment records without judging their conclusion."""
     experiments = []
     for index, item in enumerate(_list(supplied, "experiments")):
@@ -691,35 +777,69 @@ def _experiments(newsroom: Path, supplied: Any) -> list[dict]:
                         for entry in _list(value.get("outputs"), f"experiments[{index}].outputs")],
             "result": _text(value.get("result"), f"experiments[{index}].result"),
             "limits": _text(value.get("limits"), f"experiments[{index}].limits"),
-            "artifact_refs": _validate_refs(newsroom, value.get("artifact_refs"), f"experiments[{index}].artifact_refs"),
+            "artifact_refs": pending.refs(value.get("artifact_refs"), f"experiments[{index}].artifact_refs"),
         })
     if len({item["id"] for item in experiments}) != len(experiments):
         raise EditorialValidationError("experiments contains duplicate IDs")
     return experiments
 
 
-def _dossier(newsroom: Path, record: dict, *, story_id: str, commission: dict,
-             source_findings: list[dict], article_ref: str | None, challenge: dict | None,
-             dispositions: list[dict], decision: dict | None, revisit_condition: str | None,
-             reporting_gaps: list[str] | None = None, additional_sources: list[str] | None = None,
-             experiments: list[dict] | None = None) -> str:
-    prior_ref = record.get("dossier_ref")
-    revision, predecessor = _next_revision(newsroom, prior_ref, "dossier predecessor")
-    if predecessor:
-        prior = _read_json(newsroom, predecessor, "dossier predecessor")
-        if prior.get("story_id") != story_id:
-            raise EditorialValidationError("dossier story ID changed within a commission")
-    document = {"schema_version": 1, "story_id": story_id, "revision": revision,
-                "predecessor": predecessor, "cycle_id": record.get("active_cycle"),
-                "baseline_ref": record.get("baseline_ref"), "brief_ref": record.get("brief_ref"),
-                "commission": commission, "source_findings": source_findings,
-                "article_ref": article_ref, "challenge": challenge,
-                "dispositions": dispositions, "decision": decision,
-                "revisit_condition": revisit_condition,
-                "reporting_gaps": list(reporting_gaps or []),
-                "additional_sources": list(additional_sources or []),
-                "experiments": list(experiments or [])}
-    return _immutable(newsroom, f"stories/{story_id}/revisions", f"{revision}.json", document)
+# Cumulative dossier content carries forward to every later revision.  The
+# per-revision fields (finding_changes, the request/response association,
+# dispositions and decision) describe only the transition that wrote them.
+_DOSSIER_CARRIED = ("commission", "source_findings", "contradictions", "gaps", "open_questions",
+                    "additional_sources", "experiments", "retained_evidence", "writing_result",
+                    "article_ref", "challenge", "revisit_condition")
+
+
+def _dossier_ref(story_id: str, revision: int) -> str:
+    return f"stories/{story_id}/revisions/{revision}.json"
+
+
+def _inventory(pending: _Pending, references: Iterable[str], prior: list[dict] | None = None) -> list[dict]:
+    """The dossier's cumulative retained-evidence inventory, sorted by reference.
+
+    Only named references are admitted, never every file in the newsroom.  An
+    admitted artifact keeps its recorded digest; changed bytes are an error.
+    """
+    entries = {entry["ref"]: entry["sha256"] for entry in (prior or [])}
+    for reference in references:
+        digest = pending.digest(pending.ref(reference, "retained evidence"))
+        if entries.get(reference, digest) != digest:
+            raise EditorialValidationError(f"retained evidence {reference} changed after it was admitted")
+        entries[reference] = digest
+    return [{"ref": reference, "sha256": entries[reference]} for reference in sorted(entries)]
+
+
+def _verified_inventory(newsroom: Path, dossier: dict) -> list[dict]:
+    """Return a dossier's retained-evidence inventory after checking every retained byte."""
+    inventory = _list(dossier.get("retained_evidence"), "dossier.retained_evidence")
+    for entry in inventory:
+        entry = _fields(entry, "dossier.retained_evidence entry", {"ref", "sha256"})
+        try:
+            current = _digest_ref(newsroom, entry["ref"])
+        except EditorialValidationError:
+            raise EditorialValidationError(f"retained evidence {entry['ref']} is missing") from None
+        if current != entry:
+            raise EditorialValidationError(f"retained evidence {entry['ref']} does not match its admitted digest")
+    return inventory
+
+
+def _next_dossier(pending: _Pending, record: dict, prior: dict, **changes: Any) -> str:
+    """Write the next contract-4 dossier revision, preserving its commission and evidence."""
+    document = {key: prior[key] for key in _DOSSIER_CARRIED}
+    document.update({
+        "schema_version": 2, "story_id": prior["story_id"], "revision": prior["revision"] + 1,
+        "predecessor": record.get("dossier_ref"), "cycle_id": record.get("active_cycle"),
+        "baseline_ref": record.get("baseline_ref"), "brief_ref": record.get("brief_ref"),
+        "finding_changes": [], "investigation_request": None, "investigation_response": None,
+        "dispositions": [], "decision": None,
+    })
+    unknown = set(changes) - set(document)
+    if unknown:
+        raise AssertionError(f"undefined dossier fields {sorted(unknown)}")
+    document.update(changes)
+    return pending.json(_dossier_ref(prior["story_id"], document["revision"]), document)
 
 
 def preview_manifest(newsroom: Path, reference: Any) -> dict:
@@ -763,11 +883,13 @@ def associate_preview(newsroom: Path, record: dict, reference: str) -> dict:
     manifest = preview_manifest(newsroom, reference)
     if record.get("stage") != "challenging":
         raise EditorialValidationError("a preview may be prepared only for a challenging draft")
+    if record.get("editorial_contract") != EDITORIAL_CONTRACT:
+        raise EditorialValidationError("a preview may be associated only with a contract-4 commission")
     if manifest["article"] != _digest_ref(newsroom, record.get("article_ref")):
         raise EditorialValidationError("preview manifest does not name the current draft article")
     if manifest["dossier"] != _digest_ref(newsroom, record.get("dossier_ref")):
-        raise EditorialValidationError("preview manifest does not name the current reporting dossier")
-    updated = _cycle_update(record, preview_ref=manifest["ref"], editorial_contract=3)
+        raise EditorialValidationError("preview manifest does not name the current writing dossier")
+    updated = _cycle_update(record, preview_ref=manifest["ref"])
     return _write_record(newsroom, record, updated)
 
 
@@ -775,11 +897,20 @@ def _previous_dossier(newsroom: Path, record: dict) -> dict:
     reference = record.get("dossier_ref")
     if not isinstance(reference, str):
         raise EditorialValidationError("the commission has no saved story dossier")
-    return _read_json(newsroom, reference, "saved dossier")
+    dossier = _read_json(newsroom, reference, "saved dossier")
+    if dossier.get("schema_version") != 2:
+        raise EditorialValidationError("the saved dossier is not a contract-4 dossier")
+    return dossier
 
 
 def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
-    """Return the exact durable input digests a stage must echo on return."""
+    """Return the exact durable input digests a stage must echo on return.
+
+    Besides the root record and its named artifacts, a contract-4 stage binds
+    its original commission, any pending investigation request and a digest of
+    the dossier's retained-evidence inventory.  Computing it verifies every
+    retained evidence byte, so altered evidence cannot advance a stage.
+    """
     if stage not in _STAGE_BEFORE:
         raise EditorialValidationError(f"unknown editorial stage {stage}")
     record_path = newsroom / "record.json"
@@ -790,10 +921,17 @@ def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
     if isinstance(baseline, str):
         values["baseline"] = _digest_ref(newsroom, baseline)
     for name, key in (("brief", "brief_ref"), ("dossier", "dossier_ref"), ("article", "article_ref"),
-                      ("selection_context", "selection_context_ref"), ("preview", "preview_ref")):
+                      ("selection_context", "selection_context_ref"), ("preview", "preview_ref"),
+                      ("commission", "commission_ref"), ("investigation_request", "investigation_request_ref")):
         reference = record.get(key)
         if isinstance(reference, str):
             values[name] = _digest_ref(newsroom, reference)
+    dossier_ref = record.get("dossier_ref")
+    if record.get("editorial_contract") == EDITORIAL_CONTRACT and isinstance(dossier_ref, str):
+        dossier = _read_json(newsroom, dossier_ref, "saved dossier")
+        if dossier.get("schema_version") == 2:
+            inventory = _verified_inventory(newsroom, dossier)
+            values["retained_evidence"] = {"entries": len(inventory), "sha256": _sha256_bytes(_json_bytes(inventory))}
     return values
 
 
@@ -823,8 +961,9 @@ def _cycle_update(record: dict, **values: Any) -> dict:
     cycle_id = result.get("active_cycle")
     if isinstance(cycle_id, str):
         previous = dict(cycles.get(cycle_id) or {})
-        previous.update({key: result.get(key) for key in ("stage", "baseline_ref", "brief_ref", "dossier_ref",
-                                                            "article_ref", "preview_ref", "editorial_outcome", "return_ref")})
+        previous.update({key: result.get(key) for key in (
+            "stage", "baseline_ref", "brief_ref", "dossier_ref", "article_ref", "preview_ref", "editorial_outcome",
+            "return_ref", "commission_ref", "investigation_request_ref", "editorial_contract")})
         return_ref = result.get("return_ref")
         if isinstance(return_ref, str):
             returns = list(previous.get("return_refs") or [])
@@ -841,84 +980,337 @@ def _write_record(newsroom: Path, current: dict, next_record: dict) -> dict:
     return json.loads((newsroom / "record.json").read_text(encoding="utf-8"))
 
 
-def _select(newsroom: Path, record: dict, outcome: dict) -> dict:
-    if record.get("editorial_contract") in {2, 3}:
-        coverage = _coverage_context(newsroom, outcome.get("brief", {}).get("coverage_context"))
-        if coverage["observation_context"] != _digest_ref(newsroom, record["selection_context_ref"]):
-            raise EditorialValidationError("selection must assess the assigned observation context")
+def _source_evidence(newsroom: Path, pending: _Pending, reference: str) -> str | None:
+    """Return the evidence blob a retained source descriptor names, if readable."""
+    try:
+        payload = pending.files.get(reference) or (newsroom / reference).read_bytes()
+        value = json.loads(payload)
+    except (OSError, ValueError):
+        return None
+    return value.get("evidence_ref") if isinstance(value, dict) else None
+
+
+def _select(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _return_ref: str) -> dict:
+    coverage = _coverage_context(newsroom, _object(outcome.get("brief"), "outcome.brief").get("coverage_context"))
+    if coverage["observation_context"] != _digest_ref(newsroom, record.get("selection_context_ref")):
+        raise EditorialValidationError("selection must assess the assigned observation context")
     brief_ref = _brief(newsroom, record.get("brief_ref"), outcome.get("brief"), updated_by="selection")
     decision = _decision(outcome.get("decision"), {"commission", "hold", "decline"})
-    _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
-    if decision["kind"] == "commission":
-        supplied = _fields(outcome.get("dossier"), "outcome.dossier", {
-            "story_id", "commission", "source_findings", "challenge", "dispositions",
-        })
-        if supplied["source_findings"] != [] or supplied["challenge"] is not None or supplied["dispositions"] != []:
-            raise EditorialValidationError("selection dossier must not predeclare reporting or challenge artifacts")
-        story_id = _id(supplied.get("story_id"), "outcome.dossier.story_id")
-        prior_story = newsroom / "stories" / story_id / "revisions" / "1.json"
-        if prior_story.exists():
-            saved_story = _read_json(newsroom, prior_story.relative_to(newsroom).as_posix(), "prior story")
-            if saved_story.get("cycle_id") != record.get("active_cycle"):
-                raise EditorialValidationError("a historical story identifier cannot be recommissioned")
-        selection_sources = _additional_sources(newsroom, story_id, outcome.get("sources", []))
-        commission = _commission(newsroom, supplied.get("commission"))
-        if record.get("editorial_contract") in {2, 3}:
-            if not {"kind", "intended_reader", "selection_rationale", "coverage_context"} <= commission.keys():
-                raise EditorialValidationError("commission needs kind, intended reader, coverage context and selection rationale")
-            if commission["coverage_context"] != coverage:
-                raise EditorialValidationError("commission and brief must preserve the same coverage assessment")
-        dossier_ref = _dossier(newsroom, _cycle_update(record, brief_ref=brief_ref), story_id=story_id,
-                               commission=commission, source_findings=[], article_ref=None,
-                               challenge=None, dispositions=[], decision=decision,
-                               revisit_condition=decision["revisit_condition"], additional_sources=selection_sources)
-        return _cycle_update(record, active_story=story_id, stage="reporting", brief_ref=brief_ref,
-                             dossier_ref=dossier_ref, article_ref=None, editorial_outcome=None)
-    if outcome.get("dossier") is not None:
-        raise EditorialValidationError("selection hold or decline cannot create a commission dossier")
-    return _cycle_update(record, stage="settled", brief_ref=brief_ref,
-                         editorial_outcome={"kind": decision["kind"], **decision}, article_ref=None)
+    evidence = _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
+    if decision["kind"] != "commission":
+        if outcome.get("dossier") is not None:
+            raise EditorialValidationError("selection hold or decline cannot create a commission dossier")
+        return _cycle_update(record, stage="settled", brief_ref=brief_ref,
+                             editorial_outcome={"kind": decision["kind"], **decision}, article_ref=None)
+    supplied = _fields(outcome.get("dossier"), "outcome.dossier", {
+        "story_id", "commission", "source_findings", "challenge", "dispositions",
+    })
+    if supplied["source_findings"] != [] or supplied["challenge"] is not None or supplied["dispositions"] != []:
+        raise EditorialValidationError("selection dossier must not predeclare investigation or challenge artifacts")
+    story_id = _id(supplied.get("story_id"), "outcome.dossier.story_id")
+    prior_story = newsroom / _dossier_ref(story_id, 1)
+    if prior_story.exists():
+        saved_story = _read_json(newsroom, prior_story.relative_to(newsroom).as_posix(), "prior story")
+        if saved_story.get("cycle_id") != record.get("active_cycle"):
+            raise EditorialValidationError("a historical story identifier cannot be recommissioned")
+    # The commission may name the sources this selection retains, so they are saved first.
+    retained = _Pending(newsroom)
+    sources = _retain_sources(newsroom, story_id, outcome.get("sources", []), retained)
+    retained.commit()
+    commission = _commission(newsroom, supplied.get("commission"))
+    if not {"kind", "intended_reader", "selection_rationale", "coverage_context"} <= commission.keys():
+        raise EditorialValidationError("commission needs kind, intended reader, coverage context and selection rationale")
+    if commission["coverage_context"] != coverage:
+        raise EditorialValidationError("commission and brief must preserve the same coverage assessment")
+    admitted = [record.get("baseline_ref"), record.get("selection_context_ref"), *commission["source_boundary"],
+                *commission["initial_evidence"], *commission["selection_rationale"]["evidence_refs"],
+                coverage["observation_context"]["ref"], *evidence, *sources,
+                *(_source_evidence(newsroom, pending, reference) for reference in sources)]
+    admitted += [ref for name in ("developments", "published_coverage", "missing_context")
+                 for note in coverage[name] for ref in note["evidence_refs"]]
+    document = {
+        "schema_version": 2, "story_id": story_id, "revision": 1, "predecessor": None,
+        "cycle_id": record.get("active_cycle"), "baseline_ref": record.get("baseline_ref"), "brief_ref": brief_ref,
+        "commission": commission, "source_findings": [], "finding_changes": [], "contradictions": [],
+        "gaps": [], "open_questions": [], "additional_sources": sources, "experiments": [],
+        "retained_evidence": _inventory(pending, [ref for ref in admitted if isinstance(ref, str)]),
+        "investigation_request": None, "investigation_response": None, "writing_result": None,
+        "article_ref": None, "challenge": None, "dispositions": [], "decision": decision,
+        "revisit_condition": decision["revisit_condition"],
+    }
+    dossier_ref = pending.json(_dossier_ref(story_id, 1), document)
+    return _cycle_update(record, active_story=story_id, stage="investigating", brief_ref=brief_ref,
+                         dossier_ref=dossier_ref, commission_ref=dossier_ref, investigation_request_ref=None,
+                         article_ref=None, editorial_outcome=None)
 
 
-def _report(newsroom: Path, record: dict, outcome: dict) -> dict:
+def _ids(values: Any, where: str, known: Iterable[str] | None = None) -> list[str]:
+    result = [_id(value, f"{where}[{index}]") for index, value in enumerate(_list(values, where))]
+    if len(set(result)) != len(result):
+        raise EditorialValidationError(f"{where} contains duplicate IDs")
+    if known is not None:
+        unknown = sorted(set(result) - set(known))
+        if unknown:
+            raise EditorialValidationError(f"{where} names unknown ID(s): {', '.join(unknown)}")
+    return result
+
+
+def _unique(items: list[dict], where: str, key: str = "id") -> list[dict]:
+    if len({item[key] for item in items}) != len(items):
+        raise EditorialValidationError(f"{where} contains duplicate IDs")
+    return items
+
+
+def _finding_changes(pending: _Pending, prior: list[dict], current: list[dict], supplied: Any) -> list[dict]:
+    """Every prior finding that is withdrawn or altered needs a reasoned change record."""
+    before = {finding["id"]: finding for finding in prior}
+    after = {finding["id"]: finding for finding in current}
+    changed = {identifier for identifier, finding in before.items() if after.get(identifier) != finding}
+    result = []
+    for index, item in enumerate(_list(supplied, "finding_changes")):
+        where = f"finding_changes[{index}]"
+        value = _fields(item, where, {"prior_id", "replacement_ids", "reason", "evidence_refs"})
+        prior_id = _id(value["prior_id"], where + ".prior_id")
+        if prior_id not in before:
+            raise EditorialValidationError(f"{where}.prior_id is not a finding of the assigned dossier")
+        if prior_id not in changed:
+            raise EditorialValidationError(f"{where} records a change to finding {prior_id}, which is unchanged")
+        result.append({"prior_id": prior_id,
+                       "replacement_ids": _ids(value["replacement_ids"], where + ".replacement_ids", after),
+                       "reason": _text(value["reason"], where + ".reason"),
+                       "evidence_refs": pending.refs(value["evidence_refs"], where + ".evidence_refs")})
+    _unique(result, "finding_changes", "prior_id")
+    missing = sorted(changed - {item["prior_id"] for item in result})
+    if missing:
+        raise EditorialValidationError("finding(s) changed or withdrawn without a finding_changes entry: "
+                                       + ", ".join(missing))
+    return result
+
+
+def _contradictions(pending: _Pending, supplied: Any, finding_ids: set[str]) -> list[dict]:
+    result = []
+    for index, item in enumerate(_list(supplied, "contradictions")):
+        where = f"contradictions[{index}]"
+        value = _fields(item, where, {"id", "finding_ids", "description", "evidence_refs", "resolution"})
+        result.append({"id": _id(value["id"], where + ".id"),
+                       "finding_ids": _ids(value["finding_ids"], where + ".finding_ids", finding_ids),
+                       "description": _text(value["description"], where + ".description"),
+                       "evidence_refs": pending.refs(value["evidence_refs"], where + ".evidence_refs"),
+                       "resolution": _text(value["resolution"], where + ".resolution")})
+    return _unique(result, "contradictions")
+
+
+def _gaps(pending: _Pending, supplied: Any) -> list[dict]:
+    result = []
+    for index, item in enumerate(_list(supplied, "gaps")):
+        where = f"gaps[{index}]"
+        value = _fields(item, where, {"id", "question", "limitation", "evidence_refs", "essential", "status"})
+        if not isinstance(value["essential"], bool):
+            raise EditorialValidationError(f"{where}.essential must be boolean")
+        if value["status"] not in {"open", "unavailable"}:
+            raise EditorialValidationError(f"{where}.status must be open or unavailable")
+        result.append({"id": _id(value["id"], where + ".id"),
+                       "question": _text(value["question"], where + ".question"),
+                       "limitation": _text(value["limitation"], where + ".limitation"),
+                       "evidence_refs": pending.refs(value["evidence_refs"], where + ".evidence_refs"),
+                       "essential": value["essential"], "status": value["status"]})
+    return _unique(result, "gaps")
+
+
+def _open_questions(supplied: Any) -> list[dict]:
+    result = []
+    for index, item in enumerate(_list(supplied, "open_questions")):
+        where = f"open_questions[{index}]"
+        value = _fields(item, where, {"id", "question", "why_it_matters"})
+        result.append({"id": _id(value["id"], where + ".id"),
+                       "question": _text(value["question"], where + ".question"),
+                       "why_it_matters": _text(value["why_it_matters"], where + ".why_it_matters")})
+    return _unique(result, "open_questions")
+
+
+def _request_response(newsroom: Path, record: dict, pending: _Pending, supplied: Any, finding_ids: set[str],
+                      gap_ids: set[str], return_ref: str) -> dict | None:
+    """Associate an investigation with the exact pending request, answering every item once."""
+    request_ref = record.get("investigation_request_ref")
+    if request_ref is None:
+        if supplied is not None:
+            raise EditorialValidationError("request_response must be null when no investigation request is pending")
+        return None
+    value = _fields(supplied, "request_response", {"request", "items"})
+    pair = _fields(value["request"], "request_response.request", {"ref", "sha256"})
+    if pair != _digest_ref(newsroom, request_ref):
+        raise EditorialValidationError("request_response must answer the current investigation request")
+    requested = [item["id"] for item in _read_json(newsroom, request_ref, "investigation request")["items"]]
+    items = []
+    for index, item in enumerate(_list(value["items"], "request_response.items")):
+        where = f"request_response.items[{index}]"
+        source = _fields(item, where, {"item_id", "status", "finding_ids", "gap_ids", "explanation", "evidence_refs"})
+        item_id = _id(source["item_id"], where + ".item_id")
+        if item_id not in requested:
+            raise EditorialValidationError(f"{where}.item_id {item_id} was not requested")
+        if source["status"] not in {"addressed", "partial", "unavailable"}:
+            raise EditorialValidationError(f"{where}.status must be addressed, partial or unavailable")
+        named_gaps = _ids(source["gap_ids"], where + ".gap_ids", gap_ids)
+        if source["status"] != "addressed" and not named_gaps:
+            raise EditorialValidationError(f"{where} is {source['status']} and must name the gaps that remain")
+        items.append({"item_id": item_id, "status": source["status"],
+                      "finding_ids": _ids(source["finding_ids"], where + ".finding_ids", finding_ids),
+                      "gap_ids": named_gaps, "explanation": _text(source["explanation"], where + ".explanation"),
+                      "evidence_refs": pending.refs(source["evidence_refs"], where + ".evidence_refs")})
+    _unique(items, "request_response.items", "item_id")
+    missing = [identifier for identifier in requested if identifier not in {item["item_id"] for item in items}]
+    if missing:
+        raise EditorialValidationError("request_response omits requested item(s): " + ", ".join(missing))
+    return {"request": pair, "return_ref": return_ref, "items": items}
+
+
+def _investigate(newsroom: Path, record: dict, outcome: dict, pending: _Pending, return_ref: str) -> dict:
     prior = _previous_dossier(newsroom, record)
-    sources = list(prior.get("additional_sources", [])) + _additional_sources(newsroom, prior["story_id"], outcome.get("sources", []))
-    findings = _report_findings(newsroom, outcome.get("findings"))
-    _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
-    gaps = [_text(item, "gaps") for item in _list(outcome.get("gaps"), "gaps")]
-    _additional_assets(newsroom, prior["story_id"], outcome.get("assets", []))
-    experiments = _experiments(newsroom, outcome.get("experiments", []))
-    article_ref = None
-    if outcome.get("article") is not None:
-        if record.get("editorial_contract") == 2:
-            for field in ("kind", "intended_reader"):
-                if outcome["article"].get(field) != prior["commission"].get(field):
-                    raise EditorialValidationError(f"article.{field} must match its commission")
-        article_ref = write_article(newsroom, outcome["article"], story_id=prior["story_id"])
-        _validate_article_findings(newsroom, article_ref, findings)
-    revisit = _text(outcome.get("revisit_condition"), "revisit_condition")
-    dossier_ref = _dossier(newsroom, record, story_id=prior["story_id"], commission=prior["commission"],
-                           source_findings=findings, article_ref=article_ref, challenge=None,
-                           dispositions=[], decision=None, revisit_condition=revisit,
-                           reporting_gaps=gaps, additional_sources=sources, experiments=experiments)
-    return _cycle_update(record, stage="challenging" if article_ref else "disposing",
-                         dossier_ref=dossier_ref, article_ref=article_ref)
+    story_id = prior["story_id"]
+    _fields(outcome, "outcome", _INVESTIGATE_FIELDS)
+    sources = _retain_sources(newsroom, story_id, outcome["sources"], pending)
+    repeated = sorted(set(sources) & set(prior["additional_sources"]))
+    if repeated:
+        raise EditorialValidationError("sources repeat an admitted source ID; a different capture needs a new ID: "
+                                       + ", ".join(repeated))
+    findings = _findings(pending, outcome["findings"])
+    finding_ids = {finding["id"] for finding in findings}
+    changes = _finding_changes(pending, prior["source_findings"], findings, outcome["finding_changes"])
+    contradictions = _contradictions(pending, outcome["contradictions"], finding_ids)
+    gaps = _gaps(pending, outcome["gaps"])
+    experiments = _experiments(pending, outcome["experiments"])
+    if {item["id"] for item in experiments} & {item["id"] for item in prior["experiments"]}:
+        raise EditorialValidationError("experiments repeat an admitted experiment ID")
+    evidence = pending.refs(outcome["evidence"], "outcome.evidence")
+    response = _request_response(newsroom, record, pending, outcome["request_response"], finding_ids,
+                                 {gap["id"] for gap in gaps}, return_ref)
+    admitted = [*sources, *(_source_evidence(newsroom, pending, reference) for reference in sources), *evidence]
+    admitted += [ref for finding in findings for ref in finding["source_refs"]]
+    admitted += [ref for experiment in experiments for ref in experiment["artifact_refs"]]
+    admitted += [ref for group in (changes, contradictions, gaps, (response or {}).get("items", []))
+                 for item in group for ref in item["evidence_refs"]]
+    dossier_ref = _next_dossier(
+        pending, record, prior, source_findings=findings, finding_changes=changes, contradictions=contradictions,
+        gaps=gaps, open_questions=_open_questions(outcome["open_questions"]),
+        additional_sources=prior["additional_sources"] + sources, experiments=prior["experiments"] + experiments,
+        retained_evidence=_inventory(pending, [ref for ref in admitted if isinstance(ref, str)],
+                                     prior["retained_evidence"]),
+        investigation_response=response, writing_result=None,
+        revisit_condition=_text(outcome["revisit_condition"], "revisit_condition"))
+    return _cycle_update(record, stage="writing", dossier_ref=dossier_ref, investigation_request_ref=None,
+                         article_ref=None, preview_ref=None)
 
 
-def _challenge(newsroom: Path, record: dict, outcome: dict) -> dict:
+def _retained_refs(values: Any, where: str, retained: set[str]) -> list[str]:
+    """Writing may name only evidence its assigned dossier already retains."""
+    references = _list(values, where)
+    for index, reference in enumerate(references):
+        if not isinstance(reference, str) or reference not in retained:
+            raise EditorialValidationError(f"{where}[{index}] is not retained evidence in the assigned dossier")
+    return references
+
+
+def _gap_ids(values: Any, where: str, gaps: dict[str, dict]) -> list[str]:
+    result = _ids(values, where, gaps)
+    if not result:
+        raise EditorialValidationError(f"{where} must name at least one dossier gap")
+    return result
+
+
+def _written_article(newsroom: Path, prior: dict, outcome: dict, pending: _Pending,
+                     retained: set[str]) -> tuple[str, list[dict]]:
+    commission, story_id = prior["commission"], prior["story_id"]
+    article = _object(outcome["article"], "article")
+    for field in ("kind", "intended_reader"):
+        if article.get(field) != commission.get(field):
+            raise EditorialValidationError(f"article.{field} must match its commission")
+    assets, data = _retain_assets(newsroom, story_id, outcome.get("assets", []), pending)
+    admitted = {reference for reference in prior["additional_sources"] if reference in retained
+                and _source_evidence(newsroom, pending, reference) in retained}
+    document = _article_document(newsroom, article, story_id, _ArticleRules(admitted, data))
+    findings = {finding["id"]: finding for finding in prior["source_findings"]}
+    for claim in document["claims"]:
+        unknown = sorted(set(claim["finding_ids"]) - set(findings))
+        if unknown:
+            raise EditorialValidationError("article claims cite unknown finding IDs: " + ", ".join(unknown))
+        if claim["material"] and any(not findings[item]["source_refs"] for item in claim["finding_ids"]):
+            raise EditorialValidationError(f"material claim {claim['id']} names a finding without retained support")
+    reference = f"stories/{story_id}/articles/{_sha256_bytes(_json_bytes(document))}.json"
+    return pending.json(reference, document), assets
+
+
+def _write(newsroom: Path, record: dict, outcome: dict, pending: _Pending, return_ref: str) -> dict:
+    prior = _previous_dossier(newsroom, record)
+    kind = outcome.get("kind")
+    if kind not in _WRITE_VARIANTS:
+        raise EditorialValidationError("outcome.kind must be one of " + ", ".join(_WRITE_VARIANTS))
+    required, optional = _WRITE_VARIANTS[kind]
+    _fields(outcome, "outcome", _WRITE_COMMON | required, optional)
+    retained = {entry["ref"] for entry in prior["retained_evidence"]}
+    _retained_refs(outcome["evidence"], "outcome.evidence", retained)
+    gaps = {gap["id"]: gap for gap in prior["gaps"]}
+    result = {"kind": kind, "return_ref": return_ref, "reason": None, "narrowing": None, "gap_ids": [],
+              "assets": []}
+    if kind in {"article", "narrowed_article"}:
+        article_ref, result["assets"] = _written_article(newsroom, prior, outcome, pending, retained)
+        if kind == "narrowed_article":
+            narrowing = _fields(outcome["narrowing"], "narrowing", {"scope", "reason", "gap_ids"})
+            result["gap_ids"] = _gap_ids(narrowing["gap_ids"], "narrowing.gap_ids", gaps)
+            result["narrowing"] = {"scope": _text(narrowing["scope"], "narrowing.scope"),
+                                   "reason": _text(narrowing["reason"], "narrowing.reason"),
+                                   "gap_ids": result["gap_ids"]}
+        dossier_ref = _next_dossier(pending, record, prior, article_ref=article_ref, writing_result=result,
+                                    challenge=None)
+        return _cycle_update(record, stage="challenging", dossier_ref=dossier_ref, article_ref=article_ref,
+                             preview_ref=None)
+    if kind == "investigation_request":
+        request = _fields(outcome["request"], "request", {"reason", "items"})
+        items = []
+        for index, item in enumerate(_list(request["items"], "request.items")):
+            where = f"request.items[{index}]"
+            value = _fields(item, where, {"id", "missing", "why_it_matters", "establish", "evidence_refs"})
+            items.append({"id": _id(value["id"], where + ".id"), "missing": _text(value["missing"], where + ".missing"),
+                          "why_it_matters": _text(value["why_it_matters"], where + ".why_it_matters"),
+                          "establish": _text(value["establish"], where + ".establish"),
+                          "evidence_refs": _retained_refs(value["evidence_refs"], where + ".evidence_refs", retained)})
+        if not items:
+            raise EditorialValidationError("request.items must not be empty")
+        result["reason"] = _text(request["reason"], "request.reason")
+        document = {"schema_version": 1, "editorial_contract": EDITORIAL_CONTRACT,
+                    "cycle_id": record.get("active_cycle"), "story_id": prior["story_id"],
+                    "record_revision": record.get("revision"),
+                    "base_dossier": _digest_ref(newsroom, record["dossier_ref"]), "writer_return_ref": return_ref,
+                    "reason": result["reason"], "items": _unique(items, "request.items")}
+        request_ref = pending.json(f"stories/{prior['story_id']}/investigation-requests/"
+                                   f"{_sha256_bytes(_json_bytes(document))}.json", document)
+        dossier_ref = _next_dossier(pending, record, prior, writing_result=result,
+                                    investigation_request={"ref": request_ref, "sha256": pending.digest(request_ref)})
+        return _cycle_update(record, stage="investigating", dossier_ref=dossier_ref,
+                             investigation_request_ref=request_ref)
+    result["reason"] = _text(outcome["reason"], "reason")
+    result["gap_ids"] = _gap_ids(outcome["gap_ids"], "gap_ids", gaps)
+    usable = [item for item in result["gap_ids"] if not (gaps[item]["essential"] and gaps[item]["status"] == "unavailable")]
+    if usable:
+        raise EditorialValidationError("unresolved writing must name essential gaps investigation found unavailable: "
+                                       + ", ".join(usable))
+    dossier_ref = _next_dossier(pending, record, prior, writing_result=result,
+                                revisit_condition=_text(outcome["revisit_condition"], "revisit_condition"))
+    return _cycle_update(record, stage="disposing", dossier_ref=dossier_ref)
+
+
+def _challenge(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _return_ref: str) -> dict:
     prior = _previous_dossier(newsroom, record)
     article_ref = record.get("article_ref")
     if not isinstance(article_ref, str):
-        raise EditorialValidationError("challenge requires the reporter's exact article")
+        raise EditorialValidationError("challenge requires the writer's exact article")
     findings = []
     article = _read_json(newsroom, article_ref, "challenged article")
     preview_ref = record.get("preview_ref")
-    if record.get("editorial_contract") == 3 and not isinstance(preview_ref, str):
+    if not isinstance(preview_ref, str):
         raise EditorialValidationError("challenge requires a complete rendered preview")
-    manifest = preview_manifest(newsroom, preview_ref) if isinstance(preview_ref, str) else None
-    if manifest is not None:
-        if manifest["article"] != _digest_ref(newsroom, article_ref) or manifest["dossier"] != _digest_ref(newsroom, record["dossier_ref"]):
-            raise EditorialValidationError("preview manifest does not match the challenged article and dossier")
+    manifest = preview_manifest(newsroom, preview_ref)
+    if manifest["article"] != _digest_ref(newsroom, article_ref) or manifest["dossier"] != _digest_ref(newsroom, record["dossier_ref"]):
+        raise EditorialValidationError("preview manifest does not match the challenged article and dossier")
     claim_ids = {claim["id"] for claim in article.get("claims", [])}
     for index, finding in enumerate(_list(outcome.get("findings"), "challenge.findings")):
         source = _fields(finding, f"challenge.findings[{index}]", {
@@ -948,34 +1340,23 @@ def _challenge(newsroom: Path, record: dict, outcome: dict) -> dict:
               for item in _list(outcome.get("examination_limits"), "challenge.examination_limits")]
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
     challenge = {"article_ref": article_ref, "dossier_ref": record["dossier_ref"],
-                 "findings": findings, "examination_limits": limits}
-    if manifest is not None:
-        challenge["preview"] = {"ref": preview_ref, "sha256": manifest["sha256"]}
-    if record.get("editorial_contract") in {2, 3} or "reader_assessment_ref" in outcome:
-        reference = _regular_ref(newsroom, outcome.get("reader_assessment_ref"), "reader_assessment_ref")
-        required_assessment = {"schema_version", "article", "intended_reader", *_READER_FIELDS}
-        if isinstance(preview_ref, str):
-            required_assessment.add("preview")
-        assessment = _fields(_read_json(newsroom, reference, "reader assessment"), "reader_assessment",
-                             required_assessment)
-        if assessment["schema_version"] != 1:
-            raise EditorialValidationError("reader_assessment.schema_version must be 1")
-        for field in _READER_FIELDS:
-            _text(assessment[field], f"reader_assessment.{field}")
-        if (assessment.get("article") != _digest_ref(newsroom, article_ref)
-                or assessment.get("intended_reader") != article.get("intended_reader")
-                or reference != _reader_assessment_path(record)):
-            raise EditorialValidationError("reader assessment does not match the exact challenged article")
-        if isinstance(preview_ref, str) and assessment.get("preview") != _digest_ref(newsroom, preview_ref):
-            raise EditorialValidationError("reader assessment does not match the exact challenged preview")
-        challenge["reader_assessment"] = _digest_ref(newsroom, reference)
-    dossier_ref = _dossier(newsroom, record, story_id=prior["story_id"], commission=prior["commission"],
-                           source_findings=prior["source_findings"], article_ref=article_ref,
-                           challenge=challenge, dispositions=[], decision=None,
-                           revisit_condition=prior.get("revisit_condition"),
-                           reporting_gaps=prior.get("reporting_gaps", []),
-                           additional_sources=prior.get("additional_sources", []),
-                           experiments=prior.get("experiments", []))
+                 "findings": findings, "examination_limits": limits,
+                 "preview": {"ref": preview_ref, "sha256": manifest["sha256"]}}
+    reference = _regular_ref(newsroom, outcome.get("reader_assessment_ref"), "reader_assessment_ref")
+    assessment = _fields(_read_json(newsroom, reference, "reader assessment"), "reader_assessment",
+                         {"schema_version", "article", "intended_reader", "preview", *_READER_FIELDS})
+    if assessment["schema_version"] != 1:
+        raise EditorialValidationError("reader_assessment.schema_version must be 1")
+    for field in _READER_FIELDS:
+        _text(assessment[field], f"reader_assessment.{field}")
+    if (assessment.get("article") != _digest_ref(newsroom, article_ref)
+            or assessment.get("intended_reader") != article.get("intended_reader")
+            or reference != _reader_assessment_path(record)):
+        raise EditorialValidationError("reader assessment does not match the exact challenged article")
+    if assessment.get("preview") != _digest_ref(newsroom, preview_ref):
+        raise EditorialValidationError("reader assessment does not match the exact challenged preview")
+    challenge["reader_assessment"] = _digest_ref(newsroom, reference)
+    dossier_ref = _next_dossier(pending, record, prior, challenge=challenge)
     return _cycle_update(record, stage="disposing", dossier_ref=dossier_ref)
 
 
@@ -1003,7 +1384,7 @@ def _dispositions(newsroom: Path, supplied: Any, challenge: dict) -> list[dict]:
     return values
 
 
-def _edit(newsroom: Path, record: dict, outcome: dict) -> dict:
+def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _return_ref: str) -> dict:
     prior = _previous_dossier(newsroom, record)
     decision = _decision(outcome.get("decision"), {"approve", "hold", "decline"})
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
@@ -1011,22 +1392,23 @@ def _edit(newsroom: Path, record: dict, outcome: dict) -> dict:
     challenge = prior.get("challenge")
     if article_ref is None:
         if decision["kind"] == "approve":
-            raise EditorialValidationError("an editor cannot approve when reporting returned no supported draft")
+            raise EditorialValidationError("an editor cannot approve when writing returned no article")
+        if "article_ref" in decision:
+            raise EditorialValidationError("only an approval may select an article")
         if outcome.get("dispositions") not in (None, []):
             raise EditorialValidationError("there is no challenge finding to dispose of without an article")
         dispositions = []
     else:
         if not isinstance(challenge, dict):
             raise EditorialValidationError("an article needs a separate saved challenge before disposition")
-        if record.get("editorial_contract") == 3:
-            preview_ref = record.get("preview_ref")
-            if not isinstance(preview_ref, str):
-                raise EditorialValidationError("approval requires the challenged preview")
-            manifest = preview_manifest(newsroom, preview_ref)
-            if challenge.get("preview") != {"ref": preview_ref, "sha256": manifest["sha256"]}:
-                raise EditorialValidationError("approval may select only the exact preview the challenger examined")
-            if manifest["article"] != _digest_ref(newsroom, article_ref) or manifest["dossier"] != _digest_ref(newsroom, challenge.get("dossier_ref")):
-                raise EditorialValidationError("approval preview does not match the challenged inputs")
+        preview_ref = record.get("preview_ref")
+        if not isinstance(preview_ref, str):
+            raise EditorialValidationError("approval requires the challenged preview")
+        manifest = preview_manifest(newsroom, preview_ref)
+        if challenge.get("preview") != {"ref": preview_ref, "sha256": manifest["sha256"]}:
+            raise EditorialValidationError("approval may select only the exact preview the challenger examined")
+        if manifest["article"] != _digest_ref(newsroom, article_ref) or manifest["dossier"] != _digest_ref(newsroom, challenge.get("dossier_ref")):
+            raise EditorialValidationError("approval preview does not match the challenged inputs")
         if decision["kind"] == "approve":
             selected = decision.get("article_ref")
             if selected != challenge.get("article_ref") or selected != article_ref:
@@ -1041,18 +1423,13 @@ def _edit(newsroom: Path, record: dict, outcome: dict) -> dict:
             if unresolved:
                 raise EditorialValidationError("an unresolved material challenge finding blocks approval")
     brief_ref = _brief(newsroom, record.get("brief_ref"), outcome.get("brief"), updated_by="disposition")
-    dossier_record = _cycle_update(record, brief_ref=brief_ref)
-    dossier_ref = _dossier(newsroom, dossier_record, story_id=prior["story_id"], commission=prior["commission"],
-                           source_findings=prior["source_findings"], article_ref=article_ref,
-                           challenge=challenge, dispositions=dispositions, decision=decision,
-                           revisit_condition=decision["revisit_condition"],
-                           reporting_gaps=prior.get("reporting_gaps", []),
-                           additional_sources=prior.get("additional_sources", []),
-                           experiments=prior.get("experiments", []))
+    dossier_ref = _next_dossier(pending, _cycle_update(record, brief_ref=brief_ref), prior,
+                                dispositions=dispositions, decision=decision,
+                                revisit_condition=decision["revisit_condition"])
     result_kind = "approved" if decision["kind"] == "approve" else decision["kind"]
     return _cycle_update(record, stage="settled", brief_ref=brief_ref, dossier_ref=dossier_ref,
                          editorial_outcome={**decision, "kind": result_kind,
-                                            "dossier": _digest_ref(newsroom, dossier_ref)})
+                                            "dossier": {"ref": dossier_ref, "sha256": pending.digest(dossier_ref)}})
 
 
 def _blocked_return(newsroom: Path, record: dict, stage: str, outcome: dict) -> dict:
@@ -1067,37 +1444,59 @@ def _blocked_return(newsroom: Path, record: dict, stage: str, outcome: dict) -> 
     }, editorial_outcome=None)
 
 
-def _return_artifact(newsroom: Path, stage: str, outcome: dict) -> str:
+def _return_artifact(pending: _Pending, stage: str, outcome: dict) -> str:
     """Keep the full accepted vocabulary of a stage return, not only its normalized projections."""
     document = {"schema_version": 1, "stage": stage, "outcome": outcome}
-    digest = _sha256_bytes(_json_bytes(document))
-    return _immutable(newsroom, "returns", f"{digest}.json", document)
+    return pending.json(f"returns/{_sha256_bytes(_json_bytes(document))}.json", document)
 
 
-def _with_return_artifact(newsroom: Path, next_record: dict, stage: str, outcome: dict) -> dict:
-    return _cycle_update(next_record, return_ref=_return_artifact(newsroom, stage, outcome))
+_TRANSITIONS = {"select": _select, "investigate": _investigate, "write": _write,
+                "challenge": _challenge, "edit": _edit}
 
 
-def prepare_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) -> dict:
-    """Validate one return and save its immutable artifacts without activating its root transition."""
+def _plan_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) -> tuple[dict, _Pending]:
+    """Validate one return and derive its next record and the artifacts it would retain.
+
+    Investigation and writing derive every artifact in memory.  Selection,
+    challenge and edit still save some artifacts while validating.
+    """
     newsroom = Path(newsroom)
     if stage not in _STAGE_BEFORE:
         raise EditorialValidationError(f"unknown editorial stage {stage}")
+    if record.get("editorial_contract") != EDITORIAL_CONTRACT:
+        raise EditorialValidationError(
+            f"the record uses editorial contract {record.get('editorial_contract')!r}; this Gazette "
+            f"applies editorial stages only under contract {EDITORIAL_CONTRACT}")
     if record.get("stage") != _STAGE_BEFORE[stage]:
         raise EditorialValidationError(f"stage {stage} cannot run from record stage {record.get('stage')!r}")
     returned = _object(outcome, "outcome")
     if returned.get("schema_version") != 1:
         raise EditorialValidationError("outcome.schema_version must be 1")
+    pending = _Pending(newsroom)
+    return_ref = _return_artifact(pending, stage, returned)
     if "blocked" in returned:
         _fields(returned, "outcome", {"schema_version", "expected_inputs", "blocked"})
-        return _with_return_artifact(newsroom, _blocked_return(newsroom, record, stage, returned),
-                                     stage, returned)
-    _fields(returned, "outcome", _OUTCOME_REQUIRED[stage],
-            _OUTCOME_FIELDS[stage] - _OUTCOME_REQUIRED[stage])
-    _validate_expected(newsroom, record, stage, returned)
-    transitions = {"select": _select, "report": _report, "challenge": _challenge, "edit": _edit}
-    return _with_return_artifact(newsroom, transitions[stage](newsroom, record, returned),
-                                 stage, returned)
+        next_record = _blocked_return(newsroom, record, stage, returned)
+    else:
+        if stage in _OUTCOME_FIELDS:
+            _fields(returned, "outcome", _OUTCOME_REQUIRED[stage], _OUTCOME_FIELDS[stage] - _OUTCOME_REQUIRED[stage])
+        _validate_expected(newsroom, record, stage, returned)
+        next_record = _TRANSITIONS[stage](newsroom, record, returned, pending, return_ref)
+    return _cycle_update(next_record, return_ref=return_ref), pending
+
+
+def preflight_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) -> dict:
+    """Fully validate an investigation or writing return without writing anything."""
+    if stage not in {"investigate", "write"}:
+        raise EditorialValidationError(f"stage {stage} has no write-free preflight")
+    return _plan_stage_outcome(newsroom, record, stage, outcome)[0]
+
+
+def prepare_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) -> dict:
+    """Validate one return and save its immutable artifacts without activating its root transition."""
+    next_record, pending = _plan_stage_outcome(newsroom, record, stage, outcome)
+    pending.commit()
+    return next_record
 
 
 def apply_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) -> dict:
@@ -1121,23 +1520,23 @@ def _reader_assessment_path(record: dict) -> str:
 def save_reader_assessment(newsroom: Path, record: dict, supplied: Any) -> str:
     """Retain the first reading before dossier/source examination in this challenge.
 
-    This binds the recorded judgment to immutable article bytes; reading order is
-    an editorial practice, not a claim that file access can prove comprehension.
+    This binds the recorded judgment to immutable article and preview bytes;
+    reading order is an editorial practice, not a claim that file access can
+    prove comprehension.
     """
-    if record.get("stage") != "challenging":
-        raise EditorialValidationError("reader assessment belongs to the challenge stage")
+    if record.get("stage") != "challenging" or record.get("editorial_contract") != EDITORIAL_CONTRACT:
+        raise EditorialValidationError("reader assessment belongs to a contract-4 challenge stage")
     value = _fields(supplied, "reader_assessment", _READER_FIELDS)
     article = _read_json(newsroom, record["article_ref"], "article")
     document = {"schema_version": 1, "article": _digest_ref(newsroom, record["article_ref"]),
                 "intended_reader": _text(article.get("intended_reader"), "article.intended_reader"),
                 **{key: _text(value[key], f"reader_assessment.{key}") for key in value}}
     preview_ref = record.get("preview_ref")
-    if record.get("editorial_contract") == 3:
-        if not isinstance(preview_ref, str):
-            raise EditorialValidationError("reader assessment requires a complete rendered preview")
-        manifest = preview_manifest(newsroom, preview_ref)
-        if manifest["article"] != document["article"] or manifest["dossier"] != _digest_ref(newsroom, record.get("dossier_ref")):
-            raise EditorialValidationError("reader assessment preview does not match the challenge inputs")
-        document["preview"] = {"ref": preview_ref, "sha256": manifest["sha256"]}
+    if not isinstance(preview_ref, str):
+        raise EditorialValidationError("reader assessment requires a complete rendered preview")
+    manifest = preview_manifest(newsroom, preview_ref)
+    if manifest["article"] != document["article"] or manifest["dossier"] != _digest_ref(newsroom, record.get("dossier_ref")):
+        raise EditorialValidationError("reader assessment preview does not match the challenge inputs")
+    document["preview"] = {"ref": preview_ref, "sha256": manifest["sha256"]}
     path = Path(_reader_assessment_path(record))
     return _immutable(newsroom, path.parent.as_posix(), path.name, document)

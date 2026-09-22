@@ -227,8 +227,13 @@ class _Interruption:
 
 
 def launch(agent, newsroom: Path, directory: Path, prompt: str, *, env: dict[str, str] | None = None,
-           handshake_timeout: float = 30.0, settle_grace: float = 10.0) -> dict:
+           facts: dict | None = None, handshake_timeout: float = 30.0, settle_grace: float = 10.0) -> dict:
     """Run one stage agent to completion and return its saved exit facts.
+
+    ``agent`` supplies the effective harness, model and effort.  ``facts`` (the
+    stage's semantic type and catalog snapshot) are saved with the exact argv in
+    launch.json before the harness is released; they are requested settings, not
+    evidence of the model a provider served.
 
     Raises LaunchError when the harness is unavailable or the wrapper never
     published itself, and Interrupted after terminating the agent's group on
@@ -242,8 +247,9 @@ def launch(agent, newsroom: Path, directory: Path, prompt: str, *, env: dict[str
         raise LaunchError(f"agent harness {agent.harness} is not an executable on PATH")
     argv[0] = executable
     (directory / PROMPT).write_text(prompt, encoding="utf-8")
-    _write_json(directory / LAUNCH, {"harness": agent.harness, "model": agent.model, "effort": agent.effort,
-                                     "argv": argv, "cwd": str(newsroom), "stdin": PROMPT})
+    _write_json(directory / LAUNCH, dict(facts or {}) | {
+        "harness": agent.harness, "model": agent.model, "effort": agent.effort,
+        "argv": argv, "cwd": str(newsroom), "stdin": PROMPT})
     fifo = directory / RELEASE
     os.mkfifo(fifo, 0o600)
     with _Interruption() as interruption:

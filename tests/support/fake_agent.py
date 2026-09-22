@@ -4,12 +4,15 @@
 Installed as ``codex`` or ``claude`` on a test PATH.  It runs in the newsroom
 with its prompt on stdin, like a real stage agent, and uses only the newsroom's
 ``.gazette-runtime`` copy of Gazette.  ``GAZETTE_FAKE_PLAN`` (JSON) chooses a
-behaviour per stage; the default returns a valid outcome for a complete story.
+behaviour per stage; a list chooses one per successive invocation of that
+stage, repeating its last entry.  The default returns a valid outcome for a
+complete story: commission, investigation, article, challenge and approval.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,14 +28,26 @@ from gazette.records import read_record  # noqa: E402
 
 READER = "Developer new to this project"
 BASELINE = "baselines/baseline.json"
+STORY = "bounded-story"
+SOURCE = f"stories/{STORY}/sources/source.json"
 
 
 def _digest(reference: str) -> dict:
-    import hashlib
     return {"ref": reference, "sha256": hashlib.sha256((NEWSROOM / reference).read_bytes()).hexdigest()}
 
 
-def _select(record: dict, mode: str) -> dict:
+def _json(reference: str) -> dict:
+    return json.loads((NEWSROOM / reference).read_text(encoding="utf-8"))
+
+
+def _source(source_id: str, body: bytes) -> dict:
+    return {"id": source_id, "origin": os.environ["GAZETTE_FAKE_SOURCE_URL"],
+            "public_url": os.environ["GAZETTE_FAKE_SOURCE_URL"], "captured_at": "2026-09-20T00:00:00+00:00",
+            "retrieval_outcome": "retrieved", "source_object": "published source", "revision": "abc123",
+            "content_type": "text/plain", "body_base64": base64.b64encode(body).decode("ascii")}
+
+
+def _select(record: dict, mode: str, _index: int) -> dict:
     coverage = {"observation_context": _digest(record["selection_context_ref"]), "developments": [],
                 "published_coverage": [],
                 "missing_context": [{"assessment": "No delivered explanation of this subject.",
@@ -50,10 +65,10 @@ def _select(record: dict, mode: str) -> dict:
                      "revisit_condition": "New retained evidence."},
     }
     if kind == "commission":
-        result["dossier"] = {"story_id": "bounded-story", "commission": {
+        result["dossier"] = {"story_id": STORY, "commission": {
             "question": "What does the retained baseline establish?",
             "reader_value": "An honest explanation of retained observation.",
-            "source_boundary": [BASELINE], "return_condition": "Return supported findings or no draft.",
+            "source_boundary": [BASELINE], "return_condition": "Return a supported complete story.",
             "initial_evidence": [BASELINE], "constraints": ["No invented novelty."],
             "coverage_context": coverage, "kind": "explainer", "intended_reader": READER,
             "selection_rationale": {"why_now": "Unexplained context matters.",
@@ -63,44 +78,103 @@ def _select(record: dict, mode: str) -> dict:
     return result
 
 
-def _report(record: dict, mode: str) -> dict:
-    source = "stories/bounded-story/sources/source.json"
-    findings = [{"id": "finding-1", "claim": "The retained baseline is a bounded observation.",
-                 "material": True, "kind": "observation", "source_refs": [BASELINE],
-                 "support": "The saved baseline records its collection scope.",
-                 "limits": "It does not establish new activity."}]
-    paragraphs = [{"text": "The retained baseline records an observation interval.", "citation_refs": [source]}]
-    claims = [{"id": "claim-1", "finding_ids": ["finding-1"], "material": True}]
-    if mode == "unsupported":
-        # A material claim the retained evidence does not support.
+def _finding(identifier: str, claim: str, sources: list[str]) -> dict:
+    return {"id": identifier, "claim": claim, "material": True, "kind": "observation",
+            "source_refs": sources, "support": "The retained source records it.",
+            "limits": "It does not establish new activity."}
+
+
+def _investigate(record: dict, mode: str, index: int) -> dict:
+    dossier = _json(record["dossier_ref"])
+    admitted = set(dossier["additional_sources"])
+    findings = list(dossier["source_findings"])
+    sources = []
+    if SOURCE not in admitted:
+        sources.append(_source("source", b"public source\n"))
+        findings.append(_finding("finding-1", "The retained baseline is a bounded observation.", [BASELINE, SOURCE]))
+    else:
+        # Each further investigation retains another capture and a finding from it.
+        sources.append(_source(f"source-{index + 1}", f"public source, capture {index + 1}\n".encode()))
+        findings.append(_finding(f"capture-{index + 1}", f"Capture {index + 1} confirms the bounded interval.",
+                                 [f"stories/{STORY}/sources/source-{index + 1}.json"]))
+    if mode == "unsupported" and not any(f["id"] == "finding-2" for f in findings):
         findings.append({"id": "finding-2", "claim": "Contributor activity doubled during the interval.",
                          "material": True, "kind": "interpretation", "source_refs": [BASELINE],
-                         "support": "Inferred by the reporter; no retained count supports it.",
+                         "support": "Inferred by the investigator; no retained count supports it.",
                          "limits": "No earlier contributor count was retained."})
-        paragraphs.append({"text": "Contributor activity doubled during the interval.", "citation_refs": [source]})
+    gaps = []
+    if mode in {"unavailable", "gap"}:
+        gaps.append({"id": "gap-1", "question": "How many contributors took part before the interval?",
+                     "limitation": "No public record of earlier participation was retained or can be retrieved.",
+                     "evidence_refs": [BASELINE], "essential": mode == "unavailable",
+                     "status": "unavailable" if mode == "unavailable" else "open"})
+    response = None
+    if record.get("investigation_request_ref"):
+        request = _json(record["investigation_request_ref"])
+        response = {"request": _digest(record["investigation_request_ref"]), "items": [{
+            "item_id": item["id"], "status": "unavailable" if gaps else "addressed",
+            "finding_ids": [findings[-1]["id"]], "gap_ids": [gap["id"] for gap in gaps],
+            "explanation": "The requested point was investigated from a fresh capture.",
+            "evidence_refs": [BASELINE]} for item in request["items"]]}
+    return {"findings": findings, "finding_changes": [], "contradictions": [], "gaps": gaps,
+            "open_questions": [], "sources": sources, "experiments": [],
+            "revisit_condition": "New retained evidence.", "request_response": response}
+
+
+def _write(record: dict, mode: str, index: int) -> dict:
+    dossier = _json(record["dossier_ref"])
+    findings = [finding["id"] for finding in dossier["source_findings"]]
+    if mode == "request":
+        return {"kind": "investigation_request", "request": {
+            "reason": f"Round {index + 1}: the interval needs one more independent capture.",
+            "items": [{"id": f"item-{index + 1}", "missing": "An independent capture of the interval.",
+                       "why_it_matters": "A reader must know the interval is not a single observation.",
+                       "establish": "Whether a second capture confirms the interval.",
+                       "evidence_refs": [BASELINE]}]}}
+    if mode == "unresolved":
+        return {"kind": "unresolved", "reason": "The essential contributor count is unavailable.",
+                "gap_ids": ["gap-1"], "revisit_condition": "A public contributor count becomes available."}
+    citation = SOURCE
+    if mode == "new-descriptor":
+        # A descriptor the writer placed on disk is not admitted by the dossier.
+        body = b"writer-gathered source\n"
+        digest = hashlib.sha256(body).hexdigest()
+        (NEWSROOM / "evidence" / digest).write_bytes(body)
+        citation = f"stories/{STORY}/sources/writer-found.json"
+        (NEWSROOM / citation).write_text(json.dumps({
+            "schema_version": 1, "id": "writer-found", "origin": os.environ["GAZETTE_FAKE_SOURCE_URL"],
+            "public_url": os.environ["GAZETTE_FAKE_SOURCE_URL"], "captured_at": "2026-09-20T00:00:00+00:00",
+            "retrieval_outcome": "retrieved", "source_object": "published source", "revision": "abc123",
+            "content_type": "text/plain", "evidence_ref": f"evidence/{digest}", "sha256": digest}))
+    paragraphs = [{"text": "The retained baseline records an observation interval.", "citation_refs": [citation]}]
+    claims = [{"id": "claim-1", "finding_ids": [findings[0]], "material": True}]
+    if mode == "unsupported":
+        paragraphs.append({"text": "Contributor activity doubled during the interval.", "citation_refs": [SOURCE]})
         claims.append({"id": "claim-2", "finding_ids": ["finding-2"], "material": True})
-    return {
-        "findings": findings, "gaps": [], "revisit_condition": "New retained evidence.",
-        "sources": [{"id": "source", "origin": os.environ["GAZETTE_FAKE_SOURCE_URL"],
-                     "public_url": os.environ["GAZETTE_FAKE_SOURCE_URL"],
-                     "captured_at": "2026-09-20T00:00:00+00:00", "retrieval_outcome": "retrieved",
-                     "source_object": "published source", "revision": "abc123", "content_type": "text/plain",
-                     "body_base64": base64.b64encode(b"public source\n").decode("ascii")}],
-        "article": {"title": "A bounded observation", "standfirst": "Gazette explains the retained baseline.",
-                    "paragraphs": paragraphs, "claims": claims,
-                    "uncertainty": "The account is limited to the retained interval.",
-                    "disclosures": "Gazette conducted this reporting; review is internal Gazette review.",
-                    "byline": "Gazette", "kind": "explainer", "intended_reader": READER},
-    }
+    if len(findings) > 1 and mode != "unsupported":
+        claims.append({"id": "claim-2", "finding_ids": findings[1:], "material": True})
+    result = {"kind": "narrowed_article" if mode == "narrowed" else "article", "article": {
+        "title": "A bounded observation", "standfirst": "Gazette explains the retained baseline.",
+        "paragraphs": paragraphs, "claims": claims,
+        "uncertainty": "The account is limited to the retained interval.",
+        "disclosures": "Gazette conducted this reporting; review is internal Gazette review.",
+        "byline": "Gazette", "kind": "explainer", "intended_reader": READER}}
+    if mode == "narrowed":
+        result["narrowing"] = {"scope": "The interval itself, not participation trends.",
+                               "reason": "Participation before the interval cannot be established.",
+                               "gap_ids": ["gap-1"]}
+    if mode == "sources":
+        result["sources"] = [_source("writer-source", b"writer-gathered source\n")]
+    return result
 
 
-def _challenge(record: dict, mode: str, assignment: str, directory: Path, notes: dict) -> dict:
+def _challenge(record: dict, mode: str, _index: int, assignment: str, directory: Path, notes: dict) -> dict:
     findings = [{"id": "challenge-1", "affected_claim_ids": ["claim-1"], "article_ref": record["article_ref"],
                  "dossier_ref": record["dossier_ref"], "material": True, "evidence_refs": [BASELINE],
                  "finding": "The uncertainty must remain near the claim.",
                  "resolution_condition": "The exact article retains its uncertainty."}]
-    article = json.loads((NEWSROOM / record["article_ref"]).read_text(encoding="utf-8"))
-    if any(claim["id"] == "claim-2" for claim in article.get("claims", [])):
+    article = _json(record["article_ref"])
+    if any(claim["finding_ids"] == ["finding-2"] for claim in article.get("claims", [])):
         findings.append({"id": "challenge-2", "affected_claim_ids": ["claim-2"],
                          "article_ref": record["article_ref"], "dossier_ref": record["dossier_ref"],
                          "material": True, "evidence_refs": [BASELINE],
@@ -125,22 +199,32 @@ def _challenge(record: dict, mode: str, assignment: str, directory: Path, notes:
     return result
 
 
-def _edit(record: dict, mode: str) -> dict:
-    dossier = json.loads((NEWSROOM / record["dossier_ref"]).read_text(encoding="utf-8"))
+def _edit(record: dict, mode: str, _index: int) -> dict:
+    dossier = _json(record["dossier_ref"])
     material = [f["id"] for f in (dossier.get("challenge") or {}).get("findings", []) if f["material"]]
     unsupported = "challenge-2" in material
-    kind = {"hold": "hold", "decline": "decline"}.get(mode, "hold" if unsupported else "approve")
+    kind = {"hold": "hold", "decline": "decline"}.get(mode, "hold" if unsupported or not record["article_ref"]
+                                                       else "approve")
     if mode == "approve-unresolved":
         kind = "approve"
     dispositions = [{"finding_id": finding, "status": "unresolved" if finding == "challenge-2" else "resolved",
                      "evidence_refs": [BASELINE],
                      "reason": ("The doubling claim has no retained support." if finding == "challenge-2"
                                 else "The exact article states its uncertainty.")} for finding in material]
-    decision = {"kind": kind, "reason": f"The exact challenged article supports a {kind}.",
+    decision = {"kind": kind, "reason": f"The editorial basis supports a {kind}.",
                 "revisit_condition": "New retained evidence."}
     if kind == "approve":
         decision["article_ref"] = record["article_ref"]
     return {"brief": {"questions": []}, "decision": decision, "dispositions": dispositions}
+
+
+def _mode(stage: str, directory: Path) -> tuple[str, int]:
+    runs = sorted(path.name for path in (NEWSROOM / "invocations").iterdir() if f"-{stage}-" in path.name)
+    index = runs.index(directory.name)
+    chosen = json.loads(os.environ.get("GAZETTE_FAKE_PLAN", "{}")).get(stage, "valid")
+    if isinstance(chosen, list):
+        chosen = chosen[min(index, len(chosen) - 1)]
+    return chosen, index
 
 
 def main() -> int:
@@ -150,17 +234,23 @@ def main() -> int:
     stage = invocation["stage"]
     directory = NEWSROOM / invocation["dir"]
     assignment = f"assignments/{invocation['revision']:08d}-{stage}.json"
-    mode = json.loads(os.environ.get("GAZETTE_FAKE_PLAN", "{}")).get(stage, "valid")
+    mode, index = _mode(stage, directory)
     notes = {"argv": sys.argv, "pid": os.getpid(), "pgid": os.getpgid(0), "stage": stage, "mode": mode,
              "prompt_bytes": len(prompt.encode("utf-8")),
              "record_sha256_at_start": _digest("record.json")["sha256"],
-             "assignment_expected_record": json.loads((NEWSROOM / assignment).read_text())["expected_inputs"]["record"]}
+             "assignment_expected_record": _json(assignment)["expected_inputs"]["record"]}
+    if mode == "reject-model":
+        print(f"error: model {sys.argv[sys.argv.index('--model') + 1]} is not available", file=sys.stderr)
+        (directory / "fake-agent.json").write_text(json.dumps(notes), encoding="utf-8")
+        return 1
     if mode == "missing":
         (directory / "fake-agent.json").write_text(json.dumps(notes), encoding="utf-8")
         return 0
-    builders = {"select": _select, "report": _report, "edit": _edit}
-    body = (_challenge(record, mode, assignment, directory, notes) if stage == "challenge"
-            else builders[stage](record, mode))
+    if stage == "challenge":
+        body = _challenge(record, mode, index, assignment, directory, notes)
+    else:
+        body = {"select": _select, "investigate": _investigate, "write": _write, "edit": _edit}[stage](
+            record, mode, index)
     outcome = {"schema_version": 1, "expected_inputs": expected_inputs(NEWSROOM, record, stage),
                "evidence": [BASELINE], **body}
     if mode == "invalid":
@@ -168,8 +258,13 @@ def main() -> int:
     (directory / "outcome.json").write_text(json.dumps(outcome), encoding="utf-8")
     checked = subprocess.run([sys.executable, "-m", "gazette.outcome", "check", "--assignment", assignment,
                               "--outcome", str(directory / "outcome.json")],
-                             env=os.environ | {"PYTHONPATH": ".gazette-runtime"}, capture_output=True)
+                             env=os.environ | {"PYTHONPATH": ".gazette-runtime"}, capture_output=True, text=True)
     notes["check_exit"] = checked.returncode
+    notes["check_stderr"] = checked.stderr
+    catalog = os.environ.get("GAZETTE_FAKE_CATALOG_REWRITE")
+    if catalog and mode == "rewrite-catalog":
+        # Change the configured catalog while the coordinator's command is running.
+        Path(catalog).write_text(Path(catalog).read_text().replace("fixture-sol", "fixture-sol-next"))
     (directory / "fake-agent.json").write_text(json.dumps(notes), encoding="utf-8")
     gate = os.environ.get("GAZETTE_FAKE_GATE")
     if mode in {"wait", "group"} and gate:

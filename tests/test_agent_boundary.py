@@ -12,24 +12,25 @@ import signal
 import ssl
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from unittest.mock import patch
 from urllib.request import urlopen
 
 from tests import test_publish
+from tests.support.catalog import STAGES, agents_config, write_catalog
 from tests.test_publish import OPS_PUBLISH, LocalHTTPS
 
 
 ROOT = Path(__file__).parents[1]
 FAKE_AGENT = Path(__file__).with_name("support") / "fake_agent.py"
+FIVE = ["select", "investigate", "write", "challenge", "edit"]
 
 COORDINATOR = r'''
 import json, os, sys
 from pathlib import Path
 from unittest.mock import patch
-from gazette.config import AgentConfig, Config, PublicationConfig
+from gazette.config import AgentsConfig, Config, PublicationConfig
 from gazette.cycle import run_editorial_cycle
 from gazette import agents
 
@@ -38,17 +39,25 @@ config = Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=P
                 public_key="z6fixture", alias="Gazette", newsroom=Path(args["newsroom"]),
                 publication=PublicationConfig("https://gazette.example.invalid", "fixture-target",
                                               Path(args["target"]), Path(args["publish"])),
-                agent=AgentConfig("codex", "gpt-fixture", "high"))
+                agents=AgentsConfig(Path(args["catalog"]), "high", args["stages"]))
 inject = args.get("inject")
 real_launch = agents.launch
 if inject == "before-spawn":
     patch("gazette.agents.launch", side_effect=lambda *a, **k: os._exit(9)).start()
 elif inject == "before-release":
     patch("gazette.agents.start_token", side_effect=lambda pid: os._exit(9)).start()
-elif inject == "before-apply":
+elif inject and inject.startswith("before-apply"):
+    # "before-apply[:stage[:n]]" dies after the n-th launch of that stage settles.
+    parts = inject.split(":")
+    stage = parts[1] if len(parts) > 1 else "select"
+    nth = int(parts[2]) if len(parts) > 2 else 1
+    launched = []
     def launch_then_die(*a, **k):
-        real_launch(*a, **k)
-        os._exit(9)
+        facts = real_launch(*a, **k)
+        launched.append(k["facts"]["stage"])
+        if launched[-1] == stage and launched.count(stage) == nth:
+            os._exit(9)
+        return facts
     patch("gazette.agents.launch", side_effect=launch_then_die).start()
 sys.exit(run_editorial_cycle(config, "cycle-1"))
 '''
@@ -59,11 +68,16 @@ def _sha(path: Path) -> str:
 
 
 def _fingerprint(root: Path) -> dict[str, str]:
-    return {p.relative_to(root).as_posix(): _sha(p) for p in sorted(root.rglob("*")) if p.is_file()}
+    """Every newsroom file's digest, except the empty lock file taking the lock creates."""
+    return {p.relative_to(root).as_posix(): _sha(p) for p in sorted(root.rglob("*"))
+            if p.is_file() and p.name != ".gazette.lock"}
 
 
-class AgentBoundaryTests(unittest.TestCase):
+class AgentNewsroom:
+    """An observed contract-4 newsroom, a fixture catalog and fake codex/claude harnesses."""
+
     setUp_publisher = test_publish.PublisherTests.setUp
+    tearDown = test_publish.PublisherTests.tearDown
 
     def setUp(self):
         from gazette.records import create_newsroom, read_record, replace_record
@@ -75,27 +89,27 @@ class AgentBoundaryTests(unittest.TestCase):
             encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": "baselines/baseline.json",
-                       "selection_context_ref": "baselines/baseline.json", "editorial_contract": 2})
+                       "selection_context_ref": "baselines/baseline.json", "editorial_contract": 4})
         replace_record(self.newsroom, record, record["revision"])
         for name in ("codex", "claude"):
             shutil.copyfile(FAKE_AGENT, self.bin / name)
             (self.bin / name).chmod(0o755)
         self.gate = self.root / "gate"
         self.gate.mkdir()
+        self.catalog = write_catalog(self.root / "agent-types.toml")
         self.environment = self.environment | {
             "PYTHONPATH": str(ROOT), "PYTHONDONTWRITEBYTECODE": "1",
             "GAZETTE_FAKE_SOURCE_URL": "https://example.invalid/source", "GAZETTE_FAKE_GATE": str(self.gate),
         }
 
-    tearDown = test_publish.PublisherTests.tearDown
-
-    def config(self, url: str = "https://gazette.example.invalid", harness: str = "codex"):
-        from gazette.config import AgentConfig, Config, PublicationConfig
+    def config(self, url: str = "https://gazette.example.invalid", *, stages: dict | None = None,
+               effort: str = "high"):
+        from gazette.config import Config, PublicationConfig
 
         return Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=self.root,
                       public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
                       publication=PublicationConfig(url, "fixture-target", self.target, OPS_PUBLISH),
-                      agent=AgentConfig(harness, "gpt-fixture", "high"))
+                      agents=agents_config(self.catalog, effort=effort, stages=stages or STAGES))
 
     def env(self, plan: dict | None = None, **extra):
         return self.environment | {"GAZETTE_FAKE_PLAN": json.dumps(plan or {})} | extra
@@ -105,23 +119,30 @@ class AgentBoundaryTests(unittest.TestCase):
 
         return read_record(self.newsroom)
 
-    def cycle(self, plan: dict | None = None, config=None, **extra) -> int:
+    def cycle(self, plan: dict | None = None, config=None, cycle_id: str = "cycle-1", **extra) -> int:
         from gazette.cycle import run_editorial_cycle
 
         with patch.dict(os.environ, self.env(plan, **extra), clear=True):
-            return run_editorial_cycle(config or self.config(), "cycle-1")
+            return run_editorial_cycle(config or self.config(), cycle_id)
 
     def invocations(self) -> list[Path]:
-        return sorted((self.newsroom / "invocations").iterdir())
+        directory = self.newsroom / "invocations"
+        return sorted(directory.iterdir()) if directory.exists() else []
+
+    def stages(self) -> list[str]:
+        return [path.name.split("-")[1] for path in self.invocations()]
 
     def notes(self, directory: Path) -> dict:
         return json.loads((directory / "fake-agent.json").read_text(encoding="utf-8"))
 
-    def coordinator(self, plan: dict | None = None, inject: str | None = None) -> subprocess.Popen:
+    def launch(self, directory: Path) -> dict:
+        return json.loads((directory / "launch.json").read_text(encoding="utf-8"))
+
+    def coordinator(self, plan: dict | None = None, inject: str | None = None, **extra) -> subprocess.Popen:
         args = {"root": str(self.root), "newsroom": str(self.newsroom), "target": str(self.target),
-                "publish": str(OPS_PUBLISH), "inject": inject}
+                "publish": str(OPS_PUBLISH), "inject": inject, "catalog": str(self.catalog), "stages": STAGES}
         return subprocess.Popen([sys.executable, "-c", COORDINATOR, json.dumps(args)], cwd=ROOT,
-                                env=self.env(plan), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                env=self.env(plan, **extra), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def wait_for(self, predicate, what: str, timeout: float = 20.0):
         deadline = time.monotonic() + timeout
@@ -135,10 +156,21 @@ class AgentBoundaryTests(unittest.TestCase):
 
         return start_token(pid) is None
 
+    def assert_blocked(self, stage: str, reason: str):
+        record = self.record()
+        self.assertEqual(record["stage"], "blocked")
+        blocker = record["blocker"]
+        self.assertEqual((blocker["kind"], blocker["stage"]), ("agent_failure", stage))
+        self.assertIn(reason, blocker["reason"])
+        self.assertTrue((self.newsroom / blocker["invocation_dir"]).is_dir())
+        self.assertIsNone(record["editorial_outcome"])
+        return record
+
+
+class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
     # Complete cycles --------------------------------------------------------
 
-    def test_four_stage_approval_publishes_exact_article_with_readback(self):
-        """Task 4 item 7: deterministic approved cycle through publication readback."""
+    def test_five_stage_approval_publishes_exact_article_with_readback(self):
         with LocalHTTPS(self.target, self.root) as server:
             self.environment |= {"SSL_CERT_FILE": str(server.certificate),
                                  "GAZETTE_FAKE_SOURCE_URL": server.url + "/source"}
@@ -150,7 +182,7 @@ class AgentBoundaryTests(unittest.TestCase):
             self.assertEqual(outcome["article_ref"], record["article_ref"])
             self.assertEqual(record["publication"]["status"], "delivered")
 
-            select, report, challenge, edit = self.invocations()
+            select, investigate, write, challenge, edit = self.invocations()
             dossier = json.loads((self.newsroom / record["dossier_ref"]).read_text())
             self.assertEqual(dossier["challenge"]["article_ref"], record["article_ref"])
             intent = json.loads((self.newsroom / record["publication"]["intent_ref"]).read_text())
@@ -173,34 +205,31 @@ class AgentBoundaryTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(public).hexdigest(), receipt["public"]["article_sha256"])
             self.assertEqual(hashlib.sha256(public).hexdigest(), manifest["files"][manifest["article"]])
 
-        # Four separate processes; each echoed a still-current assignment and passed check.
-        notes = [self.notes(directory) for directory in (select, report, challenge, edit)]
-        self.assertEqual([n["stage"] for n in notes], ["select", "report", "challenge", "edit"])
-        self.assertEqual(len({n["pid"] for n in notes}), 4)
+        # Five separate processes; each echoed a still-current assignment and passed check.
+        notes = [self.notes(directory) for directory in (select, investigate, write, challenge, edit)]
+        self.assertEqual([n["stage"] for n in notes], FIVE)
+        self.assertEqual(len({n["pid"] for n in notes}), 5)
         for note in notes:
-            self.assertEqual(note["check_exit"], 0)
+            self.assertEqual(note["check_exit"], 0, note["check_stderr"])
             self.assertEqual(note["assignment_expected_record"]["sha256"], note["record_sha256_at_start"])
         # The challenger saved its reader assessment before its outcome, through the helper.
-        self.assertEqual(notes[2]["reader_assessment_exit"], 0)
-        self.assertTrue(notes[2]["reader_assessment_saved_before_outcome"])
+        self.assertEqual(notes[3]["reader_assessment_exit"], 0)
+        self.assertTrue(notes[3]["reader_assessment_saved_before_outcome"])
         self.assertTrue((self.newsroom / dossier["challenge"]["reader_assessment"]["ref"]).is_file())
         # It received its own references and the exact article, not another stage's process output.
         prompt = (challenge / "prompt.txt").read_text()
         self.assertIn(record["article_ref"], prompt)
         self.assertIn(record["preview_ref"], prompt)
-        for other in (select, report, edit):
+        for other in (select, investigate, write, edit):
             self.assertNotIn(other.name, prompt)
-        for directory in (select, report, challenge, edit):
+        for directory in (select, investigate, write, challenge, edit):
             text = (directory / "prompt.txt").read_text().casefold()
             self.assertNotIn("superpowers", text)
-            launch = json.loads((directory / "launch.json").read_text())
-            self.assertEqual(launch["argv"][1:5], ["exec", "--dangerously-bypass-approvals-and-sandbox",
-                                                   "--model", "gpt-fixture"])
+            self.assertEqual(self.launch(directory)["argv"][1:3], ["exec", "--dangerously-bypass-approvals-and-sandbox"])
             self.assertEqual(json.loads((directory / "exit.json").read_text())["returncode"], 0)
             self.assertFalse((directory / "release").exists())
 
     def test_mutating_selected_bytes_before_release_is_refused(self):
-        """Task 4 item 7: article, dossier, preview manifest and release manifest are bound."""
         from gazette.publish import PublicationError, prepare_publication, publish_selected
 
         with LocalHTTPS(self.target, self.root) as server:
@@ -235,8 +264,7 @@ class AgentBoundaryTests(unittest.TestCase):
                 self.assertEqual(publish_selected(config)["status"], "delivered")
 
     def test_unsupported_material_claim_is_held_without_publication(self):
-        """Task 4 item 7: adverse cycle."""
-        self.assertEqual(self.cycle({"report": "unsupported"}), 0)
+        self.assertEqual(self.cycle({"investigate": "unsupported", "write": "unsupported"}), 0)
         record = self.record()
         self.assertEqual(record["stage"], "settled")
         self.assertEqual(record["editorial_outcome"]["kind"], "hold")
@@ -247,13 +275,10 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assertFalse((self.target / "current").exists())
 
     def test_approval_over_unresolved_material_finding_blocks_without_verdict(self):
-        self.assertEqual(self.cycle({"report": "unsupported", "edit": "approve-unresolved"}), 2)
-        record = self.record()
-        self.assertEqual(record["stage"], "blocked")
+        self.assertEqual(self.cycle({"investigate": "unsupported", "write": "unsupported",
+                                     "edit": "approve-unresolved"}), 2)
+        record = self.assert_blocked("edit", "unresolved material challenge finding")
         self.assertEqual(record["blocker"]["kind"], "agent_failure")
-        self.assertEqual(record["blocker"]["stage"], "edit")
-        self.assertIn("unresolved material challenge finding", record["blocker"]["reason"])
-        self.assertIsNone(record["editorial_outcome"])
         self.assertFalse((self.target / "current").exists())
 
     def test_selection_hold_or_decline_settles_after_one_invocation(self):
@@ -279,21 +304,10 @@ class AgentBoundaryTests(unittest.TestCase):
                 record = self.record()
                 self.assertEqual(record["editorial_outcome"]["kind"], kind)
                 self.assertNotIn("article_ref", record["editorial_outcome"])
-                self.assertEqual(len(self.invocations()), 4)
+                self.assertEqual(self.stages(), FIVE)
                 self.assertFalse((self.target / "current").exists())
 
     # Outcome acceptance -----------------------------------------------------
-
-    def assert_blocked(self, stage: str, reason: str):
-        record = self.record()
-        self.assertEqual(record["stage"], "blocked")
-        blocker = record["blocker"]
-        self.assertEqual((blocker["kind"], blocker["stage"]), ("agent_failure", stage))
-        self.assertIn(reason, blocker["reason"])
-        self.assertTrue((self.newsroom / blocker["invocation_dir"]).is_dir())
-        self.assertIsNone(record["editorial_outcome"])
-        self.assertIsNone(record.get("brief_ref"))
-        return record
 
     def test_invalid_outcome_blocks_with_invocation_and_reason(self):
         self.assertEqual(self.cycle({"select": "invalid"}), 2)
@@ -322,9 +336,7 @@ class AgentBoundaryTests(unittest.TestCase):
         before = (self.newsroom / "record.json").read_bytes()
         for cycle_id in ("cycle-1", "different-cycle"):
             with self.subTest(cycle_id=cycle_id), self.assertRaises(CycleError):
-                from gazette.cycle import run_editorial_cycle
-                with patch.dict(os.environ, self.env(), clear=True):
-                    run_editorial_cycle(self.config(), cycle_id)
+                self.cycle(cycle_id=cycle_id)
         self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
 
     def test_outcome_is_applied_once_and_replay_is_refused(self):
@@ -335,12 +347,13 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assertEqual(self.cycle({"edit": "hold"}), 0)
         record = self.record()
         # Each stage writes the invocation reference, then applies its outcome once.
-        self.assertEqual(record["revision"], start + 8 + 1)  # plus the preview association
+        self.assertEqual(record["revision"], start + 10 + 1)  # plus the preview association
         self.assertEqual(recover_invocation(self.newsroom, record), record)
-        replayed = json.loads((self.invocations()[0] / "outcome.json").read_text())
         before = (self.newsroom / "record.json").read_bytes()
-        with self.assertRaises(EditorialValidationError):
-            apply_stage_outcome(self.newsroom, record, "select", replayed)
+        for index, stage in enumerate(FIVE[:3]):
+            replayed = json.loads((self.invocations()[index] / "outcome.json").read_text())
+            with self.subTest(stage=stage), self.assertRaises(EditorialValidationError):
+                apply_stage_outcome(self.newsroom, record, stage, replayed)
         self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
 
     def test_check_is_a_pure_preflight_with_distinct_exit_codes(self):
@@ -383,6 +396,8 @@ class AgentBoundaryTests(unittest.TestCase):
             ("evidence", "select", {"evidence": 1}),
             ("blocked evidence", "select", {"blocked": {"reason": "cannot proceed",
                                                           "evidence_refs": 1}}),
+            ("investigation findings", "investigate", {"findings": 1}),
+            ("writing kind", "write", {"kind": "report"}),
             ("findings", "challenge", {"findings": 1}),
             ("dispositions", "edit", {"dispositions": 1}),
         ]
@@ -393,12 +408,11 @@ class AgentBoundaryTests(unittest.TestCase):
                     self.setUp()
                 record = self.record()
                 with patch.dict(os.environ, self.env(), clear=True):
-                    for stage in ("select", "report", "challenge"):
+                    for stage in FIVE:
                         if stage == target:
                             break
                         record = execute_stage(self.config(), record, stage)
-                        if stage == "report":
-                            record = _prepare_pending_preview(self.config(), record)
+                        record = _prepare_pending_preview(self.config(), record)
                 record = _open_invocation(self.newsroom, record, target)
                 prepare_stage(self.newsroom, record, target)
                 outcome = {"schema_version": 1,
@@ -417,10 +431,10 @@ class AgentBoundaryTests(unittest.TestCase):
                 self.assertEqual(_fingerprint(self.newsroom), before_check)
 
                 before_files = {key: value for key, value in before_check.items() if key != "record.json"}
+                # This invocation was opened without a launch, so it has no launch facts.
                 recovered = recover_invocation(self.newsroom, record)
                 self.assertEqual(recovered["stage"], "blocked")
                 self.assertEqual(recovered["revision"], record["revision"] + 1)
-                self.assertIn("invalid outcome", recovered["blocker"]["reason"])
                 self.assertEqual({key: value for key, value in _fingerprint(self.newsroom).items()
                                   if key != "record.json"}, before_files)
                 self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
@@ -428,15 +442,15 @@ class AgentBoundaryTests(unittest.TestCase):
     # Launch handshake and recovery -----------------------------------------
 
     def test_coordinator_death_before_spawn_is_recovered_as_abandoned(self):
-        from gazette.cycle import CycleError, run_editorial_cycle
+        from gazette.cycle import CycleError
 
         coordinator = self.coordinator(inject="before-spawn")
         coordinator.communicate(timeout=30)
         self.assertEqual(coordinator.returncode, 9)
         directory = self.invocations()[0]
         self.assertFalse((directory / "child.pid").exists())
-        with patch.dict(os.environ, self.env(), clear=True), self.assertRaisesRegex(CycleError, "blocked"):
-            run_editorial_cycle(self.config(), "cycle-1")
+        with self.assertRaisesRegex(CycleError, "blocked"):
+            self.cycle()
         self.assert_blocked("select", "abandoned invocation")
 
     def test_coordinator_death_before_release_never_runs_the_harness(self):
@@ -455,7 +469,7 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assert_blocked("select", "abandoned invocation")
 
     def test_live_agent_outcome_is_not_applied_until_it_settles(self):
-        from gazette.cycle import CycleError, recover_invocation, run_editorial_cycle
+        from gazette.cycle import CycleError, recover_invocation
 
         coordinator = self.coordinator({"select": "wait"})
         self.wait_for(lambda: (self.gate / "outcome-written").exists(), "the agent's outcome")
@@ -465,16 +479,16 @@ class AgentBoundaryTests(unittest.TestCase):
         before = (self.newsroom / "record.json").read_bytes()
         try:
             for cycle_id in ("cycle-1", "different-cycle"):
-                with self.subTest(cycle_id=cycle_id), patch.dict(os.environ, self.env(), clear=True):
+                with self.subTest(cycle_id=cycle_id):
                     with self.assertRaisesRegex(CycleError, "still live"):
-                        run_editorial_cycle(self.config(), cycle_id)
+                        self.cycle(cycle_id=cycle_id)
             self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
         finally:
             (self.gate / "release").write_text("go")
         self.wait_for(lambda: self.gone(agent), "the released agent to exit")
         revision = self.record()["revision"]
         recovered = recover_invocation(self.newsroom, self.record())
-        self.assertEqual((recovered["stage"], recovered["revision"]), ("reporting", revision + 1))
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", revision + 1))
         self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
 
     def test_coordinator_death_after_exit_before_apply_is_recovered_once(self):
@@ -486,7 +500,7 @@ class AgentBoundaryTests(unittest.TestCase):
         record = self.record()
         self.assertEqual(record["stage"], "observed")
         recovered = recover_invocation(self.newsroom, record)
-        self.assertEqual((recovered["stage"], recovered["revision"]), ("reporting", record["revision"] + 1))
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", record["revision"] + 1))
         self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
 
     def test_agentless_cycle_recovers_settled_valid_invocation_before_observing(self):
@@ -494,11 +508,11 @@ class AgentBoundaryTests(unittest.TestCase):
         coordinator.communicate(timeout=30)
         self.assertEqual(coordinator.returncode, 9)
         pending = self.record()
-        config = replace(self.config(), agent=None)
+        config = replace(self.config(), agents=None)
         self.assertEqual(self.cycle(config=config), 4)
         recovered = self.record()
         self.assertEqual((recovered["stage"], recovered["revision"]),
-                         ("reporting", pending["revision"] + 1))
+                         ("investigating", pending["revision"] + 1))
         self.assertEqual(len(self.invocations()), 1)
 
     def test_agentless_cycle_blocks_abandoned_invocation_once(self):
@@ -508,7 +522,7 @@ class AgentBoundaryTests(unittest.TestCase):
         coordinator.communicate(timeout=30)
         self.assertEqual(coordinator.returncode, 9)
         pending = self.record()
-        config = replace(self.config(), agent=None)
+        config = replace(self.config(), agents=None)
         with self.assertRaisesRegex(CycleError, "blocked"):
             self.cycle(config=config)
         blocked = self.assert_blocked("select", "abandoned invocation")
@@ -528,7 +542,7 @@ class AgentBoundaryTests(unittest.TestCase):
         coordinator.communicate(timeout=10)
         agent = int((self.gate / "outcome-written").read_text())
         before = (self.newsroom / "record.json").read_bytes()
-        config = replace(self.config(), agent=None)
+        config = replace(self.config(), agents=None)
         try:
             with self.assertRaisesRegex(CycleError, "still live"):
                 self.cycle(config=config)
@@ -538,7 +552,7 @@ class AgentBoundaryTests(unittest.TestCase):
             (self.gate / "release").write_text("go")
         self.wait_for(lambda: self.gone(agent), "the released agent to exit")
         self.assertEqual(self.cycle(config=config), 4)
-        self.assertEqual(self.record()["stage"], "reporting")
+        self.assertEqual(self.record()["stage"], "investigating")
 
     def test_sigterm_terminates_the_agent_process_group(self):
         coordinator = self.coordinator({"select": "group"})
@@ -555,7 +569,7 @@ class AgentBoundaryTests(unittest.TestCase):
 
     def test_leader_exit_waits_for_group_and_terminates_stragglers(self):
         from gazette.agents import launch
-        from gazette.config import AgentConfig
+        from gazette.routing import Resolution
 
         bin_ = self.root / "straggler-bin"
         bin_.mkdir()
@@ -566,7 +580,8 @@ class AgentBoundaryTests(unittest.TestCase):
         (bin_ / "codex").chmod(0o755)
         directory = self.root / "invocation"
         directory.mkdir()
-        facts = launch(AgentConfig("codex", "gpt-fixture", "high"), self.newsroom, directory, "prompt",
+        facts = launch(Resolution("commission", "general", "codex", "gpt-fixture", "high", "agents-default"),
+                       self.newsroom, directory, "prompt",
                        env=self.environment | {"PATH": f"{bin_}:{os.environ['PATH']}"}, settle_grace=0.3)
         self.assertEqual(facts["returncode"], 0)
         self.assertTrue(facts["group_killed"])
@@ -605,7 +620,7 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
         with patch("gazette.agents._group_present", return_value=False):
             recovered = recover_invocation(self.newsroom, pending)
-        self.assertEqual(recovered["stage"], "reporting")
+        self.assertEqual(recovered["stage"], "investigating")
         self.assertIsNone(pending_invocation(recovered))
 
     def test_liveness_uses_the_start_token_not_the_pid_alone(self):
@@ -620,32 +635,165 @@ class AgentBoundaryTests(unittest.TestCase):
         (directory / "process.json").write_text(json.dumps(process))
         self.assertIn(str(os.getpid()), invocation_liveness(directory))
 
-    # Harnesses ------------------------------------------------------------
+    # Harnesses and semantic routing -----------------------------------------
 
     def test_argv_for_both_harnesses(self):
         from gazette.agents import build_argv
-        from gazette.config import AgentConfig
+        from gazette.routing import Resolution
 
         directory = Path("/newsroom/invocations/x")
-        self.assertEqual(build_argv(AgentConfig("codex", "gpt-m", "xhigh"), directory), [
+        self.assertEqual(build_argv(Resolution("write", "advanced", "codex", "gpt-m", "xhigh", "catalog"), directory), [
             "codex", "exec", "--dangerously-bypass-approvals-and-sandbox", "--model", "gpt-m",
             "-c", 'model_reasoning_effort="xhigh"', "--json", "--output-last-message",
             "/newsroom/invocations/x/last-message.txt"])
-        self.assertEqual(build_argv(AgentConfig("claude", "claude-m", "low"), directory), [
-            "claude", "--print", "--dangerously-skip-permissions", "--model", "claude-m", "--effort", "low",
+        self.assertEqual(build_argv(Resolution("write", "long_running", "claude", "claude-m[1m]", "low", "catalog"),
+                                    directory), [
+            "claude", "--print", "--dangerously-skip-permissions", "--model", "claude-m[1m]", "--effort", "low",
             "--output-format", "stream-json", "--verbose"])
+
+    def test_five_stage_types_resolve_to_exact_recorded_launch_settings(self):
+        stages = {"commission": "advanced", "investigate": "general", "write": "long_running",
+                  "challenge": "focused", "edit": "mechanical"}
+        with patch("gazette.cycle._deliver_settled_approval", return_value=0):
+            self.assertEqual(self.cycle(config=self.config(stages=stages, effort="medium")), 0)
+        catalog_sha = _sha(self.catalog)
+        expected = {"select": ("commission", "advanced", "codex", "fixture-astra", "medium", "agents-default"),
+                    "investigate": ("investigate", "general", "codex", "fixture-sol", "medium", "agents-default"),
+                    "write": ("write", "long_running", "claude", "claude-fixture[1m]", "high", "catalog"),
+                    "challenge": ("challenge", "focused", "codex", "fixture-terra", "medium", "agents-default"),
+                    "edit": ("edit", "mechanical", "codex", "fixture-luna", "medium", "agents-default")}
+        self.assertEqual(self.stages(), FIVE)
+        for directory in self.invocations():
+            launch = self.launch(directory)
+            stage = launch["stage"]
+            key, semantic, harness, model, effort, source = expected[stage]
+            with self.subTest(stage=stage):
+                self.assertEqual((launch["stage_key"], launch["semantic_type"], launch["harness"], launch["model"],
+                                  launch["effort"], launch["effort_source"]),
+                                 (key, semantic, harness, model, effort, source))
+                self.assertEqual(launch["catalog"], {"configured_path": str(self.catalog), "format_version": 1,
+                                                     "sha256": catalog_sha,
+                                                     "snapshot_ref": f"catalogs/{catalog_sha}.toml"})
+                self.assertEqual(launch["argv"][0], str(self.bin / harness))
+                self.assertEqual(launch["argv"][launch["argv"].index("--model") + 1], model)
+                if harness == "claude":
+                    self.assertEqual(launch["argv"][1:], ["--print", "--dangerously-skip-permissions", "--model",
+                                                          model, "--effort", effort, "--output-format",
+                                                          "stream-json", "--verbose"])
+                else:
+                    self.assertIn(f'model_reasoning_effort="{effort}"', launch["argv"])
+                self.assertEqual(self.notes(directory)["argv"][1:], launch["argv"][1:])
+                self.assertEqual(launch["assignment"]["ref"], f"assignments/{directory.name[:8]}-{stage}.json")
+                self.assertEqual(launch["editorial_contract"], 4)
+        self.assertEqual((self.newsroom / f"catalogs/{catalog_sha}.toml").read_bytes(), self.catalog.read_bytes())
+
+    def test_catalog_change_takes_effect_on_the_next_command_not_mid_command(self):
+        original_sha = _sha(self.catalog)
+        with patch("gazette.cycle._deliver_settled_approval", return_value=0):
+            status = self.cycle({"investigate": "rewrite-catalog", "edit": "hold"},
+                                GAZETTE_FAKE_CATALOG_REWRITE=str(self.catalog))
+        self.assertEqual(status, 0)
+        self.assertNotEqual(_sha(self.catalog), original_sha)
+        # The investigation changed the configured file; later stages of the same command kept the snapshot.
+        for directory in self.invocations():
+            launch = self.launch(directory)
+            self.assertEqual(launch["catalog"]["sha256"], original_sha)
+            if launch["semantic_type"] == "general":
+                self.assertEqual(launch["model"], "fixture-sol")
+
+        before = {path.name for path in self.invocations()}
+
+        def fresh_baseline(_config, newsroom):
+            (newsroom / "baselines" / "next.json").write_text(json.dumps({"schema_version": 1, "usable": True}))
+            return "baselines/next.json", {"usable": True}
+
+        with patch("gazette.observe.capture_baseline", side_effect=fresh_baseline):
+            self.assertEqual(self.cycle({"select": "hold"}, config=self.config(stages=dict(STAGES, commission="general")),
+                                        cycle_id="cycle-2"), 0)
+        new = [path for path in self.invocations() if path.name not in before]
+        self.assertEqual(len(new), 1)
+        launch = self.launch(new[0])
+        self.assertEqual((launch["semantic_type"], launch["model"]), ("general", "fixture-sol-next"))
+        self.assertEqual(launch["catalog"]["sha256"], _sha(self.catalog))
+        self.assertTrue((self.newsroom / launch["catalog"]["snapshot_ref"]).is_file())
+        self.assertTrue((self.newsroom / f"catalogs/{original_sha}.toml").is_file())
+
+    def test_recovery_uses_saved_launch_facts_after_the_catalog_disappears(self):
+        from gazette.routing import RoutingError
+
+        coordinator = self.coordinator(inject="before-apply")
+        coordinator.communicate(timeout=30)
+        self.assertEqual(coordinator.returncode, 9)
+        pending = self.record()
+        self.catalog.unlink()
+        with self.assertRaisesRegex(RoutingError, "cannot be read"):
+            self.cycle()
+        # The saved select outcome was applied; no new invocation was opened.
+        recovered = self.record()
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", pending["revision"] + 1))
+        self.assertEqual(len(self.invocations()), 1)
+        self.assertIsNone(recovered.get("blocker"))
+
+    def test_tampered_catalog_snapshot_blocks_recovery_without_a_replacement_launch(self):
+        coordinator = self.coordinator(inject="before-apply")
+        coordinator.communicate(timeout=30)
+        self.assertEqual(coordinator.returncode, 9)
+        snapshot = next((self.newsroom / "catalogs").iterdir())
+        snapshot.write_text(snapshot.read_text().replace("fixture-astra", "fixture-other"))
+        from gazette.cycle import CycleError
+        with self.assertRaisesRegex(CycleError, "blocked"):
+            self.cycle()
+        self.assert_blocked("select", "launch provenance")
+        self.assertEqual(len(self.invocations()), 1)
+
+    def test_tampered_launch_facts_block_recovery(self):
+        from gazette.cycle import recover_invocation
+
+        coordinator = self.coordinator(inject="before-apply")
+        coordinator.communicate(timeout=30)
+        directory = self.invocations()[0]
+        launch = self.launch(directory)
+        launch["model"] = "fixture-substitute"
+        (directory / "launch.json").write_text(json.dumps(launch))
+        recover_invocation(self.newsroom, self.record())
+        self.assert_blocked("select", "does not match its catalog snapshot")
+
+    def test_provider_rejection_blocks_without_fallback(self):
+        self.assertEqual(self.cycle({"select": "reject-model"}), 2)
+        self.assert_blocked("select", "status 1")
+        self.assertEqual(len(self.invocations()), 1)
+        self.assertIn("fixture-astra", (self.invocations()[0] / "stderr.log").read_text())
+
+    def test_missing_executable_or_invalid_catalog_is_refused_before_new_work(self):
+        from gazette.routing import RoutingError
+
+        before = _fingerprint(self.newsroom)
+        (self.bin / "claude").unlink()
+        stages = dict(STAGES, write="long_running")
+        path = f"{self.bin}:{os.path.dirname(sys.executable)}"
+        if shutil.which("claude", path=path):
+            self.skipTest("a real claude is installed beside the Python interpreter")
+        with self.assertRaisesRegex(RoutingError, "agents.stages.write"):
+            self.cycle(config=self.config(stages=stages), PATH=path)
+        for text, message in (("format_version = 2\n[tiers.general]\n", "format_version 2"),
+                              ("format_version = 1\n[tiers", "not valid TOML")):
+            self.catalog.write_text(text)
+            with self.subTest(catalog=message), self.assertRaisesRegex(RoutingError, message):
+                self.cycle()
+        self.assertEqual(_fingerprint(self.newsroom), before)
 
     def test_claude_harness_runs_a_stage_with_its_argv_recorded(self):
         from gazette.cycle import execute_stage
 
         with patch.dict(os.environ, self.env(), clear=True):
-            record = execute_stage(self.config(harness="claude"), self.record(), "select")
-        self.assertEqual(record["stage"], "reporting")
+            record = execute_stage(self.config(stages=dict(STAGES, commission="long_running")), self.record(),
+                                   "select")
+        self.assertEqual(record["stage"], "investigating")
         directory = self.invocations()[0]
-        launch = json.loads((directory / "launch.json").read_text())
+        launch = self.launch(directory)
         self.assertEqual(launch["argv"][0], str(self.bin / "claude"))
         self.assertEqual(launch["argv"][1:], ["--print", "--dangerously-skip-permissions", "--model",
-                                              "gpt-fixture", "--effort", "high", "--output-format",
+                                              "claude-fixture[1m]", "--effort", "high", "--output-format",
                                               "stream-json", "--verbose"])
         self.assertEqual(self.notes(directory)["argv"][1:], launch["argv"][1:])
         self.assertNotIn("superpowers", (directory / "prompt.txt").read_text().casefold())
@@ -658,9 +806,53 @@ class AgentBoundaryTests(unittest.TestCase):
         if shutil.which("claude", path=path):
             self.skipTest("a real claude is installed beside the Python interpreter")
         with patch.dict(os.environ, self.env(PATH=path), clear=True):
-            execute_stage(self.config(harness="claude"), self.record(), "select")
+            execute_stage(self.config(stages=dict(STAGES, commission="long_running")), self.record(), "select")
         self.assert_blocked("select", "launch failure")
         self.assertFalse((self.invocations()[0] / "fake-agent.json").exists())
+
+
+class LegacyContractTests(AgentNewsroom, unittest.TestCase):
+    """Unfinished pre-contract-4 commissions are refused, not reinterpreted."""
+
+    def legacy(self, contract, stage: str, **values):
+        from gazette.records import replace_record
+
+        record = self.record()
+        record.update(stage=stage, **values)
+        if contract is None:
+            record.pop("editorial_contract")
+        else:
+            record["editorial_contract"] = contract
+        replace_record(self.newsroom, record, record["revision"])
+
+    def test_unsettled_legacy_newsroom_is_refused_and_left_unchanged(self):
+        from gazette.cycle import CycleError
+
+        cases = [(2, "reporting", {}), (3, "challenging", {"preview_ref": "previews/old.json"}),
+                 (2, "disposing", {}), (None, "observed", {}),
+                 (3, "reporting", {"invocation": {"stage": "report", "dir": "invocations/legacy-report"}})]
+        for contract, stage, values in cases:
+            with self.subTest(contract=contract, stage=stage):
+                self.tearDown()
+                self.setUp()
+                if "invocation" in values:
+                    values["invocation"]["revision"] = self.record()["revision"] + 1
+                    (self.newsroom / values["invocation"]["dir"]).mkdir(parents=True)
+                self.legacy(contract, stage, **values)
+                before = _fingerprint(self.newsroom)
+                for config in (self.config(), replace(self.config(), agents=None)):
+                    if config.agents is None and "invocation" not in values:
+                        continue
+                    with self.assertRaisesRegex(CycleError, "19b8cd8 or earlier.*--continue-from"):
+                        self.cycle(config=config)
+                self.assertEqual(_fingerprint(self.newsroom), before)
+
+    def test_settled_legacy_approval_still_delivers(self):
+        self.legacy(3, "settled", editorial_outcome={"kind": "approved"})
+        with patch("gazette.cycle._deliver_settled_approval", return_value=0) as deliver, \
+                patch("gazette.routing.load_snapshot", side_effect=AssertionError("catalog read")):
+            self.assertEqual(self.cycle(), 0)
+        deliver.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -16,24 +16,27 @@ import shutil
 from typing import Any
 import uuid
 
-from .editorial import EditorialValidationError, expected_inputs
-from .records import (RecordConflict, admission_reason, read_record, replace_record, transition_to_cycle,
-                      validate_cycle_id, write_immutable_json)
+from .editorial import EDITORIAL_CONTRACT, EditorialValidationError, expected_inputs
+from .records import (RecordConflict, admission_reason, read_record, replace_record, sha256_bytes,
+                      transition_to_cycle, validate_cycle_id, write_immutable_json)
 
 
-STAGES = {"observed": "select", "reporting": "report", "challenging": "challenge",
-          "disposing": "edit"}
+STAGES = {"observed": "select", "investigating": "investigate", "writing": "write",
+          "challenging": "challenge", "disposing": "edit"}
 
-_PRACTICES = ("charter.md", "select.md", "report.md", "challenge.md", "edit.md")
+_PRACTICES = ("charter.md", "select.md", "investigate.md", "write.md", "challenge.md", "edit.md")
+_RUNTIME = ("__init__.py", "records.py", "editorial.py", "cycle.py", "outcome.py")
 _WORK = {
     "select": "Assess current and preceding observations, developments, published coverage and missing reader context. Weigh saved leads as memory and select a fresh commission, or retain a reasoned hold or decline.",
-    "report": "Investigate the saved commission from its retained inputs. Return supported findings and an exact article only when the evidence warrants one.",
+    "investigate": "PLACEHOLDER: authored separately",
+    "write": "PLACEHOLDER: authored separately",
     "challenge": "First read the exact article and intended_reader and save the immutable reader assessment. Then examine the commission, dossier and sources; challenge factual support, story choice and completeness. Return findings; do not rewrite or select an article.",
     "edit": "Dispose of every material finding and select the exact challenged article, or hold or decline with a revisit condition.",
 }
 _RETURN = {
     "select": "A saved commission or reasoned hold/decline, with an updated coverage brief.",
-    "report": "Saved findings and either one supported exact article or an explicit no-draft return.",
+    "investigate": "PLACEHOLDER: authored separately",
+    "write": "PLACEHOLDER: authored separately",
     "challenge": "Saved internal challenge findings associated with the exact supplied article.",
     "edit": "A saved approval of that exact challenged article, or a saved hold/decline; no publication.",
 }
@@ -62,6 +65,30 @@ class CycleError(RuntimeError):
     pass
 
 
+LEGACY_DIAGNOSTIC = (
+    "the newsroom's unfinished commission uses editorial contract {contract}, the earlier four-stage "
+    "reporting contract, which this Gazette release does not continue or reinterpret. Finish that "
+    "commission with the Gazette release that started it (the last four-stage release, 19b8cd8 or "
+    "earlier), then continue into a fresh newsroom with `gazette cycle --continue-from`"
+)
+
+
+def legacy_refusal(record: dict, *, launching: bool) -> str | None:
+    """Explain why an unfinished pre-contract-4 commission cannot proceed, or None.
+
+    A pending legacy invocation is never recovered with contract-4 validation.
+    With agents configured, no stage is launched for an unfinished legacy record.
+    Settled legacy history, including delivery of its approval, remains usable.
+    """
+    contract = record.get("editorial_contract")
+    if contract == EDITORIAL_CONTRACT:
+        return None
+    # "reporting" is the legacy stage between selection and challenge.
+    if pending_invocation(record) is not None or (launching and record.get("stage") in {*STAGES, "reporting"}):
+        return LEGACY_DIAGNOSTIC.format(contract=contract if contract is not None else "(unversioned)")
+    return None
+
+
 def _deliver_settled_approval(config, record: dict) -> int:
     """Keep publication outside editorial stages while making its accepted endpoint actionable."""
     outcome = record.get("editorial_outcome") or {}
@@ -75,11 +102,8 @@ def _deliver_settled_approval(config, record: dict) -> int:
 
 def _prepare_pending_preview(config, record: dict) -> dict:
     """Bind a challenging draft to its rendered presentation before challenge."""
-    # Contract-less records are retained legacy commissions.  New cycles are
-    # initialized at contract 2; only those and an already preview-bound
-    # contract 3 record require the GAZ-3 presentation transition.
     if (record.get("stage") != "challenging" or record.get("preview_ref")
-            or record.get("editorial_contract") not in {2, 3}):
+            or record.get("editorial_contract") != EDITORIAL_CONTRACT):
         return record
     from .publish import PublicationError, prepare_preview
 
@@ -88,6 +112,17 @@ def _prepare_pending_preview(config, record: dict) -> dict:
     except PublicationError as exc:
         raise CycleError(f"cannot prepare the draft preview: {exc}") from exc
     return read_record(config.newsroom)
+
+
+def runtime_conflict(newsroom: Path) -> str | None:
+    """Name an installed practice or helper that differs from this coordinator's, without writing."""
+    for directory, names, source in ((Path(newsroom) / "practices", _PRACTICES, Path(__file__).with_name("practices")),
+                                     (Path(newsroom) / ".gazette-runtime" / "gazette", _RUNTIME, Path(__file__).parent)):
+        for name in names:
+            installed = directory / name
+            if installed.exists() and installed.read_bytes() != (source / name).read_bytes():
+                return f"{installed.relative_to(newsroom)}"
+    return None
 
 
 def install_newsroom_practices(newsroom: Path) -> None:
@@ -109,7 +144,7 @@ def install_newsroom_practices(newsroom: Path) -> None:
     # only Gazette's JSON domain boundary and artifact code, never Method code
     # or development policy, so `python -m gazette.outcome` is available to the
     # stage agent.
-    for name in ("__init__.py", "records.py", "editorial.py", "cycle.py", "outcome.py"):
+    for name in _RUNTIME:
         original, installed = package / name, runtime / name
         if installed.exists():
             if installed.read_bytes() != original.read_bytes():
@@ -134,7 +169,8 @@ def _input_references(record: dict, stage: str) -> list[str]:
     refs = ["practices/charter.md", f"practices/{stage}.md"]
     keys = (("preview_ref", "article_ref", "dossier_ref", "baseline_ref", "selection_context_ref", "brief_ref")
             if stage == "challenge" else
-            ("baseline_ref", "selection_context_ref", "brief_ref", "dossier_ref", "article_ref"))
+            ("baseline_ref", "selection_context_ref", "brief_ref", "commission_ref", "dossier_ref",
+             "investigation_request_ref", "article_ref"))
     for key in keys:
         value = record.get(key)
         if isinstance(value, str) and value not in refs:
@@ -151,7 +187,8 @@ def _assignment_file(newsroom: Path, record: dict, stage: str, inputs: dict) -> 
     relative = assignment_ref(record["revision"], stage)
     target = newsroom / relative
     target.parent.mkdir(exist_ok=True)
-    document = {"schema_version": 1, "stage": stage, "cycle_id": record.get("active_cycle"),
+    document = {"schema_version": 1, "stage": stage, "editorial_contract": record.get("editorial_contract"),
+                "cycle_id": record.get("active_cycle"),
                 "story_id": record.get("active_story"), "record_revision": record["revision"],
                 "expected_inputs": inputs, "references": _input_references(record, stage),
                 "return_condition": _RETURN[stage], "blocked_return": _BLOCKED_RETURN}
@@ -199,6 +236,8 @@ def prepare_stage(newsroom: Path, record: dict, stage: str) -> dict:
         "context": context,
         "editorial_inputs": {"stage": stage, "baseline_ref": record.get("baseline_ref"),
                              "brief_ref": record.get("brief_ref"), "dossier_ref": record.get("dossier_ref"),
+                             "commission_ref": record.get("commission_ref"),
+                             "investigation_request_ref": record.get("investigation_request_ref"),
                              "article_ref": record.get("article_ref"),
                              "preview": inputs.get("preview"),
                              "intended_reader": (record.get("article_ref") and json.loads(
@@ -248,7 +287,8 @@ def _capture_new_cycle_baseline(config, newsroom: Path, record: dict, cycle_id: 
                     "baseline_ref": relative, "dossier_ref": None, "article_ref": None,
                     "editorial_outcome": None, "return_ref": None, "publication": None,
                     "run": None, "invocation": None, "selection_context_ref": context_ref,
-                    "editorial_contract": 2})
+                    "preview_ref": None, "commission_ref": None, "investigation_request_ref": None,
+                    "editorial_contract": EDITORIAL_CONTRACT})
     cycles = dict(record.get("cycles") or {})
     current = dict(cycles.get(cycle_id) or {})
     current.update({"baseline_ref": relative, "stage": stage,
@@ -326,6 +366,7 @@ def _settle_invocation(newsroom: Path, record: dict, *, failure: str | None = No
     from . import agents
     from .editorial import apply_stage_outcome
     from .outcome import OutcomeError, check_outcome, load_strict
+    from .routing import launch_provenance_problem
 
     invocation = pending_invocation(record)
     if invocation is None:
@@ -343,6 +384,9 @@ def _settle_invocation(newsroom: Path, record: dict, *, failure: str | None = No
                   else "abandoned invocation: the coordinator stopped and no outcome.json was saved")
         return _block_invocation(newsroom, record, reason)
     stage = invocation["stage"]
+    problem = launch_provenance_problem(newsroom, stage, agents.read_json(directory / agents.LAUNCH))
+    if problem:
+        return _block_invocation(newsroom, record, f"launch provenance: {problem}; its outcome was not considered")
     try:
         outcome = load_strict(outcome_path, "outcome")
         check_outcome(newsroom / assignment_ref(invocation["revision"], stage), outcome)
@@ -370,20 +414,34 @@ def recover_invocation(newsroom: Path, record: dict) -> dict:
     return _settle_invocation(Path(newsroom), record)
 
 
-def execute_stage(config, record: dict, stage: str, *, env: dict[str, str] | None = None) -> dict:
-    """Launch exactly one stage agent and return the record after its outcome settles."""
+def execute_stage(config, record: dict, stage: str, *, snapshot=None, env: dict[str, str] | None = None) -> dict:
+    """Launch exactly one stage agent and return the record after its outcome settles.
+
+    ``snapshot`` is the command's catalog snapshot; without one, the configured
+    catalog is read now.  The stage's resolution and the snapshot's identity are
+    saved with the launch before the harness is released.
+    """
     from . import agents
+    from .records import write_immutable_artifact
+    from .routing import launch_facts, load_snapshot
 
     newsroom = Path(config.newsroom)
+    snapshot = snapshot if snapshot is not None else load_snapshot(config.agents)
     record = _open_invocation(newsroom, record, stage)
     invocation = record["invocation"]
     try:
         prepared = prepare_stage(newsroom, record, stage)
+        assignment = assignment_ref(invocation["revision"], stage)
+        facts = launch_facts(snapshot, stage) | {
+            "invocation_dir": invocation["dir"], "editorial_contract": record.get("editorial_contract"),
+            "assignment": {"ref": assignment, "sha256": sha256_bytes((newsroom / assignment).read_bytes())}}
+        write_immutable_artifact(newsroom, snapshot.snapshot_ref, snapshot.data)
     except (CycleError, EditorialValidationError, RecordConflict, OSError) as exc:
         return _settle_invocation(newsroom, record, failure=f"cannot prepare the {stage} assignment: {exc}")
     prompt = stage_prompt(prepared, _invocation_facts(invocation, stage))
     try:
-        agents.launch(config.agent, newsroom, newsroom / invocation["dir"], prompt, env=env)
+        agents.launch(snapshot.for_stage(stage), newsroom, newsroom / invocation["dir"], prompt, env=env,
+                      facts=facts)
     except agents.LaunchError as exc:
         return _settle_invocation(newsroom, record, failure=f"launch failure: {exc}")
     except agents.Interrupted as exc:
@@ -396,25 +454,58 @@ def execute_stage(config, record: dict, stage: str, *, env: dict[str, str] | Non
     return _settle_invocation(newsroom, record)
 
 
+def _load_launch_snapshot(config):
+    from .routing import load_snapshot, verify_executables
+
+    snapshot = load_snapshot(config.agents)
+    verify_executables(snapshot, os.environ.get("PATH"))
+    return snapshot
+
+
+def _launch_snapshot(config, record: dict, cycle_id: str, loaded=None):
+    """Read and resolve the catalog once for a command that may launch, or None when it cannot.
+
+    A command that only reconciles a settled approval, or that admission will
+    refuse, never reads the current catalog.
+    """
+    reason = admission_reason(record, cycle_id)
+    if not (reason is None or (reason == "reuse" and record.get("stage") != "settled")):
+        return None
+    conflict = runtime_conflict(config.newsroom)
+    if conflict:
+        raise CycleError(f"newsroom file {conflict} was installed by a different Gazette release; "
+                         "continue into a fresh newsroom with `gazette cycle --continue-from`")
+    return loaded if loaded is not None else _load_launch_snapshot(config)
+
+
 def run_editorial_cycle(config, cycle_id: str) -> int:
-    """Run the bounded serial commission after observation has selected its record basis."""
+    """Run the serial commission after observation has selected its record basis."""
     cycle_id = validate_cycle_id(cycle_id)
     from .records import create_newsroom, newsroom_lock
     from .observe import verify_seed
 
+    configured = getattr(config, "agents", None) is not None
+    loaded = None
     if not config.newsroom.exists():
+        # A new newsroom has nothing to recover, so its catalog is checked
+        # before anything is created.
+        loaded = _load_launch_snapshot(config) if configured else None
         verify_seed(config)
         create_newsroom(config.newsroom)
     agentless_status = None
     agentless_approval = None
     with newsroom_lock(config.newsroom):
-        record = recover_invocation(config.newsroom, read_record(config.newsroom))
-        # Task 1 accepted a configuration before an operator configured
-        # editorial agents.  Recovery needs no launcher and always precedes
-        # choosing that observation-only path.
-        if getattr(config, "agent", None) is None:
+        record = read_record(config.newsroom)
+        refusal = legacy_refusal(record, launching=configured)
+        if refusal:
+            raise CycleError(refusal)
+        # Recovery uses only the invocation's saved facts.  It precedes reading
+        # the current catalog, which may since have changed or disappeared.
+        record = recover_invocation(config.newsroom, record)
+        if not configured:
             agentless_status, agentless_approval = _capture_without_agent(config, cycle_id, record)
         else:
+            snapshot = _launch_snapshot(config, record, cycle_id, loaded)
             record, _reused, usable = _capture_new_cycle_baseline(config, config.newsroom, record, cycle_id)
             if not usable:
                 return 2
@@ -424,17 +515,19 @@ def run_editorial_cycle(config, cycle_id: str) -> int:
                 stage = stage_for_record(record)
                 if stage is None:
                     break
-                record = execute_stage(config, record, stage)
+                # The loop admits as many investigation and writing iterations as
+                # the saved record selects; each is a separate invocation.
+                record = execute_stage(config, record, stage, snapshot=snapshot)
                 if record.get("stage") == "blocked":
                     return 2
-                # A supported draft must become a complete, immutable presentation
-                # before the challenger is selected, including when a prior cycle
-                # returned after reporting and this invocation resumes at challenge.
+                # A written article must become a complete, immutable presentation
+                # before the challenger is selected, including when a prior command
+                # stopped after writing and this one resumes at challenge.
                 record = _prepare_pending_preview(config, record)
 
     # Publication acquires the same lock and revalidates the saved selection.
     # Release editorial coordination's lock before handing over to it.
-    if getattr(config, "agent", None) is None:
+    if not configured:
         return (_deliver_settled_approval(config, agentless_approval)
                 if agentless_approval is not None else agentless_status)
     return _deliver_settled_approval(config, record)

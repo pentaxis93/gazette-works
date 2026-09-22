@@ -275,7 +275,7 @@ def continue_newsroom(config, source_newsroom: Path, cycle_id: str) -> dict:
             write_immutable_json(temporary, manifest_ref, manifest)
             fresh["continuation"] = {"source": str(source), "source_record_sha256": source_digest,
                                       "archive_ref": manifest_ref}
-            fresh["editorial_contract"] = 2
+            fresh["editorial_contract"] = 4
             replace_record(temporary, fresh, source_record.get("revision"))
             _sync_tree(temporary)
             os.rename(temporary, destination)

@@ -11,11 +11,17 @@ alias = "Gazette"
 [newsroom]
 path = "/srv/gazette/newsroom"
 
-# Optional: without [agent], a cycle only captures observations.
-[agent]
-harness = "codex"  # or "claude"; must be an executable on PATH
-model = "replace-with-model-name"
-effort = "high"  # low, medium, high or xhigh
+# Optional: without [agents], a cycle only captures observations.
+[agents]
+catalog = "/absolute/path/to/agent-types.toml"  # the shared semantic agent catalog
+effort = "high"  # low, medium, high or xhigh; used when a catalog type fixes no effort
+
+[agents.stages]  # every stage must name a type defined in the catalog
+commission = "advanced"
+investigate = "general"
+write = "advanced"
+challenge = "general"
+edit = "general"
 
 [publication]
 public_base_url = "https://gazette.example.invalid"
