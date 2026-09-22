@@ -91,8 +91,9 @@ Each invocation's `launch.json` records the stage and configuration key, semanti
 type, effective harness/model/effort, effort source (`catalog` or `agents-default`),
 exact argv, editorial contract and assignment reference/digest. Its catalog facts
 include configured path, format version, digest and snapshot reference. Recovery
-checks the retained snapshot against the saved launch settings rather than routing
-the invocation anew. These facts establish requested settings; they do not prove
+checks those facts against the retained snapshot, the stage, the saved assignment
+bytes and the argv rebuilt from the saved settings, rather than routing the
+invocation anew. These facts establish requested settings; they do not prove
 which model a provider served.
 
 ## Investigation and writing
@@ -138,7 +139,8 @@ there is no post-challenge rewriting loop.
 Every stage outcome uses `schema_version: 1` and copies `expected_inputs` exactly
 from its saved assignment. The envelope binds the root record and available
 baseline, brief, dossier, article, selection context, preview, commission and
-current request as `{ref, sha256}` pairs. Its `retained_evidence` binding contains
+current request as `{ref, sha256}` pairs; edit also binds the saved reader
+assessment, which approval and publication preparation recheck. Its `retained_evidence` binding contains
 an entry count and inventory digest; computing it rechecks every admitted artifact's
 bytes. Select, challenge and edit keep their existing envelopes. There is no
 universal `kind`/`assignment` wrapper.

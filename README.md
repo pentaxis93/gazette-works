@@ -192,8 +192,9 @@ start token, stdout and stderr, last message and `exit.json`. `launch.json` reco
 the exact argv, stage and configuration key, semantic type, effective harness,
 model and effort, effort source, editorial contract and assignment reference/digest.
 It also records the configured catalog path, format version, digest and retained
-snapshot reference at `catalogs/<sha256>.toml`. Recovery checks the saved catalog
-bytes against these facts. They establish requested settings, not which model a
+snapshot reference at `catalogs/<sha256>.toml`. Recovery checks that these facts
+agree with the retained snapshot, the stage, the saved assignment bytes and the argv
+rebuilt from the saved settings, without reading the current catalog or configuration. They establish requested settings, not which model a
 provider actually served. The harness starts only after the coordinator has saved
 its pid. SIGTERM or SIGINT to the coordinator terminates
 the agent's process group. If the coordinator stops in any other way, the next
@@ -278,7 +279,9 @@ python3 -m gazette cycle --config /absolute/path/new-gazette.toml --cycle NEXT_I
 This command imports and immediately continues the requested cycle; it is not a
 configuration-only operation. Continuation checks settlement, stops, ownership and
 delivery before importing. With agents configured, it checks the catalog and
-harness executables before creating or importing the destination.
+harness executables before creating or importing the destination. When the
+destination already exists, pending work is recovered first and the catalog is
+checked afterwards.
 Resolve uncertain effects and approved-but-undelivered work in the source newsroom
 first. Import independently copies and verifies evidence, source objects and
 editorial history, archives earlier execution records as inert evidence, and starts
