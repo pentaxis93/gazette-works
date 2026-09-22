@@ -1188,7 +1188,7 @@ Checkpoint complete: wm5-20260920T114039Z-b7b9-01
 
 | Unit | Useful completed outcome | Dependencies | Status |
 | --- | --- | --- | --- |
-| GAZ-6 | Gazette completes its finite editorial cycle through agents it launches directly, with WeForge Run removed from the host. | Method WM-19 reference design and plan; GAZ-1–GAZ-4 editorial, evidence and publication contracts. | Implemented on branch `gaz-6`; 148 tests and local fake-harness approved, mutation and adverse trials pass; independent review repairs applied, under re-review. Not integrated; the live cycle belongs to the WM-19 cutover. See GAZ-6 below. |
+| GAZ-6 | Gazette completes its finite editorial cycle through agents it launches directly, with WeForge Run removed from the host. | Method WM-19 reference design and plan; GAZ-1–GAZ-4 editorial, evidence and publication contracts. | Integrated on Radicle `main` at `a927bdf` (patch `4e25285`), which the seed serves. Live cycle `20260922-1` published an approved story with exact HTTPS readback after WeForge Run was removed from the host. See GAZ-6 below. |
 | GAZ-3 | A reader can understand a subject’s wider relevance through a sourced explainer whose prose and substantive visuals are reviewed and released together. | GAZ-2 article, evidence, review and release contracts; explanatory-journalism design. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `7673ca79ff053c2034da4bfa0f4a9cc4dc96f383`; the seed HTTPS readback and exact tree are verified. Full integrated suite: 130 passing tests. No live cycle selected. See the demonstration and delivery records. |
 | GAZ-4 | The commissioning editor receives honest activity completeness and Git observations from the intended source repository. | Existing collector and retained Story #3 failure conditions; independent of GAZ-3. | Implemented, independently accepted, integrated and shipped on Radicle `main` at `0053e8624ed66b88fa04996b0755b06454df9c38` through merged patch `247ad5f79f62b9776c57ea5281f7dca3d571bb63`. Independent convergence review found no findings; the exact integrated commit passes 138 tests. The established seed advertises and serves the exact head and tree over HTTPS. No live trial was created. See GAZ-4 below. |
 | GAZ-2 | Fresh territory assessment, complete article, safe continuation and readable preserved publication. | Accepted GAZ-1 and its settled newsroom; existing Run and publication target. | Original implementation/trial accepted with 110 tests; revised-hierarchy cycle delivered and reviewed. Publisher feedback informs GAZ-3; two later collection defects are carried in GAZ-4. Historical evidence remains intact. |
@@ -1259,9 +1259,31 @@ newsrooms carry an older runtime copy, so the live cycle continues into a fresh
 newsroom with `--continue-from`. An unrestricted agent could rewrite the record;
 the coordinator detects that but it is not a security boundary.
 
-**Next action:** independent review of the repair, integration on Radicle `main`
-(which also merges GAZ-4 record patch `0acba4f`), then the live cycle in Method's
-WM-19 cutover.
+**Integrated and shipped, 2026-09-22.** An independent re-review accepted the
+repairs. Patch `4e252852e886a8ecf866884cd5d16ac0a24e9162` (`0053e86..a927bdf`)
+merged by fast-forward after 148 tests passed; it also merged GAZ-4 record patch
+`0acba4f`. The seed serves `a927bdf` over HTTPS.
+
+In Method's WM-19 cutover, with the Run executable and installations deleted,
+trial `20260922-1` ran live from `a927bdf`:
+- Configuration: `[agent]` `codex`/`gpt-6-astra`/`high`, continuing from
+  `20260920-3`.
+- Each stage (select, report, challenge, edit) ran as a separately launched
+  agent.
+- The editor approved the exact article "When a saved agent answer can become
+  accepted work" (`c838dfc1…`).
+- It was delivered as `release-85b316fb…`, chained from Story #3. Independent
+  HTTPS readback of the story and `release.json` matched the receipt digests
+  (`f3773966…`, `c2f05230…`).
+
+Evidence is kept in `/var/lib/orca/.local/state/gazette-trials/20260922-1/` and
+in Method's `docs/evidence/WM-19-delivery.md`.
+
+Limits: the Claude launch path is covered by tests only; the adverse case ran
+with the fake harness. GAZ-1's first-story limits still apply.
+
+**Next action:** none selected for GAZ-6. The publisher's own reading of the new
+story is the operator's.
 
 ## GAZ-3: contextual and visual explainers
 
