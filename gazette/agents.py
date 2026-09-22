@@ -29,6 +29,10 @@ class Interrupted(RuntimeError):
     """The coordinator received SIGTERM or SIGINT and terminated the agent group."""
 
 
+class ProcessGroupStillRunning(RuntimeError):
+    """Termination attempts did not settle the agent process group."""
+
+
 # The wrapper runs as the new process group's leader.  It holds the release FIFO
 # open for reading before publishing its pid, so the coordinator's release byte
 # cannot be lost.  If the coordinator's write end closes first (it died), the read
@@ -175,8 +179,8 @@ def _claude_last_message(directory: Path) -> None:
         (directory / LAST_MESSAGE).write_text(last, encoding="utf-8")
 
 
-def _settle_group(pgid: int, grace: float) -> bool:
-    """Wait for every group member to exit; terminate stragglers. Return True if any were killed."""
+def _settle_group(pgid: int, grace: float) -> tuple[bool, bool]:
+    """Return ``(termination_attempted, group_gone)`` after waiting for all members."""
     deadline = time.monotonic() + grace
     while _group_present(pgid):
         if time.monotonic() >= deadline:
@@ -184,15 +188,15 @@ def _settle_group(pgid: int, grace: float) -> bool:
                 try:
                     os.killpg(pgid, sig)
                 except ProcessLookupError:
-                    return True
+                    return True, True
                 limit = time.monotonic() + wait
                 while _group_present(pgid) and time.monotonic() < limit:
                     time.sleep(0.05)
                 if not _group_present(pgid):
-                    return True
-            return True
+                    return True, True
+            return True, False
         time.sleep(0.05)
-    return False
+    return False, True
 
 
 class _Interruption:
@@ -280,7 +284,10 @@ def launch(agent, newsroom: Path, directory: Path, prompt: str, *, env: dict[str
 
 def _wait(child: subprocess.Popen, directory: Path, settle_grace: float, received: list[int]) -> dict:
     returncode = child.wait()
-    group_killed = _settle_group(child.pid, 5.0 if received else settle_grace)
+    group_killed, group_gone = _settle_group(child.pid, 5.0 if received else settle_grace)
+    if not group_gone:
+        raise ProcessGroupStillRunning(
+            f"agent process group {child.pid} is still running after termination attempts")
     if (directory / STDOUT).exists() and not (directory / LAST_MESSAGE).exists():
         _claude_last_message(directory)
     facts = {"returncode": returncode, "group_killed": group_killed,

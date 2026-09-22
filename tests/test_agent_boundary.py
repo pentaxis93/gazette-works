@@ -374,6 +374,57 @@ class AgentBoundaryTests(unittest.TestCase):
         replace_record(self.newsroom, self.record(), self.record()["revision"])
         self.assertEqual(check(), 4)
 
+    def test_malformed_semantic_collections_fail_check_and_recovery(self):
+        from gazette.cycle import (_open_invocation, _prepare_pending_preview, assignment_ref,
+                                   execute_stage, prepare_stage, recover_invocation)
+        from gazette.editorial import expected_inputs
+
+        cases = [
+            ("evidence", "select", {"evidence": 1}),
+            ("blocked evidence", "select", {"blocked": {"reason": "cannot proceed",
+                                                          "evidence_refs": 1}}),
+            ("findings", "challenge", {"findings": 1}),
+            ("dispositions", "edit", {"dispositions": 1}),
+        ]
+        for index, (name, target, malformed) in enumerate(cases):
+            with self.subTest(field=name):
+                if index:
+                    self.tearDown()
+                    self.setUp()
+                record = self.record()
+                with patch.dict(os.environ, self.env(), clear=True):
+                    for stage in ("select", "report", "challenge"):
+                        if stage == target:
+                            break
+                        record = execute_stage(self.config(), record, stage)
+                        if stage == "report":
+                            record = _prepare_pending_preview(self.config(), record)
+                record = _open_invocation(self.newsroom, record, target)
+                prepare_stage(self.newsroom, record, target)
+                outcome = {"schema_version": 1,
+                           "expected_inputs": expected_inputs(self.newsroom, record, target),
+                           **malformed}
+                directory = self.newsroom / record["invocation"]["dir"]
+                outcome_path = directory / "outcome.json"
+                outcome_path.write_text(json.dumps(outcome), encoding="utf-8")
+                assignment = assignment_ref(record["revision"], target)
+                before_check = _fingerprint(self.newsroom)
+                checked = subprocess.run(
+                    [sys.executable, "-m", "gazette.outcome", "check", "--assignment", assignment,
+                     "--outcome", str(outcome_path)], cwd=self.newsroom, capture_output=True,
+                    env=self.environment | {"PYTHONPATH": ".gazette-runtime"})
+                self.assertEqual(checked.returncode, 3)
+                self.assertEqual(_fingerprint(self.newsroom), before_check)
+
+                before_files = {key: value for key, value in before_check.items() if key != "record.json"}
+                recovered = recover_invocation(self.newsroom, record)
+                self.assertEqual(recovered["stage"], "blocked")
+                self.assertEqual(recovered["revision"], record["revision"] + 1)
+                self.assertIn("invalid outcome", recovered["blocker"]["reason"])
+                self.assertEqual({key: value for key, value in _fingerprint(self.newsroom).items()
+                                  if key != "record.json"}, before_files)
+                self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
+
     # Launch handshake and recovery -----------------------------------------
 
     def test_coordinator_death_before_spawn_is_recovered_as_abandoned(self):
@@ -438,6 +489,57 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assertEqual((recovered["stage"], recovered["revision"]), ("reporting", record["revision"] + 1))
         self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
 
+    def test_agentless_cycle_recovers_settled_valid_invocation_before_observing(self):
+        coordinator = self.coordinator(inject="before-apply")
+        coordinator.communicate(timeout=30)
+        self.assertEqual(coordinator.returncode, 9)
+        pending = self.record()
+        config = replace(self.config(), agent=None)
+        self.assertEqual(self.cycle(config=config), 4)
+        recovered = self.record()
+        self.assertEqual((recovered["stage"], recovered["revision"]),
+                         ("reporting", pending["revision"] + 1))
+        self.assertEqual(len(self.invocations()), 1)
+
+    def test_agentless_cycle_blocks_abandoned_invocation_once(self):
+        from gazette.cycle import CycleError
+
+        coordinator = self.coordinator(inject="before-spawn")
+        coordinator.communicate(timeout=30)
+        self.assertEqual(coordinator.returncode, 9)
+        pending = self.record()
+        config = replace(self.config(), agent=None)
+        with self.assertRaisesRegex(CycleError, "blocked"):
+            self.cycle(config=config)
+        blocked = self.assert_blocked("select", "abandoned invocation")
+        self.assertEqual(blocked["revision"], pending["revision"] + 1)
+        before = (self.newsroom / "record.json").read_bytes()
+        with self.assertRaisesRegex(CycleError, "blocked"):
+            self.cycle(config=config)
+        self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
+        self.assertEqual(len(self.invocations()), 1)
+
+    def test_agentless_cycle_refuses_live_invocation_until_it_settles(self):
+        from gazette.cycle import CycleError
+
+        coordinator = self.coordinator({"select": "wait"})
+        self.wait_for(lambda: (self.gate / "outcome-written").exists(), "the agent's outcome")
+        coordinator.kill()
+        coordinator.communicate(timeout=10)
+        agent = int((self.gate / "outcome-written").read_text())
+        before = (self.newsroom / "record.json").read_bytes()
+        config = replace(self.config(), agent=None)
+        try:
+            with self.assertRaisesRegex(CycleError, "still live"):
+                self.cycle(config=config)
+            self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
+            self.assertEqual(len(self.invocations()), 1)
+        finally:
+            (self.gate / "release").write_text("go")
+        self.wait_for(lambda: self.gone(agent), "the released agent to exit")
+        self.assertEqual(self.cycle(config=config), 4)
+        self.assertEqual(self.record()["stage"], "reporting")
+
     def test_sigterm_terminates_the_agent_process_group(self):
         coordinator = self.coordinator({"select": "group"})
         self.wait_for(lambda: (self.gate / "straggler.pid").exists(), "the agent's child process")
@@ -470,6 +572,41 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assertTrue(facts["group_killed"])
         straggler = int((self.gate / "straggler.pid").read_text())
         self.wait_for(lambda: self.gone(straggler), "the straggler to be reaped")
+
+    def test_persistent_process_group_stays_pending_without_exit_or_apply(self):
+        from gazette import agents
+        from gazette.cycle import CycleError, execute_stage, pending_invocation, recover_invocation
+
+        ticks = iter(range(0, 1000, 10))
+        with patch("gazette.agents._group_present", return_value=True), \
+                patch("gazette.agents.os.killpg") as killpg, \
+                patch("gazette.agents.time.monotonic", side_effect=lambda: next(ticks)), \
+                patch("gazette.agents.time.sleep"):
+            self.assertEqual(agents._settle_group(9876, 0), (True, False))
+        self.assertEqual([call.args[1] for call in killpg.call_args_list],
+                         [signal.SIGTERM, signal.SIGKILL])
+
+        with patch.dict(os.environ, self.env(), clear=True), \
+                patch("gazette.agents._settle_group", return_value=(True, False)):
+            with self.assertRaisesRegex(CycleError, "still running after termination attempts"):
+                execute_stage(self.config(), self.record(), "select")
+        pending = self.record()
+        invocation = pending_invocation(pending)
+        self.assertIsNotNone(invocation)
+        directory = self.newsroom / invocation["dir"]
+        self.assertFalse((directory / "exit.json").exists())
+        self.assertEqual(pending["stage"], "observed")
+        self.assertIsNone(pending.get("brief_ref"))
+
+        before = (self.newsroom / "record.json").read_bytes()
+        with patch("gazette.agents._group_present", return_value=True):
+            with self.assertRaisesRegex(CycleError, "still live"):
+                recover_invocation(self.newsroom, pending)
+        self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
+        with patch("gazette.agents._group_present", return_value=False):
+            recovered = recover_invocation(self.newsroom, pending)
+        self.assertEqual(recovered["stage"], "reporting")
+        self.assertIsNone(pending_invocation(recovered))
 
     def test_liveness_uses_the_start_token_not_the_pid_alone(self):
         from gazette.agents import invocation_liveness, start_token

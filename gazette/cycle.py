@@ -389,6 +389,10 @@ def execute_stage(config, record: dict, stage: str, *, env: dict[str, str] | Non
     except agents.Interrupted as exc:
         _settle_invocation(newsroom, record)
         raise CycleError(str(exc)) from exc
+    except agents.ProcessGroupStillRunning as exc:
+        # No exit fact is durable while any member of the invocation's group
+        # remains.  Leave the invocation pending for liveness-first recovery.
+        raise CycleError(str(exc)) from exc
     return _settle_invocation(newsroom, record)
 
 
@@ -398,58 +402,53 @@ def run_editorial_cycle(config, cycle_id: str) -> int:
     from .records import create_newsroom, newsroom_lock
     from .observe import verify_seed
 
-    # Task 1 accepted a configuration before an operator configured editorial
-    # agents.  Preserve that recoverable observation-only readiness state.
-    if getattr(config, "agent", None) is None:
-        return _capture_without_agent(config, cycle_id)
     if not config.newsroom.exists():
         verify_seed(config)
         create_newsroom(config.newsroom)
+    agentless_status = None
+    agentless_approval = None
     with newsroom_lock(config.newsroom):
         record = recover_invocation(config.newsroom, read_record(config.newsroom))
-        record, _reused, usable = _capture_new_cycle_baseline(config, config.newsroom, record, cycle_id)
-        if not usable:
-            return 2
-        record = _prepare_pending_preview(config, record)
-
-        while True:
-            stage = stage_for_record(record)
-            if stage is None:
-                break
-            record = execute_stage(config, record, stage)
-            if record.get("stage") == "blocked":
+        # Task 1 accepted a configuration before an operator configured
+        # editorial agents.  Recovery needs no launcher and always precedes
+        # choosing that observation-only path.
+        if getattr(config, "agent", None) is None:
+            agentless_status, agentless_approval = _capture_without_agent(config, cycle_id, record)
+        else:
+            record, _reused, usable = _capture_new_cycle_baseline(config, config.newsroom, record, cycle_id)
+            if not usable:
                 return 2
-            # A supported draft must become a complete, immutable presentation
-            # before the challenger is selected, including when a prior cycle
-            # returned after reporting and this invocation resumes at challenge.
             record = _prepare_pending_preview(config, record)
+
+            while True:
+                stage = stage_for_record(record)
+                if stage is None:
+                    break
+                record = execute_stage(config, record, stage)
+                if record.get("stage") == "blocked":
+                    return 2
+                # A supported draft must become a complete, immutable presentation
+                # before the challenger is selected, including when a prior cycle
+                # returned after reporting and this invocation resumes at challenge.
+                record = _prepare_pending_preview(config, record)
 
     # Publication acquires the same lock and revalidates the saved selection.
     # Release editorial coordination's lock before handing over to it.
+    if getattr(config, "agent", None) is None:
+        return (_deliver_settled_approval(config, agentless_approval)
+                if agentless_approval is not None else agentless_status)
     return _deliver_settled_approval(config, record)
 
 
-def _capture_without_agent(config, cycle_id: str) -> int:
-    """Retain Task 1's useful baseline path until an operator configures an agent."""
-    from .records import create_newsroom, newsroom_lock
-    from .observe import verify_seed
-
-    if not config.newsroom.exists():
-        verify_seed(config)
-        create_newsroom(config.newsroom)
-    approved = None
-    with newsroom_lock(config.newsroom):
-        record = read_record(config.newsroom)
-        record, reused, usable = _capture_new_cycle_baseline(config, config.newsroom, record, cycle_id)
-        if reused:
-            outcome = record.get("editorial_outcome") or {}
-            if record.get("stage") == "settled" and outcome.get("kind") == "approved":
-                approved = record
-            if record.get("stage") == "settled" and outcome.get("kind") in {"hold", "decline"}:
-                return 0
-            if approved is None:
-                print(f"reused baseline {record['baseline_ref']} for cycle {cycle_id}; no editorial agent is configured")
-                return 4
-    if approved is not None:
-        return _deliver_settled_approval(config, approved)
-    return 4 if usable else 2
+def _capture_without_agent(config, cycle_id: str, record: dict) -> tuple[int | None, dict | None]:
+    """Capture observations under the caller's lock; return status or approval to deliver."""
+    record, reused, usable = _capture_new_cycle_baseline(config, config.newsroom, record, cycle_id)
+    if reused:
+        outcome = record.get("editorial_outcome") or {}
+        if record.get("stage") == "settled" and outcome.get("kind") == "approved":
+            return None, record
+        if record.get("stage") == "settled" and outcome.get("kind") in {"hold", "decline"}:
+            return 0, None
+        print(f"reused baseline {record['baseline_ref']} for cycle {cycle_id}; no editorial agent is configured")
+        return 4, None
+    return (4 if usable else 2), None

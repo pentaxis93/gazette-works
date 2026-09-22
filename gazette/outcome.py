@@ -81,28 +81,42 @@ def load_assignment(path: str | Path) -> tuple[Path, dict, dict]:
     return newsroom, assignment, record
 
 
+def _collection(outcome: dict, key: str, where: str) -> list:
+    """Return an optional outcome collection, rejecting malformed supplied shapes."""
+    value = outcome.get(key)
+    if value is None and key not in outcome:
+        return []
+    if not isinstance(value, list):
+        raise OutcomeError(EXIT_INVALID, f"{where} must be a list")
+    return value
+
+
 def _existing_refs(stage: str, outcome: dict) -> list[tuple[str, Any]]:
     """References that must already exist when a stage returns (not ones its apply will write)."""
-    refs = [(f"evidence[{i}]", value) for i, value in enumerate(outcome.get("evidence") or [])]
+    refs = [(f"evidence[{i}]", value)
+            for i, value in enumerate(_collection(outcome, "evidence", "outcome.evidence"))]
     blocked = outcome.get("blocked")
     if isinstance(blocked, dict):
-        refs += [(f"blocked.evidence_refs[{i}]", v) for i, v in enumerate(blocked.get("evidence_refs") or [])]
+        refs += [(f"blocked.evidence_refs[{i}]", v)
+                 for i, v in enumerate(_collection(blocked, "evidence_refs", "outcome.blocked.evidence_refs"))]
     if "reader_assessment_ref" in outcome:
         refs.append(("reader_assessment_ref", outcome["reader_assessment_ref"]))
     decision = outcome.get("decision")
     if isinstance(decision, dict) and "article_ref" in decision:
         refs.append(("decision.article_ref", decision["article_ref"]))
     if stage == "challenge":
-        for i, finding in enumerate(outcome.get("findings") or []):
+        for i, finding in enumerate(_collection(outcome, "findings", "outcome.findings")):
             if isinstance(finding, dict):
                 refs += [(f"findings[{i}].{key}", finding.get(key)) for key in ("article_ref", "dossier_ref")]
                 refs += [(f"findings[{i}].evidence_refs[{j}]", v)
-                         for j, v in enumerate(finding.get("evidence_refs") or [])]
+                         for j, v in enumerate(_collection(
+                             finding, "evidence_refs", f"outcome.findings[{i}].evidence_refs"))]
     if stage == "edit":
-        for i, item in enumerate(outcome.get("dispositions") or []):
+        for i, item in enumerate(_collection(outcome, "dispositions", "outcome.dispositions")):
             if isinstance(item, dict):
                 refs += [(f"dispositions[{i}].evidence_refs[{j}]", v)
-                         for j, v in enumerate(item.get("evidence_refs") or [])]
+                         for j, v in enumerate(_collection(
+                             item, "evidence_refs", f"outcome.dispositions[{i}].evidence_refs"))]
     return refs
 
 
