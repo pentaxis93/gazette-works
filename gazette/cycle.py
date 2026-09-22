@@ -44,12 +44,17 @@ _BLOCKED_RETURN = (
 )
 
 
-# ASTRA-TEXT: agent-facing return instruction placed in every stage prompt.  This
-# is a neutral placeholder; its editorial wording is authored on the astra route.
-# The facts it refers to are supplied beside it as structured invocation data.
 RETURN_INSTRUCTION = (
-    "ASTRA-TEXT placeholder. Write the JSON outcome to the invocation's outcome path "
-    "and run the invocation's check command before exiting."
+    "Write your JSON outcome to the outcome.json path in the Invocation block's outcome field. "
+    "Copy expected_inputs exactly from the saved assignment at its assignment path. "
+    "Before exiting, run its check_command from the newsroom directory. "
+    "Exit code 0 means the check passed; you may finish. For 2 (not strict JSON) or "
+    "3 (validation failure), read the diagnostic, correct the reported problem and rerun "
+    "the check. For 4 (stale stage), stop: the newsroom no longer selects this assignment; "
+    "do not alter the assignment or record to make it current. The check writes nothing, "
+    "and passing it is not acceptance. Only after your whole process group has exited "
+    "does the coordinator validate and apply the outcome. Exit status never accepts an "
+    "outcome; a nonzero agent exit blocks the stage even if the saved outcome is valid."
 )
 
 

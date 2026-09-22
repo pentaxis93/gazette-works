@@ -40,13 +40,21 @@ Write a JSON assessment with four nonempty text fields:
   helps or obstructs understanding, and what narrow-screen reading and text
   alternatives convey. Identify concrete passages or elements and their effects.
 
-Save this first reading once, before the dossier or sources, using:
+Save this first reading once, after reading the rendered preview and before
+opening the dossier or sources. Run the Invocation block's
+`reader_assessment_command` from the newsroom directory, replacing
+`ASSESSMENT.json` with the path to your assessment. It uses:
 
-`PYTHONPATH=.gazette-runtime python3 -m gazette.return_bridge reader-assessment --invocation PREPARED_INVOCATION --assessment ASSESSMENT.json`
+`PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.gazette-runtime python3 -m gazette.outcome reader-assessment --assignment <assignment> --assessment ASSESSMENT.json`
 
-The helper must bind the assessment immutably to the complete preview manifest,
-article digest and intended reader. Include its returned `reader_assessment_ref`
-in the challenge outcome. An article-only binding is insufficient for this
+Here `<assignment>` is the Invocation block's `assignment` path. The helper writes
+only the immutable assessment, binding it to the complete preview manifest,
+article digest and intended reader. Copy the `reader_assessment_ref` value from
+its printed JSON into the challenge outcome's `reader_assessment_ref` field.
+It uses the same exit codes as the outcome check: 0 succeeds; for 2 (not strict
+JSON) or 3 (validation failure), correct the reported problem and rerun; for
+4 (stale stage), stop. Proceed to the dossier only after saving the assessment
+successfully. An article-only binding is insufficient for this
 preview contract; report missing binding support as a prerequisite failure.
 Do not handwrite a replacement association, overwrite the first reading after
 learning from sources, or imply that saving a record proves reader comprehension.
