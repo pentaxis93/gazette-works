@@ -75,19 +75,22 @@ Replace it with the catalog path, effort choice and all six stage types; one old
 concrete model is not automatically mapped to them. The retired `[run]` table is
 also unsupported. Omitting `[agents]` enables observation-only operation.
 
-New cycles use editorial contract 7. Use a fresh newsroom when installed
+New cycles use editorial contract 8. Use a fresh newsroom when installed
 runtime or practice files change: the coordinator refuses incompatible files.
-Unfinished legacy work, including an observed record, pending invocation or
-approved-but-undelivered article, must finish with the release that started it.
-`84ec22f` is the last contract-6 release; `f170fcd` is the last contract-5 release,
-`a6ff453` the last contract-4 release, and `19b8cd8` the last four-stage release.
-This release does not migrate or continue legacy newsrooms. Start a fresh
-contract-7 newsroom; existing published pages remain usable independently.
+Unfinished earlier-contract work, including an observed record, pending invocation
+or approved-but-undelivered article, must finish with the release that started it.
+`743f8c6` is the last contract-7 release; `84ec22f` the last contract-6 release;
+`f170fcd` the last contract-5 release; `a6ff453` the last contract-4 release; and
+`19b8cd8` the last four-stage release. In-flight contract-7 work is refused naming
+`743f8c6`; complete any pending cleanup with that release too. Settled contract-7
+history cannot continue in place. Existing published pages remain independently
+usable.
 
-`cycle --continue-from /absolute/path/previous-newsroom` accepts only a settled
-contract-7 source and a fresh, disjoint configured destination. Finish delivery
-and cleanup in the source first. The command independently copies retained
-publication packages, observation and beat memory and source objects, verifies
+`gazette cycle --continue-from /absolute/path/previous-newsroom` accepts only a
+settled, cleaned contract-7 or contract-8 source and a fresh, disjoint configured
+destination. This is the only path from contract 7 into a contract-8 newsroom.
+Finish delivery and cleanup in the source first. The command independently copies
+retained publication packages, observation and beat memory and source objects, verifies
 delivery, then immediately proceeds into the requested new cycle. It imports no
 old runtime or practices and creates no `history/` archive of execution or drafts.
 A completion manifest under `continuations/` verifies the copied files on a repeat;
@@ -99,6 +102,17 @@ publication. A usable new baseline rebuilds coverage from verified receipts.
 python3 -m gazette cycle --config /absolute/path/gazette.toml --cycle TRIAL_ID
 python3 -m gazette inspect --config /absolute/path/gazette.toml --cycle TRIAL_ID
 ```
+
+Contract 8 carries the [Above-the-Fold doctrine](gazette-above-the-fold-design.md)
+through a current dossier `framing`, initialized by find's `story.framing`.
+Its exact fields are `attraction`, `above_the_fold` (nonempty text), `limits`
+(a list of nonempty text, possibly empty) and nonempty `evidence_refs`. Commission
+and investigation carry it unchanged; each writer article return requires a
+replacement, and editing may replace it only with a returned article on approval
+or an investigation request. Writer and editor references must be in the dossier's
+retained inventory. The proposition remains in `story.proposition` and reader
+value in `commission.reader_value`. These are working judgments; validation
+cannot establish that an opening earns attention or tells the truth.
 
 The writer renders any article or narrowed article with the Invocation block's
 `render_command`, reads the resulting page and returns a required `reader_pass`.
@@ -165,8 +179,9 @@ experiments, and a support manifest mapping original references to package-relat
 paths and digests. `support/` contains a copy of every artifact the approved
 dossier admitted as evidence, each checked against its admitted digest. `release/` contains the approved page, assets and release manifest;
 intent and receipt record delivery. Those files remain usable without the working
-dossier or newsroom that produced them. The coverage index's `article` and
-`publication` descriptors point into this package.
+dossier or newsroom that produced them. Framing is not copied into publication
+packages; it leaves with the working dossier at cleanup. The coverage index's
+`article` and `publication` descriptors point into this package.
 
 After verified delivery, decline, an early hold or explicit abandonment, the
 coordinator removes the commission's working material under the newsroom lock:

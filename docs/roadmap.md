@@ -44,6 +44,14 @@ derived from verified deliveries. These changes have fixture test coverage; the
 story-finding acceptance trial has not run, and they do not inherit the earlier
 live cycle's delivery evidence.
 
+Contract 8 implements the [Above-the-Fold doctrine](gazette-above-the-fold-design.md)
+across the existing practices: find the most compelling truthful thing, test it
+through reporting and put it where readers encounter it with enough orientation
+and honest limits. The dossier carries one current framing through writing and
+final editing, then removes it with working material. Contract checks establish
+handoff and reference validity; reader interest and the quality of finished
+openings still need assessment from actual articles.
+
 The [newspaper design](gazette-design.md) describes the intended full product.
 The [explanatory-journalism design](gazette-explanatory-journalism-design.md)
 sets out its approach to relevance, public sources and expressive articles.

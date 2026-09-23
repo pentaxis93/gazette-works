@@ -6,11 +6,12 @@ compelling truthful thing a responsibility throughout the newsroom, beginning
 with story selection.
 
 This design extends [story finding](gazette-story-finding-design.md) and
-[explanatory journalism](gazette-explanatory-journalism-design.md). It proposes
+[explanatory journalism](gazette-explanatory-journalism-design.md). It defines
 an editorial doctrine and a small working story packet within the existing
-stages. It is not implemented by this document. The parallel `writing-test`
-work gives the final editor authority to finish the article; this design gives
-that authority an explicit obligation to earn the reader's attention.
+stages, implemented in editorial contract 8. The
+[editor-finishing design](gazette-editor-finishing-design.md) gives the final editor
+authority to finish the article; this design gives that authority an explicit
+obligation to earn the reader's attention.
 
 ## The Above-the-Fold Rule
 
@@ -75,7 +76,7 @@ from the subject: serious, amused, curious, restrained or delighted as the
 reporting warrants. Gazette has no obligation to sound irreverent, sensational
 or combative. Precision and a striking fact can do the work without a loud voice.
 
-The internal Neuharth shorthand proposed for Gazette can remain:
+The internal Neuharth shorthand may serve as a mnemonic:
 
 > Where are the tits? Get them above the fold.
 
@@ -154,12 +155,12 @@ a defensible expectation against which the result is surprising.
 
 ## Orient readers through the story
 
-The current charter owes readers a durable minimum mental model, and commission
-asks what they must be told “first.” Those duties should ensure intelligibility
-without requiring a general introduction before anything happens.
+The charter owes readers a durable minimum mental model, and commission asks
+what they must be told “first.” Those duties ensure intelligibility without
+requiring a general introduction before anything happens.
 
-Make the relationship explicit in the charter, commissioning and writing
-practices: give readers enough context to understand the opening, then develop
+The charter, commissioning and writing practices make the relationship explicit:
+give readers enough context to understand the opening, then develop
 the background as their curiosity creates a need for it. A reader unfamiliar
 with the project still needs recognizable actors, a situation and stakes; a
 cryptic opening is not an improvement on a technical preamble.
@@ -184,7 +185,7 @@ preference alone does not establish a material defect; identify the actual
 reader consequence and the relevant passage.
 
 The final editor owns the finished opening and the complete story. Under the
-`writing-test` design, it can promote the revealing detail, replace an inflated
+editor-finishing design, it can promote the revealing detail, replace an inflated
 headline, rebuild the narrative around the supported finding, or request
 specific missing reporting. A clean challenge does not excuse weak writing.
 Useful repair happens in the current commission; this doctrine adds no hold
@@ -197,17 +198,36 @@ rather than inventing drama or repeating requests to force publication.
 
 ## Implementation boundary and evidence of success
 
-Place the doctrine in the runtime editorial charter and adapt find, commission,
-investigate, write, challenge and edit at their existing responsibilities.
-Extend the selection and writing handoffs only where needed to carry the
-working framing; validate its structure and evidence references without
-pretending a validator can measure interest or truthfulness.
+The runtime charter states the doctrine; find, commission, investigate, write,
+challenge and edit apply it at their existing responsibilities. Contract 8 uses
+these authoritative fields for the working packet:
 
-The concrete field layout and active contract version must be reconciled with
-the concurrent `writing-test` implementation. That work owns final editing
-authority, investigation routing, approval and working-material cleanup. This
-design adds no competing lifecycle, permanent packet archive or dependency on
-development methodology. Existing publications need no retrofit.
+- `story.proposition` states the story in the dossier; `commission.reader_value`
+  explains why someone outside the project might care.
+- A selecting find return's `story` is exactly `{story_id, beat, framing}`. The
+  coordinator saves that framing only as top-level `framing` in the dossier,
+  separate from its `story`. The selection record omits it: that record is
+  admitted support that a publication package may retain.
+- Framing has exactly `{attraction, above_the_fold, limits, evidence_refs}`.
+  The first two fields are nonempty text; `limits` is a list of nonempty text,
+  possibly empty; `evidence_refs` is nonempty. Find may reference retained files
+  or captures added by that return; later replacements use the dossier's retained
+  evidence inventory.
+- Commission and investigation carry framing unchanged. Every writing `article`
+  or `narrowed_article` return requires current top-level `framing` and replaces
+  the dossier value; other writing variants refuse it. Edit may replace it on
+  `approve` or on an `investigation_request` that returns an article. Omission
+  keeps the current value; decline refuses framing.
+
+This layout duplicates neither the proposition nor reader value in framing.
+Validation checks structure and references, not interest or truthfulness. Framing
+is working material: it is not copied into publication packages and is removed
+at cleanup. The editor-finishing lifecycle still governs investigation routing,
+approval and cleanup; there is no competing lifecycle, permanent packet archive
+or dependency on development methodology. Existing publications need no retrofit.
+A settled, cleaned contract-7 newsroom can continue only through
+`gazette cycle --continue-from` into a fresh newsroom. In-flight contract-7 work
+must finish with its own release; `743f8c6` is the last contract-7 release.
 
 Evaluate the doctrine through actual rendered articles using retained evidence:
 
@@ -222,8 +242,8 @@ Evaluate the doctrine through actual rendered articles using retained evidence:
 - A technically supported packet paired with a dull article should be diagnosed
   from the page, with the editor's repair visible in the finished version.
 
-Use focused contract checks for packet handoff and reference validity when
-implementing. A fresh autonomous trial should choose its own subject and angle;
+Use focused contract checks for packet handoff and reference validity. A fresh
+autonomous trial should choose its own subject and angle;
 inspect its opening, complete account and evidence rather than requiring the
 illustrative Commons framing. Passing checks or filling packet fields proves
 neither journalistic quality nor reader interest.

@@ -18,6 +18,15 @@ readers have already been told. The design was implemented as editorial contract
 Editorial contract 7 retains that selection model and supersedes its permanent
 working-history and legacy-continuation assumptions, as described below and in
 the [editor-finishing design](gazette-editor-finishing-design.md).
+Contract 8 adds the [Above-the-Fold doctrine](gazette-above-the-fold-design.md)
+within those stages: compare candidates' truthful attractions and carry the
+selected opening in `story.framing`. The dossier stores it as current top-level
+`framing`, separate from `story.proposition` and `commission.reader_value`.
+Commission turns its uncertainties into reporting questions; investigation tests
+it through findings and limits, with both stages carrying framing unchanged.
+Writing returns current framing with every article, and editing may replace it
+with an article-bearing approval or investigation request. It is working material,
+not a publication field or permanent packet archive.
 The [runtime documentation](../README.md) remains the guide to the current cycle.
 
 ## The evidence for it
@@ -78,8 +87,8 @@ the story cannot be commissioned from available material; a hold ends editorial
 attention, so it carries its own beat revision. There is no return path to find.
 The result is dossier revision two, and investigation starts from it.
 
-Investigation and writing keep their contracts. The writer adds one field to the
-article: `establishes`, a list of plain-language propositions the story makes
+In contract 6, investigation and writing kept their contracts. The writer added
+one field to the article: `establishes`, a list of plain-language propositions the story makes
 available to later coverage. Challenge checks those propositions against the
 rendered page, since they are claims about the article. Edit returns a beat
 revision on approval or decline instead of a brief, and judges the article against
@@ -156,10 +165,12 @@ There is no search service or embedding store. The coordinator checks the delive
 receipt chain and package digests; it does not establish the truth of the article
 or preserve every earlier editorial artifact.
 
-Contract 7 continues only settled contract-7 newsrooms, carrying retained
-publications, observation and current beat memory. It creates no draft or execution
-archive and provides no migration of legacy briefs. Earlier-contract work requires
-its own release; the last contract-6 release is `84ec22f`.
+Contract 8 continues settled, cleaned contract-7 or contract-8 newsrooms into a
+fresh newsroom, carrying retained publications, observation and current beat
+memory. It creates no draft or execution archive and provides no migration of
+legacy briefs. In-flight earlier-contract work requires its own release; the last
+contract-7 release is `743f8c6`, and the last contract-6 release is `84ec22f`.
+Contract-7 history cannot be extended in place.
 
 ## Finding the story
 
@@ -215,8 +226,8 @@ commission cannot alter the proposition; a hold at commission needs a beat
 revision; edit approval and decline must return a beat revision while a request
 returns an empty map; the index derives only from verified receipts; the ceiling
 and durable-reference checks refuse a malformed state; continuation carries current
-memory and publications only from contract 7; and legacy work is refused for
-new launches. They establish mechanics, not editorial judgment.
+memory and publications only from settled contracts 7 and 8; and in-flight legacy
+work is refused for new launches. They establish mechanics, not editorial judgment.
 
 The acceptance trial is a rerun of Zero History from a fresh newsroom, followed by
 a second cycle on the same newsroom. Whether the stories chosen are the ones a

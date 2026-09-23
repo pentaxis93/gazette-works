@@ -50,7 +50,11 @@ the [newspaper design](docs/gazette-design.md) describes the full intended produ
 and the [explanatory-journalism design](docs/gazette-explanatory-journalism-design.md)
 explains its approach to relevance and expressive stories. The implemented
 [editor-finishing design](docs/gazette-editor-finishing-design.md) describes the
-editor's final authority and the publication and cleanup contract.
+editor's final authority and the publication and cleanup contract. The
+[Above-the-Fold doctrine](docs/gazette-above-the-fold-design.md), implemented in
+contract 8, asks every stage to find the most compelling truthful thing and give
+it prominence, with enough immediate orientation and honest limits. Voice follows
+the story; a quiet explainer can earn attention through an idea or comparison.
 
 See [operations](docs/operations.md) for the installed public test services and
 trial retention procedure.
@@ -178,6 +182,19 @@ is folded into the story, retained as a lead or dropped with a reason. Commissio
 receives the chosen proposition and defines the question, reader value, return
 condition, source boundary and intended reader. It can narrow with a reason but
 cannot change the proposition or return to find.
+
+A selecting find return includes `story: {story_id, beat, framing}`. Framing has
+exactly `attraction`, `above_the_fold`, `limits` and `evidence_refs`: two nonempty
+text judgments, a list of nonempty qualifications (possibly empty), and a nonempty
+list of retained evidence references. The dossier keeps one current top-level
+`framing`, alongside `story.proposition` and `commission.reader_value`; those
+values are not duplicated in framing. Commission turns its uncertainties into
+reporting questions, and investigation tests the opening as a hypothesis, returning
+findings and limits. Both carry framing unchanged. Every writer `article` or
+`narrowed_article` return replaces it with required current framing; the other
+writing variants refuse it. Editing may replace it on approval or an investigation
+request carrying an article. Replacement references must come from the dossier's
+retained evidence. Validation checks shape and references, not editorial quality.
 
 Beat state holds current editorial understanding: orientation, baselines,
 trajectories, threads and leads. Each revision replaces the whole state, with
@@ -332,18 +349,20 @@ the baseline and exits 4, without running an editorial stage. A current-contract
 observation can continue under the same cycle ID after configuring agents. Earlier
 releases' observation-only records are subject to the legacy refusal below.
 
-New cycles use editorial contract 7. Unfinished legacy records, including observed
-work, pending invocations and undelivered approvals, must finish with their own
-release. `84ec22f` is the last contract-6 release; `f170fcd` the last contract-5
-release, `a6ff453` the last contract-4 release and `19b8cd8` the last four-stage
-release. This release does not migrate or continue those newsrooms. Start fresh
-for contract 7; existing published pages remain independently usable.
+New cycles use editorial contract 8. Unfinished earlier-contract records, including
+observed work, pending invocations and undelivered approvals, must finish with
+their own release. `743f8c6` is the last contract-7 release; `84ec22f` the last
+contract-6 release; `f170fcd` the last contract-5 release; `a6ff453` the last
+contract-4 release; and `19b8cd8` the last four-stage release. In-flight contract-7
+work is refused with a diagnostic naming `743f8c6`. Settled contract-7 history
+cannot be extended in place: use continuation below into a fresh contract-8
+newsroom. Existing published pages remain independently usable.
 
 When installed practices or helper files differ from this release, the coordinator
 refuses new work in that newsroom. Finish active work with its original release,
-then, for a contract-7 source, continue from the settled and cleaned newsroom
-into a fresh configured destination. This preserves useful memory and publications
-with fresh runtime and practice files:
+then, for a contract-7 or contract-8 source, continue from the settled and cleaned
+newsroom into a fresh configured destination. This preserves useful memory and
+publications with fresh runtime and practice files:
 
 ```sh
 python3 -m gazette cycle --config /absolute/path/new-gazette.toml --cycle NEXT_ID \
@@ -357,9 +376,9 @@ harness executables before creating or importing the destination. When the
 destination already exists, pending work is recovered first and the catalog is
 checked afterwards.
 Resolve uncertain effects and approved-but-undelivered work in the source newsroom
-first. Only settled contract-7 sources are accepted. Import independently copies
-and verifies retained publications, evidence, source objects and current memory,
-and starts fresh execution without inherited approval authority. It creates no
+first. Only settled, cleaned contract-7 or contract-8 sources are accepted. Import
+independently copies and verifies retained publications, evidence, source objects
+and current memory, and starts fresh execution without inherited approval authority. It creates no
 `history/` archive. A manifest under `continuations/` records copied file digests
 for repeat verification without the source. Revision counts, known story IDs and
 the latest verified delivery survive; completed story IDs cannot be reused. A
@@ -390,8 +409,8 @@ contains the derived index in delivery order, with `article`, `publication` and
 comes from the receipt and is null for legacy receipts without one. The record's
 `coverage_index_ref` selects the current index. During an active commission,
 immutable `stories/<id>/revisions/<revision>.json` dossiers retain their predecessor,
-story proposition, selection reference, beat reference, commission, current
-findings and reasoned changes, contradictions, open or unavailable gaps, open
+story proposition, current framing, selection reference, beat reference, commission,
+current findings and reasoned changes, contradictions, open or unavailable gaps, open
 questions, cumulative source descriptors, experiments and retained-evidence
 inventory. They also retain writing results, request/response
 associations, article, challenge, dispositions, decision and revisit condition.
@@ -413,8 +432,10 @@ cycle and beat identity, the commission, findings, contradictions, gaps, experim
 and a support manifest mapping original source references to package-relative paths
 and digests. `support/` holds a digest-checked copy of all evidence the approved
 dossier admitted;
-`release/` holds the approved page and assets. Intent and receipt establish what
-was delivered. The package remains usable after the working newsroom is removed.
+`release/` holds the approved page and assets. Working framing is not copied into
+this package and is removed with the dossier at cleanup. Intent and receipt
+establish what was delivered. The package remains usable after the working
+newsroom is removed.
 
 Completion removes drafts, dossiers, previews, reader passes, assessments, selection
 records, requests, returns, assignments, invocations, catalog snapshots and obsolete

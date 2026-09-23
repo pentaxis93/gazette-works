@@ -203,14 +203,15 @@ valid JSON alone establishes no editorial acceptance.
 
 ## Compatibility and continuation
 
-This design introduced contract 4. Current work uses contract 7, which refuses
+This design introduced contract 4. Current work uses contract 8, which refuses
 unfinished legacy stages, pending invocations and undelivered approvals. Finish
-legacy work with its own release (`84ec22f` is the last contract-6 release;
-`19b8cd8` the last four-stage release). There is no legacy migration or
-reinterpretation of old returns.
+legacy work with its own release (`743f8c6` is the last contract-7 release;
+`84ec22f` the last contract-6 release; `19b8cd8` the last four-stage release).
+There is no legacy migration or reinterpretation of old returns.
 
-Current continuation accepts only settled contract-7 sources after delivery and
-cleanup. It carries independently verified publications and current memory into a
+Current continuation accepts settled contract-7 or contract-8 sources after
+delivery and cleanup; it is the only path from contract-7 history into a
+contract-8 newsroom. It carries independently verified publications and current memory into a
 fresh newsroom without execution or approval authority or a `history/` archive.
 Resolve uncertain effects and approved-but-undelivered work in the source first.
 The command imports and immediately continues the requested cycle. Earlier public
@@ -218,12 +219,12 @@ pages remain usable independently of their newsroom.
 
 The old `[agent]` table is refused with a migration diagnostic, including when
 both `[agent]` and `[agents]` appear. Configure a catalog path, an effort choice
-and all five stage types explicitly; Gazette never silently spreads one concrete
+and all six stage types explicitly; Gazette never silently spreads one concrete
 model across them. There is no legacy execution lane or content-addressed runtime
 bundle mechanism. Installed practices and helpers that differ from this release
 cause refusal before new work; retain the original release to finish active work,
-then continue retained memory into a fresh newsroom only when the source uses
-contract 7.
+then continue retained memory into a fresh newsroom only when the source is a
+settled, cleaned contract-7 or contract-8 newsroom.
 
 ## Verification and delivery boundary
 

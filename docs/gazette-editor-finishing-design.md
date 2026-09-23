@@ -4,7 +4,13 @@ This design upgrades the final editor from deciding the fate of a frozen draft
 to finishing an article for publication. The design is implemented as editorial contract 7.
 It extends the [newspaper design](gazette-design.md) and replaces the requirement
 in the [explanatory-journalism design](gazette-explanatory-journalism-design.md)
-that every substantive editorial revision receive another challenge.
+that every substantive editorial revision receive another challenge. Contract 8's
+[Above-the-Fold doctrine](gazette-above-the-fold-design.md) gives this authority an
+explicit opening duty: promote the most compelling truthful thing, with enough
+orientation and its necessary qualifications. Editing may replace the current
+dossier `framing` on approval or an investigation request carrying an article;
+omission preserves it. Framing stays out of publication packages and is removed
+with working material.
 
 ## Purpose and evidence
 

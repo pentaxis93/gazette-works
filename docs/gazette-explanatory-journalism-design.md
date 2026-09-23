@@ -4,6 +4,11 @@ This extends the [newspaper design](gazette-design.md) with the editorial and
 publication principles for contextual explanations and visual stories. The
 [editor-finishing design](gazette-editor-finishing-design.md), implemented in
 editorial contract 7, supersedes this design's original mandatory rechallenge rule.
+Contract 8's [Above-the-Fold doctrine](gazette-above-the-fold-design.md) connects
+this explanatory duty to earning attention: begin with the most compelling
+truthful thing, orient readers enough to grasp it, then develop background as the
+story creates a need for it. A quiet explainer can lead with an idea or comparison;
+voice follows the story, with necessary qualifications beside the attraction.
 
 ## Purpose and success
 
@@ -70,7 +75,10 @@ to shape the commission. A repository's organization should not determine the
 story's organization.
 
 The commission describes the reader's question, why it is worth examining and
-what sources could illuminate it. Reporting can revise that framing as it learns.
+what sources could illuminate it. Reporting tests the proposed opening and returns
+findings and limits that may overturn it. Under contract 8, commission and
+investigation carry the dossier's `framing` unchanged; writing returns the current
+framing with an article, and editing may replace it with an article-bearing return.
 An explainer's freshness can come from a useful connection, comparison or way of
 making an unfamiliar idea intelligible. Claims of historical novelty or practical
 advantage still need evidence. A broader trend belongs in the account only when

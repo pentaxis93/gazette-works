@@ -5,6 +5,11 @@ explains the finite reporting cycle available today; scheduling, editions,
 corrections and participation remain product ambitions. The
 [editor-finishing design](gazette-editor-finishing-design.md), implemented as
 editorial contract 7, governs final editing and the working-state lifecycle.
+Contract 8 implements the [Above-the-Fold doctrine](gazette-above-the-fold-design.md):
+find the most compelling truthful thing and give it prominence, with enough
+context to grasp it immediately. Voice follows the story, and qualifications that
+change the attraction's meaning belong beside it. The complete account builds
+the reader's durable minimum mental model through the story.
 
 ## Purpose and readers
 
@@ -105,8 +110,8 @@ neglected projects and connections across repositories.
 
 A lead records a question, its supporting observations, possible significance,
 and what additional work might establish. A commissioned investigation maintains
-a story dossier: the question, evidence, conversations, experiments, unresolved
-claims, drafts, assessments, and editorial decisions. Stable story IDs connect
+a story dossier: the question, current framing, evidence, conversations, experiments,
+unresolved claims, drafts, assessments, and editorial decisions. Stable story IDs connect
 the active commission, its publication and later references to that story. New
 commissions use new story IDs.
 
@@ -248,7 +253,7 @@ choices must preserve published accounts and their supporting evidence, retain
 active work needed for recovery, and allow edition progress while other
 investigations continue.
 
-Under contract 7, approval binds the finished article, complete preview and
+Under contract 8, approval still binds the finished article, complete preview and
 supporting dossier. Publication checks the bindings and rendering inputs, including
 the public base URL, then reuses approved HTML, stylesheet and figure bytes. It
 does not reopen the challenged draft or its reader assessment. Rendering is not
@@ -260,9 +265,12 @@ support independently of the working newsroom. Verified delivery, decline, early
 hold or explicit abandonment removes temporary drafts, dossiers, previews,
 assessments and execution material. Current beat knowledge retains durable evidence
 and useful leads without its revision history. Cleanup waits while delivery is
-uncertain and resumes after interruption. Continuation imports only settled
-contract-7 newsrooms with their retained memory and publications; it creates no
-archive of obsolete execution or drafts.
+uncertain and resumes after interruption. Working framing is not copied into
+publication packages and is removed at cleanup. Continuation imports only settled,
+cleaned contract-7 or contract-8 newsrooms into a fresh newsroom with their retained
+memory and publications; it creates no archive of obsolete execution or drafts.
+In-flight contract-7 work must finish with its own release (`743f8c6` is the last);
+settled contract-7 history cannot be extended in place.
 
 Public actions have stable identifiers and recorded intent before execution.
 After uncertain delivery of a question or edition, Gazette inspects the target

@@ -12,7 +12,12 @@ implemented as editorial contract 5. The [runtime documentation](../README.md)
 remains the guide to the current cycle. Editorial contract 7 extends rendering
 to the editor, who can revise and approve the finished page without another
 challenge. Its publication packages and cleanup supersede earlier archive and
-legacy-continuation assumptions.
+legacy-continuation assumptions. Contract 8 adds the
+[Above-the-Fold doctrine](gazette-above-the-fold-design.md) to the same pass:
+`opening_understanding` answers what makes the opening worth continuing, and
+`detail_and_context` identifies where the page delivers it. These judgments use
+the existing fields. Each writer article return also supplies current `framing`,
+reassessed against retained reporting; non-article returns refuse it.
 
 ## The evidence for it
 
@@ -108,8 +113,10 @@ editorial contract 5. An unfinished contract-4 commission is refused by the mess
 used by that release: finish it with the release that started it, then continue
 into a fresh newsroom. Contract 5 allowed settled contract-4 history, including
 trial `20260922-2`, to remain continuable and publishable. Contract 7 supersedes
-that compatibility: legacy work must use its own release, and continuation now
-accepts only settled contract-7 sources.
+that compatibility: legacy work must use its own release. Contract 8 accepts only
+settled, cleaned contract-7 or contract-8 sources through continuation into a fresh
+newsroom. It refuses in-flight contract-7 work naming the last release, `743f8c6`,
+and does not extend settled contract-7 history in place.
 
 The write practice gains the render command, the reader pass and the three routes
 available when a rendered citation cannot carry its claim. The challenge practice
