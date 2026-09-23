@@ -13,14 +13,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from gazette.editorial import EditorialValidationError
-from tests.support.editorial import BASELINE, SOURCE, STORY, ContractFourNewsroom, digest_ref, source
+from tests.support.editorial import BASELINE, SOURCE, STORY, ContractNewsroom, digest_ref, source
 from tests.test_agent_boundary import AgentNewsroom, _fingerprint
 from tests.test_gaz3_preview import _png
 
 SECOND = f"stories/{STORY}/sources/second-capture.json"
 
 
-class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
+class InvestigationWritingContracts(ContractNewsroom, unittest.TestCase):
     """Direct application of current-contract returns, without agents."""
 
     def request(self):
@@ -74,8 +74,9 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
         self.assertIsNone(answered["writing_result"])
         # The commission, the request and every earlier revision remain in the chain.
         chain = self.chain()
-        self.assertEqual([revision["revision"] for revision in chain], [4, 3, 2, 1])
-        self.assertTrue(all(revision["commission"] == chain[-1]["commission"] for revision in chain))
+        self.assertEqual([revision["revision"] for revision in chain], [5, 4, 3, 2, 1])
+        self.assertIsNone(chain[-1]["commission"])
+        self.assertTrue(all(revision["commission"] == chain[0]["commission"] for revision in chain[:-1]))
         self.assertEqual(chain[1]["investigation_request"]["ref"], request_ref)
 
         article = self.article(paragraphs=[{"text": "Two captures record the same interval.",
@@ -92,7 +93,7 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
             record = self.apply("investigate", self.investigation(
                 findings=current, request_response=self.response(finding_ids=[f"round-{round_}"])))
             self.assertEqual(record["stage"], "writing")
-        self.assertEqual(self.dossier()["revision"], 14)
+        self.assertEqual(self.dossier()["revision"], 15)
         self.assertEqual(self.apply("write", self.writing())["stage"], "challenging")
         self.assertFalse({key for key in self.record() if "count" in key or "allowance" in key})
 
@@ -113,7 +114,7 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
         self.assertEqual(self.dossier()["investigation_response"]["items"][0]["status"], "unavailable")
 
     def test_request_responses_answer_exactly_the_current_request(self):
-        self.apply("select", self.selection())
+        self.to_investigating()
         unrequested = {"request": {"ref": BASELINE, "sha256": "0" * 64}, "items": []}
         with self.assertRaisesRegex(EditorialValidationError, "must be null"):
             self.apply("investigate", self.investigation(request_response=unrequested))
@@ -146,7 +147,7 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
             self.apply("investigate", stale)
 
     def test_findings_are_corrected_or_withdrawn_with_reasons_and_evidence_stays_retained(self):
-        self.apply("select", self.selection())
+        self.to_investigating()
         self.apply("investigate", self.investigation(findings=[
             self.finding(), self.finding("finding-old", sources=[SOURCE], claim="An early, weaker reading.")]))
         self.request()
@@ -234,7 +235,7 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
         self.assertEqual(self.record()["stage"], "writing")
 
     def test_investigation_cannot_return_an_article(self):
-        self.apply("select", self.selection())
+        self.to_investigating()
         for field, value in (("article", self.article()), ("assets", [])):
             with self.subTest(field=field), self.assertRaisesRegex(EditorialValidationError, f"undefined field\\(s\\): {field}"):
                 self.apply("investigate", self.investigation(**{field: value}))
@@ -250,6 +251,7 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
                     {"type": "figure", "asset": self.asset, "alt": "A two-part relationship diagram.",
                      "caption": "Drawn from the retained source.", "citation_refs": [citation]}],
                 "claims": [{"id": "claim-1", "finding_ids": ["finding-1"], "material": True}],
+                "establishes": ["The baseline records a bounded interval."],
                 "uncertainty": "Limited to the interval.", "disclosures": "Internal Gazette review.",
                 "byline": "Gazette", "kind": "explainer", "intended_reader": "Developer new to this project"}
 
@@ -389,7 +391,7 @@ class InvestigationWritingContracts(ContractFourNewsroom, unittest.TestCase):
     def test_outcome_check_validates_investigation_and_writing_without_writing(self):
         from gazette.cycle import _open_invocation, assignment_ref, prepare_stage
 
-        self.apply("select", self.selection())
+        self.to_investigating()
 
         def check(stage: str, outcome: dict) -> subprocess.CompletedProcess:
             record = _open_invocation(self.newsroom, self.record(), stage)
@@ -432,7 +434,7 @@ class InvestigationLoopTests(AgentNewsroom, unittest.TestCase):
     def test_writer_requests_repeat_beyond_the_old_four_invocations(self):
         with patch("gazette.cycle._deliver_settled_approval", return_value=0):
             self.assertEqual(self.cycle({"write": ["request", "request", "request", "article"]}), 0)
-        self.assertEqual(self.stages(), ["select"] + ["investigate", "write"] * 4 + ["challenge", "edit"])
+        self.assertEqual(self.stages(), ["find", "commission"] + ["investigate", "write"] * 4 + ["challenge", "edit"])
         record = self.record()
         self.assertEqual(record["editorial_outcome"]["kind"], "approved")
         responses = [d["investigation_response"] for d in self.dossiers() if d["investigation_response"]]
@@ -451,7 +453,7 @@ class InvestigationLoopTests(AgentNewsroom, unittest.TestCase):
                 self.setUp()
                 self.assertEqual(self.cycle({"investigate": "unavailable", "write": "unresolved", "edit": kind}), 0)
                 record = self.record()
-                self.assertEqual(self.stages(), ["select", "investigate", "write", "edit"])
+                self.assertEqual(self.stages(), ["find", "commission", "investigate", "write", "edit"])
                 self.assertEqual(record["editorial_outcome"]["kind"], kind)
                 self.assertIsNone(record["article_ref"])
                 self.assertIsNone(record.get("preview_ref"))
@@ -460,10 +462,10 @@ class InvestigationLoopTests(AgentNewsroom, unittest.TestCase):
     def test_narrowed_article_proceeds_through_preview_and_challenge(self):
         with patch("gazette.cycle._deliver_settled_approval", return_value=0):
             self.assertEqual(self.cycle({"investigate": "gap", "write": "narrowed"}), 0)
-        self.assertEqual(self.stages(), ["select", "investigate", "write", "challenge", "edit"])
+        self.assertEqual(self.stages(), ["find", "commission", "investigate", "write", "challenge", "edit"])
         record = self.record()
         self.assertEqual(record["editorial_outcome"]["kind"], "approved")
-        self.assertEqual(self.dossiers()[2]["writing_result"]["narrowing"]["gap_ids"], ["gap-1"])
+        self.assertEqual(self.dossiers()[3]["writing_result"]["narrowing"]["gap_ids"], ["gap-1"])
 
     def test_writer_cannot_return_sources_or_cite_a_descriptor_it_placed(self):
         for mode, message in (("sources", "undefined field"), ("new-descriptor", "not admitted")):
@@ -494,7 +496,7 @@ class InvestigationLoopTests(AgentNewsroom, unittest.TestCase):
                 self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
                 with patch("gazette.cycle._deliver_settled_approval", return_value=0):
                     self.assertEqual(self.cycle(plan), 0)
-                self.assertEqual(self.stages(), ["select", "investigate", "write", "investigate", "write",
+                self.assertEqual(self.stages(), ["find", "commission", "investigate", "write", "investigate", "write",
                                                  "challenge", "edit"])
                 self.assertEqual(self.record()["editorial_outcome"]["kind"], "approved")
 

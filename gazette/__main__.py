@@ -39,6 +39,7 @@ def _inspect(config, cycle: str | None) -> int:
             selected = historical | {"active_cycle": cycle}
     summary = {key: selected.get(key) for key in ("active_cycle", "active_story", "stage", "editorial_contract",
                                                   "baseline_ref", "brief_ref", "commission_ref", "dossier_ref",
+                                                  "beat_refs", "coverage_index_ref", "selection_ref", "change_context_ref",
                                                   "investigation_request_ref", "article_ref", "preview_ref",
                                                   "editorial_outcome", "delivery_ref", "publication", "blocker",
                                                   "run", "invocation")}

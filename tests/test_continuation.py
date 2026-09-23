@@ -79,7 +79,7 @@ class ContinuationTests(unittest.TestCase):
         self.assertIsNone(imported["publication"])
         self.assertIsNone(imported["editorial_outcome"])
         self.assertIsNone(imported["run"])
-        self.assertEqual(imported["editorial_contract"], 5)
+        self.assertEqual(imported["editorial_contract"], 6)
         self.assertEqual(imported["cycles"]["old-cycle"]["article_ref"], "stories/old/articles/1.json")
         self.assertEqual(imported["cycles"]["next-cycle"]["stage"], "idle")
         copied = self.destination / "sources" / "rad:z6source" / "objects" / "object"
@@ -102,7 +102,7 @@ class ContinuationTests(unittest.TestCase):
         record.update(editorial_contract=3, preview_ref="previews/old.json", dossier_ref="stories/old/revisions/3.json")
         replace_record(self.source, record, record["revision"])
         imported = continue_newsroom(self.config, self.source, "next-cycle")
-        self.assertEqual(imported["editorial_contract"], 5)
+        self.assertEqual(imported["editorial_contract"], 6)
         for key in ("preview_ref", "dossier_ref", "commission_ref", "investigation_request_ref"):
             self.assertIsNone(imported[key], key)
         history = imported["cycles"]["old-cycle"]

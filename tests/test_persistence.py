@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from gazette.editorial import EditorialValidationError
-from tests.support.editorial import BASELINE, ContractFourNewsroom, source
+from tests.support.editorial import BASELINE, ContractNewsroom, source
 from tests.test_agent_boundary import _fingerprint
 
 
@@ -59,7 +59,7 @@ class ImmutableWriterTests(unittest.TestCase):
                                   self.root / "stories", self.root])
 
 
-class ValidateFirstTests(ContractFourNewsroom, unittest.TestCase):
+class ValidateFirstTests(ContractNewsroom, unittest.TestCase):
     def assert_nothing_written(self, stage: str, outcome: dict, message: str):
         before = _fingerprint(self.newsroom)
         with self.assertRaisesRegex(EditorialValidationError, message):
@@ -67,11 +67,16 @@ class ValidateFirstTests(ContractFourNewsroom, unittest.TestCase):
         self.assertEqual(_fingerprint(self.newsroom), before)
 
     def test_invalid_outcomes_at_every_stage_leave_no_new_artifacts(self):
-        selection = self.selection()
-        selection["sources"] = [source()]
-        del selection["dossier"]["commission"]["kind"]
-        self.assert_nothing_written("select", selection, "commission needs kind")
-        self.apply("select", self.selection())
+        finding = self.find_outcome()
+        finding["brief"] = {}
+        self.assert_nothing_written("find", finding, "undefined field.*brief")
+        self.apply("find", self.find_outcome())
+
+        commission = self.commission_outcome()
+        commission["sources"] = [source()]
+        del commission["commission"]["kind"]
+        self.assert_nothing_written("commission", commission, "missing required field.*kind")
+        self.apply("commission", self.commission_outcome())
 
         unrequested = {"request": {"ref": BASELINE, "sha256": "0" * 64}, "items": []}
         self.assert_nothing_written("investigate", self.investigation(request_response=unrequested), "must be null")
@@ -100,7 +105,8 @@ class ValidateFirstTests(ContractFourNewsroom, unittest.TestCase):
         from gazette.records import write_immutable_artifact
 
         def outcomes():
-            yield "select", self.selection
+            yield "find", self.find_outcome
+            yield "commission", self.commission_outcome
             yield "investigate", self.investigation
             yield "write", self.writing
             yield "challenge", self.challenge

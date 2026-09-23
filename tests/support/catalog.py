@@ -12,7 +12,7 @@ TIERS = {
     "advanced": ("codex", "fixture-astra", None),
     "long_running": ("claude", "claude-fixture[1m]", "high"),
 }
-STAGES = {"commission": "advanced", "investigate": "general", "write": "advanced",
+STAGES = {"find": "advanced", "commission": "general", "investigate": "general", "write": "advanced",
           "challenge": "general", "edit": "general"}
 
 

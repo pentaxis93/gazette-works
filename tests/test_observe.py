@@ -534,7 +534,7 @@ publish_operation = "{self.root / 'publish'}"
     def test_agent_configuration_errors_are_reported_before_newsroom_write(self):
         legacy = '[agent]\nharness = "codex"\nmodel = "gpt-fixture"\neffort = "high"\n'
         missing = (f'[agents]\ncatalog = "{self.root / "absent-agent-types.toml"}"\n[agents.stages]\n'
-                   'commission = "advanced"\ninvestigate = "general"\nwrite = "advanced"\n'
+                   'find = "advanced"\ncommission = "general"\ninvestigate = "general"\nwrite = "advanced"\n'
                    'challenge = "general"\nedit = "general"\n')
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
             old = self.cycle(self.config(seed.url, extra=legacy))
@@ -547,7 +547,7 @@ publish_operation = "{self.root / 'publish'}"
 
     def test_inspect_does_not_read_the_agent_catalog(self):
         missing = (f'[agents]\ncatalog = "{self.root / "absent-agent-types.toml"}"\n[agents.stages]\n'
-                   'commission = "advanced"\ninvestigate = "general"\nwrite = "advanced"\n'
+                   'find = "advanced"\ncommission = "general"\ninvestigate = "general"\nwrite = "advanced"\n'
                    'challenge = "general"\nedit = "general"\n')
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:
             self.assertEqual(self.cycle(self.config(seed.url)).returncode, 4)
@@ -555,7 +555,7 @@ publish_operation = "{self.root / 'publish'}"
                                       str(self.config(seed.url, extra=missing))],
                                      cwd=Path(__file__).parents[1], text=True, capture_output=True)
         self.assertEqual(inspect.returncode, 0, inspect.stderr)
-        self.assertEqual(json.loads(inspect.stdout)["editorial_contract"], 5)
+        self.assertEqual(json.loads(inspect.stdout)["editorial_contract"], 6)
 
     def test_new_cycle_is_refused_and_inspect_never_uses_network(self):
         with SeedFixture(self.git_root, pages=[[listing(RID, self.head)]]) as seed:

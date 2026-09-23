@@ -476,7 +476,7 @@ def prepare_publication(config) -> dict:
                 "predecessor": predecessor}
     # Contract 3 and later approvals release the exact preview their challenger
     # assessed; earlier settled approvals render from their retained draft.
-    assessed = selection["record"].get("editorial_contract") in {3, 4, 5}
+    assessed = selection["record"].get("editorial_contract") in {3, 4, 5, 6}
     if assessed:
         _preview, new_files, stylesheet, article_path, source_urls = _assessed_preview(
             newsroom, selection, publication.public_base_url)

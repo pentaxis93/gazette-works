@@ -22,24 +22,26 @@ from .records import (RecordConflict, admission_reason, read_record, replace_rec
                       write_immutable_json)
 
 
-STAGES = {"observed": "select", "investigating": "investigate", "writing": "write",
+STAGES = {"observed": "find", "found": "commission", "investigating": "investigate", "writing": "write",
           "challenging": "challenge", "disposing": "edit"}
 
-_PRACTICES = ("charter.md", "select.md", "investigate.md", "write.md", "challenge.md", "edit.md")
+_PRACTICES = ("charter.md", "find.md", "commission.md", "investigate.md", "write.md", "challenge.md", "edit.md")
 _RUNTIME = ("__init__.py", "records.py", "editorial.py", "render.py", "site.css", "cycle.py", "outcome.py")
 _WORK = {
-    "select": "Assess current and preceding observations, developments, published coverage and missing reader context. Weigh saved leads as memory and select a fresh commission, or retain a reasoned hold or decline.",
+    "find": "Read the change context, baseline, coverage index and relevant beat state. Distinguish what is new to the world, Gazette and readers. Develop plain story propositions, climb each containing-story ladder and check assumptions against delivered coverage. Choose by judgment, record the comparison and dispose of every candidate. Revise beat state, or hold or decline with reasons and useful memory.",
+    "commission": "Read the dossier's fixed story, selection record, beat state, coverage index, change context and retained sources. Commission what reporting must establish for the intended reader, including unestablished assumptions. Narrow only within the proposition with a reason, or hold with a beat revision when available material cannot support a commission.",
     "investigate": "Read the commission, current dossier and any pending writing request. Investigate relevant public sources and authorized small experiments; retain evidence, test findings and explain corrections, contradictions and gaps. Answer every requested item. Return the complete current evidence basis, never an article.",
     "write": "Read the commission, current dossier and retained evidence. Develop a complete supported story, with clear reader orientation, hierarchy, citations and any useful figures. Use the Invocation block’s render_command to render the final article you return. Read that page for understanding, then check its evidence and record reader_pass, including each material observation claim and limitation’s rendered location and public path or explicit absence. Re-render and update the pass after revising. If a citation cannot carry its claim, rewrite to its support, state the limitation as a newsroom observation in article.uncertainty, or request investigation for a citable public basis. Do not gather evidence or amend findings: request further investigation explicitly. Narrow within the commission when useful, or return unresolved work when essential evidence is unavailable. The pre-challenge investigation/writing loop has no round cap or promise of publication.",
     "challenge": "First read the exact rendered preview and intended_reader and save the immutable preview-bound reader assessment. Only after saving your own assessment, examine the commission, dossier, sources and writer’s reader pass named in writing_result.reader_pass; that pass never substitutes for reading the page or satisfies your assessment requirement. Challenge factual support, story choice and completeness. Return findings; do not rewrite or select an article.",
-    "edit": "Dispose of every material challenge finding and select the exact challenged article, or hold or decline with a revisit condition. For unresolved writing without an article, assess the unavailable essential evidence and hold or decline. Do not reopen investigation or writing after challenge.",
+    "edit": "Dispose of every material challenge finding and select the exact challenged article, or hold or decline with a revisit condition. For unresolved writing without an article, assess the unavailable essential evidence and hold or decline. Return a full beat revision in required beats, including the story's beat, with current learning, threads, leads and reasons for removals. Do not reopen investigation or writing after challenge.",
 }
 _RETURN = {
-    "select": "A saved commission or reasoned hold/decline, with an updated coverage brief.",
+    "find": "A schema_version 1 outcome echoing expected_inputs, with developments (id, statement, new_to and evidence_refs), observation_limits, candidates (id, proposition, kind, evidence_refs, contained_by, assumes, why_now, what_follows and disposition), decision, beats and evidence; optional sources use the investigation capture shape. decision has kind (select, hold or decline), reason and revisit_condition. Each assumes entry has concept and established_by, a list of delivered story IDs or an empty list. On select, include decision.candidate_id and story with story_id and beat; exactly that candidate is selected. Dispose of every other candidate as folded, lead or dropped with a reason. Hold/decline has no story, candidate_id, selected or folded candidate. The selected story's beat must be in beats; every lead needs a matching ID in that beat's leads, or some returned beat on hold/decline. Return full authored beat states; omit commission fields.",
+    "commission": "A schema_version 1 outcome echoing expected_inputs, with decision (kind, reason and revisit_condition) and evidence; optional sources use the investigation capture shape. On commission, return commission with question, reader_value, return_condition, source_boundary, initial_evidence, constraints, kind, intended_reader and narrowing (text or null); kind must equal story.kind and beats is refused. On hold, omit commission and return a required nonempty beats map including the story's beat, with full authored beat states. The proposition stays fixed; the coordinator saves the dossier revision and either advances to investigation or settles the hold.",
     "investigate": "A schema_version 1 outcome echoing expected_inputs, with findings, finding_changes, contradictions, gaps, open_questions, new sources and experiments, evidence, revisit_condition and request_response (null unless a request is pending). The coordinator saves a dossier revision and returns to writing; no article or publication decision.",
-    "write": "A schema_version 1 outcome echoing expected_inputs, with evidence and exactly one kind: article with article and reader_pass, narrowed_article with article, narrowing and reader_pass, investigation_request with request, or unresolved with reason, essential unavailable gap_ids and revisit_condition. Only article variants may supply PNG assets. reader_pass has exactly render (the printed base_url and files), opening_understanding, whole_story_understanding, unanswered_questions, detail_and_context and public_paths. Each public_paths entry has exactly claim, claim_ids, location and one of public_path or no_public_path. claim_ids lists covered IDs from article.claims without duplicates; use an empty list for a material limitation, which has no claim ID. The other values are nonempty text. Acceptance requires every claim with material: true whose finding_ids name at least one dossier finding of kind observation to appear in some entry’s claim_ids. Recording material limitations remains the writer’s editorial duty; the validator cannot check their coverage. Record the exact final rendered page; investigation_request and unresolved must omit reader_pass. Evidence and citations must already be admitted by the dossier; no new sources, experiments or findings.",
+    "write": "A schema_version 1 outcome echoing expected_inputs, with evidence and exactly one kind: article with article and reader_pass, narrowed_article with article, narrowing and reader_pass, investigation_request with request, or unresolved with reason, essential unavailable gap_ids and revisit_condition. Every article requires a nonempty establishes list of nonempty plain propositions the rendered story makes available to later coverage. Only article variants may supply PNG assets. reader_pass has exactly render (the printed base_url and files), opening_understanding, whole_story_understanding, unanswered_questions, detail_and_context and public_paths. Each public_paths entry has exactly claim, claim_ids, location and one of public_path or no_public_path. claim_ids lists covered IDs from article.claims without duplicates; use an empty list for a material limitation, which has no claim ID. The other values are nonempty text. Acceptance requires every claim with material: true whose finding_ids name at least one dossier finding of kind observation to appear in some entry’s claim_ids. Recording material limitations remains the writer’s editorial duty; the validator cannot check their coverage. Record the exact final rendered page; investigation_request and unresolved must omit reader_pass. Evidence and citations must already be admitted by the dossier; no new sources, experiments or findings.",
     "challenge": "Saved internal challenge findings and a reader_assessment_ref associated with the exact supplied article and rendered preview.",
-    "edit": "A saved approval of that exact challenged article, or a saved hold/decline; no publication.",
+    "edit": "A saved approval of that exact challenged article, or a saved hold/decline, with required nonempty beats including the story's beat. Each beat is a full authored revision; no publication.",
 }
 _BLOCKED_RETURN = (
     "Only for a detectable missing prerequisite or unusable association, return exactly "
@@ -75,6 +77,8 @@ LEGACY_DIAGNOSTIC = (
 # The last release that applies each earlier contract's stages.
 _LEGACY_RELEASES = {
     4: ("the contract whose writer never reads its rendered page", "the last contract-4 release, a6ff453"),
+    5: ("the contract that found and commissioned in one selection stage",
+        "the last contract-5 release, f170fcd"),
 }
 _FOUR_STAGE = ("the earlier four-stage reporting contract", "the last four-stage release, 19b8cd8")
 
@@ -189,14 +193,18 @@ def stage_for_record(record: dict) -> str | None:
 
 def _input_references(record: dict, stage: str) -> list[str]:
     refs = ["practices/charter.md", f"practices/{stage}.md"]
-    keys = (("preview_ref", "article_ref", "dossier_ref", "baseline_ref", "selection_context_ref", "brief_ref")
+    keys = (("preview_ref", "article_ref", "dossier_ref", "baseline_ref", "change_context_ref", "brief_ref")
             if stage == "challenge" else
-            ("baseline_ref", "selection_context_ref", "brief_ref", "commission_ref", "dossier_ref",
+            ("baseline_ref", "change_context_ref", "coverage_index_ref", "selection_ref", "brief_ref",
+             "commission_ref", "dossier_ref",
              "investigation_request_ref", "article_ref"))
     for key in keys:
         value = record.get(key)
         if isinstance(value, str) and value not in refs:
             refs.append(value)
+    for reference in (record.get("beat_refs") or {}).values():
+        if isinstance(reference, str) and reference not in refs:
+            refs.append(reference)
     return refs
 
 
@@ -261,20 +269,23 @@ def prepare_stage(newsroom: Path, record: dict, stage: str, *, public_base_url: 
         "context": context,
         "editorial_inputs": {"stage": stage, "baseline_ref": record.get("baseline_ref"),
                              "brief_ref": record.get("brief_ref"), "dossier_ref": record.get("dossier_ref"),
+                             "beat_refs": record.get("beat_refs") or {},
+                             "coverage_index_ref": record.get("coverage_index_ref"),
+                             "selection_ref": record.get("selection_ref"),
                              "commission_ref": record.get("commission_ref"),
                              "investigation_request_ref": record.get("investigation_request_ref"),
                              "article_ref": record.get("article_ref"),
                              "preview": inputs.get("preview"),
                              "intended_reader": (record.get("article_ref") and json.loads(
                                  (newsroom / record["article_ref"]).read_text(encoding="utf-8")).get("intended_reader")),
-                             "selection_context_ref": record.get("selection_context_ref"),
+                             "change_context_ref": record.get("change_context_ref"),
                              "assignment_ref": assignment_ref,
                              "expected_inputs": inputs},
     }
     return document
 
 
-def _selection_context_ref(config, newsroom: Path, cycle_id: str, baseline_ref: str) -> str | None:
+def _change_context_ref(config, newsroom: Path, cycle_id: str, baseline_ref: str) -> str | None:
     """Retain the observation and coverage basis for this fresh selection."""
     from .observe import change_context
     context = change_context(newsroom, baseline_ref)
@@ -304,20 +315,27 @@ def _capture_new_cycle_baseline(config, newsroom: Path, record: dict, cycle_id: 
     # A failed collection is a blocker, not an editorial basis.  In particular,
     # do not consume this cycle's immutable context name before a retry has a
     # usable observation to bind to it.
-    context_ref = (_selection_context_ref(config, newsroom, cycle_id, relative)
+    context_ref = (_change_context_ref(config, newsroom, cycle_id, relative)
                    if manifest.get("usable", True) else None)
+    if manifest.get("usable", True):
+        from .coverage import write_coverage_index
+        coverage_index_ref = write_coverage_index(newsroom, record)
+    else:
+        coverage_index_ref = record.get("coverage_index_ref")
     updated = dict(record)
     stage = "observed" if manifest.get("usable", True) else "blocked"
     updated.update({"active_cycle": cycle_id, "active_story": None, "stage": stage,
                     "baseline_ref": relative, "dossier_ref": None, "article_ref": None,
                     "editorial_outcome": None, "return_ref": None, "publication": None,
-                    "run": None, "invocation": None, "selection_context_ref": context_ref,
+                    "run": None, "invocation": None, "change_context_ref": context_ref,
+                    "coverage_index_ref": coverage_index_ref, "selection_ref": None,
                     "preview_ref": None, "commission_ref": None, "investigation_request_ref": None,
                     "editorial_contract": EDITORIAL_CONTRACT})
     cycles = dict(record.get("cycles") or {})
     current = dict(cycles.get(cycle_id) or {})
     current.update({"baseline_ref": relative, "stage": stage,
-                    "selection_context_ref": context_ref})
+                    "change_context_ref": context_ref, "coverage_index_ref": coverage_index_ref,
+                    "beat_refs": updated.get("beat_refs") or {}, "selection_ref": None})
     cycles[cycle_id] = current
     updated["cycles"] = cycles
     if not manifest.get("usable", True):

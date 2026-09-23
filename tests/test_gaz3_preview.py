@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from gazette.editorial import EditorialValidationError, save_reader_assessment, write_article
 from gazette.publish import PublicationError, prepare_preview, prepare_publication
-from tests.support.editorial import SOURCE, ContractFourNewsroom
+from tests.support.editorial import SOURCE, ContractNewsroom
 
 
 def _chunk(kind: bytes, value: bytes) -> bytes:
@@ -45,7 +45,7 @@ def _png_parts(*, bit_depth: int, color_type: int, row: bytes, palette: bytes | 
     return b"".join(parts + [_chunk(b"IDAT", zlib.compress(row)), _chunk(b"IEND", b"")])
 
 
-class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
+class PreviewBoundContracts(ContractNewsroom, unittest.TestCase):
     def v2_report(self) -> dict:
         """A writing return with a schema-2 article and one derived PNG figure."""
         if self.record()["stage"] in {"observed", "investigating"}:
@@ -67,6 +67,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
                 {"type": "figure", "asset": {"ref": f"stories/commons-explained/assets/{digest}.png", "sha256": digest, "media_type": "image/png"}, "alt": "A two-part relationship diagram.", "caption": "Illustrative relationship drawn from the retained source.", "citation_refs": [source]},
             ],
             "claims": [{"id": "claim-1", "finding_ids": ["finding-1"], "material": True}],
+            "establishes": ["The retained baseline records a bounded observation."],
             "uncertainty": "The account is limited to the retained collection interval.",
             "disclosures": "Gazette conducted this reporting and any later review is internal Gazette review.",
             "byline": "Gazette", "kind": "explainer", "intended_reader": "Developer new to this project",
@@ -95,7 +96,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
         def challenge_only(_config, record, stage, **_launch):
             stages.append(stage)
             self.assertEqual(stage, "challenge")
-            self.assertEqual(record["editorial_contract"], 5)
+            self.assertEqual(record["editorial_contract"], 6)
             self.assertIsInstance(record.get("preview_ref"), str)
             return dict(record, stage="blocked")
 
@@ -105,7 +106,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
 
         self.assertEqual(stages, ["challenge"])
         record = read_record(self.newsroom)
-        self.assertEqual(record["editorial_contract"], 5)
+        self.assertEqual(record["editorial_contract"], 6)
         self.assertIsInstance(record.get("preview_ref"), str)
 
     def test_preview_manifest_binds_all_reader_visible_bytes_and_release_reuses_them(self):
@@ -415,7 +416,7 @@ class PreviewBoundContracts(ContractFourNewsroom, unittest.TestCase):
         prepare_publication(self.config())
 
     def test_investigation_findings_can_reference_sources_retained_by_that_investigation(self):
-        self.apply("select", self.selection())
+        self.to_investigating()
         reference = SOURCE
         self.apply("investigate", self.investigation(findings=[self.finding(sources=[reference])]))
         dossier = json.loads((self.newsroom / self.record()["dossier_ref"]).read_text())

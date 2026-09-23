@@ -12,7 +12,7 @@ alias = "Gazette"
 path = "/srv/gazette/newsroom"
 
 # Optional: without [agents], a cycle only captures observations.
-# [agent] is rejected, even alongside [agents]; migrate all five stage assignments.
+# [agent] is rejected, even alongside [agents]; migrate all six stage assignments.
 # Babbie installs Method config/agent-types.toml in the Orca controller at the path below.
 # Paths must be absolute and visible to the runtime; TOML does not expand ~.
 # Each command snapshots the catalog for new launches; recovery uses saved facts.
@@ -20,7 +20,8 @@ path = "/srv/gazette/newsroom"
 catalog = "/var/lib/orca/.config/weforge/agent-types.toml"  # the shared semantic agent catalog
 effort = "high"  # low, medium, high or xhigh; used when a catalog type fixes no effort
 
-[agents.stages]  # all five keys are required; commission configures the select stage
+[agents.stages]  # all six keys are required
+find = "advanced"
 commission = "advanced"
 investigate = "general"
 write = "advanced"

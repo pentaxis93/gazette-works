@@ -3,9 +3,9 @@
 You are a separate Gazette invocation conducting internal challenge. Read the
 [editorial charter](charter.md), the supplied intended_reader and the exact
 rendered preview first. Save the immutable first-reader assessment before opening
-the commission, baseline, coverage brief, dossier, writer’s reader pass or source
-evidence. Your job is to identify where this complete explanation may mislead or
-leave its reader unable to understand the subject. You do not rewrite the article
+the commission, baseline, beat state, selection record, dossier, writer’s reader
+pass or source evidence. Your job is to identify where this complete explanation
+may mislead or leave its reader unable to understand the subject. You do not rewrite the article
 or decide publication. This is internal Gazette review, not external or
 independent validation.
 
@@ -62,10 +62,11 @@ learning from sources, or imply that saving a record proves reader comprehension
 
 ## Open the dossier and test the choice
 
-After saving the assessment, read the commission, coverage assessment, selection
-rationale, assigned reporting dossier and retained sources. At this point you may
-also read the writer's reader pass named by `writing_result.reader_pass` in the
-dossier. It is one more retained input: useful for seeing what the writer claimed
+After saving the assessment, read the commission, selection record, relevant beat
+state, assigned reporting dossier and retained sources. Compare the account with
+the dossier's `story` and the selection record's `why_now` and `what_follows` for
+that story. At this point you may also read the writer's reader pass named by
+`writing_result.reader_pass` in the dossier. It is one more retained input: useful for seeing what the writer claimed
 to have checked, never a substitute for reading the page or testing its claims
 yourself. It never satisfies your first-reader assessment requirement and cannot
 be used as `reader_assessment_ref`. Verify the retained inputs’ exact association
@@ -89,6 +90,15 @@ verification detail can remain in reachable support when the explanation and
 material limits remain clear. An internal evidence path alone is not public access.
 
 ## Test the claims, then the story they add up to
+
+Check each proposition in the article's `establishes` against the rendered page.
+Identify where the page actually explains it and whether its evidence and limits
+support that understanding. The list is not displayed to readers; a proposition
+present only there or in the dossier has not been established by the article.
+Report an unestablished proposition as a material finding: later coverage would
+otherwise assume knowledge readers were never given. Name the affected proposition
+in `finding` and use existing article claim IDs where applicable; do not invent
+claim IDs for this list or change the article during challenge.
 
 For every consequential claim, open the actual retained evidence and read the
 relevant surrounding context. Do not verify a claim against the investigator's

@@ -47,34 +47,69 @@ def _source(source_id: str, body: bytes) -> dict:
             "content_type": "text/plain", "body_base64": base64.b64encode(body).decode("ascii")}
 
 
-def _select(record: dict, mode: str, _index: int) -> dict:
-    coverage = {"observation_context": _digest(record["selection_context_ref"]), "developments": [],
-                "published_coverage": [],
-                "missing_context": [{"assessment": "No delivered explanation of this subject.",
-                                     "evidence_refs": [BASELINE]}],
-                "saved_leads": "Assess the territory afresh."}
-    kind = {"hold": "hold", "decline": "decline"}.get(mode, "commission")
-    result = {
-        "brief": {"questions": [{
-            "id": "bounded-question", "question": "What does the retained baseline establish?",
-            "why_it_matters": "It gives readers an honest scope.", "evidence": [BASELINE],
-            "hypotheses": ["A bounded explanation is useful."],
-            "revisit_condition": "New retained evidence changes the answer."}],
-            "coverage_context": coverage},
-        "decision": {"kind": kind, "reason": f"The retained evidence supports a {kind}.",
-                     "revisit_condition": "New retained evidence."},
-    }
+def _beat(leads=None, note="Establish the beat.") -> dict:
+    return {"scope": "Bounded Gazette fixture stories.", "status": "active", "revision_note": note,
+            "orientation": [{"id": "fixture", "statement": "This beat covers the fixture subject.",
+                             "refs": [BASELINE], "established_by": []}],
+            "baselines": [], "trajectories": [],
+            "threads": [{"id": "watch", "statement": "Watch for changed evidence.",
+                         "why_it_matters": "It may change the account.",
+                         "condition": "New retained evidence appears.", "refs": [BASELINE], "stories": []}],
+            "leads": list(leads or [])}
+
+
+def _find(record: dict, mode: str, _index: int) -> dict:
+    kind = mode if mode in {"hold", "decline"} else "select"
+    selected = {"id": "bounded-story", "proposition": "The retained baseline supports a bounded explanation.",
+                "kind": "explainer", "evidence_refs": [BASELINE], "contained_by": None,
+                "assumes": [{"concept": "the fixture subject", "established_by": []}],
+                "why_now": "The subject has not yet been explained.",
+                "what_follows": "Later changes can be compared with this account.",
+                "disposition": {"kind": "selected", "reason": "It is the useful containing story."}}
+    folded = {"id": "fixture-detail", "proposition": "One fixture detail belongs in the account.",
+              "kind": "news", "evidence_refs": [BASELINE], "contained_by": "bounded-story",
+              "assumes": [], "why_now": "It appears in the baseline.",
+              "what_follows": "It will be explained inside the selected story.",
+              "disposition": {"kind": "folded", "reason": "It belongs in the containing story."}}
+    lead = {"id": "later-detail", "proposition": "A later detail may merit its own explanation.",
+            "kind": "explainer", "evidence_refs": [BASELINE], "contained_by": None, "assumes": [],
+            "why_now": "It is visible but not ready.", "what_follows": "New evidence may make it useful.",
+            "disposition": {"kind": "lead", "reason": "Wait for new evidence."}}
+    lead_state = {"id": "later-detail", "proposition": lead["proposition"], "kind": "explainer",
+                  "contained_by": None, "assumes": [], "why_not_now": "Wait for new evidence.",
+                  "refs": [BASELINE]}
+    if kind == "select":
+        candidates, beats = [selected, folded], {"fixture": _beat()}
+    else:
+        lead["disposition"]["kind"] = "lead" if kind == "hold" else "dropped"
+        candidates = [lead]
+        beats = {"fixture": _beat([lead_state] if kind == "hold" and mode != "lead-missing" else [])}
+    if mode == "lead-missing":
+        kind, candidates, beats = "hold", [lead], {"fixture": _beat()}
+    result = {"developments": [{"id": "observed", "statement": "A bounded baseline was retained.",
+                                "new_to": ["gazette", "readers"], "evidence_refs": [BASELINE]}],
+              "observation_limits": "Only the retained baseline was observed.", "candidates": candidates,
+              "decision": {"kind": kind, "reason": f"The retained evidence supports {kind}.",
+                           "revisit_condition": "New retained evidence."},
+              "beats": beats}
+    if kind == "select":
+        result["decision"]["candidate_id"] = "bounded-story"
+        result["story"] = {"story_id": STORY, "beat": "fixture"}
+    return result
+
+
+def _commission(record: dict, mode: str, _index: int) -> dict:
+    kind = "hold" if mode in {"hold", "hold-without-beats"} else "commission"
+    result = {"decision": {"kind": kind, "reason": f"The selected story supports {kind}.",
+                           "revisit_condition": "New retained evidence."}}
     if kind == "commission":
-        result["dossier"] = {"story_id": STORY, "commission": {
-            "question": "What does the retained baseline establish?",
+        result["commission"] = {"question": "What does the retained baseline establish?",
             "reader_value": "An honest explanation of retained observation.",
             "source_boundary": [BASELINE], "return_condition": "Return a supported complete story.",
             "initial_evidence": [BASELINE], "constraints": ["No invented novelty."],
-            "coverage_context": coverage, "kind": "explainer", "intended_reader": READER,
-            "selection_rationale": {"why_now": "Unexplained context matters.",
-                                    "why_this_scope": "Explain the reader's decision first.",
-                                    "evidence_refs": [BASELINE]}},
-            "source_findings": [], "challenge": None, "dispositions": []}
+            "kind": "explainer", "intended_reader": READER, "narrowing": None}
+    elif mode != "hold-without-beats":
+        result["beats"] = {"fixture": _beat(note="Hold the selected story for later.")}
     return result
 
 
@@ -158,7 +193,8 @@ def _write(record: dict, mode: str, index: int) -> dict:
         "paragraphs": paragraphs, "claims": claims,
         "uncertainty": "The account is limited to the retained interval.",
         "disclosures": "Gazette conducted this reporting; review is internal Gazette review.",
-        "byline": "Gazette", "kind": "explainer", "intended_reader": READER}}
+        "byline": "Gazette", "kind": "explainer", "intended_reader": READER,
+        "establishes": ["The retained baseline records a bounded observation."]}}
     if mode == "narrowed":
         result["narrowing"] = {"scope": "The interval itself, not participation trends.",
                                "reason": "Participation before the interval cannot be established.",
@@ -249,7 +285,8 @@ def main() -> int:
     if stage == "challenge":
         body = _challenge(record, mode, index, assignment, directory, notes)
     else:
-        body = {"select": _select, "investigate": _investigate, "write": _write, "edit": _edit}[stage](
+        body = {"find": _find, "commission": _commission, "investigate": _investigate,
+                "write": _write, "edit": _edit}[stage](
             record, mode, index)
     outcome = {"schema_version": 1, "expected_inputs": expected_inputs(NEWSROOM, record, stage),
                "evidence": [BASELINE], **body}

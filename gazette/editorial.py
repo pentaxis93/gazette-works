@@ -27,20 +27,22 @@ class EditorialValidationError(ValueError):
 
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
-# Editorial contract 4 separated investigation from writing; contract 5 requires
-# the writer to read its own rendered page before returning an article.  Records
-# of earlier contracts remain readable history; this release does not apply
-# their stages.
-EDITORIAL_CONTRACT = 5
-_STAGE_BEFORE = {"select": "observed", "investigate": "investigating", "write": "writing",
+# Editorial contract 6 separates story finding from commissioning and replaces
+# the mutable coverage brief with beat state plus a derived coverage index.
+EDITORIAL_CONTRACT = 6
+_STAGE_BEFORE = {"find": "observed", "commission": "found", "investigate": "investigating", "write": "writing",
                  "challenge": "challenging", "edit": "disposing"}
 _OUTCOME_FIELDS = {
-    "select": {"schema_version", "expected_inputs", "brief", "dossier", "decision", "evidence", "sources"},
+    "find": {"schema_version", "expected_inputs", "developments", "observation_limits", "candidates",
+             "decision", "story", "beats", "evidence", "sources"},
+    "commission": {"schema_version", "expected_inputs", "decision", "commission", "beats", "evidence", "sources"},
     "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
     "edit": {"schema_version", "expected_inputs", "brief", "decision", "dispositions", "evidence"},
 }
 _OUTCOME_REQUIRED = {
-    "select": {"schema_version", "expected_inputs", "brief", "decision", "evidence"},
+    "find": {"schema_version", "expected_inputs", "developments", "observation_limits", "candidates",
+             "decision", "beats", "evidence"},
+    "commission": {"schema_version", "expected_inputs", "decision", "evidence"},
     "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
     "edit": {"schema_version", "expected_inputs", "brief", "decision", "evidence"},
 }
@@ -246,11 +248,11 @@ def _brief(pending: _Pending, predecessor: str | None, supplied: Any, *, updated
     return pending.json(f"briefs/{revision}.json", document)
 
 
-def _commission(pending: _Pending, value: Any) -> dict:
-    newsroom = pending.newsroom
+def _commission_document(pending: _Pending, value: Any) -> dict:
     source = _fields(value, "dossier.commission", {
         "question", "reader_value", "return_condition", "source_boundary", "initial_evidence", "constraints",
-    }, {"kind", "intended_reader", "selection_rationale", "coverage_context"})
+        "kind", "intended_reader", "narrowing",
+    })
     fields = ("question", "reader_value", "return_condition")
     result = {field: _text(source.get(field), f"dossier.commission.{field}") for field in fields}
     result["source_boundary"] = pending.refs(source.get("source_boundary"), "dossier.commission.source_boundary")
@@ -258,21 +260,11 @@ def _commission(pending: _Pending, value: Any) -> dict:
     result["constraints"] = [_text(item, "dossier.commission.constraints")
                              for item in _list(source.get("constraints"), "dossier.commission.constraints")]
     for field in ("kind", "intended_reader"):
-        if field in source:
-            result[field] = _text(source[field], f"dossier.commission.{field}")
-    if "kind" in result and result["kind"] not in {"news", "explainer"}:
+        result[field] = _text(source[field], f"dossier.commission.{field}")
+    if result["kind"] not in {"news", "explainer"}:
         raise EditorialValidationError("commission.kind must be news or explainer")
-    if "selection_rationale" in source:
-        rationale = _fields(source["selection_rationale"], "selection_rationale",
-                            {"why_now", "why_this_scope", "evidence_refs"})
-        result["selection_rationale"] = {
-            "why_now": _text(rationale["why_now"], "selection_rationale.why_now"),
-            "why_this_scope": _text(rationale["why_this_scope"], "selection_rationale.why_this_scope"),
-            "evidence_refs": pending.refs(rationale["evidence_refs"], "selection_rationale.evidence_refs")}
-        if not result["selection_rationale"]["evidence_refs"]:
-            raise EditorialValidationError("selection rationale needs retained evidence")
-    if "coverage_context" in source:
-        result["coverage_context"] = _coverage_context(newsroom, source["coverage_context"])
+    narrowing = source["narrowing"]
+    result["narrowing"] = None if narrowing is None else _text(narrowing, "dossier.commission.narrowing")
     return result
 
 
@@ -472,7 +464,7 @@ def _article_document(newsroom: Path, supplied: Any, story_id: str, rules: _Arti
     _id(story_id, "article.story_id")
     source = _object(supplied, "article")
     v2 = source.get("schema_version") == 2
-    source = _fields(source, "article", {"schema_version", "title", "standfirst", "body", "claims", "uncertainty", "disclosures", "byline"} if v2 else {"title", "standfirst", "paragraphs", "claims", "uncertainty", "disclosures", "byline"}, {"kind", "intended_reader"})
+    source = _fields(source, "article", {"schema_version", "title", "standfirst", "body", "claims", "uncertainty", "disclosures", "byline", "establishes"} if v2 else {"title", "standfirst", "paragraphs", "claims", "uncertainty", "disclosures", "byline", "establishes"}, {"kind", "intended_reader"})
     paragraphs = []
     if not v2:
         for index, paragraph in enumerate(_list(source.get("paragraphs"), "article.paragraphs")):
@@ -501,6 +493,10 @@ def _article_document(newsroom: Path, supplied: Any, story_id: str, rules: _Arti
                 "title": _text(source.get("title"), "article.title"), "standfirst": _text(source.get("standfirst"), "article.standfirst"), "claims": claims,
                 "uncertainty": _text(source.get("uncertainty"), "article.uncertainty"),
                 "disclosures": _text(source.get("disclosures"), "article.disclosures"), "byline": _text(source.get("byline"), "article.byline")}
+    document["establishes"] = [_text(item, "article.establishes")
+                                for item in _list(source.get("establishes"), "article.establishes")]
+    if not document["establishes"]:
+        raise EditorialValidationError("article.establishes must not be empty")
     document["body" if v2 else "paragraphs"] = _body(newsroom, source["body"], story_id, rules) if v2 else paragraphs
     if document["byline"] != "Gazette":
         raise EditorialValidationError("article.byline must be Gazette")
@@ -696,7 +692,8 @@ def _retain_assets(newsroom: Path, story_id: str, supplied: Any, pending: _Pendi
     return result, data_by_ref
 
 
-def _retain_sources(newsroom: Path, story_id: str, supplied: Any, pending: _Pending) -> list[str]:
+def _retain_sources(newsroom: Path, story_id: str, supplied: Any, pending: _Pending,
+                    *, directory: str | None = None) -> list[str]:
     """Validate newly collected public source bytes and their immutable provenance as pending artifacts."""
     sources = []
     for index, item in enumerate(_list(supplied, "sources")):
@@ -723,7 +720,7 @@ def _retain_sources(newsroom: Path, story_id: str, supplied: Any, pending: _Pend
             "content_type": _text(value.get("content_type"), f"sources[{index}].content_type"),
             "evidence_ref": f"evidence/{digest}", "sha256": digest,
         }
-        reference = f"stories/{story_id}/sources/{source_id}.json"
+        reference = f"{directory or f'stories/{story_id}/sources'}/{source_id}.json"
         if reference in sources:
             raise EditorialValidationError("sources contains duplicate IDs")
         sources.append(pending.json(reference, document))
@@ -774,7 +771,7 @@ def _experiments(pending: _Pending, supplied: Any) -> list[dict]:
 # Cumulative dossier content carries forward to every later revision.  The
 # per-revision fields (finding_changes, the request/response association,
 # dispositions and decision) describe only the transition that wrote them.
-_DOSSIER_CARRIED = ("commission", "source_findings", "contradictions", "gaps", "open_questions",
+_DOSSIER_CARRIED = ("story", "selection", "beat_ref", "commission", "source_findings", "contradictions", "gaps", "open_questions",
                     "additional_sources", "experiments", "retained_evidence", "writing_result",
                     "article_ref", "challenge", "revisit_condition")
 
@@ -837,12 +834,16 @@ def _next_dossier(pending: _Pending, record: dict, prior: dict, **changes: Any) 
     """Write the next dossier revision, preserving its commission and evidence."""
     document = {key: prior[key] for key in _DOSSIER_CARRIED}
     document.update({
-        "schema_version": 2, "story_id": prior["story_id"], "revision": prior["revision"] + 1,
+        "schema_version": 3, "story_id": prior["story_id"], "revision": prior["revision"] + 1,
         "predecessor": record.get("dossier_ref"), "cycle_id": record.get("active_cycle"),
-        "baseline_ref": record.get("baseline_ref"), "brief_ref": record.get("brief_ref"),
+        "baseline_ref": record.get("baseline_ref"),
         "finding_changes": [], "investigation_request": None, "investigation_response": None,
         "dispositions": [], "decision": None,
     })
+    story = prior.get("story") or {}
+    beat = story.get("beat")
+    if isinstance(beat, str):
+        document["beat_ref"] = (record.get("beat_refs") or {}).get(beat, prior.get("beat_ref"))
     unknown = set(changes) - set(document)
     if unknown:
         raise AssertionError(f"undefined dossier fields {sorted(unknown)}")
@@ -907,7 +908,7 @@ def _previous_dossier(newsroom: Path, record: dict) -> dict:
     if not isinstance(reference, str):
         raise EditorialValidationError("the commission has no saved story dossier")
     dossier = _read_json(newsroom, reference, "saved dossier")
-    if dossier.get("schema_version") != 2:
+    if dossier.get("schema_version") != 3:
         raise EditorialValidationError("the saved dossier is not a current story dossier")
     return dossier
 
@@ -930,15 +931,21 @@ def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
     if isinstance(baseline, str):
         values["baseline"] = _digest_ref(newsroom, baseline)
     for name, key in (("brief", "brief_ref"), ("dossier", "dossier_ref"), ("article", "article_ref"),
-                      ("selection_context", "selection_context_ref"), ("preview", "preview_ref"),
+                      ("change_context", "change_context_ref"), ("coverage_index", "coverage_index_ref"),
+                      ("selection", "selection_ref"), ("preview", "preview_ref"),
                       ("commission", "commission_ref"), ("investigation_request", "investigation_request_ref")):
         reference = record.get(key)
         if isinstance(reference, str):
             values[name] = _digest_ref(newsroom, reference)
+    beats = record.get("beat_refs") or {}
+    if not isinstance(beats, dict):
+        raise EditorialValidationError("record.beat_refs must be an object")
+    values["beats"] = {beat: _digest_ref(newsroom, reference)
+                       for beat, reference in sorted(beats.items())}
     dossier_ref = record.get("dossier_ref")
     if record.get("editorial_contract") == EDITORIAL_CONTRACT and isinstance(dossier_ref, str):
         dossier = _read_json(newsroom, dossier_ref, "saved dossier")
-        if dossier.get("schema_version") == 2:
+        if dossier.get("schema_version") == 3:
             inventory = _verified_inventory(newsroom, dossier)
             values["retained_evidence"] = {"entries": len(inventory), "sha256": _sha256_bytes(_json_bytes(inventory))}
             if isinstance(dossier.get("challenge"), dict):
@@ -953,15 +960,16 @@ def _validate_expected(newsroom: Path, record: dict, stage: str, outcome: dict) 
         raise EditorialValidationError("outcome.expected_inputs is stale or does not match saved inputs")
 
 
-def _decision(value: Any, allowed: set[str]) -> dict:
-    source = _fields(value, "decision", {"kind", "reason", "revisit_condition"}, {"article_ref"})
+def _decision(value: Any, allowed: set[str], optional: Iterable[str] = ("article_ref",)) -> dict:
+    source = _fields(value, "decision", {"kind", "reason", "revisit_condition"}, optional)
     kind = _text(source.get("kind"), "decision.kind")
     if kind not in allowed:
         raise EditorialValidationError("decision.kind is not valid for this editorial stage")
     result = {"kind": kind, "reason": _text(source.get("reason"), "decision.reason"),
               "revisit_condition": _text(source.get("revisit_condition"), "decision.revisit_condition")}
-    if "article_ref" in source:
-        result["article_ref"] = source["article_ref"]
+    for field in optional:
+        if field in source:
+            result[field] = source[field]
     return result
 
 
@@ -973,8 +981,9 @@ def _cycle_update(record: dict, **values: Any) -> dict:
     if isinstance(cycle_id, str):
         previous = dict(cycles.get(cycle_id) or {})
         previous.update({key: result.get(key) for key in (
-            "stage", "baseline_ref", "brief_ref", "dossier_ref", "article_ref", "preview_ref", "editorial_outcome",
-            "return_ref", "commission_ref", "investigation_request_ref", "editorial_contract")})
+            "stage", "baseline_ref", "change_context_ref", "coverage_index_ref", "beat_refs", "selection_ref",
+            "brief_ref", "dossier_ref", "article_ref", "preview_ref", "editorial_outcome", "return_ref",
+            "commission_ref", "investigation_request_ref", "editorial_contract")})
         return_ref = result.get("return_ref")
         if isinstance(return_ref, str):
             returns = list(previous.get("return_refs") or [])
@@ -1001,56 +1010,230 @@ def _source_evidence(newsroom: Path, pending: _Pending, reference: str) -> str |
     return value.get("evidence_ref") if isinstance(value, dict) else None
 
 
-def _select(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _return_ref: str) -> dict:
-    coverage = _coverage_context(newsroom, _object(outcome.get("brief"), "outcome.brief").get("coverage_context"))
-    if coverage["observation_context"] != _digest_ref(newsroom, record.get("selection_context_ref")):
-        raise EditorialValidationError("selection must assess the assigned observation context")
-    brief_ref = _brief(pending, record.get("brief_ref"), outcome.get("brief"), updated_by="selection")
-    decision = _decision(outcome.get("decision"), {"commission", "hold", "decline"})
-    evidence = _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
-    if decision["kind"] != "commission":
-        if outcome.get("dossier") is not None:
-            raise EditorialValidationError("selection hold or decline cannot create a commission dossier")
-        return _cycle_update(record, stage="settled", brief_ref=brief_ref,
-                             editorial_outcome={"kind": decision["kind"], **decision}, article_ref=None)
-    supplied = _fields(outcome.get("dossier"), "outcome.dossier", {
-        "story_id", "commission", "source_findings", "challenge", "dispositions",
-    })
-    if supplied["source_findings"] != [] or supplied["challenge"] is not None or supplied["dispositions"] != []:
-        raise EditorialValidationError("selection dossier must not predeclare investigation or challenge artifacts")
-    story_id = _id(supplied.get("story_id"), "outcome.dossier.story_id")
-    prior_story = newsroom / _dossier_ref(story_id, 1)
-    if prior_story.exists():
-        saved_story = _read_json(newsroom, prior_story.relative_to(newsroom).as_posix(), "prior story")
-        if saved_story.get("cycle_id") != record.get("active_cycle"):
-            raise EditorialValidationError("a historical story identifier cannot be recommissioned")
-    # The commission may name the sources this selection retains.
-    sources = _retain_sources(newsroom, story_id, outcome.get("sources", []), pending)
-    commission = _commission(pending, supplied.get("commission"))
-    if not {"kind", "intended_reader", "selection_rationale", "coverage_context"} <= commission.keys():
-        raise EditorialValidationError("commission needs kind, intended reader, coverage context and selection rationale")
-    if commission["coverage_context"] != coverage:
-        raise EditorialValidationError("commission and brief must preserve the same coverage assessment")
-    admitted = [record.get("baseline_ref"), record.get("selection_context_ref"), *commission["source_boundary"],
-                *commission["initial_evidence"], *commission["selection_rationale"]["evidence_refs"],
-                coverage["observation_context"]["ref"], *evidence, *sources,
+def _delivered_stories(newsroom: Path, record: dict) -> set[str]:
+    from .coverage import delivered_story_ids
+
+    reference = record.get("coverage_index_ref")
+    if not isinstance(reference, str):
+        return set()
+    return delivered_story_ids(_read_json(newsroom, reference, "coverage index"))
+
+
+def _assumptions(supplied: Any, where: str, delivered: set[str]) -> list[dict]:
+    result = []
+    for index, item in enumerate(_list(supplied, where)):
+        item_where = f"{where}[{index}]"
+        value = _fields(item, item_where, {"concept", "established_by"})
+        established = []
+        for position, story in enumerate(_list(value["established_by"], item_where + ".established_by")):
+            story_id = _id(story, f"{item_where}.established_by[{position}]")
+            if story_id not in delivered:
+                raise EditorialValidationError(
+                    f"{item_where}.established_by[{position}] names undelivered story {story_id}")
+            established.append(story_id)
+        result.append({"concept": _text(value["concept"], item_where + ".concept"),
+                       "established_by": established})
+    return result
+
+
+def _beat_revisions(pending: _Pending, record: dict, supplied: Any, *, delivered: set[str],
+                    updated_by: str) -> dict[str, str]:
+    from .beats import validate_beat_state
+
+    states = _object(supplied, "beats")
+    refs = dict(record.get("beat_refs") or {})
+    for beat_id, state in states.items():
+        beat = _id(beat_id, "beats key")
+        refs[beat] = validate_beat_state(
+            pending, beat, state, delivered=delivered, updated_by=updated_by,
+            cycle_id=record.get("active_cycle"), predecessor_ref=refs.get(beat),
+        )
+    return refs
+
+
+def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _return_ref: str) -> dict:
+    delivered = _delivered_stories(newsroom, record)
+    developments = []
+    for index, item in enumerate(_list(outcome.get("developments"), "developments")):
+        where = f"developments[{index}]"
+        value = _fields(item, where, {"id", "statement", "new_to", "evidence_refs"})
+        new_to = [_text(entry, where + ".new_to") for entry in _list(value["new_to"], where + ".new_to")]
+        if not new_to or not set(new_to) <= {"world", "gazette", "readers"}:
+            raise EditorialValidationError(f"{where}.new_to must be a nonempty subset of world, gazette and readers")
+        refs = pending.refs(value["evidence_refs"], where + ".evidence_refs")
+        if not refs:
+            raise EditorialValidationError(f"{where}.evidence_refs must not be empty")
+        developments.append({"id": _id(value["id"], where + ".id"),
+                             "statement": _text(value["statement"], where + ".statement"),
+                             "new_to": new_to, "evidence_refs": refs})
+    _unique(developments, "developments")
+
+    candidates = []
+    for index, item in enumerate(_list(outcome.get("candidates"), "candidates")):
+        where = f"candidates[{index}]"
+        value = _fields(item, where, {"id", "proposition", "kind", "evidence_refs", "contained_by",
+                                      "assumes", "why_now", "what_follows", "disposition"})
+        kind = _text(value["kind"], where + ".kind")
+        if kind not in {"news", "explainer"}:
+            raise EditorialValidationError(f"{where}.kind must be news or explainer")
+        refs = pending.refs(value["evidence_refs"], where + ".evidence_refs")
+        if not refs:
+            raise EditorialValidationError(f"{where}.evidence_refs must not be empty")
+        contained = value["contained_by"]
+        if contained is not None:
+            contained = _id(contained, where + ".contained_by")
+        disposition = _fields(value["disposition"], where + ".disposition", {"kind", "reason"})
+        disposition_kind = _text(disposition["kind"], where + ".disposition.kind")
+        if disposition_kind not in {"selected", "folded", "lead", "dropped"}:
+            raise EditorialValidationError(f"{where}.disposition.kind is not valid")
+        candidates.append({"id": _id(value["id"], where + ".id"),
+                           "proposition": _text(value["proposition"], where + ".proposition"),
+                           "kind": kind, "evidence_refs": refs, "contained_by": contained,
+                           "assumes": _assumptions(value["assumes"], where + ".assumes", delivered),
+                           "why_now": _text(value["why_now"], where + ".why_now"),
+                           "what_follows": _text(value["what_follows"], where + ".what_follows"),
+                           "disposition": {"kind": disposition_kind,
+                                           "reason": _text(disposition["reason"], where + ".disposition.reason")}})
+    _unique(candidates, "candidates")
+    by_id = {candidate["id"]: candidate for candidate in candidates}
+    for candidate in candidates:
+        parent = candidate["contained_by"]
+        if parent is not None and (parent == candidate["id"] or parent not in by_id):
+            raise EditorialValidationError(
+                f"candidate {candidate['id']} contained_by must name another candidate")
+        seen = {candidate["id"]}
+        while parent is not None:
+            if parent in seen:
+                raise EditorialValidationError("candidate contained_by relationships must not be circular")
+            seen.add(parent)
+            parent = by_id[parent]["contained_by"]
+
+    decision = _decision(outcome.get("decision"), {"select", "hold", "decline"}, {"candidate_id"})
+    selected = [item for item in candidates if item["disposition"]["kind"] == "selected"]
+    if decision["kind"] == "select":
+        if len(selected) != 1:
+            raise EditorialValidationError("a select decision requires exactly one selected candidate")
+        candidate_id = _id(decision.get("candidate_id"), "decision.candidate_id")
+        if selected[0]["id"] != candidate_id:
+            raise EditorialValidationError("decision.candidate_id must name the selected candidate")
+        story_value = _fields(outcome.get("story"), "story", {"story_id", "beat"})
+        story_id = _id(story_value["story_id"], "story.story_id")
+        story_beat = _id(story_value["beat"], "story.beat")
+        if story_beat not in _object(outcome.get("beats"), "beats"):
+            raise EditorialValidationError(f"selected story beat {story_beat} must be present in beats")
+        prior_story = newsroom / _dossier_ref(story_id, 1)
+        if prior_story.exists():
+            saved_story = _read_json(newsroom, prior_story.relative_to(newsroom).as_posix(), "prior story")
+            if saved_story.get("cycle_id") != record.get("active_cycle"):
+                raise EditorialValidationError("a historical story identifier cannot be recommissioned")
+    else:
+        if "candidate_id" in decision:
+            raise EditorialValidationError("only a select decision may name candidate_id")
+        if "story" in outcome:
+            raise EditorialValidationError("only a select decision may return story")
+        if selected or any(item["disposition"]["kind"] == "folded" for item in candidates):
+            raise EditorialValidationError("hold and decline decisions cannot select or fold candidates")
+        story_id = None
+        story_beat = None
+
+    source_owner = story_id or record.get("active_cycle")
+    source_dir = None if story_id else f"selections/{record.get('active_cycle')}/sources"
+    sources = _retain_sources(newsroom, source_owner, outcome.get("sources", []), pending, directory=source_dir)
+    beat_refs = _beat_revisions(pending, record, outcome.get("beats"), delivered=delivered, updated_by="find")
+    returned_beats = _object(outcome.get("beats"), "beats")
+    for candidate in candidates:
+        if candidate["disposition"]["kind"] != "lead":
+            continue
+        beats = [returned_beats[story_beat]] if story_beat is not None else returned_beats.values()
+        if not any(candidate["id"] in {lead.get("id") for lead in state.get("leads", [])}
+                   for state in beats):
+            raise EditorialValidationError(f"lead candidate {candidate['id']} is missing from returned beat leads")
+
+    evidence = pending.refs(outcome.get("evidence"), "outcome.evidence")
+    selection_story = None
+    if story_id is not None:
+        chosen = selected[0]
+        selection_story = {"story_id": story_id, "beat": story_beat,
+                           **{key: chosen[key] for key in ("proposition", "kind", "assumes", "contained_by",
+                                                          "why_now", "what_follows")},
+                           "folded": [item["id"] for item in candidates
+                                      if item["disposition"]["kind"] == "folded"]}
+    selection = {"schema_version": 1, "cycle_id": record.get("active_cycle"),
+                 "developments": developments,
+                 "observation_limits": _text(outcome.get("observation_limits"), "observation_limits"),
+                 "candidates": candidates, "decision": decision, "evidence": evidence,
+                 "story": selection_story,
+                 "beats": {beat: beat_refs[beat] for beat in returned_beats}}
+    selection_ref = pending.json(f"selections/{record.get('active_cycle')}.json", selection)
+    if story_id is None:
+        return _cycle_update(record, stage="settled", beat_refs=beat_refs, selection_ref=selection_ref,
+                             dossier_ref=None, commission_ref=None, article_ref=None,
+                             editorial_outcome=dict(decision))
+
+    admitted = [record.get("baseline_ref"), record.get("change_context_ref"), record.get("coverage_index_ref"),
+                selection_ref, *evidence, *sources,
                 *(_source_evidence(newsroom, pending, reference) for reference in sources)]
-    admitted += [ref for name in ("developments", "published_coverage", "missing_context")
-                 for note in coverage[name] for ref in note["evidence_refs"]]
+    admitted += [ref for item in developments for ref in item["evidence_refs"]]
+    admitted += [ref for item in candidates for ref in item["evidence_refs"]]
     document = {
-        "schema_version": 2, "story_id": story_id, "revision": 1, "predecessor": None,
-        "cycle_id": record.get("active_cycle"), "baseline_ref": record.get("baseline_ref"), "brief_ref": brief_ref,
-        "commission": commission, "source_findings": [], "finding_changes": [], "contradictions": [],
-        "gaps": [], "open_questions": [], "additional_sources": sources, "experiments": [],
+        "schema_version": 3, "story_id": story_id, "revision": 1, "predecessor": None,
+        "cycle_id": record.get("active_cycle"), "baseline_ref": record.get("baseline_ref"),
+        "story": selection_story, "selection": {"ref": selection_ref, "sha256": pending.digest(selection_ref)},
+        "beat_ref": beat_refs[story_beat], "commission": None,
+        "source_findings": [], "finding_changes": [], "contradictions": [], "gaps": [], "open_questions": [],
+        "additional_sources": sources, "experiments": [],
         "retained_evidence": _inventory(pending, [ref for ref in admitted if isinstance(ref, str)]),
         "investigation_request": None, "investigation_response": None, "writing_result": None,
         "article_ref": None, "challenge": None, "dispositions": [], "decision": decision,
         "revisit_condition": decision["revisit_condition"],
     }
     dossier_ref = pending.json(_dossier_ref(story_id, 1), document)
-    return _cycle_update(record, active_story=story_id, stage="investigating", brief_ref=brief_ref,
-                         dossier_ref=dossier_ref, commission_ref=dossier_ref, investigation_request_ref=None,
-                         article_ref=None, editorial_outcome=None)
+    return _cycle_update(record, active_story=story_id, stage="found", beat_refs=beat_refs,
+                         selection_ref=selection_ref, dossier_ref=dossier_ref, commission_ref=None,
+                         investigation_request_ref=None, article_ref=None, editorial_outcome=None)
+
+
+def _commission(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _return_ref: str) -> dict:
+    prior = _previous_dossier(newsroom, record)
+    decision = _decision(outcome.get("decision"), {"commission", "hold"}, ())
+    delivered = _delivered_stories(newsroom, record)
+    evidence = pending.refs(outcome.get("evidence"), "outcome.evidence")
+    sources = _retain_sources(newsroom, prior["story_id"], outcome.get("sources", []), pending)
+    if decision["kind"] == "commission":
+        if "beats" in outcome:
+            raise EditorialValidationError("a commission decision must not return beats")
+        commission = _commission_document(pending, outcome.get("commission"))
+        if commission["kind"] != prior["story"]["kind"]:
+            raise EditorialValidationError("commission.kind must match story.kind")
+        admitted = [*commission["source_boundary"], *commission["initial_evidence"], *evidence, *sources,
+                    *(_source_evidence(newsroom, pending, reference) for reference in sources)]
+        dossier_ref = _next_dossier(
+            pending, record, prior, commission=commission, decision=decision,
+            additional_sources=prior["additional_sources"] + sources,
+            retained_evidence=_inventory(pending, [ref for ref in admitted if isinstance(ref, str)],
+                                         prior["retained_evidence"]),
+            revisit_condition=decision["revisit_condition"],
+        )
+        return _cycle_update(record, stage="investigating", dossier_ref=dossier_ref,
+                             commission_ref=dossier_ref, editorial_outcome=None)
+    if "commission" in outcome:
+        raise EditorialValidationError("a hold decision must not return commission")
+    beats = _object(outcome.get("beats"), "beats")
+    story_beat = prior["story"]["beat"]
+    if not beats or story_beat not in beats:
+        raise EditorialValidationError(f"commission hold beats must include story beat {story_beat}")
+    beat_refs = _beat_revisions(pending, record, beats, delivered=delivered, updated_by="commission")
+    updated = _cycle_update(record, beat_refs=beat_refs)
+    admitted = [*evidence, *sources, *(_source_evidence(newsroom, pending, reference) for reference in sources)]
+    dossier_ref = _next_dossier(
+        pending, updated, prior, decision=decision,
+        additional_sources=prior["additional_sources"] + sources,
+        retained_evidence=_inventory(pending, [ref for ref in admitted if isinstance(ref, str)],
+                                     prior["retained_evidence"]),
+        revisit_condition=decision["revisit_condition"],
+    )
+    return _cycle_update(updated, stage="settled", dossier_ref=dossier_ref, commission_ref=None,
+                         editorial_outcome=dict(decision))
 
 
 def _ids(values: Any, where: str, known: Iterable[str] | None = None) -> list[str]:
@@ -1545,11 +1728,12 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
             if unresolved:
                 raise EditorialValidationError("an unresolved material challenge finding blocks approval")
     brief_ref = _brief(pending, record.get("brief_ref"), outcome.get("brief"), updated_by="disposition")
-    dossier_ref = _next_dossier(pending, _cycle_update(record, brief_ref=brief_ref), prior,
+    updated = _cycle_update(record, brief_ref=brief_ref)
+    dossier_ref = _next_dossier(pending, updated, prior,
                                 dispositions=dispositions, decision=decision,
                                 revisit_condition=decision["revisit_condition"])
     result_kind = "approved" if decision["kind"] == "approve" else decision["kind"]
-    return _cycle_update(record, stage="settled", brief_ref=brief_ref, dossier_ref=dossier_ref,
+    return _cycle_update(updated, stage="settled", dossier_ref=dossier_ref,
                          editorial_outcome={**decision, "kind": result_kind,
                                             "dossier": {"ref": dossier_ref, "sha256": pending.digest(dossier_ref)}})
 
@@ -1572,7 +1756,7 @@ def _return_artifact(pending: _Pending, stage: str, outcome: dict) -> str:
     return pending.json(f"returns/{_sha256_bytes(_json_bytes(document))}.json", document)
 
 
-_TRANSITIONS = {"select": _select, "investigate": _investigate, "write": _write,
+_TRANSITIONS = {"find": _find, "commission": _commission, "investigate": _investigate, "write": _write,
                 "challenge": _challenge, "edit": _edit}
 
 

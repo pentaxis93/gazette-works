@@ -5,18 +5,87 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.support.editorial import BASELINE, ContractFourNewsroom
+from tests.support.editorial import BASELINE, ContractNewsroom
+from tests.test_agent_boundary import _fingerprint
 
 
-class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
+class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
     """Retained editorial fixtures for Gazette's current-contract commission."""
 
-    def test_assignments_read_saved_brief_commission_and_dossier_revisions(self):
+    def assert_refused_whole(self, stage: str, outcome: dict, message: str):
+        from gazette.editorial import EditorialValidationError
+
+        before = _fingerprint(self.newsroom)
+        with self.assertRaisesRegex(EditorialValidationError, message):
+            self.apply(stage, outcome)
+        self.assertEqual(_fingerprint(self.newsroom), before)
+
+    def test_find_select_creates_selection_beat_and_story_dossier(self):
+        record = self.apply("find", self.find_outcome())
+        self.assertEqual(record["stage"], "found")
+        self.assertEqual(record["selection_ref"], "selections/cycle-1.json")
+        self.assertEqual(record["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
+        dossier = self.dossier()
+        selection = json.loads((self.newsroom / record["selection_ref"]).read_text())
+        self.assertEqual((dossier["schema_version"], dossier["commission"]), (3, None))
+        self.assertEqual(dossier["story"]["proposition"], selection["candidates"][0]["proposition"])
+        self.assertEqual(dossier["story"]["folded"], ["gazette-launch"])
+        self.assertEqual(dossier["selection"]["ref"], record["selection_ref"])
+
+    def test_find_hold_settles_and_still_saves_beats(self):
+        record = self.apply("find", self.find_outcome("hold"))
+        self.assertEqual((record["stage"], record["editorial_outcome"]["kind"]), ("settled", "hold"))
+        self.assertEqual(record["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
+        self.assertFalse(any((self.newsroom / "stories").iterdir()))
+
+    def test_find_refusals_write_nothing(self):
+        cases = []
+        folded = self.find_outcome()
+        folded["candidates"][0]["disposition"]["kind"] = "folded"
+        cases.append((folded, "exactly one selected"))
+        wrong_beat = self.find_outcome()
+        wrong_beat["story"]["beat"] = "missing"
+        cases.append((wrong_beat, "story beat missing"))
+        undefined = self.find_outcome()
+        undefined["brief"] = {}
+        cases.append((undefined, "undefined field.*brief"))
+        for outcome, message in cases:
+            with self.subTest(message=message):
+                self.assert_refused_whole("find", outcome, message)
+
+    def test_commission_hold_requires_and_saves_beat_revision(self):
+        self.apply("find", self.find_outcome())
+        missing = self.commission_outcome("hold")
+        del missing["beats"]
+        self.assert_refused_whole("commission", missing, "beats")
+        record = self.apply("commission", self.commission_outcome("hold"))
+        self.assertEqual((record["stage"], record["editorial_outcome"]["kind"]), ("settled", "hold"))
+        self.assertEqual(record["beat_refs"]["weforge"], "beats/weforge/revisions/2.json")
+        revision = json.loads((self.newsroom / record["beat_refs"]["weforge"]).read_text())
+        self.assertEqual(revision["updated_by"], "commission")
+
+    def test_commission_refuses_beats_and_kind_change(self):
+        self.apply("find", self.find_outcome())
+        with_beats = self.commission_outcome()
+        with_beats["beats"] = {"weforge": self.beat_state()}
+        self.assert_refused_whole("commission", with_beats, "must not return beats")
+        changed = self.commission_outcome()
+        changed["commission"]["kind"] = "news"
+        self.assert_refused_whole("commission", changed, "match story.kind")
+
+    def test_expected_inputs_bind_beats_coverage_index_selection_and_change_context(self):
+        self.apply("find", self.find_outcome())
+        inputs = self.expected("commission")
+        for key in ("beats", "coverage_index", "selection", "change_context"):
+            self.assertIn(key, inputs)
+        self.assertNotIn("brief", inputs)
+
+    def test_assignments_read_saved_selection_commission_and_dossier_revisions(self):
         from gazette.cycle import prepare_stage
 
-        self.apply("select", self.selection())
+        self.to_investigating()
         investigate = prepare_stage(self.newsroom, self.record(), "investigate")
-        for key in ("brief_ref", "dossier_ref", "commission_ref"):
+        for key in ("selection_ref", "dossier_ref", "commission_ref"):
             self.assertIn(self.record()[key], investigate["context"]["references"])
         self.assertEqual(investigate["editorial_inputs"]["commission_ref"], self.record()["commission_ref"])
 
@@ -43,7 +112,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
     def test_prepared_stage_installs_gazettes_own_outcome_helper_in_newsroom(self):
         from gazette.cycle import prepare_stage
 
-        prepare_stage(self.newsroom, self.record(), "select")
+        prepare_stage(self.newsroom, self.record(), "find")
         helper = self.newsroom / ".gazette-runtime" / "gazette" / "outcome.py"
         self.assertTrue(helper.is_file())
         self.assertTrue((self.newsroom / "practices" / "investigate.md").is_file())
@@ -54,41 +123,39 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
     def test_stale_expected_digest_is_refused(self):
         from gazette.editorial import EditorialValidationError
 
-        self.apply("select", self.selection())
+        self.to_investigating()
         stale = self.investigation()
-        stale["expected_inputs"]["brief"]["sha256"] = "0" * 64
+        stale["expected_inputs"]["dossier"]["sha256"] = "0" * 64
         with self.assertRaises(EditorialValidationError):
             self.apply("investigate", stale)
 
     def test_stage_outcome_rejects_undefined_artifact_fields(self):
         from gazette.editorial import EditorialValidationError
 
-        outcome = self.selection()
+        outcome = self.find_outcome()
         outcome["unreviewed_instruction"] = "not an editorial artifact"
         with self.assertRaises(EditorialValidationError):
-            self.apply("select", outcome)
+            self.apply("find", outcome)
 
-    def test_selection_requires_sourced_coverage_context(self):
-        from gazette.editorial import EditorialValidationError
+    def test_find_refuses_lead_candidate_missing_from_beat_leads(self):
+        outcome = self.find_outcome("hold")
+        outcome["beats"]["weforge"]["leads"] = []
+        self.assert_refused_whole("find", outcome, "lead candidate.*missing")
 
-        outcome = self.selection()
-        del outcome["brief"]["coverage_context"]
-        with self.assertRaises(EditorialValidationError):
-            self.apply("select", outcome)
-
-    def test_decline_at_selection_terminates_without_article(self):
-        self.apply("select", self.selection(decision="decline"))
+    def test_decline_at_find_terminates_without_article(self):
+        self.apply("find", self.find_outcome("decline"))
         record = self.record()
         self.assertEqual(record["stage"], "settled")
         self.assertEqual(record["editorial_outcome"]["kind"], "decline")
         self.assertIsNone(record["article_ref"])
 
     def test_commission_goes_to_investigation_with_its_evidence_inventory(self):
-        record = self.apply("select", self.selection())
+        self.apply("find", self.find_outcome())
+        record = self.apply("commission", self.commission_outcome())
         self.assertEqual(record["stage"], "investigating")
         self.assertEqual(record["commission_ref"], record["dossier_ref"])
         dossier = self.dossier()
-        self.assertEqual(dossier["schema_version"], 2)
+        self.assertEqual(dossier["schema_version"], 3)
         self.assertIn(BASELINE, {entry["ref"] for entry in dossier["retained_evidence"]})
         self.assertEqual(dossier["source_findings"], [])
 
@@ -106,7 +173,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
         self.assertTrue(self.record()["article_ref"].startswith("stories/commons-explained/articles/"))
 
     def test_investigation_retains_additional_source_bytes_and_experiment_record(self):
-        self.apply("select", self.selection())
+        self.to_investigating()
         investigation = self.investigation()
         investigation["experiments"] = [{
             "id": "experiment-1", "question": "Does the documented command answer the reporting question?",
@@ -139,7 +206,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
     def test_declared_nested_source_field_is_refused_not_discarded(self):
         from gazette.editorial import EditorialValidationError
 
-        self.apply("select", self.selection())
+        self.to_investigating()
         investigation = self.investigation()
         investigation["sources"][0]["unretained_note"] = "This must not disappear from the evidence record."
         with self.assertRaisesRegex(EditorialValidationError, "sources\\[0\\].*undefined field"):
@@ -239,7 +306,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
                 self.assertEqual(updated["active_cycle"], f"later-explicit-cycle-{kind}")
                 self.assertEqual(updated["baseline_ref"], captured[0])
                 self.assertEqual(updated["stage"], "observed")
-                self.assertEqual(updated["editorial_contract"], 5)
+                self.assertEqual(updated["editorial_contract"], 6)
 
     def test_fresh_cycle_clears_prior_preview_and_commission_associations(self):
         from gazette.records import transition_to_cycle
@@ -254,7 +321,7 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
         history = fresh["cycles"]["cycle-1"]
         self.assertEqual(history["preview_ref"], settled["preview_ref"])
         self.assertEqual(history["commission_ref"], settled["commission_ref"])
-        self.assertEqual(history["editorial_contract"], 5)
+        self.assertEqual(history["editorial_contract"], 6)
 
     def test_unresolved_approved_publication_blocks_a_different_cycle(self):
         from gazette.config import Config
@@ -271,4 +338,3 @@ class EditorialCycleTests(ContractFourNewsroom, unittest.TestCase):
         with self.assertRaisesRegex(CycleError, "unresolved publication"):
             run_editorial_cycle(config, "later-explicit-cycle")
         self.assertEqual(self.record()["active_cycle"], "cycle-1")
-

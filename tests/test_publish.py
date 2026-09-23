@@ -220,6 +220,7 @@ raise SystemExit(result.returncode)
             "uncertainty": "The account is limited to retained evidence.",
             "disclosures": "Gazette is affiliated with the work it covers when that relationship is relevant.",
             "byline": "Gazette",
+            "establishes": ["The retained baseline records a bounded observation."],
         } | (article_metadata or {}), story_id="story")
         dossier = self.newsroom / "stories" / "story" / "revisions" / "1.json"
         dossier.parent.mkdir(parents=True)
@@ -328,6 +329,7 @@ raise SystemExit(result.returncode)
                 "uncertainty": "The account is limited to retained evidence.",
                 "disclosures": "Gazette is affiliated with the work it covers when that relationship is relevant.",
                 "byline": "Gazette",
+                "establishes": ["The retained baseline records a bounded observation."],
             }, story_id="story")
             dossier = self.newsroom / "stories" / "story" / "revisions" / "2.json"
             dossier.write_text(json.dumps({
@@ -726,7 +728,7 @@ publish_selected(config)
             self._selected_newsroom(public_url=server.url + "/source")
             record = read_record(self.newsroom)
             record['stage'] = 'disposing'
-            record['editorial_contract'] = 5
+            record['editorial_contract'] = 6
             record['baseline_ref'] = 'baselines/existing.json'
             (self.newsroom / record['baseline_ref']).write_text('{}')
             approved = record.pop('editorial_outcome')

@@ -91,7 +91,7 @@ _LEGACY_AGENT = (
     "[agent] is no longer supported: Gazette now resolves each editorial stage through a semantic "
     "agent catalog and does not assign one concrete model to every stage. Replace [agent] with "
     "[agents] naming catalog (an absolute path to the agent catalog), an optional effort and an "
-    "[agents.stages] table assigning commission, investigate, write, challenge and edit to catalog types"
+    "[agents.stages] table assigning find, commission, investigate, write, challenge and edit to catalog types"
 )
 
 

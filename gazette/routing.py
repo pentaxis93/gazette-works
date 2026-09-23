@@ -24,10 +24,9 @@ class RoutingError(ValueError):
 
 AGENT_HARNESSES = ("codex", "claude")
 AGENT_EFFORTS = ("low", "medium", "high", "xhigh")
-# Configuration keys in stage order.  The internal ``select`` stage is
-# configured as ``commission``; the other stages use their own names.
-AGENT_STAGES = ("commission", "investigate", "write", "challenge", "edit")
-STAGE_KEYS = {"select": "commission", "investigate": "investigate", "write": "write",
+# Configuration keys in stage order; contract 6 uses the same names internally.
+AGENT_STAGES = ("find", "commission", "investigate", "write", "challenge", "edit")
+STAGE_KEYS = {"find": "find", "commission": "commission", "investigate": "investigate", "write": "write",
               "challenge": "challenge", "edit": "edit"}
 CATALOG_FORMAT = 1
 LAUNCH_FACTS_VERSION = 2
@@ -194,6 +193,8 @@ def launch_provenance_problem(newsroom: Path, invocation: dict, assignment: str,
     stage = invocation.get("stage")
     if launch is None:
         return "the invocation has no saved launch facts"
+    if launch.get("stage_key") == "select":
+        return "the invocation's saved stage_key select belongs to the retired selection stage"
     if launch.get("schema_version") != LAUNCH_FACTS_VERSION or launch.get("stage") != stage:
         return "the invocation's launch facts are not current launch facts for this stage"
     if stage not in STAGE_KEYS or launch.get("stage_key") != STAGE_KEYS[stage]:

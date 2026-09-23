@@ -135,6 +135,7 @@ def initial_record() -> dict:
         "schema_version": 1, "revision": 0, "active_cycle": None, "active_story": None,
         "stage": "idle", "invocation": None, "stop": None, "publication": None,
         "baseline_ref": None, "brief_ref": None, "dossier_ref": None, "article_ref": None,
+        "beat_refs": {}, "coverage_index_ref": None, "selection_ref": None, "change_context_ref": None,
         "editorial_outcome": None, "return_ref": None, "delivery_ref": None, "cycles": {},
     }
 
@@ -256,7 +257,8 @@ def admission_reason(record: dict, cycle_id: str) -> str | None:
 def cycle_snapshot(record: dict) -> dict:
     """Capture the current cycle's inspectable association before superseding it."""
     return {key: record.get(key) for key in (
-        "stage", "active_story", "baseline_ref", "selection_context_ref", "brief_ref", "dossier_ref", "article_ref",
+        "stage", "active_story", "baseline_ref", "change_context_ref", "brief_ref", "dossier_ref", "article_ref",
+        "beat_refs", "coverage_index_ref", "selection_ref",
         "editorial_outcome", "return_ref", "delivery_ref", "publication", "run", "invocation", "stop",
         "editorial_contract", "commission_ref", "investigation_request_ref", "preview_ref",
     )}
@@ -289,7 +291,8 @@ def transition_to_cycle(record: dict, cycle_id: str) -> dict:
         "active_story": None,
         "stage": "idle",
         "baseline_ref": None,
-        "selection_context_ref": None,
+        "change_context_ref": None,
+        "selection_ref": None,
         "delivery_ref": record.get("delivery_ref") or (record.get("publication") or {}).get("receipt_ref"),
         "dossier_ref": None,
         "article_ref": None,
@@ -306,5 +309,7 @@ def transition_to_cycle(record: dict, cycle_id: str) -> dict:
         "cycles": cycles,
     })
     cycles[cycle_id] = {"stage": "idle", "brief_ref": updated.get("brief_ref"),
+                        "beat_refs": updated.get("beat_refs") or {},
+                        "coverage_index_ref": updated.get("coverage_index_ref"),
                         "predecessor_cycle": active}
     return updated

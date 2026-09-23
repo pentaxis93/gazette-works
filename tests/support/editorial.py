@@ -26,10 +26,11 @@ def source(source_id: str = "source-note", body: bytes = SOURCE_BYTES) -> dict:
             "content_type": "text/plain", "body_base64": base64.b64encode(body).decode("ascii")}
 
 
-class ContractFourNewsroom:
+class ContractNewsroom:
     """Mixin for unittest cases: an observed current-contract cycle and outcome builders."""
 
     def setUp(self):
+        from gazette.coverage import write_coverage_index
         from gazette.records import create_newsroom, read_record, replace_record
 
         self.temp = tempfile.TemporaryDirectory()
@@ -39,7 +40,8 @@ class ContractFourNewsroom:
             {"schema_version": 1, "usable": True, "repositories": {}, "coverage_gaps": []}), encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": BASELINE,
-                       "selection_context_ref": BASELINE, "editorial_contract": 5})
+                       "change_context_ref": BASELINE, "editorial_contract": 6})
+        record["coverage_index_ref"] = write_coverage_index(self.newsroom, record)
         replace_record(self.newsroom, record, record["revision"])
 
     def tearDown(self):
@@ -71,42 +73,89 @@ class ContractFourNewsroom:
                       public_key="z6fixture", alias="Gazette", newsroom=self.newsroom,
                       publication=PublicationConfig(base_url, "fixture-target", root / "release", root / "publish"))
 
-    # Selection --------------------------------------------------------------
+    # Finding and commissioning ---------------------------------------------
 
-    def coverage(self) -> dict:
-        return {"observation_context": digest_ref(self.newsroom, BASELINE), "developments": [],
-                "published_coverage": [],
-                "missing_context": [{"assessment": "No delivered explanation of this subject.",
-                                     "evidence_refs": [BASELINE]}],
-                "saved_leads": "Retain the prior narrow lead, but assess the territory afresh."}
+    def beat_state(self, *, leads: list[dict] | None = None, revision_note: str = "Establish the beat.") -> dict:
+        return {"scope": "WeForge and its Commons collaboration work.", "status": "active",
+                "revision_note": revision_note,
+                "orientation": [{"id": "weforge", "statement": "WeForge is the subject of this beat.",
+                                 "refs": [BASELINE], "established_by": []}],
+                "baselines": [], "trajectories": [],
+                "threads": [{"id": "watch-work", "statement": "Watch the retained work for material change.",
+                             "why_it_matters": "A change may create a later story.",
+                             "condition": "Retained evidence shows a material change.",
+                             "refs": [BASELINE], "stories": []}],
+                "leads": list(leads or [])}
 
-    def selection(self, *, decision: str = "commission") -> dict:
-        coverage = self.coverage()
-        result = {
-            "schema_version": 1, "expected_inputs": self.expected("select"),
-            "brief": {"questions": [{
-                "id": "commons-explanation",
-                "question": "What can a developer learn from the retained Commons material?",
-                "why_it_matters": "It may explain a concrete collaboration practice.",
-                "evidence": [BASELINE], "hypotheses": ["A bounded explanation may be useful."],
-                "revisit_condition": "New retained Commons evidence changes the answer."}],
-                "coverage_context": coverage},
-            "decision": {"kind": decision, "reason": "The retained baseline supports this bounded inquiry.",
-                         "revisit_condition": "New retained evidence or an editorial review."},
-            "evidence": [BASELINE],
-        }
+    def find_outcome(self, decision: str = "select") -> dict:
+        if decision == "select":
+            candidates = [
+                {"id": "weforge-exists", "proposition": "WeForge is building a forge around Radicle for agentic work.",
+                 "kind": "explainer", "evidence_refs": [BASELINE], "contained_by": None,
+                 "assumes": [{"concept": "WeForge", "established_by": []}],
+                 "why_now": "The first retained observation makes the project visible.",
+                 "what_follows": "Readers can understand later Commons mechanisms.",
+                 "disposition": {"kind": "selected", "reason": "It is the containing story."}},
+                {"id": "gazette-launch", "proposition": "Gazette is part of the initial WeForge work.",
+                 "kind": "news", "evidence_refs": [BASELINE], "contained_by": "weforge-exists",
+                 "assumes": [{"concept": "WeForge", "established_by": []}],
+                 "why_now": "Gazette appears in the retained baseline.",
+                 "what_follows": "Its role can be disclosed in the containing story.",
+                 "disposition": {"kind": "folded", "reason": "It belongs inside the selected account."}},
+            ]
+            beats = {"weforge": self.beat_state()}
+        else:
+            disposition = "lead" if decision == "hold" else "dropped"
+            candidates = [{
+                "id": "commons-protocol", "proposition": "Commons defines a collaboration protocol.",
+                "kind": "explainer", "evidence_refs": [BASELINE], "contained_by": None,
+                "assumes": [{"concept": "WeForge", "established_by": []}],
+                "why_now": "The protocol is present in retained material.",
+                "what_follows": "A later explanation may show how it works.",
+                "disposition": {"kind": disposition, "reason": "More context is needed."},
+            }]
+            lead = {"id": "commons-protocol", "proposition": "Commons defines a collaboration protocol.",
+                    "kind": "explainer", "contained_by": None,
+                    "assumes": [{"concept": "WeForge", "established_by": []}],
+                    "why_not_now": "More context is needed.", "refs": [BASELINE]}
+            beats = {"weforge": self.beat_state(leads=[lead] if decision == "hold" else [])}
+        result = {"schema_version": 1, "expected_inputs": self.expected("find"),
+                  "developments": [{"id": "initial-observation", "statement": "The baseline records WeForge work.",
+                                    "new_to": ["gazette", "readers"], "evidence_refs": [BASELINE]}],
+                  "observation_limits": "Only the retained baseline was observed.",
+                  "candidates": candidates,
+                  "decision": {"kind": decision, "reason": "The candidates were compared at their useful scope.",
+                               "revisit_condition": "New retained evidence changes the choice."},
+                  "beats": beats, "evidence": [BASELINE]}
+        if decision == "select":
+            result["decision"]["candidate_id"] = "weforge-exists"
+            result["story"] = {"story_id": STORY, "beat": "weforge"}
+        return result
+
+    def commission_outcome(self, decision: str = "commission") -> dict:
+        result = {"schema_version": 1, "expected_inputs": self.expected("commission"),
+                  "decision": {"kind": decision, "reason": "The selected story has a reportable inquiry.",
+                               "revisit_condition": "New retained evidence changes the reporting basis."},
+                  "evidence": [BASELINE]}
         if decision == "commission":
-            result["dossier"] = {"story_id": STORY, "commission": {
-                "question": "What can a developer learn from the retained Commons material?",
+            result["commission"] = {
+                "question": "What is WeForge building around Radicle?",
                 "reader_value": "A developer receives a sourced explanation.",
                 "source_boundary": [BASELINE], "return_condition": "Return a supported complete story.",
-                "initial_evidence": [BASELINE], "constraints": ["No claim of new activity from historical material."],
-                "coverage_context": coverage, "kind": "explainer", "intended_reader": READER,
-                "selection_rationale": {"why_now": "Unexplained context matters to interpreting the observed work.",
-                                        "why_this_scope": "Explain the reader's decision before technical mechanisms.",
-                                        "evidence_refs": [BASELINE]}},
-                "source_findings": [], "challenge": None, "dispositions": []}
+                "initial_evidence": [BASELINE], "constraints": ["No claim of adoption from one observation."],
+                "kind": "explainer", "intended_reader": READER, "narrowing": None}
+        else:
+            result["beats"] = {"weforge": self.beat_state(
+                leads=[{"id": "weforge-exists", "proposition": "WeForge is building a forge around Radicle.",
+                        "kind": "explainer", "contained_by": None,
+                        "assumes": [{"concept": "WeForge", "established_by": []}],
+                        "why_not_now": "The current material cannot support the commission.",
+                        "refs": [BASELINE]}], revision_note="Hold the selected story as a lead.")}
         return result
+
+    def to_investigating(self):
+        self.apply("find", self.find_outcome())
+        return self.apply("commission", self.commission_outcome())
 
     # Investigation ----------------------------------------------------------
 
@@ -152,7 +201,8 @@ class ContractFourNewsroom:
                 "claims": [{"id": "claim-1", "finding_ids": ["finding-1"], "material": True}],
                 "uncertainty": "The account is limited to the retained collection interval.",
                 "disclosures": "Gazette conducted this reporting and any later review is internal Gazette review.",
-                "byline": "Gazette", "kind": "explainer", "intended_reader": READER} | changes
+                "byline": "Gazette", "kind": "explainer", "intended_reader": READER,
+                "establishes": ["Gazette retained a bounded observation of WeForge."]} | changes
 
     def reader_pass(self, outcome: dict, base_url: str = "https://gazette.example.invalid") -> dict:
         """The writer's reading of the page its outcome renders to; a placeholder if it cannot render."""
@@ -195,7 +245,7 @@ class ContractFourNewsroom:
         return result
 
     def to_writing(self, **investigation):
-        self.apply("select", self.selection())
+        self.to_investigating()
         return self.apply("investigate", self.investigation(**investigation))
 
     # Challenge and edit -----------------------------------------------------

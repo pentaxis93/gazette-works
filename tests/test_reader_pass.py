@@ -1,4 +1,4 @@
-"""Editorial contract 5: the writer renders its candidate article and reads that page."""
+"""The writer renders its candidate article and reads that page."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from gazette.editorial import EditorialValidationError
-from tests.support.editorial import BASELINE, SOURCE, STORY, ContractFourNewsroom, source
+from tests.support.editorial import BASELINE, SOURCE, STORY, ContractNewsroom, source
 from tests.test_agent_boundary import AgentNewsroom, _fingerprint
 
 SECOND = f"stories/{STORY}/sources/second-capture.json"
@@ -22,7 +22,7 @@ def _files(root: Path) -> dict[str, bytes]:
     return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob("*") if path.is_file()}
 
 
-class ReaderPassContracts(ContractFourNewsroom, unittest.TestCase):
+class ReaderPassContracts(ContractNewsroom, unittest.TestCase):
     """Direct application of writing returns, without agents."""
 
     def test_article_variants_require_a_reader_pass(self):
@@ -330,7 +330,7 @@ class ReaderPassCycleTests(AgentNewsroom, unittest.TestCase):
     def test_writer_render_is_the_preview_challenge_reads(self):
         with patch("gazette.cycle._deliver_settled_approval", return_value=0):
             self.assertEqual(self.cycle(), 0)
-        self.assertEqual(self.stages(), ["select", "investigate", "write", "challenge", "edit"])
+        self.assertEqual(self.stages(), ["find", "commission", "investigate", "write", "challenge", "edit"])
         write = next(path for path in self.invocations() if "-write-" in path.name)
         self.assertEqual(self.notes(write)["render_exit"], 0, self.notes(write)["render_stderr"])
         preview = self.newsroom / Path(self.record()["preview_ref"]).with_suffix("")

@@ -32,7 +32,8 @@ AGENTS = '''[agents]
 catalog = "/srv/agent-types.toml"
 effort = "medium"
 [agents.stages]
-commission = "advanced"
+find = "advanced"
+commission = "general"
 investigate = "general"
 write = "advanced"
 challenge = "general"
@@ -84,7 +85,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual((resolved["write"].harness, resolved["write"].model, resolved["write"].effort,
                           resolved["write"].effort_source), ("claude", "claude-fixture[1m]", "high", "catalog"))
         self.assertEqual((resolved["commission"].semantic_type, resolved["commission"].effort,
-                          resolved["commission"].effort_source), ("advanced", "low", "agents-default"))
+                          resolved["commission"].effort_source), ("general", "low", "agents-default"))
         with self.assertRaisesRegex(RoutingError, "agents.stages.edit names 'expert'"):
             resolve_stages(tiers, agents_config(self.root / "c", stages=dict(STAGES, edit="expert")))
         unusual = parse_catalog(catalog_text(dict(TIERS, general=("gemini", "g-1", None),
@@ -102,7 +103,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(snapshot.sha256, hashlib.sha256(path.read_bytes()).hexdigest())
         self.assertEqual(snapshot.data, path.read_bytes())
         self.assertEqual(snapshot.snapshot_ref, f"catalogs/{snapshot.sha256}.toml")
-        self.assertEqual(snapshot.for_stage("select").stage_key, "commission")
+        self.assertEqual(snapshot.for_stage("find").stage_key, "find")
+        self.assertEqual(snapshot.for_stage("commission").stage_key, "commission")
         path.unlink()
         with self.assertRaisesRegex(RoutingError, "cannot be read"):
             load_snapshot(agents_config(path))
@@ -150,7 +152,7 @@ class AgentsConfigurationTests(unittest.TestCase):
                 self.load(text)
             message = str(caught.exception)
             self.assertIn("[agent] is no longer supported", message)
-            for word in ("catalog", "commission, investigate, write, challenge and edit"):
+            for word in ("catalog", "find, commission, investigate, write, challenge and edit"):
                 self.assertIn(word, message)
         with self.assertRaisesRegex(ConfigError, "may not be combined"):
             self.load(legacy + AGENTS)

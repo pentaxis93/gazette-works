@@ -24,7 +24,7 @@ from tests.test_publish import OPS_PUBLISH, LocalHTTPS
 
 ROOT = Path(__file__).parents[1]
 FAKE_AGENT = Path(__file__).with_name("support") / "fake_agent.py"
-FIVE = ["select", "investigate", "write", "challenge", "edit"]
+SIX = ["find", "commission", "investigate", "write", "challenge", "edit"]
 
 COORDINATOR = r'''
 import json, os, sys
@@ -49,7 +49,7 @@ elif inject == "before-release":
 elif inject and inject.startswith("before-apply"):
     # "before-apply[:stage[:n]]" dies after the n-th launch of that stage settles.
     parts = inject.split(":")
-    stage = parts[1] if len(parts) > 1 else "select"
+    stage = parts[1] if len(parts) > 1 else "find"
     nth = int(parts[2]) if len(parts) > 2 else 1
     launched = []
     def launch_then_die(*a, **k):
@@ -80,6 +80,7 @@ class AgentNewsroom:
     tearDown = test_publish.PublisherTests.tearDown
 
     def setUp(self):
+        from gazette.coverage import write_coverage_index
         from gazette.records import create_newsroom, read_record, replace_record
 
         self.setUp_publisher()
@@ -89,7 +90,8 @@ class AgentNewsroom:
             encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": "baselines/baseline.json",
-                       "selection_context_ref": "baselines/baseline.json", "editorial_contract": 5})
+                       "change_context_ref": "baselines/baseline.json", "editorial_contract": 6})
+        record["coverage_index_ref"] = write_coverage_index(self.newsroom, record)
         replace_record(self.newsroom, record, record["revision"])
         for name in ("codex", "claude"):
             shutil.copyfile(FAKE_AGENT, self.bin / name)
@@ -170,7 +172,7 @@ class AgentNewsroom:
 class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
     # Complete cycles --------------------------------------------------------
 
-    def test_five_stage_approval_publishes_exact_article_with_readback(self):
+    def test_six_stage_approval_publishes_exact_article_with_readback(self):
         with LocalHTTPS(self.target, self.root) as server:
             self.environment |= {"SSL_CERT_FILE": str(server.certificate),
                                  "GAZETTE_FAKE_SOURCE_URL": server.url + "/source"}
@@ -182,7 +184,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             self.assertEqual(outcome["article_ref"], record["article_ref"])
             self.assertEqual(record["publication"]["status"], "delivered")
 
-            select, investigate, write, challenge, edit = self.invocations()
+            find, commission, investigate, write, challenge, edit = self.invocations()
             dossier = json.loads((self.newsroom / record["dossier_ref"]).read_text())
             self.assertEqual(dossier["challenge"]["article_ref"], record["article_ref"])
             intent = json.loads((self.newsroom / record["publication"]["intent_ref"]).read_text())
@@ -205,24 +207,24 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             self.assertEqual(hashlib.sha256(public).hexdigest(), receipt["public"]["article_sha256"])
             self.assertEqual(hashlib.sha256(public).hexdigest(), manifest["files"][manifest["article"]])
 
-        # Five separate processes; each echoed a still-current assignment and passed check.
-        notes = [self.notes(directory) for directory in (select, investigate, write, challenge, edit)]
-        self.assertEqual([n["stage"] for n in notes], FIVE)
-        self.assertEqual(len({n["pid"] for n in notes}), 5)
+        # Six separate processes; each echoed a still-current assignment and passed check.
+        notes = [self.notes(directory) for directory in (find, commission, investigate, write, challenge, edit)]
+        self.assertEqual([n["stage"] for n in notes], SIX)
+        self.assertEqual(len({n["pid"] for n in notes}), 6)
         for note in notes:
             self.assertEqual(note["check_exit"], 0, note["check_stderr"])
             self.assertEqual(note["assignment_expected_record"]["sha256"], note["record_sha256_at_start"])
         # The challenger saved its reader assessment before its outcome, through the helper.
-        self.assertEqual(notes[3]["reader_assessment_exit"], 0)
-        self.assertTrue(notes[3]["reader_assessment_saved_before_outcome"])
+        self.assertEqual(notes[4]["reader_assessment_exit"], 0)
+        self.assertTrue(notes[4]["reader_assessment_saved_before_outcome"])
         self.assertTrue((self.newsroom / dossier["challenge"]["reader_assessment"]["ref"]).is_file())
         # It received its own references and the exact article, not another stage's process output.
         prompt = (challenge / "prompt.txt").read_text()
         self.assertIn(record["article_ref"], prompt)
         self.assertIn(record["preview_ref"], prompt)
-        for other in (select, investigate, write, edit):
+        for other in (find, commission, investigate, write, edit):
             self.assertNotIn(other.name, prompt)
-        for directory in (select, investigate, write, challenge, edit):
+        for directory in (find, commission, investigate, write, challenge, edit):
             text = (directory / "prompt.txt").read_text().casefold()
             self.assertNotIn("superpowers", text)
             self.assertEqual(self.launch(directory)["argv"][1:3], ["exec", "--dangerously-bypass-approvals-and-sandbox"])
@@ -281,19 +283,28 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertEqual(record["blocker"]["kind"], "agent_failure")
         self.assertFalse((self.target / "current").exists())
 
-    def test_selection_hold_or_decline_settles_after_one_invocation(self):
-        from gazette.records import read_record, replace_record
+    def test_find_hold_or_decline_settles_after_one_invocation(self):
+        from gazette.records import read_record
 
-        start = self.record()
         for kind in ("hold", "decline"):
             with self.subTest(kind=kind):
-                replace_record(self.newsroom, start | {"revision": self.record()["revision"]},
-                               self.record()["revision"])
-                shutil.rmtree(self.newsroom / "invocations", ignore_errors=True)
-                self.assertEqual(self.cycle({"select": kind}), 0)
+                if kind == "decline":
+                    self.tearDown()
+                    self.setUp()
+                self.assertEqual(self.cycle({"find": kind}), 0)
                 record = read_record(self.newsroom)
                 self.assertEqual((record["stage"], record["editorial_outcome"]["kind"]), ("settled", kind))
                 self.assertEqual(len(self.invocations()), 1)
+
+    def test_commission_hold_settles_after_two_invocations(self):
+        self.assertEqual(self.cycle({"commission": "hold"}), 0)
+        self.assertEqual((self.record()["stage"], self.record()["editorial_outcome"]["kind"]),
+                         ("settled", "hold"))
+        self.assertEqual(self.stages(), ["find", "commission"])
+
+    def test_find_lead_missing_blocks_with_invalid_outcome(self):
+        self.assertEqual(self.cycle({"find": "lead-missing"}), 2)
+        self.assert_blocked("find", "lead candidate")
 
     def test_post_challenge_hold_or_decline_is_recorded_without_publication(self):
         for kind in ("hold", "decline"):
@@ -304,23 +315,23 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                 record = self.record()
                 self.assertEqual(record["editorial_outcome"]["kind"], kind)
                 self.assertNotIn("article_ref", record["editorial_outcome"])
-                self.assertEqual(self.stages(), FIVE)
+                self.assertEqual(self.stages(), SIX)
                 self.assertFalse((self.target / "current").exists())
 
     # Outcome acceptance -----------------------------------------------------
 
     def test_invalid_outcome_blocks_with_invocation_and_reason(self):
-        self.assertEqual(self.cycle({"select": "invalid"}), 2)
-        self.assert_blocked("select", "invalid outcome")
+        self.assertEqual(self.cycle({"find": "invalid"}), 2)
+        self.assert_blocked("find", "invalid outcome")
         self.assertEqual(self.notes(self.invocations()[0])["check_exit"], 3)
 
     def test_missing_outcome_blocks(self):
-        self.assertEqual(self.cycle({"select": "missing"}), 2)
-        self.assert_blocked("select", "no outcome.json")
+        self.assertEqual(self.cycle({"find": "missing"}), 2)
+        self.assert_blocked("find", "no outcome.json")
 
     def test_nonzero_exit_blocks_even_a_valid_outcome(self):
-        self.assertEqual(self.cycle({"select": "exit"}), 2)
-        self.assert_blocked("select", "status 3")
+        self.assertEqual(self.cycle({"find": "exit"}), 2)
+        self.assert_blocked("find", "status 3")
         self.assertEqual(self.notes(self.invocations()[0])["check_exit"], 0)
 
     def test_challenge_without_reader_assessment_is_not_accepted(self):
@@ -332,7 +343,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
     def test_blocked_stage_refuses_further_admission(self):
         from gazette.cycle import CycleError
 
-        self.assertEqual(self.cycle({"select": "missing"}), 2)
+        self.assertEqual(self.cycle({"find": "missing"}), 2)
         before = (self.newsroom / "record.json").read_bytes()
         for cycle_id in ("cycle-1", "different-cycle"):
             with self.subTest(cycle_id=cycle_id), self.assertRaises(CycleError):
@@ -347,10 +358,10 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertEqual(self.cycle({"edit": "hold"}), 0)
         record = self.record()
         # Each stage writes the invocation reference, then applies its outcome once.
-        self.assertEqual(record["revision"], start + 10 + 1)  # plus the preview association
+        self.assertEqual(record["revision"], start + 12 + 1)  # plus the preview association
         self.assertEqual(recover_invocation(self.newsroom, record), record)
         before = (self.newsroom / "record.json").read_bytes()
-        for index, stage in enumerate(FIVE[:3]):
+        for index, stage in enumerate(SIX[:4]):
             replayed = json.loads((self.invocations()[index] / "outcome.json").read_text())
             with self.subTest(stage=stage), self.assertRaises(EditorialValidationError):
                 apply_stage_outcome(self.newsroom, record, stage, replayed)
@@ -361,9 +372,9 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         from gazette.editorial import expected_inputs
         from gazette.records import replace_record
 
-        record = _open_invocation(self.newsroom, self.record(), "select")
-        prepare_stage(self.newsroom, record, "select")
-        assignment = f"assignments/{record['revision']:08d}-select.json"
+        record = _open_invocation(self.newsroom, self.record(), "find")
+        prepare_stage(self.newsroom, record, "find")
+        assignment = f"assignments/{record['revision']:08d}-find.json"
         outcome = self.root / "outcome.json"
 
         def check():
@@ -371,7 +382,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                                    "--outcome", str(outcome)], cwd=self.newsroom, capture_output=True,
                                   env=self.environment | {"PYTHONPATH": ".gazette-runtime"}).returncode
 
-        valid = {"schema_version": 1, "expected_inputs": expected_inputs(self.newsroom, record, "select"),
+        valid = {"schema_version": 1, "expected_inputs": expected_inputs(self.newsroom, record, "find"),
                  "evidence": ["baselines/baseline.json"]}
         cases = [("valid", json.dumps(valid), 0), ("invalid JSON", "{", 2),
                  ("duplicate key", '{"a": 1, "a": 2}', 2),
@@ -393,8 +404,8 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         from gazette.editorial import expected_inputs
 
         cases = [
-            ("evidence", "select", {"evidence": 1}),
-            ("blocked evidence", "select", {"blocked": {"reason": "cannot proceed",
+            ("evidence", "find", {"evidence": 1}),
+            ("blocked evidence", "find", {"blocked": {"reason": "cannot proceed",
                                                           "evidence_refs": 1}}),
             ("investigation findings", "investigate", {"findings": 1}),
             ("writing kind", "write", {"kind": "report"}),
@@ -408,7 +419,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                     self.setUp()
                 record = self.record()
                 with patch.dict(os.environ, self.env(), clear=True):
-                    for stage in FIVE:
+                    for stage in SIX:
                         if stage == target:
                             break
                         record = execute_stage(self.config(), record, stage)
@@ -451,7 +462,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertFalse((directory / "child.pid").exists())
         with self.assertRaisesRegex(CycleError, "blocked"):
             self.cycle()
-        self.assert_blocked("select", "abandoned invocation")
+        self.assert_blocked("find", "abandoned invocation")
 
     def test_coordinator_death_before_release_never_runs_the_harness(self):
         from gazette.cycle import recover_invocation
@@ -466,12 +477,12 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertTrue((directory / "release").exists())
         self.assertFalse((directory / "fake-agent.json").exists())
         recover_invocation(self.newsroom, self.record())
-        self.assert_blocked("select", "abandoned invocation")
+        self.assert_blocked("find", "abandoned invocation")
 
     def test_live_agent_outcome_is_not_applied_until_it_settles(self):
         from gazette.cycle import CycleError, recover_invocation
 
-        coordinator = self.coordinator({"select": "wait"})
+        coordinator = self.coordinator({"find": "wait"})
         self.wait_for(lambda: (self.gate / "outcome-written").exists(), "the agent's outcome")
         coordinator.kill()
         coordinator.communicate(timeout=10)
@@ -488,7 +499,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.wait_for(lambda: self.gone(agent), "the released agent to exit")
         revision = self.record()["revision"]
         recovered = recover_invocation(self.newsroom, self.record())
-        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", revision + 1))
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("found", revision + 1))
         self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
 
     def test_coordinator_death_after_exit_before_apply_is_recovered_once(self):
@@ -500,7 +511,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         record = self.record()
         self.assertEqual(record["stage"], "observed")
         recovered = recover_invocation(self.newsroom, record)
-        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", record["revision"] + 1))
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("found", record["revision"] + 1))
         self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
 
     def test_agentless_cycle_recovers_settled_valid_invocation_before_observing(self):
@@ -512,7 +523,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertEqual(self.cycle(config=config), 4)
         recovered = self.record()
         self.assertEqual((recovered["stage"], recovered["revision"]),
-                         ("investigating", pending["revision"] + 1))
+                         ("found", pending["revision"] + 1))
         self.assertEqual(len(self.invocations()), 1)
 
     def test_agentless_cycle_blocks_abandoned_invocation_once(self):
@@ -525,7 +536,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         config = replace(self.config(), agents=None)
         with self.assertRaisesRegex(CycleError, "blocked"):
             self.cycle(config=config)
-        blocked = self.assert_blocked("select", "abandoned invocation")
+        blocked = self.assert_blocked("find", "abandoned invocation")
         self.assertEqual(blocked["revision"], pending["revision"] + 1)
         before = (self.newsroom / "record.json").read_bytes()
         with self.assertRaisesRegex(CycleError, "blocked"):
@@ -536,7 +547,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
     def test_agentless_cycle_refuses_live_invocation_until_it_settles(self):
         from gazette.cycle import CycleError
 
-        coordinator = self.coordinator({"select": "wait"})
+        coordinator = self.coordinator({"find": "wait"})
         self.wait_for(lambda: (self.gate / "outcome-written").exists(), "the agent's outcome")
         coordinator.kill()
         coordinator.communicate(timeout=10)
@@ -552,10 +563,10 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             (self.gate / "release").write_text("go")
         self.wait_for(lambda: self.gone(agent), "the released agent to exit")
         self.assertEqual(self.cycle(config=config), 4)
-        self.assertEqual(self.record()["stage"], "investigating")
+        self.assertEqual(self.record()["stage"], "found")
 
     def test_sigterm_terminates_the_agent_process_group(self):
-        coordinator = self.coordinator({"select": "group"})
+        coordinator = self.coordinator({"find": "group"})
         self.wait_for(lambda: (self.gate / "straggler.pid").exists(), "the agent's child process")
         agent = int((self.gate / "outcome-written").read_text())
         straggler = int((self.gate / "straggler.pid").read_text())
@@ -565,7 +576,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.wait_for(lambda: self.gone(agent) and self.gone(straggler), "the agent group to terminate")
         directory = self.invocations()[0]
         self.assertEqual(json.loads((directory / "exit.json").read_text())["interrupted_by"], signal.SIGTERM)
-        self.assert_blocked("select", "agent exited")
+        self.assert_blocked("find", "agent exited")
 
     def test_leader_exit_waits_for_group_and_terminates_stragglers(self):
         from gazette.agents import launch
@@ -604,7 +615,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         with patch.dict(os.environ, self.env(), clear=True), \
                 patch("gazette.agents._settle_group", return_value=(True, False)):
             with self.assertRaisesRegex(CycleError, "still running after termination attempts"):
-                execute_stage(self.config(), self.record(), "select")
+                execute_stage(self.config(), self.record(), "find")
         pending = self.record()
         invocation = pending_invocation(pending)
         self.assertIsNotNone(invocation)
@@ -620,7 +631,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
         with patch("gazette.agents._group_present", return_value=False):
             recovered = recover_invocation(self.newsroom, pending)
-        self.assertEqual(recovered["stage"], "investigating")
+        self.assertEqual(recovered["stage"], "found")
         self.assertIsNone(pending_invocation(recovered))
 
     def test_liveness_uses_the_start_token_not_the_pid_alone(self):
@@ -651,18 +662,19 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             "claude", "--print", "--dangerously-skip-permissions", "--model", "claude-m[1m]", "--effort", "low",
             "--output-format", "stream-json", "--verbose"])
 
-    def test_five_stage_types_resolve_to_exact_recorded_launch_settings(self):
-        stages = {"commission": "advanced", "investigate": "general", "write": "long_running",
+    def test_six_stage_types_resolve_to_exact_recorded_launch_settings(self):
+        stages = {"find": "advanced", "commission": "general", "investigate": "general", "write": "long_running",
                   "challenge": "focused", "edit": "mechanical"}
         with patch("gazette.cycle._deliver_settled_approval", return_value=0):
             self.assertEqual(self.cycle(config=self.config(stages=stages, effort="medium")), 0)
         catalog_sha = _sha(self.catalog)
-        expected = {"select": ("commission", "advanced", "codex", "fixture-astra", "medium", "agents-default"),
+        expected = {"find": ("find", "advanced", "codex", "fixture-astra", "medium", "agents-default"),
+                    "commission": ("commission", "general", "codex", "fixture-sol", "medium", "agents-default"),
                     "investigate": ("investigate", "general", "codex", "fixture-sol", "medium", "agents-default"),
                     "write": ("write", "long_running", "claude", "claude-fixture[1m]", "high", "catalog"),
                     "challenge": ("challenge", "focused", "codex", "fixture-terra", "medium", "agents-default"),
                     "edit": ("edit", "mechanical", "codex", "fixture-luna", "medium", "agents-default")}
-        self.assertEqual(self.stages(), FIVE)
+        self.assertEqual(self.stages(), SIX)
         for directory in self.invocations():
             launch = self.launch(directory)
             stage = launch["stage"]
@@ -684,7 +696,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                     self.assertIn(f'model_reasoning_effort="{effort}"', launch["argv"])
                 self.assertEqual(self.notes(directory)["argv"][1:], launch["argv"][1:])
                 self.assertEqual(launch["assignment"]["ref"], f"assignments/{directory.name[:8]}-{stage}.json")
-                self.assertEqual(launch["editorial_contract"], 5)
+                self.assertEqual(launch["editorial_contract"], 6)
         self.assertEqual((self.newsroom / f"catalogs/{catalog_sha}.toml").read_bytes(), self.catalog.read_bytes())
 
     def test_catalog_change_takes_effect_on_the_next_command_not_mid_command(self):
@@ -708,7 +720,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             return "baselines/next.json", {"usable": True}
 
         with patch("gazette.observe.capture_baseline", side_effect=fresh_baseline):
-            self.assertEqual(self.cycle({"select": "hold"}, config=self.config(stages=dict(STAGES, commission="general")),
+            self.assertEqual(self.cycle({"find": "hold"}, config=self.config(stages=dict(STAGES, find="general")),
                                         cycle_id="cycle-2"), 0)
         new = [path for path in self.invocations() if path.name not in before]
         self.assertEqual(len(new), 1)
@@ -728,9 +740,9 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.catalog.unlink()
         with self.assertRaisesRegex(RoutingError, "cannot be read"):
             self.cycle()
-        # The saved select outcome was applied; no new invocation was opened.
+        # The saved find outcome was applied; no new invocation was opened.
         recovered = self.record()
-        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", pending["revision"] + 1))
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("found", pending["revision"] + 1))
         self.assertEqual(len(self.invocations()), 1)
         self.assertIsNone(recovered.get("blocker"))
 
@@ -743,7 +755,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         from gazette.cycle import CycleError
         with self.assertRaisesRegex(CycleError, "blocked"):
             self.cycle()
-        self.assert_blocked("select", "launch provenance")
+        self.assert_blocked("find", "launch provenance")
         self.assertEqual(len(self.invocations()), 1)
 
     def test_tampered_launch_facts_block_recovery(self):
@@ -756,11 +768,11 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         launch["model"] = "fixture-substitute"
         (directory / "launch.json").write_text(json.dumps(launch))
         recover_invocation(self.newsroom, self.record())
-        self.assert_blocked("select", "does not match its catalog snapshot")
+        self.assert_blocked("find", "does not match its catalog snapshot")
 
     def test_provider_rejection_blocks_without_fallback(self):
-        self.assertEqual(self.cycle({"select": "reject-model"}), 2)
-        self.assert_blocked("select", "status 1")
+        self.assertEqual(self.cycle({"find": "reject-model"}), 2)
+        self.assert_blocked("find", "status 1")
         self.assertEqual(len(self.invocations()), 1)
         self.assertIn("fixture-astra", (self.invocations()[0] / "stderr.log").read_text())
 
@@ -786,9 +798,9 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         from gazette.cycle import execute_stage
 
         with patch.dict(os.environ, self.env(), clear=True):
-            record = execute_stage(self.config(stages=dict(STAGES, commission="long_running")), self.record(),
-                                   "select")
-        self.assertEqual(record["stage"], "investigating")
+            record = execute_stage(self.config(stages=dict(STAGES, find="long_running")), self.record(),
+                                   "find")
+        self.assertEqual(record["stage"], "found")
         directory = self.invocations()[0]
         launch = self.launch(directory)
         self.assertEqual(launch["argv"][0], str(self.bin / "claude"))
@@ -806,8 +818,8 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         if shutil.which("claude", path=path):
             self.skipTest("a real claude is installed beside the Python interpreter")
         with patch.dict(os.environ, self.env(PATH=path), clear=True):
-            execute_stage(self.config(stages=dict(STAGES, commission="long_running")), self.record(), "select")
-        self.assert_blocked("select", "launch failure")
+            execute_stage(self.config(stages=dict(STAGES, find="long_running")), self.record(), "find")
+        self.assert_blocked("find", "launch failure")
         self.assertFalse((self.invocations()[0] / "fake-agent.json").exists())
 
 
@@ -836,7 +848,7 @@ class ContinuationRoutingTests(AgentNewsroom, unittest.TestCase):
 
     def setUp(self):
         super().setUp()
-        self.assertEqual(self.cycle({"select": "hold"}), 0)
+        self.assertEqual(self.cycle({"find": "hold"}), 0)
         self.destination = self.root / "continued"
 
     def launches(self) -> list[dict]:
@@ -858,7 +870,7 @@ class ContinuationRoutingTests(AgentNewsroom, unittest.TestCase):
 
         with patch("gazette.__main__.continue_newsroom", side_effect=import_then_change_catalog), \
                 patch("gazette.routing.load_snapshot", side_effect=real_load) as load:
-            self.assertEqual(self.continued({"select": "hold"}), 0)
+            self.assertEqual(self.continued({"find": "hold"}), 0)
         self.assertEqual(load.call_count, 1)
         launch = self.launches()[0]
         self.assertEqual((launch["model"], launch["catalog"]["sha256"]), ("fixture-astra", original))
@@ -885,7 +897,7 @@ class ContinuationRoutingTests(AgentNewsroom, unittest.TestCase):
                 self.continued({})
         self.assertEqual(load.call_count, 1)
         recovered = read_record(self.destination)
-        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", pending["revision"] + 1))
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("found", pending["revision"] + 1))
         self.assertIsNone(recovered.get("blocker"))
         self.assertEqual(len(self.launches()), 1)
 
@@ -928,14 +940,14 @@ class LaunchProvenanceTests(AgentNewsroom, unittest.TestCase):
                     path = self.newsroom / saved["assignment"]["ref"]
                     path.write_bytes(path.read_bytes() + b" ")
                 recover_invocation(self.newsroom, self.record())
-                self.assert_blocked("select", "launch provenance")
+                self.assert_blocked("find", "launch provenance")
                 self.assertEqual(len(self.invocations()), 1)
         shutil.rmtree(self.newsroom)
         shutil.copytree(backup, self.newsroom, symlinks=True)
         pending = self.record()
         self.catalog.unlink()
         recovered = recover_invocation(self.newsroom, pending)
-        self.assertEqual((recovered["stage"], recovered["revision"]), ("investigating", pending["revision"] + 1))
+        self.assertEqual((recovered["stage"], recovered["revision"]), ("found", pending["revision"] + 1))
         self.assertEqual(recover_invocation(self.newsroom, recovered), recovered)
 
 
@@ -980,7 +992,7 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
 
         self.legacy(3, "challenging", article_ref="stories/old/articles/draft.json")
         before = _fingerprint(self.newsroom)
-        with self.assertRaisesRegex(PublicationError, "contract-5"):
+        with self.assertRaisesRegex(PublicationError, "contract-6"):
             prepare_preview(self.config())
         self.assertEqual(_fingerprint(self.newsroom), before)
 

@@ -7,10 +7,10 @@ from pathlib import Path
 
 from gazette.editorial import EditorialValidationError, save_reader_assessment
 from gazette.records import create_newsroom
-from tests.support.editorial import ContractFourNewsroom
+from tests.support.editorial import ContractNewsroom
 
 
-class CompleteStoryContracts(ContractFourNewsroom, unittest.TestCase):
+class CompleteStoryContracts(ContractNewsroom, unittest.TestCase):
     def test_metadata_and_first_reader_assessment_are_exact_and_immutable(self):
         self.to_writing()
         writing = self.writing()
@@ -37,8 +37,7 @@ class CompleteStoryContracts(ContractFourNewsroom, unittest.TestCase):
         self.assertEqual((self.newsroom / ref).read_bytes(), original)
         dossier = json.loads((self.newsroom / edited["dossier_ref"]).read_text())
         self.assertEqual(dossier["challenge"]["reader_assessment"]["ref"], ref)
-        brief = json.loads((self.newsroom / edited["brief_ref"]).read_text())
-        self.assertEqual(brief["coverage_context"], dossier["commission"]["coverage_context"])
+        self.assertEqual(dossier["beat_ref"], edited["beat_refs"]["weforge"])
 
     def test_challenge_rejects_incomplete_reader_assessment_written_outside_helper(self):
         self.to_challenge()
