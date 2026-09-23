@@ -87,7 +87,12 @@ class CoverageIndexTests(unittest.TestCase):
             intent["files"] = {public_path: "1" * 64}
         elif mismatch == "retained_article_sha256":
             intent["article"] = {"ref": article_ref, "sha256": "2" * 64}
-        (publication / "intent.json").write_bytes(_json_bytes(intent))
+        elif mismatch == "action_id":
+            intent["action_id"] = "action-other"
+        elif mismatch == "dossier_sha256":
+            intent["dossier"] = {"ref": dossier_ref, "sha256": "3" * 64}
+        intent_bytes = _json_bytes(intent)
+        (publication / "intent.json").write_bytes(intent_bytes)
 
         receipt = {
             "action_id": action_id,
@@ -100,6 +105,10 @@ class CoverageIndexTests(unittest.TestCase):
         }
         if verified_at is not None:
             receipt["verified_at"] = verified_at
+            receipt["intent"] = {
+                "ref": f"publications/{action_id}/intent.json",
+                "sha256": hashlib.sha256(intent_bytes).hexdigest(),
+            }
         receipt_ref = f"publications/{action_id}/receipt.json"
         (publication / "receipt.json").write_bytes(_json_bytes(receipt))
         return receipt_ref
@@ -128,6 +137,7 @@ class CoverageIndexTests(unittest.TestCase):
     def test_each_intent_mismatch_excludes_the_delivery_but_keeps_its_predecessor(self):
         for mismatch in (
             "release_id", "manifest_sha256", "article_sha256", "retained_article_sha256",
+            "action_id", "dossier_sha256",
         ):
             with self.subTest(mismatch=mismatch), tempfile.TemporaryDirectory() as temporary:
                 self.newsroom = Path(temporary)
@@ -140,6 +150,19 @@ class CoverageIndexTests(unittest.TestCase):
                 index = build_coverage_index(self.newsroom, {"delivery_ref": bad})
 
                 self.assertEqual([entry["story_id"] for entry in index["entries"]], ["first"])
+
+    def test_recorded_intent_digest_excludes_a_substituted_descriptor(self):
+        first = self.publication("first", establishes=["A verified fact."])
+        second = self.publication("second", predecessor=first, establishes=["A second fact."])
+        first_intent = json.loads((self.newsroom / first).with_name("intent.json").read_bytes())
+        second_intent_path = (self.newsroom / second).with_name("intent.json")
+        second_intent = json.loads(second_intent_path.read_bytes())
+        second_intent["dossier"] = first_intent["dossier"]
+        second_intent_path.write_bytes(_json_bytes(second_intent))
+
+        index = build_coverage_index(self.newsroom, {"delivery_ref": second})
+
+        self.assertEqual([entry["story_id"] for entry in index["entries"]], ["first"])
 
     def test_uses_receipt_html_digest_and_intent_retained_article_digest(self):
         receipt = self.publication("old", establishes=["Earlier explanation."])

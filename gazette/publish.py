@@ -717,8 +717,24 @@ def _readback(config, prepared: dict, target: dict) -> dict:
 def _finish_receipt(config, prepared: dict, record: dict, target: dict, intent_ref: str) -> dict:
     receipt = _readback(config, prepared, target)
     receipt_ref = f"publications/{prepared['action_id']}/receipt.json"
+    newsroom = Path(config.newsroom)
+    intent_path = newsroom.joinpath(*_relative(intent_ref, "publication intent").parts)
+    receipt["intent"] = {"ref": intent_ref, "sha256": _sha256(intent_path.read_bytes())}
+    receipt_path = newsroom.joinpath(*_relative(receipt_ref, "publication receipt").parts)
+    if receipt_path.is_file() and not receipt_path.is_symlink():
+        try:
+            existing = json.loads(receipt_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            existing = None
+        if isinstance(existing, dict) and isinstance(existing.get("verified_at"), str):
+            prior_readback = dict(existing)
+            fresh_readback = dict(receipt)
+            prior_readback.pop("verified_at")
+            fresh_readback.pop("verified_at")
+            if prior_readback == fresh_readback:
+                receipt["verified_at"] = existing["verified_at"]
     write_immutable_json(config.newsroom, receipt_ref, receipt)
-    _update_publication(Path(config.newsroom), record, action_id=prepared["action_id"], status="delivered",
+    _update_publication(newsroom, record, action_id=prepared["action_id"], status="delivered",
                         intent_ref=intent_ref, receipt_ref=receipt_ref)
     return prepared | {"status": "delivered", "intent_ref": intent_ref, "receipt_ref": receipt_ref}
 

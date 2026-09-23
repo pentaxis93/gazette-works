@@ -515,6 +515,43 @@ raise SystemExit(result.returncode)
                 (result["release_path"] / "stories" / "story" / "index.html").read_bytes()).hexdigest())
             self.assertEqual(self._activate_count(), 1)
 
+    def test_receipt_retry_reuses_timestamp_after_record_update_interruption(self):
+        from gazette.publish import _finish_receipt
+        from gazette.records import create_newsroom
+
+        create_newsroom(self.newsroom)
+        intent_ref = "publications/action-retry/intent.json"
+        intent_path = self.newsroom / intent_ref
+        intent_path.parent.mkdir(parents=True)
+        intent_path.write_text('{"action_id":"action-retry"}\n', encoding="utf-8")
+        common = {
+            "schema_version": 1, "action_id": "action-retry", "release_id": "release-retry",
+            "manifest_sha256": "manifest", "target": {"current": "release-retry"},
+            "public": {"article_sha256": "article", "manifest_sha256": "manifest"},
+        }
+        readbacks = [
+            common | {"verified_at": "2026-09-23T10:00:00+00:00"},
+            common | {"verified_at": "2026-09-23T10:01:00+00:00"},
+        ]
+        with patch("gazette.publish._readback", side_effect=readbacks), patch(
+            "gazette.publish._update_publication", side_effect=[RuntimeError("interrupted"), {}],
+        ):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                _finish_receipt(
+                    self._config("https://gazette.example.invalid"),
+                    {"action_id": "action-retry"}, {}, common["target"], intent_ref,
+                )
+            result = _finish_receipt(
+                self._config("https://gazette.example.invalid"),
+                {"action_id": "action-retry"}, {}, common["target"], intent_ref,
+            )
+
+        receipt = json.loads((self.newsroom / result["receipt_ref"]).read_bytes())
+        self.assertEqual(receipt["verified_at"], "2026-09-23T10:00:00+00:00")
+        self.assertEqual(receipt["intent"], {
+            "ref": intent_ref, "sha256": hashlib.sha256(intent_path.read_bytes()).hexdigest(),
+        })
+
     def test_repeat_delivered_release_does_not_rerender_after_styles_change(self):
         from gazette.publish import publish_selected
         with LocalHTTPS(self.target, self.root) as server:

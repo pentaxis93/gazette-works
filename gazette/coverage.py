@@ -27,38 +27,50 @@ def _read_json(newsroom: Path, reference: object) -> tuple[dict, bytes] | None:
     return (value, payload) if isinstance(value, dict) else None
 
 
-def _intent_for(newsroom: Path, receipt_ref: str) -> tuple[dict, str] | None:
+def _intent_for(newsroom: Path, receipt_ref: str) -> tuple[dict, str, bytes] | None:
     receipt_path = PurePosixPath(receipt_ref)
     intent_ref = (receipt_path.parent / "intent.json").as_posix()
     loaded = _read_json(newsroom, intent_ref)
     if loaded is None:
         return None
-    return loaded[0], intent_ref
+    return loaded[0], intent_ref, loaded[1]
 
 
-def _verified_entry(newsroom: Path, delivery: dict, intent: dict) -> dict | None:
+def _verified_entry(
+    newsroom: Path,
+    delivery: dict,
+    intent: dict,
+    intent_ref: str,
+    intent_bytes: bytes,
+) -> dict | None:
     receipt = delivery["receipt"]
     article = intent.get("article")
     dossier = intent.get("dossier")
     public = receipt.get("public")
     files = intent.get("files")
     article_path = intent.get("article_path")
-    if not all((
-        delivery["release_id"] == intent.get("release_id"),
-        receipt.get("manifest_sha256") == intent.get("manifest_sha256"),
-        isinstance(public, dict),
-        isinstance(files, dict),
-        isinstance(article_path, str),
-        public.get("article_sha256") == files.get(article_path),
-        isinstance(article, dict),
-        isinstance(dossier, dict),
-    )):
+    receipt_ref = delivery["receipt_ref"]
+    action_id = PurePosixPath(receipt_ref).parts[1]
+    if (delivery["release_id"] != intent.get("release_id")
+            or receipt.get("manifest_sha256") != intent.get("manifest_sha256")
+            or intent.get("action_id") != action_id
+            or not isinstance(public, dict)
+            or not isinstance(files, dict)
+            or not isinstance(article_path, str)
+            or public.get("article_sha256") != files.get(article_path)
+            or not isinstance(article, dict)
+            or not isinstance(dossier, dict)):
+        return None
+    recorded_intent = receipt.get("intent")
+    if recorded_intent is not None and recorded_intent != {
+        "ref": intent_ref, "sha256": sha256_bytes(intent_bytes),
+    }:
         return None
     loaded_article = _read_json(newsroom, article.get("ref"))
     if loaded_article is None or sha256_bytes(loaded_article[1]) != article.get("sha256"):
         return None
     loaded_dossier = _read_json(newsroom, dossier.get("ref"))
-    if loaded_dossier is None:
+    if loaded_dossier is None or sha256_bytes(loaded_dossier[1]) != dossier.get("sha256"):
         return None
     article_document = loaded_article[0]
     dossier_document = loaded_dossier[0]
@@ -68,7 +80,6 @@ def _verified_entry(newsroom: Path, delivery: dict, intent: dict) -> dict | None
         return None
     story = dossier_document.get("story")
     beat = story.get("beat") if isinstance(story, dict) else None
-    receipt_ref = delivery["receipt_ref"]
     receipt_bytes = (newsroom / receipt_ref).read_bytes()
     return {
         "story_id": article_ref.parts[1],
@@ -103,8 +114,8 @@ def build_coverage_index(newsroom: Path, record: dict) -> dict:
         found = _intent_for(newsroom, receipt_ref)
         if found is None:
             break
-        intent, _intent_ref = found
-        entry = _verified_entry(newsroom, delivery, intent)
+        intent, intent_ref, intent_bytes = found
+        entry = _verified_entry(newsroom, delivery, intent, intent_ref, intent_bytes)
         if entry is not None:
             entries.append(entry)
         predecessor = intent.get("predecessor_receipt_ref")
