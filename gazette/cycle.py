@@ -276,8 +276,8 @@ def prepare_stage(newsroom: Path, record: dict, stage: str, *, public_base_url: 
 
 def _selection_context_ref(config, newsroom: Path, cycle_id: str, baseline_ref: str) -> str | None:
     """Retain the observation and coverage basis for this fresh selection."""
-    from .observe import selection_context
-    context = selection_context(newsroom, baseline_ref)
+    from .observe import change_context
+    context = change_context(newsroom, baseline_ref)
     return write_immutable_json(newsroom, f"contexts/{cycle_id}.json", context)
 
 

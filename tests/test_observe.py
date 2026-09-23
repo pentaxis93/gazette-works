@@ -291,7 +291,7 @@ publish_operation = "{self.root / 'publish'}"
 
     def test_fresh_baselines_retain_contradictions_and_invalid_source_gaps_in_context(self):
         from gazette.config import load_config
-        from gazette.observe import capture_baseline, selection_context
+        from gazette.observe import capture_baseline, change_context
         from gazette.records import create_newsroom
 
         create_newsroom(self.newsroom)
@@ -316,7 +316,7 @@ publish_operation = "{self.root / 'publish'}"
             first_ref, first = capture_baseline(config, self.newsroom)
             first_bytes = (self.newsroom / first_ref).read_bytes()
             second_ref, second = capture_baseline(config, self.newsroom)
-            context = selection_context(self.newsroom, second_ref)
+            context = change_context(self.newsroom, second_ref)
         self.assertNotEqual(first_ref, second_ref)
         self.assertEqual(context["previous"]["ref"], first_ref)
         self.assertEqual((self.newsroom / first_ref).read_bytes(), first_bytes)
@@ -335,7 +335,7 @@ publish_operation = "{self.root / 'publish'}"
 
     def test_fresh_baselines_compare_each_independently_complete_channel(self):
         from gazette.config import load_config
-        from gazette.observe import capture_baseline, selection_context
+        from gazette.observe import capture_baseline, change_context
         from gazette.records import create_newsroom
 
         original_newsroom = self.newsroom
@@ -355,7 +355,7 @@ publish_operation = "{self.root / 'publish'}"
                         config = load_config(self.config(seed.url))
                         first_ref, _first = capture_baseline(config, self.newsroom)
                         second_ref, _second = capture_baseline(config, self.newsroom)
-                        context = selection_context(self.newsroom, second_ref)
+                        context = change_context(self.newsroom, second_ref)
                     self.assertEqual(context["previous"]["ref"], first_ref)
                     activity = context["changes"][0]["public_activity"]
                     self.assertEqual(activity[usable]["comparison"], "unchanged")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from html import escape
 from html.parser import HTMLParser
 import io
@@ -706,6 +707,7 @@ def _readback(config, prepared: dict, target: dict) -> dict:
     return {
         "schema_version": 1, "action_id": prepared["action_id"], "release_id": prepared["release_id"],
         "manifest_sha256": prepared["manifest_sha256"], "target": target,
+        "verified_at": datetime.now(timezone.utc).isoformat(),
         "public": {"article_url": article_url, "article_sha256": _sha256(article_bytes),
                    "manifest_url": manifest_url, "manifest_sha256": _sha256(manifest_bytes),
                    "source_urls": parser.urls},

@@ -261,13 +261,13 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
     return relative, manifest
 
 
-def selection_context(newsroom: Path, current_ref: str) -> dict:
-    """Supply comparable observations and verified delivery history, not news judgment.
+def change_context(newsroom: Path, current_ref: str) -> dict:
+    """Supply comparable observations, not news judgment.
 
     Earlier successful observations may still contain gaps. Matching a seed does
     not make missing activity endpoints comparable or establish general inactivity.
     """
-    from .records import read_record, sha256_bytes
+    from .records import sha256_bytes
 
     def load(ref):
         return json.loads((newsroom / ref).read_text(encoding="utf-8"))
@@ -321,33 +321,11 @@ def selection_context(newsroom: Path, current_ref: str) -> dict:
                     [x["sha256"] for x in b["responses"]] else "changed")
         item["public_activity"] = activity
         changes.append(item)
-    # Delivery receipts, rather than drafts or observed repositories, establish
-    # which explanations have actually reached readers.
-    published = []
-    for path in sorted((newsroom / "publications").glob("*/receipt.json")):
-        receipt_ref = path.relative_to(newsroom).as_posix()
-        receipt = load(receipt_ref)
-        intent_ref = path.with_name("intent.json").relative_to(newsroom).as_posix()
-        if not (newsroom / intent_ref).is_file():
-            continue
-        intent = load(intent_ref)
-        article = intent.get("article", {})
-        if (receipt.get("release_id") != intent.get("release_id") or
-                receipt.get("manifest_sha256") != intent.get("manifest_sha256") or
-                receipt.get("public", {}).get("article_sha256") !=
-                intent.get("files", {}).get(intent.get("article_path"))):
-            continue
-        if descriptor(article["ref"])["sha256"] != article["sha256"]:
-            raise ObservationError("delivered article no longer matches retained receipt")
-        published.append({"article": article, "receipt": descriptor(receipt_ref),
-                          "intent": descriptor(intent_ref)})
-    record = read_record(newsroom)
     return {"schema_version": 1, "mode": "comparison" if previous else "initial_survey",
             "current": descriptor(current_ref),
             "previous": descriptor(previous_ref) if previous_ref else None,
-            "changes": changes, "published_coverage": published,
-            "coverage_brief": descriptor(record["brief_ref"]) if record.get("brief_ref") else None,
+            "changes": changes,
             "gaps": {"previous": previous.get("coverage_gaps", []) if previous else
                      ["No comparable earlier usable observation; earlier territory is unknown."],
                      "current": current.get("coverage_gaps", [])},
-            "limits": "Observation differences are not event dates. Stable refs or listings do not establish absence of other activity. Read published articles separately to judge unexplained context."}
+            "limits": "Observation differences are not event dates. Stable refs or listings do not establish absence of other activity."}

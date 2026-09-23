@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from gazette.coverage import build_coverage_index, delivered_story_ids, write_coverage_index
+from gazette.records import create_newsroom
+
+
+def _json_bytes(value: object) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+class CoverageIndexTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.newsroom = Path(self.temp.name)
+        create_newsroom(self.newsroom)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def publication(
+        self,
+        story_id: str,
+        *,
+        predecessor: str | None = None,
+        establishes: list[str] | None = None,
+        verified_at: str | None = "2026-09-23T10:00:00+00:00",
+        mismatch: str | None = None,
+    ) -> str:
+        action_id = f"action-{story_id}"
+        release_id = f"release-{story_id}"
+        article_ref = f"stories/{story_id}/articles/1.json"
+        dossier_ref = f"stories/{story_id}/revisions/1.json"
+        article = {
+            "title": f"Title {story_id}",
+            "standfirst": f"Standfirst {story_id}",
+        }
+        if establishes is not None:
+            article.update({"kind": "news", "establishes": establishes})
+        article_path = self.newsroom / article_ref
+        article_path.parent.mkdir(parents=True, exist_ok=True)
+        article_path.write_bytes(_json_bytes(article))
+        dossier_path = self.newsroom / dossier_ref
+        dossier_path.parent.mkdir(parents=True, exist_ok=True)
+        dossier_path.write_bytes(_json_bytes({
+            "cycle_id": f"cycle-{story_id}", "story": {"beat": "weforge"},
+        }))
+
+        public_path = f"stories/{story_id}/index.html"
+        html = f"<h1>{story_id}</h1>".encode()
+        files = {public_path: hashlib.sha256(html).hexdigest()}
+        manifest = {"release_id": release_id, "article": public_path, "files": files}
+        manifest_bytes = _json_bytes(manifest)
+        publication = self.newsroom / "publications" / action_id
+        release = publication / "release"
+        (release / public_path).parent.mkdir(parents=True, exist_ok=True)
+        (release / public_path).write_bytes(html)
+        (release / "release.json").write_bytes(manifest_bytes)
+
+        manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
+        intent = {
+            "action_id": action_id,
+            "release_id": release_id,
+            "article": {
+                "ref": article_ref,
+                "sha256": hashlib.sha256(article_path.read_bytes()).hexdigest(),
+            },
+            "dossier": {
+                "ref": dossier_ref,
+                "sha256": hashlib.sha256(dossier_path.read_bytes()).hexdigest(),
+            },
+            "article_path": public_path,
+            "files": files,
+            "manifest_sha256": manifest_digest,
+            "predecessor_receipt_ref": predecessor,
+        }
+        if mismatch == "release_id":
+            intent["release_id"] = "release-other"
+        elif mismatch == "manifest_sha256":
+            intent["manifest_sha256"] = "0" * 64
+        elif mismatch == "article_sha256":
+            intent["files"] = {public_path: "1" * 64}
+        elif mismatch == "retained_article_sha256":
+            intent["article"] = {"ref": article_ref, "sha256": "2" * 64}
+        (publication / "intent.json").write_bytes(_json_bytes(intent))
+
+        receipt = {
+            "action_id": action_id,
+            "release_id": release_id,
+            "manifest_sha256": manifest_digest,
+            "public": {
+                "manifest_sha256": manifest_digest,
+                "article_sha256": files[public_path],
+            },
+        }
+        if verified_at is not None:
+            receipt["verified_at"] = verified_at
+        receipt_ref = f"publications/{action_id}/receipt.json"
+        (publication / "receipt.json").write_bytes(_json_bytes(receipt))
+        return receipt_ref
+
+    def test_builds_verified_chain_in_delivery_order_with_legacy_defaults(self):
+        first = self.publication("first", establishes=None, verified_at=None)
+        second = self.publication("second", predecessor=first, establishes=["The second fact."])
+        bad = self.publication(
+            "held", predecessor=second, establishes=["This must not reach readers."],
+            mismatch="manifest_sha256",
+        )
+
+        index = build_coverage_index(self.newsroom, {"delivery_ref": bad})
+
+        self.assertEqual([entry["sequence"] for entry in index["entries"]], [1, 2])
+        self.assertEqual([entry["story_id"] for entry in index["entries"]], ["first", "second"])
+        self.assertEqual(index["entries"][0]["verified_at"], None)
+        self.assertEqual(index["entries"][0]["establishes"], [])
+        self.assertEqual(index["entries"][0]["kind"], None)
+        second_entry = index["entries"][1]
+        self.assertEqual(second_entry["establishes"], ["The second fact."])
+        self.assertEqual(second_entry["beat"], "weforge")
+        self.assertEqual(second_entry["cycle_id"], "cycle-second")
+        self.assertEqual(second_entry["title"], "Title second")
+
+    def test_each_intent_mismatch_excludes_the_delivery_but_keeps_its_predecessor(self):
+        for mismatch in (
+            "release_id", "manifest_sha256", "article_sha256", "retained_article_sha256",
+        ):
+            with self.subTest(mismatch=mismatch), tempfile.TemporaryDirectory() as temporary:
+                self.newsroom = Path(temporary)
+                create_newsroom(self.newsroom)
+                first = self.publication("first", establishes=["A verified fact."])
+                bad = self.publication(
+                    "held", predecessor=first, establishes=["An unverified claim."], mismatch=mismatch,
+                )
+
+                index = build_coverage_index(self.newsroom, {"delivery_ref": bad})
+
+                self.assertEqual([entry["story_id"] for entry in index["entries"]], ["first"])
+
+    def test_uses_receipt_html_digest_and_intent_retained_article_digest(self):
+        receipt = self.publication("old", establishes=["Earlier explanation."])
+
+        index = build_coverage_index(self.newsroom, {"delivery_ref": receipt})
+
+        article = index["entries"][0]["article"]
+        self.assertEqual(
+            article["sha256"],
+            hashlib.sha256((self.newsroom / article["ref"]).read_bytes()).hexdigest(),
+        )
+
+    def test_write_is_content_addressed_idempotent_and_story_ids_are_exposed(self):
+        first = self.publication("first", establishes=["The first fact."])
+        second = self.publication("second", predecessor=first, establishes=["The second fact."])
+        record = {"delivery_ref": second}
+
+        first_ref = write_coverage_index(self.newsroom, record)
+        second_ref = write_coverage_index(self.newsroom, record)
+
+        self.assertEqual(first_ref, second_ref)
+        payload = (self.newsroom / first_ref).read_bytes()
+        self.assertEqual(hashlib.sha256(payload).hexdigest(), Path(first_ref).stem)
+        self.assertEqual(delivered_story_ids(json.loads(payload)), {"first", "second"})
+
+
+if __name__ == "__main__":
+    unittest.main()

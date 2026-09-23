@@ -77,43 +77,25 @@ class ObservationContextTests(unittest.TestCase):
         return ref
 
     def test_initial_survey_does_not_invent_empty_prior_territory(self):
-        from gazette.observe import selection_context
+        from gazette.observe import change_context
         current = self.baseline("current", "2026-09-20")
-        result = selection_context(self.root, current)
+        result = change_context(self.root, current)
         self.assertIsNone(result["previous"])
         self.assertEqual(result["mode"], "initial_survey")
         self.assertEqual(result["changes"][0]["membership"], "initially_observed")
-        self.assertEqual(result["published_coverage"], [])
+        self.assertEqual(set(result), {
+            "schema_version", "mode", "current", "previous", "changes", "gaps", "limits",
+        })
 
     def test_preceding_usable_same_source_with_gaps_and_non_git_activity(self):
-        from gazette.observe import selection_context
+        from gazette.observe import change_context
         old = self.baseline("old", "2026-09-17", activity={"issues": {"complete": True, "responses": [{"sha256": "old"}]}})
         self.baseline("failed", "2026-09-18", usable=False)
         self.baseline("different-source", "2026-09-19", seed="https://elsewhere.test")
         current = self.baseline("current", "2026-09-20", activity={"issues": {"complete": True, "responses": [{"sha256": "new"}]}})
-        result = selection_context(self.root, current)
+        result = change_context(self.root, current)
         self.assertEqual(result["previous"]["ref"], old)
         change = result["changes"][0]
         self.assertEqual(change["heads"]["comparison"], "unchanged")
         self.assertEqual(change["public_activity"]["issues"]["comparison"], "changed")
         self.assertEqual(change["public_activity"]["patches"]["comparison"], "unavailable")
-
-    def test_delivered_coverage_uses_receipt_html_digest_and_intent_article_digest(self):
-        from gazette.observe import selection_context
-        current = self.baseline("current", "2026-09-20")
-        article_ref = "stories/old/articles/article.json"
-        path = self.root / article_ref
-        path.parent.mkdir(parents=True)
-        path.write_text('{"title":"Earlier explanation"}')
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        publication = self.root / "publications/action-old"
-        publication.mkdir()
-        (publication / "intent.json").write_text(json.dumps({
-            "article": {"ref": article_ref, "sha256": digest}, "release_id": "release-old",
-            "manifest_sha256": "manifest", "article_path": "stories/old/index.html",
-            "files": {"stories/old/index.html": "html-digest"}}))
-        (publication / "receipt.json").write_text(json.dumps({
-            "release_id": "release-old", "manifest_sha256": "manifest",
-            "public": {"article_sha256": "html-digest"}}))
-        result = selection_context(self.root, current)
-        self.assertEqual(result["published_coverage"][0]["article"]["sha256"], digest)

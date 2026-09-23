@@ -151,7 +151,10 @@ def create_newsroom(newsroom: Path) -> None:
     newsroom.mkdir(parents=True, exist_ok=True)
     if not (newsroom / ".git").exists():
         subprocess.run(["git", "init", str(newsroom)], check=True, capture_output=True)
-    for directory in ("evidence", "baselines", "sources", "briefs", "stories", "returns", "publications"):
+    for directory in (
+        "evidence", "baselines", "sources", "briefs", "stories", "returns", "publications",
+        "coverage", "beats", "selections",
+    ):
         (newsroom / directory).mkdir(exist_ok=True)
     if not _record_path(newsroom).exists():
         _write_new(_record_path(newsroom), initial_record())
