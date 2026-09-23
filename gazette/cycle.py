@@ -649,7 +649,7 @@ def _capture_without_agent(config, cycle_id: str, record: dict) -> tuple[int | N
         outcome = record.get("editorial_outcome") or {}
         if record.get("stage") == "settled" and outcome.get("kind") == "approved":
             return None, record
-        if record.get("stage") == "settled" and outcome.get("kind") in {"hold", "decline"}:
+        if record.get("stage") == "settled" and outcome.get("kind") in {"hold", "decline", "abandoned"}:
             return 0, None
         print(f"reused baseline {record['baseline_ref']} for cycle {cycle_id}; no editorial agent is configured")
         return 4, None

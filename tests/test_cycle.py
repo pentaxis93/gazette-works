@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from gazette.editorial import EditorialValidationError
 from tests.support.editorial import BASELINE, SOURCE, ContractNewsroom, source
 from tests.test_agent_boundary import _fingerprint
 
@@ -362,6 +363,84 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         self.assertEqual({item["finding_id"] for item in dossier["dispositions"]},
                          {"challenge-1", "editor-1"})
         self.assertEqual(record["editorial_outcome"]["kind"], "approved")
+
+    def test_edit_request_keeps_the_working_article_and_returns_to_editing(self):
+        self.to_disposing()
+        challenged = self.record()["article_ref"]
+        requested = self.apply("edit", self.edit(
+            decision="investigation_request",
+            editor_findings=[self.editor_finding()],
+            dispositions=[self.disposition(status="unresolved",
+                                           reason="The point needs reporting this dossier lacks."),
+                          self.disposition("editor-1", status="unresolved",
+                                           reason="The opening needs the same reporting.")]))
+        self.assertEqual(requested["stage"], "investigating")
+        self.assertEqual(requested["article_ref"], challenged)
+        request = json.loads((self.newsroom / requested["investigation_request_ref"]).read_text())
+        self.assertEqual(request["origin_stage"], "edit")
+        notes = self.dossier()["edit_notes"]
+        self.assertEqual([item["id"] for item in notes["editor_findings"]], ["editor-1"])
+
+        record = self.apply("investigate", self.investigation())
+        # Reporting returns to editing, not to writing: the article and the
+        # challenge are still there, and the editor's own finding is carried.
+        self.assertEqual(record["stage"], "disposing")
+        self.assertEqual(record["article_ref"], challenged)
+        self.assertIsNotNone(self.dossier()["challenge"])
+        self.assertEqual([item["id"] for item in self.dossier()["edit_notes"]["editor_findings"]],
+                         ["editor-1"])
+
+        # Both findings, carried and challenged, must still be disposed of.
+        with self.assertRaisesRegex(EditorialValidationError, "missing: editor-1"):
+            self.apply("edit", self.edit(dispositions=[self.disposition()]))
+        approved = self.apply("edit", self.edit(
+            article=self.working_article(title="A narrower Commons observation"),
+            dispositions=[self.disposition(status="corrected", reason="The claim is now narrower."),
+                          self.disposition("editor-1", status="corrected",
+                                           reason="The opening now states the scope first.")]))
+        self.assertEqual(approved["editorial_outcome"]["kind"], "approved")
+
+    def test_a_withdrawn_finding_must_be_repaired_before_approval(self):
+        """The working article is revalidated when the editor next returns it."""
+        self.to_disposing()
+        self.apply("edit", self.edit(decision="investigation_request",
+                                     dispositions=[self.disposition(
+                                         status="unresolved", reason="It needs reporting.")]))
+        replacement = self.finding("finding-2")
+        self.apply("investigate", self.investigation(
+            findings=[replacement],
+            finding_changes=[{"prior_id": "finding-1", "replacement_ids": ["finding-2"],
+                              "reason": "The original finding was restated from the same capture.",
+                              "evidence_refs": [BASELINE]}],
+            request_response=self.response(finding_ids=("finding-2",))))
+        with self.assertRaisesRegex(EditorialValidationError, "unknown finding IDs: finding-1"):
+            self.apply("edit", self.edit())
+        repaired = self.working_article()
+        repaired["claims"] = [{"id": "claim-1", "finding_ids": ["finding-2"], "material": True}]
+        record = self.apply("edit", self.edit(
+            article=repaired,
+            dispositions=[self.disposition(status="corrected",
+                                           reason="The claim now rests on the restated finding.")]))
+        self.assertEqual(record["editorial_outcome"]["kind"], "approved")
+
+    def test_a_rendered_or_saved_candidate_cannot_publish(self):
+        from gazette.editorial import prepare_stage_outcome, render_candidate
+        from gazette.publish import PublicationError, prepare_publication
+
+        self.to_disposing()
+        outcome = self.edit(article=self.working_article(title="A rendered candidate"),
+                            dispositions=[self.disposition(status="corrected", reason="Retitled.")])
+        render_candidate(self.newsroom, self.record(), outcome, "https://gazette.example.invalid")
+        with self.assertRaisesRegex(PublicationError, "approved"):
+            prepare_publication(self.config())
+        # Saving the outcome's artifacts is still not acceptance.
+        before = self.record()
+        prepare_stage_outcome(self.newsroom, before, "edit", outcome, "https://gazette.example.invalid")
+        self.assertEqual(self.record(), before)
+        with self.assertRaisesRegex(PublicationError, "approved"):
+            prepare_publication(self.config())
+        self.apply("edit", outcome)
+        self.assertEqual(prepare_publication(self.config())["article_ref"], self.record()["article_ref"])
 
     def test_editor_findings_cannot_reuse_a_challenge_finding_id_or_unknown_claim(self):
         from gazette.editorial import EditorialValidationError
