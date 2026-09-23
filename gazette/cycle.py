@@ -80,8 +80,8 @@ _RENDERING_STAGES = {"write", "edit"}
 LEGACY_DIAGNOSTIC = (
     "the newsroom's unfinished commission uses editorial contract {contract}, {description}, "
     "which this Gazette release does not continue or reinterpret. Finish that commission with the "
-    "Gazette release that started it ({release} or earlier), then continue into a fresh newsroom "
-    "with `gazette cycle --continue-from`"
+    "Gazette release that started it ({release} or earlier), or discard it; this release then starts "
+    "in a fresh newsroom, since `gazette cycle --continue-from` imports only current-contract newsrooms"
 )
 # The last release that applies each earlier contract's stages.
 _LEGACY_RELEASES = {

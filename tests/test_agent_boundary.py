@@ -1087,7 +1087,7 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
                 for config in (self.config(), replace(self.config(), agents=None)):
                     if config.agents is None and "invocation" not in values:
                         continue
-                    with self.assertRaisesRegex(CycleError, "19b8cd8 or earlier.*--continue-from"):
+                    with self.assertRaisesRegex(CycleError, "19b8cd8 or earlier.*fresh newsroom"):
                         self.cycle(config=config)
                 self.assertEqual(_fingerprint(self.newsroom), before)
 

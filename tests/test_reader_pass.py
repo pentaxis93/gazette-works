@@ -350,7 +350,7 @@ class ReaderPassCycleTests(AgentNewsroom, unittest.TestCase):
         record = self.record()
         replace_record(self.newsroom, dict(record, editorial_contract=4, stage="writing"), record["revision"])
         before = _fingerprint(self.newsroom)
-        with self.assertRaisesRegex(CycleError, "contract 4.*a6ff453 or earlier.*--continue-from"):
+        with self.assertRaisesRegex(CycleError, "contract 4.*a6ff453 or earlier.*fresh newsroom"):
             self.cycle()
         self.assertEqual(_fingerprint(self.newsroom), before)
 
