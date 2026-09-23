@@ -281,7 +281,7 @@ class ReaderPassContracts(ContractNewsroom, unittest.TestCase):
             with self.subTest(output=output):
                 result = self.render(assignment, directory, self.writing(), output)
                 self.assertEqual(result.returncode, 3)
-                self.assertIn("must be the write invocation's", result.stderr)
+                self.assertIn("must be this invocation's", result.stderr)
         before[(directory / "outcome.json").relative_to(self.newsroom).as_posix()] = \
             _fingerprint(self.newsroom)[(directory / "outcome.json").relative_to(self.newsroom).as_posix()]
         self.assertEqual(_fingerprint(self.newsroom), before)

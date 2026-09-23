@@ -53,7 +53,7 @@ class InvestigationWritingContracts(ContractNewsroom, unittest.TestCase):
         self.assertEqual(request_ref, f"stories/{STORY}/investigation-requests/"
                          f"{hashlib.sha256((self.newsroom / request_ref).read_bytes()).hexdigest()}.json")
         self.assertEqual(request["base_dossier"], digest_ref(self.newsroom, base))
-        self.assertEqual(request["writer_return_ref"], record["return_ref"])
+        self.assertEqual((request["origin_stage"], request["return_ref"]), ("write", record["return_ref"]))
         self.assertEqual(request["items"][0]["id"], "item-1")
         carrying = self.dossier()
         self.assertEqual(carrying["predecessor"], base)
@@ -207,10 +207,16 @@ class InvestigationWritingContracts(ContractNewsroom, unittest.TestCase):
                 record = self.apply("write", self.writing("unresolved"))
         self.assertEqual((record["stage"], record["article_ref"]), ("disposing", None))
         with self.assertRaisesRegex(EditorialValidationError, "cannot approve"):
-            self.apply("edit", self.edit(dispositions=[]) | {"decision": {
-                "kind": "approve", "reason": "x", "revisit_condition": "y", "article_ref": SOURCE}})
-        held = self.apply("edit", self.edit(decision="hold", dispositions=[]))
-        self.assertEqual((held["stage"], held["editorial_outcome"]["kind"]), ("settled", "hold"))
+            self.apply("edit", self.edit(decision="decline", dispositions=[]) | {"decision": {
+                "kind": "approve", "reason": "x", "revisit_condition": "y"}})
+        # A decline carries no article at all, and a request cannot invent one.
+        with self.assertRaisesRegex(EditorialValidationError, "undefined field.*article"):
+            self.apply("edit", self.edit(decision="decline", dispositions=[], article={"title": "x"}))
+        with self.assertRaisesRegex(EditorialValidationError, "no working article"):
+            self.apply("edit", self.edit(decision="investigation_request", dispositions=[],
+                                         article={"title": "x"}))
+        declined = self.apply("edit", self.edit(decision="decline", dispositions=[]))
+        self.assertEqual((declined["stage"], declined["editorial_outcome"]["kind"]), ("settled", "decline"))
 
     # The writing boundary ----------------------------------------------------
 
@@ -446,18 +452,16 @@ class InvestigationLoopTests(AgentNewsroom, unittest.TestCase):
         for directory in self.invocations():
             self.assertEqual(self.notes(directory)["check_exit"], 0, self.notes(directory)["check_stderr"])
 
-    def test_unavailable_evidence_goes_to_edit_for_hold_or_decline(self):
-        for kind in ("hold", "decline"):
-            with self.subTest(kind=kind):
-                self.tearDown()
-                self.setUp()
-                self.assertEqual(self.cycle({"investigate": "unavailable", "write": "unresolved", "edit": kind}), 0)
-                record = self.record()
-                self.assertEqual(self.stages(), ["find", "commission", "investigate", "write", "edit"])
-                self.assertEqual(record["editorial_outcome"]["kind"], kind)
-                self.assertIsNone(record["article_ref"])
-                self.assertIsNone(record.get("preview_ref"))
-                self.assertFalse((self.target / "current").exists())
+    def test_unavailable_evidence_goes_to_edit_for_a_decline(self):
+        with self.keeping_working_material():
+            self.assertEqual(self.cycle({"investigate": "unavailable", "write": "unresolved",
+                                         "edit": "decline"}), 0)
+        record = self.record()
+        self.assertEqual(self.stages(), ["find", "commission", "investigate", "write", "edit"])
+        self.assertEqual(record["editorial_outcome"]["kind"], "decline")
+        self.assertIsNone(record["article_ref"])
+        self.assertIsNone(record.get("preview_ref"))
+        self.assertFalse((self.target / "current").exists())
 
     def test_narrowed_article_proceeds_through_preview_and_challenge(self):
         with patch("gazette.cycle._deliver_settled_approval", return_value=0):

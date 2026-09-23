@@ -34,8 +34,10 @@ class CoverageIndexTests(unittest.TestCase):
     ) -> str:
         action_id = f"action-{story_id}"
         release_id = f"release-{story_id}"
-        article_ref = f"stories/{story_id}/articles/1.json"
-        dossier_ref = f"stories/{story_id}/revisions/1.json"
+        # The publication's own package: what reader memory reads after the
+        # commission that produced it has been cleaned up.
+        article_ref = f"publications/{action_id}/article.json"
+        record_ref = f"publications/{action_id}/publication.json"
         article = {
             "title": f"Title {story_id}",
             "standfirst": f"Standfirst {story_id}",
@@ -45,10 +47,10 @@ class CoverageIndexTests(unittest.TestCase):
         article_path = self.newsroom / article_ref
         article_path.parent.mkdir(parents=True, exist_ok=True)
         article_path.write_bytes(_json_bytes(article))
-        dossier_path = self.newsroom / dossier_ref
-        dossier_path.parent.mkdir(parents=True, exist_ok=True)
-        dossier_path.write_bytes(_json_bytes({
-            "cycle_id": f"cycle-{story_id}", "story": {"beat": "weforge"},
+        record_path = self.newsroom / record_ref
+        record_path.write_bytes(_json_bytes({
+            "schema_version": 1, "story_id": story_id, "cycle_id": f"cycle-{story_id}",
+            "beat": "weforge",
         }))
 
         public_path = f"stories/{story_id}/index.html"
@@ -77,9 +79,9 @@ class CoverageIndexTests(unittest.TestCase):
                 "ref": article_ref,
                 "sha256": hashlib.sha256(article_path.read_bytes()).hexdigest(),
             },
-            "dossier": {
-                "ref": dossier_ref,
-                "sha256": hashlib.sha256(dossier_path.read_bytes()).hexdigest(),
+            "publication": {
+                "ref": record_ref,
+                "sha256": hashlib.sha256(record_path.read_bytes()).hexdigest(),
             },
             "article_path": public_path,
             "files": files,
@@ -100,8 +102,11 @@ class CoverageIndexTests(unittest.TestCase):
             intent["article_path"] = copy_path
         elif mismatch == "manifest_files":
             intent["files"] = {**files, f"stories/{story_id}/extra.html": "4" * 64}
-        elif mismatch == "dossier_sha256":
-            intent["dossier"] = {"ref": dossier_ref, "sha256": "3" * 64}
+        elif mismatch == "publication_sha256":
+            intent["publication"] = {"ref": record_ref, "sha256": "3" * 64}
+        elif mismatch == "foreign_package":
+            intent["article"] = {"ref": "publications/action-elsewhere/article.json",
+                                 "sha256": intent["article"]["sha256"]}
         intent_bytes = _json_bytes(intent)
         (publication / "intent.json").write_bytes(intent_bytes)
 
@@ -144,7 +149,7 @@ class CoverageIndexTests(unittest.TestCase):
     def test_each_intent_mismatch_refuses_the_chain(self):
         for mismatch in (
             "release_id", "manifest_sha256", "article_sha256", "retained_article_sha256",
-            "action_id", "dossier_sha256", "article_path", "manifest_files",
+            "action_id", "publication_sha256", "article_path", "manifest_files",
         ):
             with self.subTest(mismatch=mismatch), tempfile.TemporaryDirectory() as temporary:
                 self.newsroom = Path(temporary)
@@ -156,6 +161,14 @@ class CoverageIndexTests(unittest.TestCase):
 
                 with self.assertRaisesRegex(CoverageError, f"{bad}.*mismatch"):
                     build_coverage_index(self.newsroom, {"delivery_ref": bad})
+
+    def test_package_must_belong_to_its_own_publication_action(self):
+        first = self.publication("first", establishes=["A verified fact."])
+        bad = self.publication("held", predecessor=first, establishes=["A claim."],
+                               mismatch="foreign_package")
+
+        with self.assertRaisesRegex(CoverageError, "not this publication's own"):
+            build_coverage_index(self.newsroom, {"delivery_ref": bad})
 
     def test_missing_intent_refuses_the_chain(self):
         first = self.publication("first", establishes=["A verified fact."])
@@ -229,16 +242,20 @@ class CoverageIndexTests(unittest.TestCase):
         index = json.loads((self.newsroom / updated["coverage_index_ref"]).read_bytes())
         self.assertEqual([entry["story_id"] for entry in index["entries"]], ["held"])
 
-    def test_uses_receipt_html_digest_and_intent_retained_article_digest(self):
+    def test_entries_expose_the_package_article_and_publication_descriptors(self):
         receipt = self.publication("old", establishes=["Earlier explanation."])
 
         index = build_coverage_index(self.newsroom, {"delivery_ref": receipt})
 
-        article = index["entries"][0]["article"]
-        self.assertEqual(
-            article["sha256"],
-            hashlib.sha256((self.newsroom / article["ref"]).read_bytes()).hexdigest(),
-        )
+        entry = index["entries"][0]
+        self.assertNotIn("dossier", entry)
+        for name in ("article", "publication"):
+            descriptor = entry[name]
+            self.assertEqual(descriptor["ref"], f"publications/action-old/{name}.json")
+            self.assertEqual(
+                descriptor["sha256"],
+                hashlib.sha256((self.newsroom / descriptor["ref"]).read_bytes()).hexdigest(),
+            )
 
     def test_write_is_content_addressed_idempotent_and_story_ids_are_exposed(self):
         first = self.publication("first", establishes=["The first fact."])

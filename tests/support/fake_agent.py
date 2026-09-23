@@ -235,24 +235,55 @@ def _challenge(record: dict, mode: str, _index: int, assignment: str, directory:
     return result
 
 
-def _edit(record: dict, mode: str, _index: int) -> dict:
+def _edit(record: dict, mode: str, index: int) -> dict:
     dossier = _json(record["dossier_ref"])
-    material = [f["id"] for f in (dossier.get("challenge") or {}).get("findings", []) if f["material"]]
-    unsupported = "challenge-2" in material
-    kind = {"hold": "hold", "decline": "decline"}.get(mode, "hold" if unsupported or not record["article_ref"]
-                                                       else "approve")
+    challenge = dossier.get("challenge") or {}
+    findings = list(challenge.get("findings", []))
+    findings += list((dossier.get("edit_notes") or {}).get("editor_findings") or [])
+    working = record.get("article_ref")
+    kind = "approve" if working else "decline"
+    if mode in {"decline", "request"}:
+        kind = {"decline": "decline", "request": "investigation_request"}[mode]
     if mode == "approve-unresolved":
         kind = "approve"
-    dispositions = [{"finding_id": finding, "status": "unresolved" if finding == "challenge-2" else "resolved",
-                     "evidence_refs": [BASELINE],
-                     "reason": ("The doubling claim has no retained support." if finding == "challenge-2"
-                                else "The exact article states its uncertainty.")} for finding in material]
-    decision = {"kind": kind, "reason": f"The editorial basis supports a {kind}.",
-                "revisit_condition": "New retained evidence."}
+
+    article, removed = (_json(working) if working else None), set()
+    if article is not None and any(item["id"] == "challenge-2" for item in findings):
+        # The editor repairs the article: the unsupported claim and the sentence
+        # carrying it leave the story, and the rest is finished and published.
+        removed = {"claim-2"}
+        article = dict(article)
+        article["claims"] = [claim for claim in article["claims"] if claim["id"] not in removed]
+        article["paragraphs"] = [item for item in article["paragraphs"] if "doubled" not in item["text"]]
+
+    dispositions = []
+    for finding in findings:
+        if mode == "approve-unresolved" and finding["id"] == "challenge-2":
+            status, reason = "unresolved", "The doubling claim still has no retained support."
+        elif set(finding.get("affected_claim_ids") or []) & removed:
+            status, reason = "removed", "The unsupported claim is no longer in the story."
+        elif kind == "approve":
+            status, reason = "not-material", "The article already states this beside its claim."
+        else:
+            status, reason = "unresolved", "The commission ends before this concern is settled."
+        dispositions.append({"finding_id": finding["id"], "status": status,
+                             "evidence_refs": [BASELINE], "reason": reason})
+
+    body = {"decision": {"kind": kind, "reason": f"The editorial basis supports a {kind}.",
+                         "revisit_condition": "New retained evidence."},
+            "editor_findings": [], "dispositions": dispositions,
+            "beats": {} if kind == "investigation_request"
+                     else {"fixture": _beat(note="Revise the beat after editing.")}}
+    if kind == "investigation_request":
+        body["request"] = {
+            "reason": f"Round {index + 1}: the finished article needs one more capture.",
+            "items": [{"id": f"edit-item-{index + 1}", "missing": "An independent capture of the interval.",
+                       "why_it_matters": "The finished account rests on one observation.",
+                       "establish": "Whether a second capture confirms the interval.",
+                       "evidence_refs": [BASELINE]}]}
     if kind == "approve":
-        decision["article_ref"] = record["article_ref"]
-    return {"beats": {"fixture": _beat(note="Revise the beat after editing.")},
-            "decision": decision, "dispositions": dispositions}
+        body["article"] = article
+    return body
 
 
 def _mode(stage: str, directory: Path) -> tuple[str, int]:
@@ -318,6 +349,17 @@ def main() -> int:
                                                           for item in claim["finding_ids"])]}
         if mode == "no-pass":
             del outcome["reader_pass"]
+        (directory / "outcome.json").write_text(json.dumps(outcome), encoding="utf-8")
+    if stage == "edit" and outcome["decision"]["kind"] == "approve":
+        # Render the finished article and read that page, as the edit practice requires.
+        rendered = subprocess.run([sys.executable, "-m", "gazette.outcome", "render", "--assignment", assignment,
+                                   "--outcome", str(directory / "outcome.json"),
+                                   "--output", str(directory / "render")],
+                                  env=os.environ | {"PYTHONPATH": ".gazette-runtime"}, capture_output=True,
+                                  text=True)
+        notes["render_exit"] = rendered.returncode
+        notes["render_stderr"] = rendered.stderr
+        outcome["final_render"] = json.loads(rendered.stdout)["render"] if rendered.returncode == 0 else {}
         (directory / "outcome.json").write_text(json.dumps(outcome), encoding="utf-8")
     checked = subprocess.run([sys.executable, "-m", "gazette.outcome", "check", "--assignment", assignment,
                               "--outcome", str(directory / "outcome.json")],

@@ -96,7 +96,7 @@ class PreviewBoundContracts(ContractNewsroom, unittest.TestCase):
         def challenge_only(_config, record, stage, **_launch):
             stages.append(stage)
             self.assertEqual(stage, "challenge")
-            self.assertEqual(record["editorial_contract"], 6)
+            self.assertEqual(record["editorial_contract"], 7)
             self.assertIsInstance(record.get("preview_ref"), str)
             return dict(record, stage="blocked")
 
@@ -106,7 +106,7 @@ class PreviewBoundContracts(ContractNewsroom, unittest.TestCase):
 
         self.assertEqual(stages, ["challenge"])
         record = read_record(self.newsroom)
-        self.assertEqual(record["editorial_contract"], 6)
+        self.assertEqual(record["editorial_contract"], 7)
         self.assertIsInstance(record.get("preview_ref"), str)
 
     def test_preview_manifest_binds_all_reader_visible_bytes_and_release_reuses_them(self):
@@ -182,22 +182,48 @@ class PreviewBoundContracts(ContractNewsroom, unittest.TestCase):
             {"element": 3, "part": "cell", "item": 0, "cell": 0}, {"element": 4, "part": "figure"},
         ])
 
-    def test_approval_requires_the_challenged_preview_and_valid_png(self):
+    def test_approval_binds_its_own_final_render_and_valid_png(self):
         report = self.v2_report()
         report["assets"][0]["body_base64"] = base64.b64encode(b"<svg onload=alert(1)>").decode()
         with self.assertRaisesRegex(EditorialValidationError, "PNG"):
             self.apply("write", report)
 
         self.apply("write", self.v2_report())
-        prepare_preview(self.config())
+        challenged = prepare_preview(self.config())
         self.apply("challenge", self.challenge())
-        record = self.record()
-        record["preview_ref"] = record["article_ref"]
-        from gazette.records import replace_record
-        replace_record(self.newsroom, record, record["revision"])
-        edit = self.edit()
-        with self.assertRaisesRegex(EditorialValidationError, "preview"):
-            self.apply("edit", edit)
+        # A render of some other page is not the page this approval finished.
+        substituted = self.edit()
+        substituted["final_render"]["files"] = dict(substituted["final_render"]["files"],
+                                                    **{"site-" + "0" * 64 + ".css": "0" * 64})
+        with self.assertRaisesRegex(EditorialValidationError, "final_render does not match"):
+            self.apply("edit", substituted)
+        substituted = self.edit()
+        substituted["final_render"]["base_url"] = "https://other.example.invalid"
+        with self.assertRaisesRegex(EditorialValidationError, "assignment's render base URL"):
+            self.apply("edit", substituted)
+
+        record = self.apply("edit", self.edit(
+            article=self.working_article(standfirst="Gazette explains its retained evidence precisely."),
+            dispositions=[self.disposition(status="corrected",
+                                           reason="The standfirst now states the bounded scope.")]))
+        # The approval selects its own preview of the finished article.
+        self.assertNotEqual(record["preview_ref"], challenged["preview_ref"])
+        manifest = json.loads((self.newsroom / record["preview_ref"]).read_text())
+        self.assertEqual(manifest["article"]["ref"], record["article_ref"])
+        self.assertNotIn("dossier", manifest)
+        self.assertEqual(record["editorial_outcome"]["preview"]["ref"], record["preview_ref"])
+
+    def test_reused_retained_figure_needs_no_second_upload(self):
+        """Editing keeps a figure the story already retains, verified against its bytes."""
+        self.to_disposing(self.v2_report())
+        record = self.apply("edit", self.edit(
+            article=self.working_article(title="A bounded Commons relationship"),
+            dispositions=[self.disposition(status="corrected", reason="The title now names the relationship.")]))
+        approved = json.loads((self.newsroom / record["article_ref"]).read_text())
+        figure = next(item for item in approved["body"] if item["type"] == "figure")
+        self.assertTrue((self.newsroom / figure["asset"]["ref"]).is_file())
+        self.assertIn(figure["asset"]["ref"], json.loads(
+            (self.newsroom / record["preview_ref"]).read_text())["files"])
 
     def test_v2_factual_heading_and_header_need_local_citations(self):
         report = self.v2_report()
@@ -400,20 +426,25 @@ class PreviewBoundContracts(ContractNewsroom, unittest.TestCase):
         self.assertIn("reader_assessment", edit["expected_inputs"])
         self.assertEqual(self.apply("edit", edit)["editorial_outcome"]["kind"], "approved")
 
-    def test_publication_revalidates_the_reader_assessment(self):
-        self.preview_to_approval()
-        path = self.reader_assessment()
-        original = path.read_bytes()
+    def test_publication_does_not_depend_on_the_challenged_draft_or_its_assessment(self):
+        """Publication serves the editor's approved page, not an archive of earlier drafts."""
+        import shutil
+
+        challenged_preview = self.to_disposing(self.v2_report())
+        challenged_article = self.record()["article_ref"]
+        assessment = self.reader_assessment()
+        record = self.apply("edit", self.edit(
+            article=self.working_article(standfirst="Gazette explains exactly what it retained."),
+            dispositions=[self.disposition(status="corrected", reason="The standfirst is now exact.")]))
         prepare_publication(self.config())
-        altered = json.loads(original)
-        altered["preview"] = {"ref": "previews/other.json", "sha256": "0" * 64}
-        for name, change in (("deleted", path.unlink), ("altered", lambda: path.write_text(json.dumps(altered)))):
-            with self.subTest(assessment=name):
-                change()
-                with self.assertRaisesRegex(PublicationError, "reader assessment"):
-                    prepare_publication(self.config())
-                path.write_bytes(original)
-        prepare_publication(self.config())
+
+        assessment.unlink()
+        (self.newsroom / challenged_article).unlink()
+        (self.newsroom / challenged_preview["preview_ref"]).unlink()
+        shutil.rmtree(self.newsroom / "previews" / Path(challenged_preview["preview_ref"]).stem)
+
+        prepared = prepare_publication(self.config())
+        self.assertEqual(prepared["article_ref"], record["article_ref"])
 
     def test_investigation_findings_can_reference_sources_retained_by_that_investigation(self):
         self.to_investigating()

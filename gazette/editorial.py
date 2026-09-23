@@ -1880,16 +1880,16 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, return
     prior = _previous_dossier(newsroom, record)
     decision = _decision(outcome.get("decision"), set(_EDIT_VARIANTS), revisit_optional=True)
     kind = decision["kind"]
+    working_ref = record.get("article_ref")
+    challenge = prior.get("challenge")
+    if working_ref is None and kind == "approve":
+        # Writing returned unresolved work: there is no article to finish, and
+        # nothing this stage may invent to satisfy the pipeline.
+        raise EditorialValidationError("an editor cannot approve when writing returned no article")
     required, optional = _EDIT_VARIANTS[kind]
     _fields(outcome, "outcome", _EDIT_COMMON | required, optional)
     _validate_refs(newsroom, outcome.get("evidence"), "outcome.evidence")
-    working_ref = record.get("article_ref")
-    challenge = prior.get("challenge")
     if working_ref is None:
-        # Writing returned unresolved work: there is no article to finish, and
-        # nothing this stage may invent to satisfy the pipeline.
-        if kind == "approve":
-            raise EditorialValidationError("an editor cannot approve when writing returned no article")
         if "article" in outcome or "assets" in outcome:
             raise EditorialValidationError("there is no working article for this commission to revise")
     elif not isinstance(challenge, dict):

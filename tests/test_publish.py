@@ -194,9 +194,30 @@ raise SystemExit(result.returncode)
     def tearDown(self):
         self.temporary.cleanup()
 
+    def _bind_final_preview(self, article_ref: str, base_url: str) -> dict:
+        """Render and retain the page an editor approved, as the edit stage does."""
+        from gazette.editorial import _preview_identity, resolve_article_citations
+        from gazette.records import write_immutable_artifact, write_immutable_json
+        from gazette.render import RENDERER, render_files
+
+        article = json.loads((self.newsroom / article_ref).read_text())
+        files, _css, _path, _urls = render_files(
+            article, "story", resolve_article_citations(self.newsroom, article_ref), {}, base_url)
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())}
+        pair = {"ref": article_ref,
+                "sha256": hashlib.sha256((self.newsroom / article_ref).read_bytes()).hexdigest()}
+        preview_id = _preview_identity(pair, base_url, hashes)
+        for name, data in files.items():
+            write_immutable_artifact(self.newsroom, f"previews/{preview_id}/{name}", data)
+        reference = write_immutable_json(self.newsroom, f"previews/{preview_id}.json", {
+            "schema_version": 1, "article": pair, "renderer": RENDERER,
+            "base_url": base_url, "files": hashes})
+        return {"ref": reference,
+                "sha256": hashlib.sha256((self.newsroom / reference).read_bytes()).hexdigest()}
+
     def _selected_newsroom(self, *, title="A bounded observation", paragraph="The retained evidence is bounded.",
                            public_url="https://example.invalid/source", source_object="published source",
-                           article_metadata=None):
+                           base_url="https://gazette.example.invalid", article_metadata=None):
         from gazette.editorial import write_article
         from gazette.records import create_newsroom, read_record, replace_record
 
@@ -226,13 +247,28 @@ raise SystemExit(result.returncode)
         dossier.parent.mkdir(parents=True)
         dossier.write_text(json.dumps({
             "schema_version": 1, "story_id": "story", "revision": 1, "article_ref": article_ref,
-            "decision": {"kind": "approve", "article_ref": article_ref},
+            "cycle_id": "cycle", "story": {"story_id": "story", "beat": "weforge"},
+            "commission": {"question": "What does the retained evidence show?"},
+            "source_findings": [], "contradictions": [], "gaps": [], "experiments": [],
+            "retained_evidence": [
+                {"ref": f"evidence/{digest}", "sha256": digest},
+                {"ref": "stories/story/sources/source.json",
+                 "sha256": hashlib.sha256(source.read_bytes()).hexdigest()},
+            ],
+            "decision": {"kind": "approve", "reason": "The article is supported.",
+                         "revisit_condition": None},
         }, sort_keys=True), encoding="utf-8")
+        preview = self._bind_final_preview(article_ref, base_url)
+        dossier_ref = str(dossier.relative_to(self.newsroom))
         record = read_record(self.newsroom)
         record.update({
             "active_cycle": "cycle", "active_story": "story", "stage": "settled",
-            "article_ref": article_ref, "dossier_ref": str(dossier.relative_to(self.newsroom)),
-            "editorial_outcome": {"kind": "approved", "article_ref": article_ref},
+            "article_ref": article_ref, "dossier_ref": dossier_ref, "preview_ref": preview["ref"],
+            "editorial_outcome": {
+                "kind": "approved", "reason": "The article is supported.", "revisit_condition": None,
+                "article_ref": article_ref, "preview": preview,
+                "dossier": {"ref": dossier_ref,
+                            "sha256": hashlib.sha256(dossier.read_bytes()).hexdigest()}},
         })
         replace_record(self.newsroom, record, record["revision"])
         return article_ref
@@ -334,12 +370,18 @@ raise SystemExit(result.returncode)
             dossier = self.newsroom / "stories" / "story" / "revisions" / "2.json"
             dossier.write_text(json.dumps({
                 "schema_version": 1, "story_id": "story", "revision": 2, "article_ref": article_ref,
-                "decision": {"kind": "approve", "article_ref": article_ref},
+                "decision": {"kind": "approve", "reason": "A different article.",
+                             "revisit_condition": None},
             }, sort_keys=True), encoding="utf-8")
+            preview = self._bind_final_preview(article_ref, "https://gazette.example.invalid")
+            dossier_ref = str(dossier.relative_to(self.newsroom))
             record.update({
-                "article_ref": article_ref,
-                "dossier_ref": str(dossier.relative_to(self.newsroom)),
-                "editorial_outcome": {"kind": "approved", "article_ref": article_ref},
+                "article_ref": article_ref, "dossier_ref": dossier_ref, "preview_ref": preview["ref"],
+                "editorial_outcome": {
+                    "kind": "approved", "reason": "A different article.", "revisit_condition": None,
+                    "article_ref": article_ref, "preview": preview,
+                    "dossier": {"ref": dossier_ref,
+                                "sha256": hashlib.sha256(dossier.read_bytes()).hexdigest()}},
             })
         replace_record(self.newsroom, record, record["revision"])
 
@@ -441,11 +483,22 @@ raise SystemExit(result.returncode)
         article_ref = write_article(self.newsroom, prior, story_id="story")
         dossier = self.newsroom / "stories" / "story" / "revisions" / "2.json"
         dossier.write_text(json.dumps({"schema_version": 1, "story_id": "story", "revision": 2,
-                                       "article_ref": article_ref,
-                                       "decision": {"kind": "approve", "article_ref": article_ref}},
+                                       "article_ref": article_ref, "cycle_id": "cycle",
+                                       "story": {"story_id": "story", "beat": "weforge"},
+                                       "commission": {}, "source_findings": [], "contradictions": [],
+                                       "gaps": [], "experiments": [], "retained_evidence": [],
+                                       "decision": {"kind": "approve", "reason": "Supported.",
+                                                    "revisit_condition": None}},
                                       sort_keys=True), encoding="utf-8")
-        record.update({"article_ref": article_ref, "dossier_ref": str(dossier.relative_to(self.newsroom)),
-                       "editorial_outcome": {"kind": "approved", "article_ref": article_ref}})
+        preview = self._bind_final_preview(article_ref, "https://gazette.example.invalid")
+        dossier_ref = str(dossier.relative_to(self.newsroom))
+        record.update({"article_ref": article_ref, "dossier_ref": dossier_ref,
+                       "preview_ref": preview["ref"],
+                       "editorial_outcome": {
+                           "kind": "approved", "reason": "Supported.", "revisit_condition": None,
+                           "article_ref": article_ref, "preview": preview,
+                           "dossier": {"ref": dossier_ref,
+                                       "sha256": hashlib.sha256(dossier.read_bytes()).hexdigest()}}})
         replace_record(self.newsroom, record, record["revision"])
         prepared = self._run(prepare_publication, self._config("https://gazette.example.invalid"))
         home = (prepared["release_path"] / "index.html").read_text()
@@ -506,7 +559,7 @@ raise SystemExit(result.returncode)
         from gazette.publish import publish_selected
 
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             result = self._run(publish_selected, self._config(server.url), environment=environment)
             self.assertEqual(result["status"], "delivered")
@@ -557,7 +610,7 @@ raise SystemExit(result.returncode)
     def test_repeat_delivered_release_does_not_rerender_after_styles_change(self):
         from gazette.publish import publish_selected
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             first = self._run(publish_selected, self._config(server.url), environment=environment)
             with patch("gazette.publish.render_files", side_effect=AssertionError("must reuse delivered bytes")):
@@ -598,7 +651,7 @@ raise SystemExit(result.returncode)
         from gazette.publish import publish_selected
 
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             server.block_article.clear()
             code = """\
@@ -631,7 +684,7 @@ publish_selected(config)
         from gazette.publish import publish_selected
 
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             server.fail_article = True
             first = self._run(publish_selected, self._config(server.url), environment=environment)
@@ -647,7 +700,7 @@ publish_selected(config)
         from gazette.publish import publish_selected
 
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             server.fail_article = True
             first = self._run(publish_selected, self._config(server.url), environment=environment)
@@ -680,7 +733,7 @@ publish_selected(config)
         from gazette.publish import PublicationError, prepare_publication, publish_selected
 
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             prepared = self._run(prepare_publication, self._config(server.url), environment=environment)
             self._activate_ops(prepared["release_id"], {
@@ -693,7 +746,7 @@ publish_selected(config)
         from gazette.publish import prepare_publication
 
         with LocalHTTPS(self.target, self.root) as source:
-            self._selected_newsroom(public_url=source.url + "/source")
+            self._selected_newsroom(public_url=source.url + "/source", base_url=source.url)
             prepared = self._run(prepare_publication, self._config(source.url),
                                  environment=self.environment | {"SSL_CERT_FILE": str(source.certificate)})
             with LocalHTTP(prepared["release_path"]) as preview:
@@ -714,7 +767,7 @@ publish_selected(config)
         from gazette.records import read_record
 
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             environment = self.environment | {"SSL_CERT_FILE": str(server.certificate)}
             status = self._run(run_editorial_cycle, self._config(server.url), "cycle", environment=environment)
             self.assertEqual(status, 0)
@@ -725,10 +778,10 @@ publish_selected(config)
         from gazette.records import read_record, replace_record
 
         with LocalHTTPS(self.target, self.root) as server:
-            self._selected_newsroom(public_url=server.url + "/source")
+            self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             record = read_record(self.newsroom)
             record['stage'] = 'disposing'
-            record['editorial_contract'] = 6
+            record['editorial_contract'] = 7
             record['baseline_ref'] = 'baselines/existing.json'
             (self.newsroom / record['baseline_ref']).write_text('{}')
             approved = record.pop('editorial_outcome')
@@ -744,9 +797,6 @@ publish_selected(config)
             def approve(config, record, stage, **_launch):
                 record['stage'] = 'settled'
                 record['editorial_outcome'] = approved
-                # This fixture's approval has no assessed preview, so it is
-                # delivered as a draft-rendered (pre-contract-3) approval.
-                record.pop('editorial_contract')
                 replace_record(config.newsroom, record, record['revision'])
                 return read_record(config.newsroom)
 

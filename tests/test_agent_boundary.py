@@ -91,7 +91,7 @@ class AgentNewsroom:
             encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": "baselines/baseline.json",
-                       "change_context_ref": "baselines/baseline.json", "editorial_contract": 6})
+                       "change_context_ref": "baselines/baseline.json", "editorial_contract": 7})
         record["coverage_index_ref"] = write_coverage_index(self.newsroom, record)
         replace_record(self.newsroom, record, record["revision"])
         for name in ("codex", "claude"):
@@ -127,6 +127,10 @@ class AgentNewsroom:
 
         with patch.dict(os.environ, self.env(plan, **extra), clear=True):
             return run_editorial_cycle(config or self.config(), cycle_id)
+
+    def keeping_working_material(self):
+        """Suspend end-of-commission cleanup so a test can inspect what it removes."""
+        return patch("gazette.cycle._settle_working_material", side_effect=lambda _config, record: record)
 
     def invocations(self) -> list[Path]:
         directory = self.newsroom / "invocations"
@@ -174,7 +178,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
     # Complete cycles --------------------------------------------------------
 
     def test_six_stage_approval_publishes_exact_article_with_readback(self):
-        with LocalHTTPS(self.target, self.root) as server:
+        with LocalHTTPS(self.target, self.root) as server, self.keeping_working_material():
             self.environment |= {"SSL_CERT_FILE": str(server.certificate),
                                  "GAZETTE_FAKE_SOURCE_URL": server.url + "/source"}
             self.assertEqual(self.cycle(config=self.config(server.url)), 0)
@@ -191,11 +195,15 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             intent = json.loads((self.newsroom / record["publication"]["intent_ref"]).read_text())
             receipt = json.loads((self.newsroom / record["publication"]["receipt_ref"]).read_text())
             preview = json.loads((self.newsroom / record["preview_ref"]).read_text())
-            self.assertEqual(intent["article"], {"ref": record["article_ref"],
-                                                 "sha256": _sha(self.newsroom / record["article_ref"])})
-            self.assertEqual(intent["dossier"], {"ref": record["dossier_ref"],
-                                                 "sha256": _sha(self.newsroom / record["dossier_ref"])})
-            self.assertEqual(preview["article"], intent["article"])
+            # The intent names the publication's own package, not the commission's
+            # working article and dossier.
+            action = record["publication"]["action_id"]
+            self.assertEqual(intent["article"]["ref"], f"publications/{action}/article.json")
+            self.assertEqual(intent["publication"]["ref"], f"publications/{action}/publication.json")
+            self.assertNotIn("dossier", intent)
+            self.assertEqual(intent["article"]["sha256"], _sha(self.newsroom / record["article_ref"]))
+            self.assertEqual(preview["article"]["ref"], record["article_ref"])
+            self.assertEqual(preview["article"]["sha256"], intent["article"]["sha256"])
             current = self.target / "current"
             for name, digest in preview["files"].items():
                 self.assertEqual(_sha(current / name), digest)
@@ -266,21 +274,27 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             with patch.dict(os.environ, self.environment, clear=True):
                 self.assertEqual(publish_selected(config)["status"], "delivered")
 
-    def test_unsupported_material_claim_is_held_without_publication(self):
-        self.assertEqual(self.cycle({"investigate": "unsupported", "write": "unsupported"}), 0)
+    def test_unsupported_material_claim_is_removed_and_the_rest_is_approved(self):
+        """One challenge, an actual repair, and a finished publication decision."""
+        with self.keeping_working_material(), \
+                patch("gazette.cycle._deliver_settled_approval", return_value=0):
+            self.assertEqual(self.cycle({"investigate": "unsupported", "write": "unsupported"}), 0)
         record = self.record()
         self.assertEqual(record["stage"], "settled")
-        self.assertEqual(record["editorial_outcome"]["kind"], "hold")
+        self.assertEqual(record["editorial_outcome"]["kind"], "approved")
+        self.assertEqual(self.stages(), SIX)
         dossier = json.loads((self.newsroom / record["dossier_ref"]).read_text())
-        unresolved = [d["finding_id"] for d in dossier["dispositions"] if d["status"] == "unresolved"]
-        self.assertEqual(unresolved, ["challenge-2"])
-        self.assertIsNone(record["publication"])
-        self.assertFalse((self.target / "current").exists())
+        removed = [d["finding_id"] for d in dossier["dispositions"] if d["status"] == "removed"]
+        self.assertEqual(removed, ["challenge-2"])
+        challenged = json.loads((self.newsroom / dossier["challenge"]["article_ref"]).read_text())
+        approved = json.loads((self.newsroom / record["article_ref"]).read_text())
+        self.assertIn("claim-2", {claim["id"] for claim in challenged["claims"]})
+        self.assertNotIn("claim-2", {claim["id"] for claim in approved["claims"]})
 
     def test_approval_over_unresolved_material_finding_blocks_without_verdict(self):
         self.assertEqual(self.cycle({"investigate": "unsupported", "write": "unsupported",
                                      "edit": "approve-unresolved"}), 2)
-        record = self.assert_blocked("edit", "unresolved material challenge finding")
+        record = self.assert_blocked("edit", "leaves finding challenge-2 unresolved")
         self.assertEqual(record["blocker"]["kind"], "agent_failure")
         self.assertFalse((self.target / "current").exists())
 
@@ -292,13 +306,15 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                 if kind == "decline":
                     self.tearDown()
                     self.setUp()
-                self.assertEqual(self.cycle({"find": kind}), 0)
+                with self.keeping_working_material():
+                    self.assertEqual(self.cycle({"find": kind}), 0)
                 record = read_record(self.newsroom)
                 self.assertEqual((record["stage"], record["editorial_outcome"]["kind"]), ("settled", kind))
                 self.assertEqual(len(self.invocations()), 1)
 
     def test_commission_hold_settles_after_two_invocations(self):
-        self.assertEqual(self.cycle({"commission": "hold"}), 0)
+        with self.keeping_working_material():
+            self.assertEqual(self.cycle({"commission": "hold"}), 0)
         self.assertEqual((self.record()["stage"], self.record()["editorial_outcome"]["kind"]),
                          ("settled", "hold"))
         self.assertEqual(self.stages(), ["find", "commission"])
@@ -307,17 +323,29 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         self.assertEqual(self.cycle({"find": "lead-missing"}), 2)
         self.assert_blocked("find", "lead candidate")
 
-    def test_post_challenge_hold_or_decline_is_recorded_without_publication(self):
-        for kind in ("hold", "decline"):
-            with self.subTest(kind=kind):
-                self.tearDown()
-                self.setUp()
-                self.assertEqual(self.cycle({"edit": kind}), 0)
-                record = self.record()
-                self.assertEqual(record["editorial_outcome"]["kind"], kind)
-                self.assertNotIn("article_ref", record["editorial_outcome"])
-                self.assertEqual(self.stages(), SIX)
-                self.assertFalse((self.target / "current").exists())
+    def test_post_challenge_decline_is_recorded_without_publication(self):
+        with self.keeping_working_material():
+            self.assertEqual(self.cycle({"edit": "decline"}), 0)
+        record = self.record()
+        self.assertEqual(record["editorial_outcome"]["kind"], "decline")
+        self.assertNotIn("article_ref", record["editorial_outcome"])
+        self.assertEqual(self.stages(), SIX)
+        self.assertFalse((self.target / "current").exists())
+
+    def test_editor_requests_reporting_and_finishes_the_same_commission(self):
+        """An editing request returns to editing with the working article, not to writing."""
+        with self.keeping_working_material(), \
+                patch("gazette.cycle._deliver_settled_approval", return_value=0):
+            self.assertEqual(self.cycle({"edit": ["request", "approve"]}), 0)
+        record = self.record()
+        self.assertEqual(record["editorial_outcome"]["kind"], "approved")
+        self.assertEqual(self.stages(), [*SIX, "investigate", "edit"])
+        request = json.loads((self.invocations()[5] / "outcome.json").read_text())
+        self.assertEqual(request["decision"]["kind"], "investigation_request")
+        dossier = json.loads((self.newsroom / record["dossier_ref"]).read_text())
+        # The challenge that informed the finished article was the only one.
+        self.assertEqual(self.stages().count("challenge"), 1)
+        self.assertIsNotNone(dossier["challenge"])
 
     # Outcome acceptance -----------------------------------------------------
 
@@ -356,7 +384,8 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         from gazette.editorial import EditorialValidationError, apply_stage_outcome
 
         start = self.record()["revision"]
-        self.assertEqual(self.cycle({"edit": "hold"}), 0)
+        with self.keeping_working_material():
+            self.assertEqual(self.cycle({"edit": "decline"}), 0)
         record = self.record()
         # Each stage writes the invocation reference, then applies its outcome once.
         self.assertEqual(record["revision"], start + 12 + 1)  # plus the preview association
@@ -767,13 +796,14 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                     self.assertIn(f'model_reasoning_effort="{effort}"', launch["argv"])
                 self.assertEqual(self.notes(directory)["argv"][1:], launch["argv"][1:])
                 self.assertEqual(launch["assignment"]["ref"], f"assignments/{directory.name[:8]}-{stage}.json")
-                self.assertEqual(launch["editorial_contract"], 6)
+                self.assertEqual(launch["editorial_contract"], 7)
         self.assertEqual((self.newsroom / f"catalogs/{catalog_sha}.toml").read_bytes(), self.catalog.read_bytes())
 
     def test_catalog_change_takes_effect_on_the_next_command_not_mid_command(self):
         original_sha = _sha(self.catalog)
-        with patch("gazette.cycle._deliver_settled_approval", return_value=0):
-            status = self.cycle({"investigate": "rewrite-catalog", "edit": "hold"},
+        with patch("gazette.cycle._deliver_settled_approval", return_value=0), \
+                self.keeping_working_material():
+            status = self.cycle({"investigate": "rewrite-catalog", "edit": "decline"},
                                 GAZETTE_FAKE_CATALOG_REWRITE=str(self.catalog))
         self.assertEqual(status, 0)
         self.assertNotEqual(_sha(self.catalog), original_sha)
@@ -790,7 +820,8 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             (newsroom / "baselines" / "next.json").write_text(json.dumps({"schema_version": 1, "usable": True}))
             return "baselines/next.json", {"usable": True}
 
-        with patch("gazette.observe.capture_baseline", side_effect=fresh_baseline):
+        with patch("gazette.observe.capture_baseline", side_effect=fresh_baseline), \
+                self.keeping_working_material():
             self.assertEqual(self.cycle({"find": "hold"}, config=self.config(stages=dict(STAGES, find="general")),
                                         cycle_id="cycle-2"), 0)
         new = [path for path in self.invocations() if path.name not in before]
@@ -940,7 +971,8 @@ class ContinuationRoutingTests(AgentNewsroom, unittest.TestCase):
             return result
 
         with patch("gazette.__main__.continue_newsroom", side_effect=import_then_change_catalog), \
-                patch("gazette.routing.load_snapshot", side_effect=real_load) as load:
+                patch("gazette.routing.load_snapshot", side_effect=real_load) as load, \
+                self.keeping_working_material():
             self.assertEqual(self.continued({"find": "hold"}), 0)
         self.assertEqual(load.call_count, 1)
         launch = self.launches()[0]
@@ -1059,21 +1091,25 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
                         self.cycle(config=config)
                 self.assertEqual(_fingerprint(self.newsroom), before)
 
-    def test_unfinished_contract_five_record_is_refused_for_launch(self):
+    def test_unfinished_earlier_contract_records_are_refused_for_launch(self):
         from gazette.cycle import CycleError
 
-        self.legacy(5, "observed")
-        before = _fingerprint(self.newsroom)
-        with self.assertRaisesRegex(CycleError, "f170fcd"):
-            self.cycle()
-        self.assertEqual(_fingerprint(self.newsroom), before)
+        for contract, release in ((5, "f170fcd"), (6, "84ec22f")):
+            with self.subTest(contract=contract):
+                self.tearDown()
+                self.setUp()
+                self.legacy(contract, "observed")
+                before = _fingerprint(self.newsroom)
+                with self.assertRaisesRegex(CycleError, release):
+                    self.cycle()
+                self.assertEqual(_fingerprint(self.newsroom), before)
 
     def test_preview_refuses_a_legacy_challenging_draft_without_writing(self):
         from gazette.publish import PublicationError, prepare_preview
 
         self.legacy(3, "challenging", article_ref="stories/old/articles/draft.json")
         before = _fingerprint(self.newsroom)
-        with self.assertRaisesRegex(PublicationError, "contract-6"):
+        with self.assertRaisesRegex(PublicationError, "contract-7"):
             prepare_preview(self.config())
         self.assertEqual(_fingerprint(self.newsroom), before)
 
