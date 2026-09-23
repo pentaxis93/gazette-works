@@ -7,7 +7,18 @@ import unittest
 from pathlib import Path
 
 
+def _compact(value: object) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
 class ContinuationTests(unittest.TestCase):
+    """A settled contract-7 newsroom carries forward memory and publications only.
+
+    Its commission's working material was removed when the commission ended, so
+    an import copies observation memory, beat state, retained source bytes and
+    the self-contained publication packages -- and nothing that named a draft.
+    """
+
     def setUp(self):
         from gazette.config import Config
         from gazette.records import create_newsroom, read_record, replace_record
@@ -21,54 +32,79 @@ class ContinuationTests(unittest.TestCase):
         (self.source / "baselines" / "old.json").write_text(json.dumps({
             "schema_version": 1, "usable": True, "repositories": {}, "coverage_gaps": [],
         }))
-        (self.source / "briefs" / "1.json").write_text('{"revision": 1}')
+        beat_ref = "beats/weforge/revisions/1.json"
+        (self.source / beat_ref).parent.mkdir(parents=True)
+        (self.source / beat_ref).write_text(json.dumps({
+            "schema_version": 1, "beat": "weforge", "revision": 1, "predecessor": None,
+            "scope": "WeForge", "status": "active", "revision_note": "Established.",
+            "orientation": [], "baselines": [], "trajectories": [], "threads": [], "leads": [],
+        }))
         source_object = self.source / "sources" / "rad:z6source" / "objects" / "object"
         source_object.parent.mkdir(parents=True)
         source_object.write_bytes(b"independent git object bytes")
-        (self.source / "stories" / "old" / "articles").mkdir(parents=True)
-        (self.source / "stories" / "old" / "articles" / "1.json").write_text('{"title": "old"}')
-        dossier_ref = "stories/old/revisions/1.json"
-        (self.source / dossier_ref).parent.mkdir(parents=True, exist_ok=True)
-        (self.source / dossier_ref).write_text(json.dumps({
-            "cycle_id": "old-cycle", "story": {"beat": "weforge"},
-        }))
-        publication = self.source / "publications" / "old"
-        (publication / "release" / "stories" / "old").mkdir(parents=True)
-        article_html = b"<h1>Old</h1>"
-        (publication / "release" / "stories" / "old" / "index.html").write_bytes(article_html)
-        manifest = {"release_id": "old-release", "article": "stories/old/index.html",
-                    "files": {"stories/old/index.html": hashlib.sha256(article_html).hexdigest()}}
-        manifest_bytes = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
-        (publication / "release" / "release.json").write_bytes(manifest_bytes)
-        article_ref = "stories/old/articles/1.json"
-        article_digest = hashlib.sha256((self.source / article_ref).read_bytes()).hexdigest()
-        (publication / "intent.json").write_text(json.dumps({
-            "action_id": "old", "release_id": "old-release", "article": {"ref": article_ref, "sha256": article_digest},
-            "dossier": {"ref": dossier_ref, "sha256": hashlib.sha256(
-                (self.source / dossier_ref).read_bytes()).hexdigest()},
-            "article_path": "stories/old/index.html", "predecessor_receipt_ref": None,
-            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "files": manifest["files"],
-        }))
-        (publication / "receipt.json").write_text(json.dumps({
-            "action_id": "old", "release_id": "old-release",
-            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "public": {"manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "article_sha256": hashlib.sha256(article_html).hexdigest()},
-        }))
         (self.source / "practices").mkdir()
         (self.source / "practices" / "legacy.md").write_text("legacy practice")
         runtime = self.source / ".gazette-runtime" / "gazette"
         runtime.mkdir(parents=True)
         (runtime / "legacy.py").write_text("# legacy runtime")
+        self.delivery_ref = self.publication("old", "old-release")
         record = read_record(self.source)
         record.update({
-            "active_cycle": "old-cycle", "stage": "settled", "baseline_ref": "baselines/old.json",
-            "brief_ref": "briefs/1.json", "article_ref": article_ref,
-            "editorial_outcome": {"kind": "hold"}, "delivery_ref": "publications/old/receipt.json",
-            "publication": {"status": "delivered", "receipt_ref": "publications/old/receipt.json", "intent_ref": "publications/old/intent.json"},
-            "cycles": {"old-cycle": {"stage": "settled", "baseline_ref": "baselines/old.json"}},
+            "active_cycle": "old-cycle", "active_story": "old", "stage": "settled",
+            "editorial_contract": 7, "baseline_ref": "baselines/old.json",
+            "beat_refs": {"weforge": beat_ref},
+            "editorial_outcome": {"kind": "approved", "reason": "The article was supported."},
+            "delivery_ref": self.delivery_ref,
+            "publication": {"status": "delivered", "action_id": "old",
+                            "receipt_ref": self.delivery_ref,
+                            "intent_ref": "publications/old/intent.json"},
+            "cycles": {"old-cycle": {"stage": "settled", "story_id": "old",
+                                     "outcome": {"kind": "approved", "reason": "The article was supported."},
+                                     "delivery_ref": self.delivery_ref}},
         })
         replace_record(self.source, record, record["revision"])
         self.config = Config(seed_url="https://seed.invalid", node_id="node", rad_home=self.root,
                              public_key="key", alias="Gazette", newsroom=self.destination)
+
+    def publication(self, action_id: str, release_id: str, *, story_id: str = "old",
+                    html: bytes = b'<h1>Old</h1><p class="standfirst">Summary</p>') -> str:
+        """Write one self-contained publication package, release, intent and receipt."""
+        directory = self.source / "publications" / action_id
+        article_bytes = _compact({"title": "Old story", "standfirst": "What readers were told.",
+                                  "kind": "news", "establishes": ["The old fact is established."]})
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "article.json").write_bytes(article_bytes)
+        record_bytes = _compact({"schema_version": 1, "story_id": story_id, "cycle_id": "old-cycle",
+                                 "beat": "weforge",
+                                 "article": {"path": "article.json",
+                                             "sha256": hashlib.sha256(article_bytes).hexdigest()},
+                                 "support": {}})
+        (directory / "publication.json").write_bytes(record_bytes)
+        article_path = f"stories/{story_id}/index.html"
+        release = directory / "release"
+        (release / article_path).parent.mkdir(parents=True, exist_ok=True)
+        (release / article_path).write_bytes(html)
+        manifest = {"release_id": release_id, "article": article_path,
+                    "files": {article_path: hashlib.sha256(html).hexdigest()}}
+        manifest_bytes = _compact(manifest)
+        (release / "release.json").write_bytes(manifest_bytes)
+        manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
+        (directory / "intent.json").write_text(json.dumps({
+            "schema_version": 1, "action_id": action_id, "release_id": release_id,
+            "article": {"ref": f"publications/{action_id}/article.json",
+                        "sha256": hashlib.sha256(article_bytes).hexdigest()},
+            "publication": {"ref": f"publications/{action_id}/publication.json",
+                            "sha256": hashlib.sha256(record_bytes).hexdigest()},
+            "article_path": article_path, "predecessor_receipt_ref": None,
+            "manifest_sha256": manifest_digest, "files": manifest["files"],
+        }))
+        (directory / "receipt.json").write_text(json.dumps({
+            "schema_version": 1, "action_id": action_id, "release_id": release_id,
+            "manifest_sha256": manifest_digest, "target": {"current": release_id},
+            "public": {"manifest_sha256": manifest_digest,
+                       "article_sha256": hashlib.sha256(html).hexdigest()},
+        }))
+        return f"publications/{action_id}/receipt.json"
 
     def tearDown(self):
         self.temp.cleanup()
@@ -82,50 +118,50 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(imported["revision"], source_revision + 1)
         self.assertEqual(imported["active_cycle"], "next-cycle")
         self.assertEqual(imported["stage"], "idle")
-        self.assertEqual(imported["brief_ref"], "briefs/1.json")
-        self.assertEqual(imported["delivery_ref"], "publications/old/receipt.json")
+        self.assertEqual(imported["delivery_ref"], self.delivery_ref)
         self.assertIsNone(imported["publication"])
         self.assertIsNone(imported["editorial_outcome"])
         self.assertIsNone(imported["run"])
-        self.assertEqual(imported["editorial_contract"], 6)
-        self.assertEqual(imported["cycles"]["old-cycle"]["article_ref"], "stories/old/articles/1.json")
+        self.assertEqual(imported["editorial_contract"], 7)
+        self.assertEqual(imported["cycles"]["old-cycle"]["story_id"], "old")
         self.assertEqual(imported["cycles"]["next-cycle"]["stage"], "idle")
         copied = self.destination / "sources" / "rad:z6source" / "objects" / "object"
         original = self.source / "sources" / "rad:z6source" / "objects" / "object"
         self.assertEqual(copied.read_bytes(), original.read_bytes())
         self.assertNotEqual(copied.stat().st_ino, original.stat().st_ino)
-        archive = self.destination / imported["continuation"]["archive_ref"]
-        self.assertTrue(archive.is_file())
-        self.assertTrue((archive.parent / "practices" / "legacy.md").is_file())
+        # The import is proved by its own retention manifest; there is no inert
+        # second image of the source newsroom.
+        manifest = self.destination / imported["continuation"]["manifest_ref"]
+        self.assertTrue(manifest.is_file())
+        self.assertFalse((self.destination / "history").exists())
         self.assertFalse((self.destination / "practices").exists())
+        self.assertTrue((self.destination / "publications" / "old" / "publication.json").is_file())
         before = (self.destination / "record.json").read_bytes()
         self.assertEqual(continue_newsroom(self.config, self.source, "next-cycle"), imported)
         self.assertEqual((self.destination / "record.json").read_bytes(), before)
 
-    def test_settled_contract_three_history_continues_under_the_current_contract(self):
-        from gazette.continuation import continue_newsroom
+    def test_earlier_contract_sources_are_refused_with_their_release(self):
+        from gazette.continuation import ContinuationError, continue_newsroom
         from gazette.records import read_record, replace_record
 
-        record = read_record(self.source)
-        record.update(editorial_contract=3, preview_ref="previews/old.json", dossier_ref="stories/old/revisions/3.json")
-        replace_record(self.source, record, record["revision"])
-        imported = continue_newsroom(self.config, self.source, "next-cycle")
-        self.assertEqual(imported["editorial_contract"], 6)
-        for key in ("preview_ref", "dossier_ref", "commission_ref", "investigation_request_ref"):
-            self.assertIsNone(imported[key], key)
-        history = imported["cycles"]["old-cycle"]
-        self.assertEqual((history["editorial_contract"], history["preview_ref"]), (3, "previews/old.json"))
+        for contract in (3, 5, 6, None):
+            with self.subTest(contract=contract):
+                record = read_record(self.source)
+                if contract is None:
+                    record.pop("editorial_contract", None)
+                else:
+                    record["editorial_contract"] = contract
+                replace_record(self.source, record, record["revision"])
+                with self.assertRaisesRegex(ContinuationError, "84ec22f"):
+                    continue_newsroom(self.config, self.source, "next-cycle")
+                self.assertFalse(self.destination.exists())
 
-    def test_continued_legacy_newsroom_offers_brief_to_first_find(self):
+    def test_continued_newsroom_starts_a_find_from_its_carried_memory(self):
         from unittest.mock import patch
         from gazette.continuation import continue_newsroom
         from gazette.cycle import _capture_new_cycle_baseline, prepare_stage
-        from gazette.records import read_record, replace_record
+        from gazette.editorial import apply_stage_outcome
 
-        record = read_record(self.source)
-        record["editorial_contract"] = 5
-        record.pop("beat_refs", None)
-        replace_record(self.source, record, record["revision"])
         imported = continue_newsroom(self.config, self.source, "next-cycle")
 
         def capture(_config, newsroom):
@@ -139,22 +175,21 @@ class ContinuationTests(unittest.TestCase):
             current, _reused, _usable = _capture_new_cycle_baseline(
                 self.config, self.destination, imported, "next-cycle")
         prepared = prepare_stage(self.destination, current, "find")
-        self.assertIn("briefs/1.json", prepared["context"]["references"])
-        self.assertIn("brief", prepared["editorial_inputs"]["expected_inputs"])
-        self.assertEqual(prepared["editorial_inputs"]["expected_inputs"]["beats"], {})
-
-        from gazette.editorial import apply_stage_outcome
+        expected = prepared["editorial_inputs"]["expected_inputs"]
+        self.assertEqual(set(expected["beats"]), {"weforge"})
+        self.assertNotIn("dossier", expected)
+        self.assertNotIn("article", expected)
 
         baseline = "baselines/next.json"
         outcome = {
-            "schema_version": 1,
-            "expected_inputs": prepared["editorial_inputs"]["expected_inputs"],
+            "schema_version": 1, "expected_inputs": expected,
             "developments": [{"id": "continued-observation", "statement": "The continued baseline is retained.",
                               "new_to": ["gazette"], "evidence_refs": [baseline]}],
             "observation_limits": "Only the continued baseline was observed.",
             "candidates": [{
                 "id": "continued-story", "proposition": "The continued newsroom has a new observation.",
-                "kind": "news", "evidence_refs": [baseline], "contained_by": None, "assumes": [],
+                "kind": "news", "evidence_refs": [baseline], "contained_by": None,
+                "assumes": [{"concept": "the old fact", "established_by": ["old"]}],
                 "why_now": "The new cycle retained the observation.",
                 "what_follows": "Reporting can establish what changed.",
                 "disposition": {"kind": "selected", "reason": "It is the useful current story."},
@@ -165,50 +200,27 @@ class ContinuationTests(unittest.TestCase):
             "story": {"story_id": "continued-story", "beat": "weforge"},
             "beats": {"weforge": {
                 "scope": "WeForge and its current work.", "status": "active",
-                "revision_note": "Create beat state from the legacy brief and current observation.",
-                "orientation": [], "baselines": [], "trajectories": [], "threads": [], "leads": [],
+                "revision_note": "Revise beat state from the current observation.",
+                "orientation": [], "baselines": [], "trajectories": [
+                    {"id": "coverage", "statement": "The beat has one delivered story.",
+                     "stories": ["old"], "refs": []},
+                ], "threads": [], "leads": [],
             }},
             "evidence": [baseline],
         }
         advanced = apply_stage_outcome(self.destination, current, "find", outcome)
-        self.assertEqual(advanced["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
+        # The carried beat revision advances; the delivered story is still nameable.
+        self.assertEqual(advanced["beat_refs"], {"weforge": "beats/weforge/revisions/2.json"})
         beat = json.loads((self.destination / advanced["beat_refs"]["weforge"]).read_text())
-        self.assertEqual(beat["revision"], 1)
+        self.assertEqual(beat["trajectories"][0]["stories"], ["old"])
 
     def test_continued_newsroom_carries_beats_and_rebuilds_coverage_index(self):
         from unittest.mock import patch
         from gazette.continuation import continue_newsroom
         from gazette.cycle import _capture_new_cycle_baseline
-        from gazette.records import read_record, replace_record
 
-        article_ref = "stories/old/articles/1.json"
-        (self.source / article_ref).write_text(json.dumps({
-            "title": "Old story", "standfirst": "What readers were told.", "kind": "news",
-            "establishes": ["The old fact is established."],
-        }))
-        dossier_ref = "stories/old/revisions/1.json"
-        (self.source / dossier_ref).parent.mkdir(parents=True, exist_ok=True)
-        (self.source / dossier_ref).write_text(json.dumps({
-            "cycle_id": "old-cycle", "story": {"beat": "weforge"},
-        }))
-        beat_ref = "beats/weforge/revisions/1.json"
-        (self.source / beat_ref).parent.mkdir(parents=True, exist_ok=True)
-        (self.source / beat_ref).write_text(json.dumps({"scope": "WeForge", "revision": 1}))
-        intent_path = self.source / "publications/old/intent.json"
-        intent = json.loads(intent_path.read_text())
-        intent.update({
-            "article": {"ref": article_ref, "sha256": hashlib.sha256(
-                (self.source / article_ref).read_bytes()).hexdigest()},
-            "dossier": {"ref": dossier_ref, "sha256": hashlib.sha256(
-                (self.source / dossier_ref).read_bytes()).hexdigest()},
-            "article_path": "stories/old/index.html", "predecessor_receipt_ref": None,
-        })
-        intent_path.write_text(json.dumps(intent))
-        record = read_record(self.source)
-        record.update(editorial_contract=6, beat_refs={"weforge": beat_ref})
-        replace_record(self.source, record, record["revision"])
         imported = continue_newsroom(self.config, self.source, "next-cycle")
-        self.assertEqual(imported["beat_refs"], {"weforge": beat_ref})
+        self.assertEqual(imported["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
 
         def capture(_config, newsroom):
             reference = "baselines/next.json"
@@ -220,19 +232,10 @@ class ContinuationTests(unittest.TestCase):
         with patch("gazette.observe.capture_baseline", side_effect=capture):
             current, _reused, _usable = _capture_new_cycle_baseline(
                 self.config, self.destination, imported, "next-cycle")
-        self.assertEqual(current["beat_refs"], {"weforge": beat_ref})
+        self.assertEqual(current["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
         index = json.loads((self.destination / current["coverage_index_ref"]).read_text())
         self.assertEqual([entry["story_id"] for entry in index["entries"]], ["old"])
-
-    def test_settled_contract_five_history_continues_with_legacy_brief(self):
-        from gazette.continuation import continue_newsroom
-        from gazette.records import read_record, replace_record
-
-        record = read_record(self.source)
-        record["editorial_contract"] = 5
-        replace_record(self.source, record, record["revision"])
-        imported = continue_newsroom(self.config, self.source, "next-cycle")
-        self.assertEqual((imported["editorial_contract"], imported["brief_ref"]), (6, "briefs/1.json"))
+        self.assertEqual(index["entries"][0]["title"], "Old story")
 
     def test_unresolved_approval_is_never_imported_as_history(self):
         from gazette.continuation import ContinuationError, continue_newsroom
