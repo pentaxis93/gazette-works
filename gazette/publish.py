@@ -20,8 +20,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
-from .editorial import (EDITORIAL_CONTRACT, EditorialValidationError, associate_preview, preview_manifest,
-                        read_retained_png, resolve_article_citations, verified_reader_assessment)
+from .editorial import (EDITORIAL_CONTRACT, EditorialValidationError, _preview_identity, associate_preview,
+                        preview_manifest, read_retained_png, resolve_article_citations)
+from .retention import is_durable
 from .records import (RecordConflict, newsroom_lock, read_record, replace_record,
                       sha256_bytes, write_immutable_artifact, write_immutable_json)
 from .render import RENDERER, RenderError, render_files
@@ -63,7 +64,21 @@ def _relative(reference: object, where: str) -> PurePosixPath:
     return path
 
 
+def _pair(newsroom: Path, reference: object, where: str) -> dict:
+    path = newsroom.joinpath(*_relative(reference, where).parts)
+    if not path.is_file() or path.is_symlink():
+        raise PublicationError(f"{where} is not a regular retained artifact")
+    return {"ref": reference, "sha256": _sha256(path.read_bytes())}
+
+
 def _article_selection(newsroom: Path, *, approved: bool = True) -> dict:
+    """Return the exact article, dossier and preview one editorial selection binds.
+
+    An approval is the editor's own finished selection: it names the article it
+    revised, the page it rendered and read, and the dossier revision that
+    records its dispositions.  Publication verifies those three bindings and
+    never reopens the challenged draft.
+    """
     record = read_record(newsroom)
     outcome = record.get("editorial_outcome")
     if approved and (not isinstance(outcome, dict) or outcome.get("kind") != "approved"):
@@ -103,16 +118,25 @@ def _article_selection(newsroom: Path, *, approved: bool = True) -> dict:
         raise PublicationError("selected dossier is not valid JSON") from exc
     if not isinstance(dossier, dict) or dossier.get("article_ref") != article_ref:
         raise PublicationError("selected dossier does not approve the exact selected article")
-    if approved and (not isinstance(dossier.get("decision"), dict)
-                     or dossier["decision"].get("article_ref") != article_ref):
-        raise PublicationError("selected dossier does not approve the exact selected article")
+    dossier_digest = _sha256(dossier_bytes)
+    preview_ref = record.get("preview_ref")
+    if approved:
+        if (not isinstance(dossier.get("decision"), dict)
+                or dossier["decision"].get("kind") != "approve"):
+            raise PublicationError("selected dossier does not record the editor's approval")
+        if outcome.get("dossier") != {"ref": dossier_ref, "sha256": dossier_digest}:
+            raise PublicationError("approved editorial outcome does not bind its exact dossier")
+        if not isinstance(preview_ref, str):
+            raise PublicationError("approved article has no final preview")
+        if outcome.get("preview") != _pair(newsroom, preview_ref, "approved preview"):
+            raise PublicationError("approved editorial outcome does not bind its exact final preview")
     story_id = record.get("active_story")
     if story_id != article_path.parts[1] or not isinstance(story_id, str):
         raise PublicationError("selected article does not match the active story")
     return {
         "record": record, "article_ref": article_ref, "article": article,
         "article_sha256": article_digest, "dossier_ref": dossier_ref,
-        "dossier_sha256": _sha256(dossier_bytes), "story_id": story_id,
+        "dossier": dossier, "dossier_sha256": dossier_digest, "story_id": story_id,
         "active_cycle": record.get("active_cycle"),
     }
 
@@ -352,14 +376,9 @@ def prepare_preview(config) -> dict:
         raise PublicationError("a preview requires a current challenging draft")
     files, _stylesheet, article_path, source_urls = _draft_files(newsroom, selection, publication.public_base_url)
     hashes = {name: _sha256(data) for name, data in sorted(files.items())}
-    preview_id = "preview-" + _sha256(_json_compact({
-        "article": {"ref": selection["article_ref"], "sha256": selection["article_sha256"]},
-        "dossier": {"ref": selection["dossier_ref"], "sha256": selection["dossier_sha256"]},
-        "renderer": RENDERER, "base_url": publication.public_base_url, "files": hashes,
-    }))
-    manifest = {"schema_version": 1,
-                "article": {"ref": selection["article_ref"], "sha256": selection["article_sha256"]},
-                "dossier": {"ref": selection["dossier_ref"], "sha256": selection["dossier_sha256"]},
+    article_pair = {"ref": selection["article_ref"], "sha256": selection["article_sha256"]}
+    preview_id = _preview_identity(article_pair, publication.public_base_url, hashes)
+    manifest = {"schema_version": 1, "article": article_pair,
                 "renderer": RENDERER, "base_url": publication.public_base_url, "files": hashes}
     reference = _write_preview(newsroom, preview_id, files, manifest)
     try:
@@ -371,68 +390,105 @@ def prepare_preview(config) -> dict:
             "article_path": article_path, "source_urls": source_urls, "record_revision": updated["revision"]}
 
 
-def _assessed_preview(newsroom: Path, selection: dict, public_base_url: str) -> tuple[dict, dict[str, bytes], str, str, list[str]]:
-    record = selection["record"]
-    reference = record.get("preview_ref")
+def _approved_preview(newsroom: Path, selection: dict, public_base_url: str) -> tuple[dict, dict[str, bytes], str, str, list[str]]:
+    """Return the exact page bytes the editor approved, verified against retained inputs.
+
+    This opens only the approval's own preview: its manifest must name the
+    approved article, be rendered for the configured public base URL, and cover
+    exactly the article HTML, one stylesheet and the article's figures, whose
+    bytes must still equal the story's retained PNGs and whose source links must
+    still equal the article's validated citations.  The challenged draft, the
+    challenge and its reader assessment are never reopened here.
+    """
+    reference = selection["record"].get("preview_ref")
     if not isinstance(reference, str):
-        raise PublicationError("approved article has no assessed preview")
+        raise PublicationError("approved article has no final preview")
     try:
         manifest = preview_manifest(newsroom, reference)
     except EditorialValidationError as exc:
-        raise PublicationError(f"assessed preview is invalid: {exc}") from exc
+        raise PublicationError(f"approved preview is invalid: {exc}") from exc
     if manifest["article"] != {"ref": selection["article_ref"], "sha256": selection["article_sha256"]}:
-        raise PublicationError("assessed preview does not name the approved article")
+        raise PublicationError("approved preview does not name the approved article")
     if manifest["base_url"] != public_base_url:
-        raise PublicationError("assessed preview was rendered with a different public base URL")
-    challenge = selection["record"].get("editorial_outcome")
-    dossier = selection["record"].get("dossier_ref")
-    # The approval dossier may be newer than the writing dossier in the preview,
-    # but it must preserve the challenge's exact preview association.
-    try:
-        current_dossier = json.loads((newsroom / _relative(dossier, "approved dossier")).read_text(encoding="utf-8"))
-    except (OSError, ValueError, PublicationError) as exc:
-        raise PublicationError("approved dossier cannot verify its assessed preview") from exc
-    if not isinstance(challenge, dict) or challenge.get("dossier") != {"ref": dossier, "sha256": selection["dossier_sha256"]}:
-        raise PublicationError("approved editorial outcome does not bind its exact dossier")
-    preview_pair = {"ref": reference, "sha256": manifest["sha256"]}
-    if not isinstance(current_dossier.get("challenge"), dict) or current_dossier["challenge"].get("preview") != preview_pair:
-        raise PublicationError("approved dossier does not preserve the assessed preview")
-    try:
-        verified_reader_assessment(newsroom, current_dossier["challenge"])
-    except EditorialValidationError as exc:
-        raise PublicationError(f"approved article's reader assessment is invalid: {exc}") from exc
-    challenged_dossier = manifest["dossier"]
-    if (current_dossier["challenge"].get("article_ref") != selection["article_ref"]
-            or current_dossier["challenge"].get("dossier_ref") != challenged_dossier["ref"]
-            or _sha256((newsroom / _relative(challenged_dossier["ref"], "challenged dossier")).read_bytes())
-            != challenged_dossier["sha256"]):
-        raise PublicationError("approved dossier does not preserve the challenged article and dossier")
+        raise PublicationError("approved preview was rendered with a different public base URL")
     root = newsroom / "previews" / Path(reference).stem
     files: dict[str, bytes] = {}
     for name, digest in manifest["files"].items():
-        path = root / _relative(name, "assessed preview file")
+        path = root / _relative(name, "approved preview file")
         if path.is_symlink() or not path.is_file() or _sha256(path.read_bytes()) != digest:
-            raise PublicationError("assessed preview file changed or is missing")
+            raise PublicationError("approved preview file changed or is missing")
         files[name] = path.read_bytes()
     article_path = next((name for name in files if name == f"stories/{selection['story_id']}/index.html"), None)
-    stylesheet = next((name for name in files if name.startswith("site-") and name.endswith(".css")), None)
-    if article_path is None or stylesheet is None:
-        raise PublicationError("assessed preview lacks article HTML or stylesheet")
+    stylesheets = [name for name in files if re.fullmatch(r"site-[0-9a-f]{64}\.css", name)]
+    figures = {element["asset"]["ref"] for element in selection["article"].get("body", [])
+               if isinstance(element, dict) and element.get("type") == "figure"}
+    if article_path is None or len(stylesheets) != 1:
+        raise PublicationError("approved preview lacks article HTML or exactly one stylesheet")
+    if set(files) != {article_path, *stylesheets} | figures:
+        raise PublicationError("approved preview does not cover exactly the approved presentation files")
     for element in selection["article"].get("body", []):
-        if element.get("type") != "figure":
+        if not isinstance(element, dict) or element.get("type") != "figure":
             continue
         try:
             retained = read_retained_png(newsroom, selection["story_id"], element.get("asset"),
-                                         "assessed figure asset")
+                                         "approved figure asset")
         except EditorialValidationError as exc:
-            raise PublicationError("assessed preview has an invalid retained figure") from exc
+            raise PublicationError("approved preview has an invalid retained figure") from exc
         if files.get(element["asset"]["ref"]) != retained:
-            raise PublicationError("assessed preview figure differs from retained PNG bytes")
+            raise PublicationError("approved preview figure differs from retained PNG bytes")
     links = _Links(); links.feed(files[article_path].decode("utf-8"))
     citations = resolve_article_citations(newsroom, selection["article_ref"])
     if any(url not in {item["public_url"] for item in citations} for url in links.urls):
-        raise PublicationError("assessed preview sources differ from retained citations")
-    return manifest, files, stylesheet, article_path, links.urls
+        raise PublicationError("approved preview sources differ from retained citations")
+    return manifest, files, stylesheets[0], article_path, links.urls
+
+
+_ACCOUNT = ("story", "commission", "source_findings", "contradictions", "gaps", "experiments")
+
+
+def _publication_package(newsroom: Path, action_id: str, selection: dict, citations: list[dict]) -> dict:
+    """Write the publication's own self-contained record beside its release.
+
+    A published page is Gazette's durable claim, so it carries what supports it:
+    the exact article bytes, the account its dossier established, and copies of
+    the durable source material that account and the article's citations rest
+    on.  After the commission's working material is removed, this package still
+    reads on its own.
+    """
+    dossier = selection["dossier"]
+    directory = f"publications/{action_id}"
+    article_ref = f"{directory}/article.json"
+    article_bytes = (newsroom / _relative(selection["article_ref"], "selected article")).read_bytes()
+    support: dict[str, dict] = {}
+    admitted = [entry["ref"] for entry in dossier.get("retained_evidence", [])
+                if isinstance(entry, dict) and isinstance(entry.get("ref"), str)]
+    for item in citations:
+        admitted.append(item["citation_ref"])
+        admitted.append(item["provenance"].get("evidence_ref"))
+    try:
+        write_immutable_artifact(newsroom, article_ref, article_bytes)
+        for reference in admitted:
+            if not is_durable(reference) or reference in support:
+                continue
+            source = newsroom.joinpath(*_relative(reference, "supporting evidence").parts)
+            if source.is_symlink() or not source.is_file():
+                raise PublicationError(f"supporting evidence {reference} is not a regular retained artifact")
+            payload = source.read_bytes()
+            write_immutable_artifact(newsroom, f"{directory}/support/{reference}", payload)
+            support[reference] = {"path": f"support/{reference}", "sha256": _sha256(payload)}
+        document = {
+            "schema_version": 1, "story_id": selection["story_id"],
+            "cycle_id": selection["active_cycle"],
+            "beat": (dossier.get("story") or {}).get("beat"),
+            "article": {"path": "article.json", "sha256": selection["article_sha256"]},
+            **{name: dossier.get(name) for name in _ACCOUNT},
+            "support": support,
+        }
+        publication_ref = write_immutable_json(newsroom, f"{directory}/publication.json", document)
+    except RecordConflict as exc:
+        raise PublicationError(f"publication package cannot be retained: {exc}") from None
+    return {"article": {"ref": article_ref, "sha256": _sha256(article_bytes)},
+            "publication": _pair(newsroom, publication_ref, "publication record")}
 
 
 def prepare_publication(config) -> dict:
@@ -457,7 +513,8 @@ def prepare_publication(config) -> dict:
             intent = json.loads((newsroom / _relative(saved.get("intent_ref"), "delivered intent")).read_text())
         except (OSError, ValueError) as exc:
             raise PublicationError("delivered publication intent cannot be read") from exc
-        if not _intent_selects(intent, selection):
+        package = _publication_package(newsroom, intent["action_id"], selection, citations)
+        if not _intent_selects(intent, package):
             raise PublicationError("a fresh cycle must clear its prior delivered publication")
         manifest = predecessor["manifest"]
         manifest_bytes = predecessor["files"]["release.json"]
@@ -470,19 +527,13 @@ def prepare_publication(config) -> dict:
         if any(url not in {item["public_url"] for item in citations} for url in parser.urls):
             raise PublicationError("delivered sources differ from retained article citations")
         return {**selection, "action_id": intent["action_id"], "release_id": predecessor["release_id"],
-                "article_path": manifest["article"], "source_urls": parser.urls,
+                "article_path": manifest["article"], "source_urls": parser.urls, "package": package,
                 "files": manifest["files"], "manifest": manifest, "manifest_bytes": manifest_bytes,
                 "manifest_sha256": _sha256(manifest_bytes), "release_path": predecessor["release_path"],
                 "predecessor": predecessor}
-    # Contract 3 and later approvals release the exact preview their challenger
-    # assessed; earlier settled approvals render from their retained draft.
-    assessed = selection["record"].get("editorial_contract") in {3, 4, 5, 6}
-    if assessed:
-        _preview, new_files, stylesheet, article_path, source_urls = _assessed_preview(
-            newsroom, selection, publication.public_base_url)
-    else:
-        new_files, stylesheet, article_path, source_urls = _draft_files(
-            newsroom, selection, publication.public_base_url)
+    # An approval releases the exact page the editor rendered, read and bound.
+    _preview, new_files, stylesheet, article_path, source_urls = _approved_preview(
+        newsroom, selection, publication.public_base_url)
     carried: dict[str, bytes] = {}
     previous_stories: list[dict] = []
     if predecessor is not None:
@@ -521,12 +572,15 @@ def prepare_publication(config) -> dict:
     }))
     if not _IDENTIFIER.fullmatch(action_id):
         raise PublicationError("derived action ID is invalid")
+    # The package is written before the release and before any intent, so a
+    # retained intent never names a payload that is not already durable.
+    package = _publication_package(newsroom, action_id, selection, citations)
     release = _write_release(newsroom, action_id, content | {"release.json": manifest_bytes})
     return {
         "action_id": action_id, "release_id": release_id, "article_ref": selection["article_ref"],
         "article_sha256": selection["article_sha256"], "dossier_ref": selection["dossier_ref"],
         "dossier_sha256": selection["dossier_sha256"], "story_id": selection["story_id"],
-        "active_cycle": selection["active_cycle"],
+        "active_cycle": selection["active_cycle"], "package": package,
         "article_path": article_path,
         "source_urls": source_urls, "files": hashes, "manifest": manifest,
         "manifest_sha256": _sha256(manifest_bytes), "manifest_bytes": manifest_bytes,
@@ -612,8 +666,10 @@ def _intent(prepared: dict, config, target: dict) -> dict:
         raise PublicationError("target current differs from the last verified delivery")
     return {
         "schema_version": 1, "action_id": prepared["action_id"], "release_id": prepared["release_id"],
-        "article": {"ref": prepared["article_ref"], "sha256": prepared["article_sha256"]},
-        "dossier": {"ref": prepared["dossier_ref"], "sha256": prepared["dossier_sha256"]},
+        # The intent names this publication's own package, not the working
+        # article and dossier of a commission whose material is later removed.
+        "article": dict(prepared["package"]["article"]),
+        "publication": dict(prepared["package"]["publication"]),
         "article_path": prepared["article_path"], "files": prepared["files"],
         "manifest_sha256": prepared["manifest_sha256"],
         "intended_url": urljoin(_publication_config(config).public_base_url + "/", prepared["article_path"]),
@@ -625,11 +681,9 @@ def _intent(prepared: dict, config, target: dict) -> dict:
 
 
 def _intent_matches(intent: object, prepared: dict) -> bool:
-    return isinstance(intent, dict) and all((
+    return isinstance(intent, dict) and _intent_selects(intent, prepared["package"]) and all((
         intent.get("action_id") == prepared["action_id"],
         intent.get("release_id") == prepared["release_id"],
-        intent.get("article") == {"ref": prepared["article_ref"], "sha256": prepared["article_sha256"]},
-        intent.get("dossier") == {"ref": prepared["dossier_ref"], "sha256": prepared["dossier_sha256"]},
         intent.get("files") == prepared["files"],
         intent.get("manifest_sha256") == prepared["manifest_sha256"],
         intent.get("expected_target", {}).get("current")
@@ -639,11 +693,11 @@ def _intent_matches(intent: object, prepared: dict) -> bool:
     ))
 
 
-def _intent_selects(intent: object, prepared: dict) -> bool:
-    """Compare immutable editorial authority without requiring a new render."""
+def _intent_selects(intent: object, package: dict) -> bool:
+    """Compare the publication package an intent names without requiring a new render."""
     return isinstance(intent, dict) and all((
-        intent.get("article") == {"ref": prepared["article_ref"], "sha256": prepared["article_sha256"]},
-        intent.get("dossier") == {"ref": prepared["dossier_ref"], "sha256": prepared["dossier_sha256"]},
+        intent.get("article") == package["article"],
+        intent.get("publication") == package["publication"],
     ))
 
 
@@ -768,7 +822,7 @@ def publish_selected(config) -> dict:
                 delivered_intent = json.loads((newsroom / _relative(saved_intent_ref, "delivered intent")).read_text("utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise PublicationError("delivered publication intent cannot be read") from exc
-            if _intent_selects(delivered_intent, prepared):
+            if _intent_selects(delivered_intent, prepared["package"]):
                 target = _inspect(config)
                 if target.get("in_flight"):
                     return {"status": "in-flight"}

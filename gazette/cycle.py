@@ -26,15 +26,15 @@ STAGES = {"observed": "find", "found": "commission", "investigating": "investiga
           "challenging": "challenge", "disposing": "edit"}
 
 _PRACTICES = ("charter.md", "find.md", "commission.md", "investigate.md", "write.md", "challenge.md", "edit.md")
-_RUNTIME = ("__init__.py", "records.py", "editorial.py", "beats.py", "coverage.py", "render.py",
-            "site.css", "cycle.py", "outcome.py")
+_RUNTIME = ("__init__.py", "records.py", "retention.py", "editorial.py", "beats.py", "coverage.py",
+            "render.py", "site.css", "cycle.py", "outcome.py")
 _WORK = {
     "find": "Read the change context, baseline, coverage index and relevant beat state. Distinguish what is new to the world, Gazette and readers. Develop plain story propositions, climb each containing-story ladder and check assumptions against delivered coverage. Choose by judgment, record the comparison and dispose of every candidate. Revise beat state, or hold or decline with reasons and useful memory.",
     "commission": "Read the dossier's fixed story, selection record, beat state, coverage index, change context and retained sources. Commission what reporting must establish for the intended reader, including unestablished assumptions. Narrow only within the proposition with a reason, or hold with a beat revision when available material cannot support a commission.",
     "investigate": "Read the commission, current dossier and any pending writing request. Investigate relevant public sources and authorized small experiments; retain evidence, test findings and explain corrections, contradictions and gaps. Answer every requested item. Return the complete current evidence basis, never an article.",
     "write": "Read the commission, current dossier and retained evidence. Develop a complete supported story, with clear reader orientation, hierarchy, citations and any useful figures. Use the Invocation block’s render_command to render the final article you return. Read that page for understanding, then check its evidence and record reader_pass, including each material observation claim and limitation’s rendered location and public path or explicit absence. Re-render and update the pass after revising. If a citation cannot carry its claim, rewrite to its support, state the limitation as a newsroom observation in article.uncertainty, or request investigation for a citable public basis. Do not gather evidence or amend findings: request further investigation explicitly. Narrow within the commission when useful, or return unresolved work when essential evidence is unavailable. The pre-challenge investigation/writing loop has no round cap or promise of publication.",
     "challenge": "First read the exact rendered preview and intended_reader and save the immutable preview-bound reader assessment. Only after saving your own assessment, examine the commission, dossier, sources and writer’s reader pass named in writing_result.reader_pass; that pass never substitutes for reading the page or satisfies your assessment requirement. Challenge factual support, story choice and completeness. Return findings; do not rewrite or select an article.",
-    "edit": "Dispose of every material challenge finding and select the exact challenged article, or hold or decline with a revisit condition. For unresolved writing without an article, assess the unavailable essential evidence and hold or decline. Return a full beat revision in required beats, including the story's beat, with current learning, threads, leads and reasons for removals. Do not reopen investigation or writing after challenge.",
+    "edit": "Read the complete rendered page as a story, then use the challenge, its findings and the retained reporting to finish it. Revise the article where it needs it, account for every challenge finding and every finding of your own, and approve the exact article and the page you rendered and read. Request further investigation within this commission when a consequential gap cannot be repaired from retained reporting, or decline with the substantive reason. For unresolved writing without an article, request investigation for a concrete remaining route or decline. Return a full beat revision in required beats, including the story's beat, with current learning, threads, leads and reasons for removals.",
 }
 _RETURN = {
     "find": "A schema_version 1 outcome echoing expected_inputs, with developments (id, statement, new_to and evidence_refs), observation_limits, candidates (id, proposition, kind, evidence_refs, contained_by, assumes, why_now, what_follows and disposition), decision, beats and evidence; optional sources use the investigation capture shape. decision has kind (select, hold or decline), reason and revisit_condition. Each assumes entry has concept and established_by, a list of delivered story IDs or an empty list. On select, include decision.candidate_id and story with story_id and beat; exactly that candidate is selected. Dispose of every other candidate as folded, lead or dropped with a reason. Hold/decline has no story, candidate_id, selected or folded candidate. The selected story's beat must be in beats; every lead needs a matching ID in that beat's leads, or some returned beat on hold/decline. Return full authored beat states; omit commission fields.",
@@ -42,7 +42,7 @@ _RETURN = {
     "investigate": "A schema_version 1 outcome echoing expected_inputs, with findings, finding_changes, contradictions, gaps, open_questions, new sources and experiments, evidence, revisit_condition and request_response (null unless a request is pending). The coordinator saves a dossier revision and returns to writing; no article or publication decision.",
     "write": "A schema_version 1 outcome echoing expected_inputs, with evidence and exactly one kind: article with article and reader_pass, narrowed_article with article, narrowing and reader_pass, investigation_request with request, or unresolved with reason, essential unavailable gap_ids and revisit_condition. Every article requires a nonempty establishes list of nonempty plain propositions the rendered story makes available to later coverage. Only article variants may supply PNG assets. reader_pass has exactly render (the printed base_url and files), opening_understanding, whole_story_understanding, unanswered_questions, detail_and_context and public_paths. Each public_paths entry has exactly claim, claim_ids, location and one of public_path or no_public_path. claim_ids lists covered IDs from article.claims without duplicates; use an empty list for a material limitation, which has no claim ID. The other values are nonempty text. Acceptance requires every claim with material: true whose finding_ids name at least one dossier finding of kind observation to appear in some entry’s claim_ids. Recording material limitations remains the writer’s editorial duty; the validator cannot check their coverage. Record the exact final rendered page; investigation_request and unresolved must omit reader_pass. Evidence and citations must already be admitted by the dossier; no new sources, experiments or findings.",
     "challenge": "Saved internal challenge findings and a reader_assessment_ref associated with the exact supplied article and rendered preview.",
-    "edit": "A saved approval of that exact challenged article, or a saved hold/decline, with required nonempty beats including the story's beat. Each beat is a full authored revision; no publication.",
+    "edit": "A schema_version 1 outcome echoing expected_inputs, with decision (kind, reason and revisit_condition, which may be null), editor_findings, dispositions, beats and evidence, and exactly one variant: approve with article and final_render (optional assets), investigation_request with request (optional article and assets), or decline with none of them. Each editor finding has id, affected_claim_ids, material, finding and evidence_refs; its ID must be new and its claims must exist in the assigned article. Every challenge finding and every editor finding, carried or new, needs exactly one disposition with finding_id, status, reason and evidence_refs. Status is corrected (the final article differs from the one the concern was raised against), removed (every affected claim is gone from the final article), disagreed (with evidence), not-material (with the reason for the reader) or unresolved (only with a request or a decline). final_render is the render command's printed base_url and files for the article you return. Return required nonempty beats including the story's beat on approve and decline, each a full authored revision; return no beats with a request. No publication.",
 }
 _BLOCKED_RETURN = (
     "Only for a detectable missing prerequisite or unusable association, return exactly "
@@ -69,6 +69,10 @@ class CycleError(RuntimeError):
     pass
 
 
+# Both stages that produce a page render it themselves and bind what they read.
+_RENDERING_STAGES = {"write", "edit"}
+
+
 LEGACY_DIAGNOSTIC = (
     "the newsroom's unfinished commission uses editorial contract {contract}, {description}, "
     "which this Gazette release does not continue or reinterpret. Finish that commission with the "
@@ -80,6 +84,8 @@ _LEGACY_RELEASES = {
     4: ("the contract whose writer never reads its rendered page", "the last contract-4 release, a6ff453"),
     5: ("the contract that found and commissioned in one selection stage",
         "the last contract-5 release, f170fcd"),
+    6: ("the contract whose editor could only approve or hold the unchanged challenged draft",
+        "the last contract-6 release, 84ec22f"),
 }
 _FOUR_STAGE = ("the earlier four-stage reporting contract", "the last four-stage release, 19b8cd8")
 
@@ -102,15 +108,35 @@ def legacy_refusal(record: dict, *, launching: bool) -> str | None:
     return None
 
 
+def _settle_working_material(config, record: dict) -> dict:
+    """Complete any owed cleanup for this newsroom; the caller holds the newsroom lock."""
+    from .lifecycle import settle_working_material
+
+    return settle_working_material(Path(config.newsroom), record)
+
+
 def _deliver_settled_approval(config, record: dict) -> int:
-    """Keep publication outside editorial stages while making its accepted endpoint actionable."""
+    """Keep publication outside editorial stages while making its accepted endpoint actionable.
+
+    Verified delivery ends the commission, so its working material is removed
+    immediately afterwards, under the newsroom lock that publication released.
+    """
+    from .records import newsroom_lock
+
     outcome = record.get("editorial_outcome") or {}
     if outcome.get("kind") != "approved" or getattr(config, "publication", None) is None:
+        return 0
+    if not isinstance(record.get("article_ref"), str):
+        # A delivered commission whose working material is already removed.
         return 0
     from .publish import publish_selected
 
     result = publish_selected(config)
-    return 0 if result["status"] == "delivered" else 2
+    if result["status"] != "delivered":
+        return 2
+    with newsroom_lock(config.newsroom):
+        _settle_working_material(config, read_record(config.newsroom))
+    return 0
 
 
 def _prepare_pending_preview(config, record: dict) -> dict:
@@ -198,7 +224,8 @@ def _input_references(record: dict, stage: str) -> list[str]:
             if stage == "challenge" else
             ("baseline_ref", "change_context_ref", "coverage_index_ref", "selection_ref", "brief_ref",
              "commission_ref", "dossier_ref",
-             "investigation_request_ref", "article_ref"))
+             "investigation_request_ref", "article_ref")
+            + (("preview_ref",) if stage == "edit" else ()))
     for key in keys:
         value = record.get(key)
         if isinstance(value, str) and value not in refs:
@@ -222,8 +249,8 @@ def _assignment_file(newsroom: Path, record: dict, stage: str, inputs: dict,
                 "story_id": record.get("active_story"), "record_revision": record["revision"],
                 "expected_inputs": inputs, "references": _input_references(record, stage),
                 "return_condition": _RETURN[stage], "blocked_return": _BLOCKED_RETURN}
-    if stage == "write":
-        # The writer renders with the base URL the coordinator's preview will use.
+    if stage in _RENDERING_STAGES:
+        # Writing and editing render with the base URL the published page uses.
         document["render"] = {"base_url": public_base_url}
     payload = (json.dumps(document, sort_keys=True, indent=2) + "\n").encode("utf-8")
     try:
@@ -241,8 +268,8 @@ def prepare_stage(newsroom: Path, record: dict, stage: str, *, public_base_url: 
     newsroom = Path(newsroom)
     if stage_for_record(record) != stage:
         raise CycleError(f"stage {stage!r} is not selected by the current newsroom record")
-    if stage == "write" and not public_base_url:
-        raise CycleError("the write assignment needs the configured public base URL for its render")
+    if stage in _RENDERING_STAGES and not public_base_url:
+        raise CycleError(f"the {stage} assignment needs the configured public base URL for its render")
     install_newsroom_practices(newsroom)
     inputs = expected_inputs(newsroom, record, stage)
     assignment_ref = _assignment_file(newsroom, record, stage, inputs, public_base_url)
@@ -384,7 +411,7 @@ def _invocation_facts(invocation: dict, stage: str) -> dict:
     if stage == "challenge":
         facts["reader_assessment_command"] = (
             f"{helper} reader-assessment --assignment {assignment} --assessment ASSESSMENT.json")
-    if stage == "write":
+    if stage in _RENDERING_STAGES:
         facts["render_command"] = (
             f"{helper} render --assignment {assignment} --outcome {outcome} --output {invocation['dir']}/render")
     return facts
@@ -414,8 +441,15 @@ def _block_invocation(newsroom: Path, record: dict, reason: str) -> dict:
     return read_record(newsroom)
 
 
-def _settle_invocation(newsroom: Path, record: dict, *, failure: str | None = None) -> dict:
-    """Apply a settled invocation's validated outcome exactly once, or block the stage."""
+def _settle_invocation(newsroom: Path, record: dict, *, failure: str | None = None,
+                       public_base_url: str | None = None) -> dict:
+    """Apply a settled invocation's validated outcome exactly once, or block the stage.
+
+    A rendering stage binds its page to the base URL its saved assignment named.
+    If the configured public base URL has changed since the assignment was
+    written, the outcome describes a page this Gazette would not publish, so the
+    stage blocks instead of accepting it.
+    """
     from . import agents
     from .editorial import apply_stage_outcome
     from .outcome import OutcomeError, check_outcome, load_strict
@@ -443,8 +477,12 @@ def _settle_invocation(newsroom: Path, record: dict, *, failure: str | None = No
         return _block_invocation(newsroom, record, f"launch provenance: {problem}; its outcome was not considered")
     try:
         outcome = load_strict(outcome_path, "outcome")
-        check_outcome(newsroom / assignment_ref(invocation["revision"], stage), outcome)
-        apply_stage_outcome(newsroom, record, stage, outcome)
+        assignment = check_outcome(newsroom / assignment_ref(invocation["revision"], stage), outcome)
+        base_url = (assignment.get("render") or {}).get("base_url") if stage in _RENDERING_STAGES else None
+        if stage in _RENDERING_STAGES and public_base_url is not None and base_url != public_base_url:
+            return _block_invocation(newsroom, record, "the configured public base URL changed after this "
+                                     f"{stage} assignment was saved; its rendered page is not publishable")
+        apply_stage_outcome(newsroom, record, stage, outcome, base_url)
     except OutcomeError as exc:
         return _block_invocation(newsroom, record, f"invalid outcome: {exc}")
     except (EditorialValidationError, RecordConflict) as exc:
@@ -455,7 +493,7 @@ def _settle_invocation(newsroom: Path, record: dict, *, failure: str | None = No
     return read_record(newsroom)
 
 
-def recover_invocation(newsroom: Path, record: dict) -> dict:
+def recover_invocation(newsroom: Path, record: dict, *, public_base_url: str | None = None) -> dict:
     """Resolve an unapplied invocation left by a stopped coordinator, liveness first."""
     from . import agents
 
@@ -465,7 +503,7 @@ def recover_invocation(newsroom: Path, record: dict) -> dict:
     live = agents.invocation_liveness(Path(newsroom) / invocation["dir"])
     if live:
         raise CycleError(f"cannot admit work: invocation {invocation['dir']} is still live ({live})")
-    return _settle_invocation(Path(newsroom), record)
+    return _settle_invocation(Path(newsroom), record, public_base_url=public_base_url)
 
 
 def execute_stage(config, record: dict, stage: str, *, snapshot=None, env: dict[str, str] | None = None) -> dict:
@@ -498,13 +536,13 @@ def execute_stage(config, record: dict, stage: str, *, snapshot=None, env: dict[
     except agents.LaunchError as exc:
         return _settle_invocation(newsroom, record, failure=f"launch failure: {exc}")
     except agents.Interrupted as exc:
-        _settle_invocation(newsroom, record)
+        _settle_invocation(newsroom, record, public_base_url=config.publication.public_base_url)
         raise CycleError(str(exc)) from exc
     except agents.ProcessGroupStillRunning as exc:
         # No exit fact is durable while any member of the invocation's group
         # remains.  Leave the invocation pending for liveness-first recovery.
         raise CycleError(str(exc)) from exc
-    return _settle_invocation(newsroom, record)
+    return _settle_invocation(newsroom, record, public_base_url=config.publication.public_base_url)
 
 
 def load_launch_snapshot(config):
@@ -560,7 +598,11 @@ def run_editorial_cycle(config, cycle_id: str, *, snapshot=None) -> int:
             raise CycleError(refusal)
         # Recovery uses only the invocation's saved facts.  It precedes reading
         # the current catalog, which may since have changed or disappeared.
-        record = recover_invocation(config.newsroom, record)
+        record = recover_invocation(config.newsroom, record,
+                                    public_base_url=getattr(config.publication, "public_base_url", None))
+        # Admission completes an owed cleanup before new work: a finished
+        # commission's material never becomes an input to the next one.
+        record = _settle_working_material(config, record)
         if not configured:
             agentless_status, agentless_approval = _capture_without_agent(config, cycle_id, record)
         else:
@@ -588,6 +630,9 @@ def run_editorial_cycle(config, cycle_id: str, *, snapshot=None) -> int:
                 record = _prepare_pending_preview(config, record)
                 if record.get("stage") == "blocked":
                     return 2
+            # A hold, decline or abandonment ends the commission here; an
+            # approval's material is removed after its delivery is verified.
+            record = _settle_working_material(config, record)
 
     # Publication acquires the same lock and revalidates the saved selection.
     # Release editorial coordination's lock before handing over to it.

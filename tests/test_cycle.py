@@ -270,55 +270,109 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         self.assertEqual((self.newsroom / citations[0]["provenance"]["evidence_ref"]).read_bytes(),
                          b"retained source bytes")
 
-    def test_post_challenge_hold_without_article_selection_is_recorded(self):
-        self.to_disposing()
-        held = self.edit(decision="hold")
-        held["decision"]["reason"] = "A substantive clarification needs another cycle."
-        held["decision"]["revisit_condition"] = "A challenged revision with the clarification."
-        self.apply("edit", held)
-        record = self.record()
-        dossier = self.dossier()
-        self.assertEqual(record["editorial_outcome"]["kind"], "hold")
-        self.assertEqual(dossier["decision"]["revisit_condition"], "A challenged revision with the clarification.")
-        self.assertNotIn("article_ref", dossier["decision"])
-        self.assertIsNotNone(dossier["challenge"]["article_ref"])
-        self.assertIsNotNone(dossier["predecessor"])
+    def test_editing_has_no_hold_decision(self):
+        from gazette.editorial import EditorialValidationError
 
-    def test_post_challenge_decline_without_article_selection_is_recorded(self):
+        self.to_disposing()
+        held = self.edit(decision="decline")
+        held["decision"]["kind"] = "hold"
+        with self.assertRaisesRegex(EditorialValidationError, "decision.kind is not valid"):
+            self.apply("edit", held)
+
+    def test_post_challenge_decline_records_its_reason_without_an_article(self):
         self.to_disposing()
         declined = self.edit(decision="decline")
         declined["decision"]["reason"] = "The account lacks enough reader value for publication."
         declined["decision"]["revisit_condition"] = "New evidence establishes a useful answer."
         self.apply("edit", declined)
         dossier = self.dossier()
-        self.assertEqual(self.record()["editorial_outcome"]["kind"], "decline")
-        self.assertNotIn("article_ref", dossier["decision"])
+        record = self.record()
+        self.assertEqual(record["editorial_outcome"]["kind"], "decline")
+        self.assertEqual(record["editorial_outcome"]["revisit_condition"],
+                         "New evidence establishes a useful answer.")
+        self.assertNotIn("article_ref", record["editorial_outcome"])
         self.assertIsNotNone(dossier["challenge"]["article_ref"])
 
-    def test_hold_cannot_declare_an_article_selection(self):
+    def test_decline_carries_no_article_render_or_assets(self):
         from gazette.editorial import EditorialValidationError
 
         self.to_disposing()
-        held = self.edit(decision="hold")
-        held["decision"]["article_ref"] = self.record()["article_ref"]
-        with self.assertRaisesRegex(EditorialValidationError, "only an approval may select"):
-            self.apply("edit", held)
+        for field, value in (("article", self.working_article()),
+                             ("final_render", {"base_url": "https://gazette.example.invalid", "files": {}}),
+                             ("assets", [])):
+            declined = self.edit(decision="decline")
+            declined[field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(
+                    EditorialValidationError, "undefined field"):
+                self.apply("edit", declined)
 
-    def test_approval_of_replacement_draft_not_seen_by_challenger_is_refused(self):
-        from gazette.editorial import EditorialValidationError, write_article
-
+    def test_approval_of_an_editorially_revised_article_needs_no_second_challenge(self):
         self.to_disposing()
-        replacement = write_article(self.newsroom, self.article(title="A replacement the challenger never read"),
-                                    story_id="commons-explained")
-        with self.assertRaises(EditorialValidationError):
-            self.apply("edit", self.edit(article_ref=replacement))
+        challenged = self.record()["article_ref"]
+        revised = self.working_article(title="A narrower Commons observation")
+        record = self.apply("edit", self.edit(
+            article=revised, dispositions=[self.disposition(status="corrected",
+                                                            reason="The opening now states the narrower scope.")]))
+        self.assertEqual(record["stage"], "settled")
+        self.assertEqual(record["editorial_outcome"]["kind"], "approved")
+        self.assertNotEqual(record["article_ref"], challenged)
+        approved = json.loads((self.newsroom / record["article_ref"]).read_text())
+        self.assertEqual(approved["title"], "A narrower Commons observation")
+        # One challenge, and its record still names the draft that was read.
+        self.assertEqual(self.dossier()["challenge"]["article_ref"], challenged)
 
-    def test_approval_requires_dispositions_for_all_material_findings(self):
+    def test_unchanged_approval_reuses_the_same_canonical_article(self):
+        self.to_disposing()
+        challenged = self.record()["article_ref"]
+        record = self.apply("edit", self.edit())
+        self.assertEqual(record["article_ref"], challenged)
+
+    def test_correction_requires_an_actually_changed_article(self):
         from gazette.editorial import EditorialValidationError
 
         self.to_disposing()
-        with self.assertRaises(EditorialValidationError):
+        with self.assertRaisesRegex(EditorialValidationError, "final article is unchanged"):
+            self.apply("edit", self.edit(dispositions=[self.disposition(status="corrected")]))
+
+    def test_removal_requires_the_affected_claims_to_be_gone(self):
+        from gazette.editorial import EditorialValidationError
+
+        self.to_disposing()
+        with self.assertRaisesRegex(EditorialValidationError, "still affects claims"):
+            self.apply("edit", self.edit(dispositions=[self.disposition(status="removed")]))
+
+    def test_approval_requires_a_disposition_for_every_finding(self):
+        from gazette.editorial import EditorialValidationError
+
+        self.to_disposing()
+        with self.assertRaisesRegex(EditorialValidationError, "needs a disposition"):
             self.apply("edit", self.edit(dispositions=[]))
+        # A nonmaterial challenge finding is accounted for too.
+        with self.assertRaisesRegex(EditorialValidationError, "needs a disposition"):
+            self.apply("edit", self.edit(editor_findings=[self.editor_finding()],
+                                         dispositions=[self.disposition()]))
+
+    def test_editor_findings_are_disposed_of_like_challenge_findings(self):
+        self.to_disposing()
+        record = self.apply("edit", self.edit(editor_findings=[self.editor_finding()]))
+        dossier = self.dossier()
+        self.assertEqual([item["id"] for item in dossier["editor_findings"]], ["editor-1"])
+        self.assertEqual(dossier["editor_findings"][0]["article_ref"],
+                         dossier["challenge"]["article_ref"])
+        self.assertEqual({item["finding_id"] for item in dossier["dispositions"]},
+                         {"challenge-1", "editor-1"})
+        self.assertEqual(record["editorial_outcome"]["kind"], "approved")
+
+    def test_editor_findings_cannot_reuse_a_challenge_finding_id_or_unknown_claim(self):
+        from gazette.editorial import EditorialValidationError
+
+        self.to_disposing()
+        with self.assertRaisesRegex(EditorialValidationError, "repeats an existing finding ID"):
+            self.apply("edit", self.edit(editor_findings=[self.editor_finding("challenge-1")],
+                                         dispositions=[self.disposition()]))
+        with self.assertRaisesRegex(EditorialValidationError, "unknown ID"):
+            self.apply("edit", self.edit(
+                editor_findings=[self.editor_finding(affected_claim_ids=["claim-missing"])]))
 
     def test_edit_requires_and_saves_the_story_beat(self):
         self.to_disposing()
@@ -398,22 +452,26 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
                 self.assertEqual(updated["active_cycle"], f"later-explicit-cycle-{kind}")
                 self.assertEqual(updated["baseline_ref"], captured[0])
                 self.assertEqual(updated["stage"], "observed")
-                self.assertEqual(updated["editorial_contract"], 6)
+                self.assertEqual(updated["editorial_contract"], 7)
 
-    def test_fresh_cycle_clears_prior_preview_and_commission_associations(self):
+    def test_fresh_cycle_clears_working_refs_and_keeps_only_durable_history(self):
         from gazette.records import transition_to_cycle
 
         self.to_disposing()
-        self.apply("edit", self.edit(decision="hold"))
+        self.apply("edit", self.edit(decision="decline"))
         settled = self.record()
         self.assertIsInstance(settled["preview_ref"], str)
         fresh = transition_to_cycle(settled, "cycle-2")
         for key in ("preview_ref", "commission_ref", "investigation_request_ref", "dossier_ref", "article_ref"):
             self.assertIsNone(fresh[key], key)
         history = fresh["cycles"]["cycle-1"]
-        self.assertEqual(history["preview_ref"], settled["preview_ref"])
-        self.assertEqual(history["commission_ref"], settled["commission_ref"])
-        self.assertEqual(history["editorial_contract"], 6)
+        # History records the result and the memory, never working pointers.
+        for key in ("preview_ref", "commission_ref", "dossier_ref", "article_ref", "selection_ref",
+                    "return_ref", "return_refs", "investigation_request_ref"):
+            self.assertNotIn(key, history, key)
+        self.assertEqual(history["editorial_outcome"]["kind"], "decline")
+        self.assertEqual(history["active_story"], "commons-explained")
+        self.assertEqual(history["editorial_contract"], 7)
 
     def test_unresolved_approved_publication_blocks_a_different_cycle(self):
         from gazette.config import Config

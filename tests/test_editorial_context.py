@@ -32,8 +32,8 @@ class CompleteStoryContracts(ContractNewsroom, unittest.TestCase):
             save_reader_assessment(self.newsroom, self.record(), value | {"opening_understanding": "Changed mind"})
         outcome["reader_assessment_ref"] = ref
         self.apply("challenge", outcome)
-        edited = self.apply("edit", self.edit(decision="hold"))
-        self.assertEqual(edited["editorial_outcome"]["kind"], "hold")
+        edited = self.apply("edit", self.edit(decision="decline"))
+        self.assertEqual(edited["editorial_outcome"]["kind"], "decline")
         self.assertEqual((self.newsroom / ref).read_bytes(), original)
         dossier = json.loads((self.newsroom / edited["dossier_ref"]).read_text())
         self.assertEqual(dossier["challenge"]["reader_assessment"]["ref"], ref)

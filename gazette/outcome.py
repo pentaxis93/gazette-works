@@ -1,13 +1,13 @@
 """Socket-free checks a stage agent runs against its saved Gazette assignment.
 
-``check`` is a pure preflight of a stage outcome: it writes nothing.  For
-finding, commissioning, investigation and writing it performs the complete
-editorial validation in memory, so an agent can correct a return before
-exiting.  The coordinator applies the same check before its single artifact-producing apply, which
-remains the only acceptance.  ``reader-assessment`` saves only the
-immutable reader assessment of the challenge stage, never the root record.
-``render`` writes the writer's candidate article page into its own invocation
-directory; nothing else in the newsroom, and no record, changes.
+``check`` is a pure preflight of a stage outcome: it writes nothing.  For every
+stage but challenge it performs the complete editorial validation in memory, so
+an agent can correct a return before exiting.  The coordinator applies the same
+check before its single artifact-producing apply, which remains the only
+acceptance.  ``reader-assessment`` saves only the immutable reader assessment of
+the challenge stage, never the root record.  ``render`` writes the writer's or
+editor's candidate article page into its own invocation directory; nothing else
+in the newsroom, and no record, changes.
 
 Exit codes: 0 valid, 2 not strict JSON, 3 validation failure, 4 stale stage
 (the newsroom record no longer selects this assignment).
@@ -109,9 +109,6 @@ def _existing_refs(stage: str, outcome: dict) -> list[tuple[str, Any]]:
                  for i, v in enumerate(_collection(blocked, "evidence_refs", "outcome.blocked.evidence_refs"))]
     if "reader_assessment_ref" in outcome:
         refs.append(("reader_assessment_ref", outcome["reader_assessment_ref"]))
-    decision = outcome.get("decision")
-    if isinstance(decision, dict) and "article_ref" in decision:
-        refs.append(("decision.article_ref", decision["article_ref"]))
     if stage == "challenge":
         for i, finding in enumerate(_collection(outcome, "findings", "outcome.findings")):
             if isinstance(finding, dict):
@@ -119,12 +116,6 @@ def _existing_refs(stage: str, outcome: dict) -> list[tuple[str, Any]]:
                 refs += [(f"findings[{i}].evidence_refs[{j}]", v)
                          for j, v in enumerate(_collection(
                              finding, "evidence_refs", f"outcome.findings[{i}].evidence_refs"))]
-    if stage == "edit":
-        for i, item in enumerate(_collection(outcome, "dispositions", "outcome.dispositions")):
-            if isinstance(item, dict):
-                refs += [(f"dispositions[{i}].evidence_refs[{j}]", v)
-                         for j, v in enumerate(_collection(
-                             item, "evidence_refs", f"outcome.dispositions[{i}].evidence_refs"))]
     return refs
 
 
@@ -136,13 +127,14 @@ def check_outcome(assignment_path: str | Path, outcome: dict) -> dict:
         raise OutcomeError(EXIT_INVALID, "outcome.schema_version must be 1")
     if outcome.get("expected_inputs") != assignment["expected_inputs"]:
         raise OutcomeError(EXIT_INVALID, "outcome.expected_inputs does not echo the saved assignment")
-    if stage in {"find", "commission", "investigate", "write"}:
+    if stage in {"find", "commission", "investigate", "write", "edit"}:
+        base_url = render_base_url(assignment) if stage in {"write", "edit"} else None
         try:
-            preflight_stage_outcome(newsroom, record, stage, outcome)
+            preflight_stage_outcome(newsroom, record, stage, outcome, base_url)
         except EditorialValidationError as exc:
             raise OutcomeError(EXIT_INVALID, str(exc)) from None
         if stage == "write" and outcome.get("kind") in {"article", "narrowed_article"}:
-            if outcome["reader_pass"]["render"]["base_url"] != _render_base_url(assignment):
+            if outcome["reader_pass"]["render"]["base_url"] != base_url:
                 raise OutcomeError(EXIT_INVALID, "reader_pass.render must use the assignment's render base URL")
         return assignment
     for where, value in _existing_refs(stage, outcome):
@@ -153,30 +145,32 @@ def check_outcome(assignment_path: str | Path, outcome: dict) -> dict:
     return assignment
 
 
-def _render_base_url(assignment: dict) -> str:
+def render_base_url(assignment: dict) -> str:
+    """The base URL the stage's own render and the coordinator's preview both use."""
     render = assignment.get("render")
     if not isinstance(render, dict) or not isinstance(render.get("base_url"), str):
-        raise OutcomeError(EXIT_INVALID, "the write assignment names no render base URL")
+        raise OutcomeError(EXIT_INVALID, f"the {assignment.get('stage')} assignment names no render base URL")
     return render["base_url"]
 
 
 def render_outcome(assignment_path: str | Path, outcome: dict, output: str | Path) -> dict:
-    """Render a candidate writing return's article into its invocation's render directory.
+    """Render a candidate writing or editing return's article into its render directory.
 
     That directory is replaced on every render, so the files present are always
     the latest page.  No other output is accepted, and no path component inside
     the newsroom may be a symlink, so the replacement cannot reach other files.
     """
     newsroom, assignment, record = load_assignment(assignment_path)
-    if assignment["stage"] != "write":
-        raise OutcomeError(EXIT_STALE, "only the write assignment renders a candidate article")
-    base_url = _render_base_url(assignment)
+    if assignment["stage"] not in {"write", "edit"}:
+        raise OutcomeError(EXIT_STALE, "only the write and edit assignments render a candidate article")
+    base_url = render_base_url(assignment)
     invocation = record.get("invocation")
     if not isinstance(invocation, dict) or invocation.get("revision") != record["revision"]:
-        raise OutcomeError(EXIT_STALE, "the newsroom record has no pending write invocation")
+        raise OutcomeError(EXIT_STALE, f"the newsroom record has no pending {assignment['stage']} invocation")
     target = newsroom / invocation["dir"] / "render"
     if Path(output).resolve() != target.resolve():
-        raise OutcomeError(EXIT_INVALID, f"the render output must be the write invocation's {target.relative_to(newsroom)}")
+        raise OutcomeError(EXIT_INVALID,
+                           f"the render output must be this invocation's {target.relative_to(newsroom)}")
     current = newsroom
     for part in target.relative_to(newsroom).parts:
         current /= part

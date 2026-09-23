@@ -2,7 +2,11 @@
 
 Continuation is deliberately a filesystem import rather than a clone.  A new
 newsroom owns its own Git repositories and editorial authority; the old
-newsroom is retained as evidence and can never be resumed through this path.
+newsroom remains where it is and can never be resumed through this path.
+
+A settled newsroom has already removed its commission's working material, so
+what an import carries forward is exactly what outlives a commission: its
+publications, its observation and beat memory and the source bytes they name.
 """
 
 from __future__ import annotations
@@ -89,32 +93,16 @@ def _copy_retained_artifacts(source: Path, destination: Path) -> list[dict[str, 
     return manifest
 
 
-def _archive_runtime(source: Path, destination: Path, archive_id: str, source_record: bytes) -> str:
-    archive_root = destination / "history" / archive_id
-    archive_root.mkdir(parents=True, exist_ok=True)
-    (archive_root / "record.json").write_bytes(source_record)
-    # Preserve a complete inert historical image.  In particular, a retired Run journal,
-    # practices and source object database remain inspectable but are not active
-    # under the destination's .git or runtime paths.
-    for entry in sorted(source.iterdir(), key=lambda path: path.name):
-        if entry.name in {"record.json", ".gazette.lock"}:
-            continue
-        if entry.is_symlink():
-            raise ContinuationError(f"legacy history artifact is a symlink: {entry.name}")
-        if entry.is_dir():
-            _copy_tree(entry, archive_root / entry.name)
-        elif entry.is_file():
-            target = archive_root / entry.name
-            shutil.copy2(entry, target, follow_symlinks=False)
-            if entry.stat().st_ino == target.stat().st_ino or _sha256(entry) != _sha256(target):
-                raise ContinuationError(f"could not independently verify archived artifact {entry.name}")
-    return f"history/{archive_id}/record.json"
-
-
 def source_settlement_reason(record: dict) -> str | None:
     """Return a reason an imported newsroom cannot yet be treated as history."""
     if record.get("stage") != "settled":
         return "source newsroom is not settled"
+    contract = record.get("editorial_contract")
+    if contract != EDITORIAL_CONTRACT:
+        return (f"source newsroom uses editorial contract {contract if contract is not None else '(unversioned)'}; "
+                f"this Gazette continues only contract-{EDITORIAL_CONTRACT} newsrooms. Finish and continue that "
+                "commission with the Gazette release that started it (the last contract-6 release, 84ec22f, "
+                "or earlier)")
     probe = "continuation-probe"
     reason = admission_reason(record, probe)
     if reason:
@@ -144,16 +132,17 @@ def _verify_delivery_receipt(source: Path, record: dict) -> None:
         # when a later hold has cleared the root publication association.
         intent_path = delivery["release_path"].parent / "intent.json"
         intent = json.loads(intent_path.read_text(encoding="utf-8"))
-        article = intent["article"]
-        article_path = source / _relative(article["ref"], "delivered article")
         if (intent.get("release_id") != delivery["release_id"]
                 or intent.get("manifest_sha256") != delivery["receipt"]["manifest_sha256"]
-                or intent.get("files") != delivery["manifest"]["files"]
-                or article_path.is_symlink() or _sha256(article_path) != article["sha256"]):
+                or intent.get("files") != delivery["manifest"]["files"]):
             raise ContinuationError("latest delivery intent and retained bytes disagree")
-        if outcome.get("kind") == "approved" and (
-                outcome.get("article_ref") != article["ref"] or record.get("article_ref") != article["ref"]):
-            raise ContinuationError("approved source article is not its verified delivery")
+        # The delivered intent names its own publication package, which is what
+        # a settled newsroom still holds after its commission was cleaned up.
+        for name in ("article", "publication"):
+            descriptor = intent[name]
+            path = source / _relative(descriptor["ref"], f"delivered {name}")
+            if path.is_symlink() or not path.is_file() or _sha256(path) != descriptor["sha256"]:
+                raise ContinuationError(f"delivered publication package {name} is missing or changed")
     except (PublicationError, OSError, ValueError, KeyError, TypeError) as exc:
         raise ContinuationError(f"cannot verify source delivery: {exc}") from exc
 
@@ -165,6 +154,12 @@ def _reject_git_alternates(source: Path) -> None:
 
 
 def _existing_repeat(destination: Path, source: Path, cycle_id: str) -> dict | None:
+    """Recognize an import this command already completed, from the destination alone.
+
+    A completed import is proved by its own retention manifest: every artifact
+    it copied is present with the digest recorded at copy time.  The source
+    newsroom may since have changed or disappeared.
+    """
     if not destination.exists():
         return None
     try:
@@ -173,23 +168,15 @@ def _existing_repeat(destination: Path, source: Path, cycle_id: str) -> dict | N
         if continuation.get("source") != str(source) or record.get("active_cycle") != cycle_id:
             raise ContinuationError("configured destination belongs to a different import")
         from .publish import _relative
-        manifest_path = destination / _relative(continuation["archive_ref"], "continuation manifest")
+        manifest_path = destination / _relative(continuation["manifest_ref"], "continuation manifest")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if (manifest.get("source_record_sha256") != continuation.get("source_record_sha256")
-                or manifest.get("source") != str(source) or not manifest.get("archive_files")):
+                or manifest.get("source") != str(source)):
             raise ContinuationError("continuation completion manifest disagrees with its record")
-        archive = manifest_path.parent
-        expected = manifest["archive_files"]
-        actual = {p.relative_to(archive).as_posix(): _sha256(p)
-                  for p in _regular_files(archive) if p != manifest_path}
-        if actual != expected or actual.get("record.json") != continuation["source_record_sha256"]:
-            raise ContinuationError("continuation archive does not match its completion manifest")
-        # Earlier file-only manifests remain inspectable. New imports also bind
-        # empty directories, which Git needs even when all refs are packed.
-        if "archive_directories" in manifest:
-            directories = sorted(p.relative_to(archive).as_posix() for p in archive.rglob("*") if p.is_dir())
-            if directories != manifest["archive_directories"]:
-                raise ContinuationError("continuation archive directories do not match its manifest")
+        for item in manifest["retained_artifacts"]:
+            copied = destination / _relative(item["ref"], "retained artifact")
+            if copied.is_symlink() or not copied.is_file() or _sha256(copied) != item["sha256"]:
+                raise ContinuationError(f"imported artifact {item['ref']} is missing or changed")
         return record
     except (RecordConflict, OSError, ValueError, KeyError, TypeError) as exc:
         raise ContinuationError(f"cannot verify completed continuation: {exc}") from exc
@@ -227,7 +214,7 @@ def continue_newsroom(config, source_newsroom: Path, cycle_id: str) -> dict:
     destination = destination.resolve()
     if source == destination or source in destination.parents or destination in source.parents:
         raise ContinuationError("source and continuation destination must be disjoint")
-    # Recognition is based on the completed independent archive, never on the
+    # Recognition is based on the completed independent copy, never on the
     # continued availability or subsequent evolution of the source newsroom.
     if destination.exists():
         with newsroom_lock(destination):
@@ -259,23 +246,16 @@ def continue_newsroom(config, source_newsroom: Path, cycle_id: str) -> dict:
         try:
             create_newsroom(temporary)
             copied = _copy_retained_artifacts(source, temporary)
-            archive_id = source_digest[:24]
-            archive_ref = _archive_runtime(source, temporary, archive_id, source_record_bytes)
             # Preserve the root revision counter so a continuation is visibly the
             # next record transition, not a recreated historical record.
             (temporary / "record.json").write_bytes(source_record_bytes)
             fresh = transition_to_cycle(source_record, cycle_id)
-            manifest_ref = f"history/{archive_id}/continuation.json"
+            manifest_ref = f"continuations/{source_digest}.json"
             manifest = {"schema_version": 1, "source": str(source),
-                        "source_record_sha256": source_digest, "archive_record_ref": archive_ref,
-                        "retained_artifacts": copied,
-                        "archive_directories": sorted(p.relative_to(temporary / "history" / archive_id).as_posix()
-                                                      for p in (temporary / "history" / archive_id).rglob("*") if p.is_dir()),
-                        "archive_files": {p.relative_to(temporary / "history" / archive_id).as_posix(): _sha256(p)
-                                          for p in _regular_files(temporary / "history" / archive_id)}}
+                        "source_record_sha256": source_digest, "retained_artifacts": copied}
             write_immutable_json(temporary, manifest_ref, manifest)
             fresh["continuation"] = {"source": str(source), "source_record_sha256": source_digest,
-                                      "archive_ref": manifest_ref}
+                                     "manifest_ref": manifest_ref}
             fresh["editorial_contract"] = EDITORIAL_CONTRACT
             replace_record(temporary, fresh, source_record.get("revision"))
             _sync_tree(temporary)

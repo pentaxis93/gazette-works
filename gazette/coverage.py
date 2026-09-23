@@ -48,7 +48,7 @@ def _verified_entry(
 ) -> dict:
     receipt = delivery["receipt"]
     article = intent.get("article")
-    dossier = intent.get("dossier")
+    publication = intent.get("publication")
     public = receipt.get("public")
     files = intent.get("files")
     article_path = intent.get("article_path")
@@ -76,36 +76,38 @@ def _verified_entry(
         refuse("article delivery descriptor mismatch with the retained manifest")
     if public.get("article_sha256") != files.get(article_path):
         refuse("article digest mismatch")
-    if not isinstance(article, dict):
-        refuse("retained article descriptor is invalid")
-    if not isinstance(dossier, dict):
-        refuse("retained dossier descriptor is invalid")
+    if not isinstance(article, dict) or not isinstance(publication, dict):
+        refuse("publication package descriptor is invalid")
+    # Reader memory reads the publication's own package, which stays readable
+    # after the commission that produced it is removed.
+    for name, descriptor in (("article", article), ("publication", publication)):
+        reference = PurePosixPath(descriptor.get("ref") or "")
+        if (len(reference.parts) != 3 or reference.parts[0] != "publications"
+                or reference.parts[1] != action_id or reference.parts[2] != f"{name}.json"):
+            refuse(f"package {name} reference is not this publication's own")
     loaded_article = _read_json(newsroom, article.get("ref"))
     if loaded_article is None or sha256_bytes(loaded_article[1]) != article.get("sha256"):
-        refuse("retained article digest mismatch")
-    loaded_dossier = _read_json(newsroom, dossier.get("ref"))
-    if loaded_dossier is None or sha256_bytes(loaded_dossier[1]) != dossier.get("sha256"):
-        refuse("retained dossier digest mismatch")
+        refuse("package article digest mismatch")
+    loaded_publication = _read_json(newsroom, publication.get("ref"))
+    if loaded_publication is None or sha256_bytes(loaded_publication[1]) != publication.get("sha256"):
+        refuse("package publication digest mismatch")
     article_document = loaded_article[0]
-    dossier_document = loaded_dossier[0]
-    article_ref = PurePosixPath(article["ref"])
-    if (len(article_ref.parts) < 3 or article_ref.parts[0] != "stories"
-            or article_ref.parts[2] != "articles"):
-        refuse("retained article reference is not a story article")
-    story = dossier_document.get("story")
-    beat = story.get("beat") if isinstance(story, dict) else None
+    publication_document = loaded_publication[0]
+    story_id = publication_document.get("story_id")
+    if not isinstance(story_id, str) or not story_id:
+        refuse("package publication names no story")
     receipt_bytes = (newsroom / receipt_ref).read_bytes()
     return {
-        "story_id": article_ref.parts[1],
-        "cycle_id": dossier_document.get("cycle_id"),
-        "beat": beat,
+        "story_id": story_id,
+        "cycle_id": publication_document.get("cycle_id"),
+        "beat": publication_document.get("beat"),
         "verified_at": receipt.get("verified_at"),
         "title": article_document.get("title"),
         "standfirst": article_document.get("standfirst"),
         "kind": article_document.get("kind"),
         "public_path": article_path,
         "article": dict(article),
-        "dossier": dict(dossier),
+        "publication": dict(publication),
         "receipt": {"ref": receipt_ref, "sha256": sha256_bytes(receipt_bytes)},
         "establishes": article_document.get("establishes", []),
     }

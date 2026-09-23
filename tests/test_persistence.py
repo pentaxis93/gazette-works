@@ -97,7 +97,7 @@ class ValidateFirstTests(ContractNewsroom, unittest.TestCase):
 
         edit = self.edit(dispositions=[])
         edit["beats"]["weforge"]["revision_note"] = "Record what editing changed."
-        self.assert_nothing_written("edit", edit, "every material challenge finding")
+        self.assert_nothing_written("edit", edit, "needs a disposition")
 
     def test_interrupted_commit_replays_once_at_every_stage(self):
         from gazette import editorial
@@ -118,7 +118,8 @@ class ValidateFirstTests(ContractNewsroom, unittest.TestCase):
                     prepare_preview(self.config())
                 outcome = build()
                 before = self.record()
-                _next, pending = editorial._plan_stage_outcome(self.newsroom, before, stage, outcome)
+                _next, pending = editorial._plan_stage_outcome(self.newsroom, before, stage, outcome,
+                                                               "https://gazette.example.invalid")
                 expected = set(_fingerprint(self.newsroom)) | set(pending.files)
                 self.assertGreater(len(pending.files), 1)
                 calls = []

@@ -136,7 +136,8 @@ def initial_record() -> dict:
         "stage": "idle", "invocation": None, "stop": None, "publication": None,
         "baseline_ref": None, "brief_ref": None, "dossier_ref": None, "article_ref": None,
         "beat_refs": {}, "coverage_index_ref": None, "selection_ref": None, "change_context_ref": None,
-        "editorial_outcome": None, "return_ref": None, "delivery_ref": None, "cycles": {},
+        "editorial_outcome": None, "return_ref": None, "delivery_ref": None, "cleanup": None,
+        "cycles": {},
     }
 
 
@@ -255,12 +256,16 @@ def admission_reason(record: dict, cycle_id: str) -> str | None:
 
 
 def cycle_snapshot(record: dict) -> dict:
-    """Capture the current cycle's inspectable association before superseding it."""
+    """Capture what outlives the current cycle before a fresh one supersedes it.
+
+    Working pointers are deliberately absent: a finished commission's dossier,
+    article, preview and returns are removed, so history records its result,
+    its observation and beat memory and its delivery instead of naming them.
+    """
     return {key: record.get(key) for key in (
-        "stage", "active_story", "baseline_ref", "change_context_ref", "brief_ref", "dossier_ref", "article_ref",
-        "beat_refs", "coverage_index_ref", "selection_ref",
-        "editorial_outcome", "return_ref", "delivery_ref", "publication", "run", "invocation", "stop",
-        "editorial_contract", "commission_ref", "investigation_request_ref", "preview_ref",
+        "stage", "active_story", "baseline_ref", "change_context_ref",
+        "beat_refs", "coverage_index_ref",
+        "editorial_outcome", "delivery_ref", "publication", "editorial_contract",
     )}
 
 

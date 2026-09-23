@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 READER = "Developer new to this project"
+BASE_URL = "https://gazette.example.invalid"
 BASELINE = "baselines/baseline.json"
 STORY = "commons-explained"
 SOURCE = f"stories/{STORY}/sources/source-note.json"
@@ -40,7 +41,7 @@ class ContractNewsroom:
             {"schema_version": 1, "usable": True, "repositories": {}, "coverage_gaps": []}), encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": BASELINE,
-                       "change_context_ref": BASELINE, "editorial_contract": 6})
+                       "change_context_ref": BASELINE, "editorial_contract": 7})
         record["coverage_index_ref"] = write_coverage_index(self.newsroom, record)
         replace_record(self.newsroom, record, record["revision"])
 
@@ -60,12 +61,12 @@ class ContractNewsroom:
 
         return expected_inputs(self.newsroom, self.record(), stage)
 
-    def apply(self, stage: str, outcome: dict):
+    def apply(self, stage: str, outcome: dict, base_url: str = BASE_URL):
         from gazette.editorial import apply_stage_outcome
 
-        return apply_stage_outcome(self.newsroom, self.record(), stage, outcome)
+        return apply_stage_outcome(self.newsroom, self.record(), stage, outcome, base_url)
 
-    def config(self, base_url: str = "https://gazette.example.invalid"):
+    def config(self, base_url: str = BASE_URL):
         from gazette.config import Config, PublicationConfig
 
         root = Path(self.temp.name)
@@ -204,7 +205,7 @@ class ContractNewsroom:
                 "byline": "Gazette", "kind": "explainer", "intended_reader": READER,
                 "establishes": ["Gazette retained a bounded observation of WeForge."]} | changes
 
-    def reader_pass(self, outcome: dict, base_url: str = "https://gazette.example.invalid") -> dict:
+    def reader_pass(self, outcome: dict, base_url: str = BASE_URL) -> dict:
         """The writer's reading of the page its outcome renders to; a placeholder if it cannot render."""
         from gazette.editorial import EditorialValidationError, render_candidate
         from gazette.render import digests
@@ -282,19 +283,65 @@ class ContractNewsroom:
             outcome["reader_assessment_ref"] = self.assess()
         return outcome
 
-    def edit(self, *, decision: str = "approve", article_ref: str | None = None,
-             dispositions: list[dict] | None = None) -> dict:
+    def working_article(self, **changes) -> dict:
+        """The saved working article as an editing return may hand it back."""
+        return json.loads((self.newsroom / self.record()["article_ref"]).read_text()) | changes
+
+    def final_render(self, outcome: dict, base_url: str = BASE_URL) -> dict:
+        """The binding the edit render_command prints for the article this outcome returns."""
+        from gazette.editorial import EditorialValidationError, render_candidate
+        from gazette.render import digests
+
+        try:
+            files = digests(render_candidate(self.newsroom, self.record(), outcome, base_url))
+        except EditorialValidationError:
+            files = {}
+        return {"base_url": base_url, "files": files}
+
+    def disposition(self, finding_id: str = "challenge-1", status: str = "not-material", **changes) -> dict:
+        return {"finding_id": finding_id, "status": status, "evidence_refs": [BASELINE],
+                "reason": "The article already states that uncertainty beside its claim, so no reader "
+                          "is misled."} | changes
+
+    def editor_finding(self, identifier: str = "editor-1", **changes) -> dict:
+        return {"id": identifier, "affected_claim_ids": ["claim-1"], "material": True,
+                "finding": "The opening buries the bounded scope of the observation.",
+                "evidence_refs": [BASELINE]} | changes
+
+    def edit_request(self) -> dict:
+        return {"reason": "The narrowing needs an independent capture before it can be published.",
+                "items": [{"id": "item-1", "missing": "An independent capture of the interval.",
+                           "why_it_matters": "The article's central claim rests on one observation.",
+                           "establish": "Whether a second capture confirms the interval.",
+                           "evidence_refs": [BASELINE]}]}
+
+    def edit(self, *, decision: str = "approve", article: dict | None = None,
+             dispositions: list[dict] | None = None, editor_findings: list[dict] | None = None,
+             beats: dict | None = None, request: dict | None = None, assets: list[dict] | None = None,
+             base_url: str = BASE_URL, **changes) -> dict:
+        """One editing return: approve the finished article, request reporting, or decline."""
+        findings = [] if editor_findings is None else editor_findings
         outcome = {"schema_version": 1, "expected_inputs": self.expected("edit"),
                    "decision": {"kind": decision,
-                                "reason": "The exact challenged article remains useful at its supported scope.",
-                                "revisit_condition": "New evidence or a needed substantive revision."},
-                   "dispositions": dispositions if dispositions is not None else [{
-                       "finding_id": "challenge-1", "status": "resolved", "evidence_refs": [BASELINE],
-                       "reason": "The exact article already states that uncertainty beside its claim."}],
-                   "beats": {"weforge": self.beat_state(revision_note="Revise the beat after editing.")},
+                                "reason": "The article is useful and supported at its stated scope.",
+                                "revisit_condition": "New evidence changes the account."},
+                   "editor_findings": findings,
+                   "dispositions": dispositions if dispositions is not None else [
+                       self.disposition(), *(self.disposition(item["id"]) for item in findings)],
+                   "beats": ({} if decision == "investigation_request" else
+                             {"weforge": self.beat_state(revision_note="Revise the beat after editing.")}),
                    "evidence": [BASELINE]}
-        if decision == "approve" or article_ref is not None:
-            outcome["decision"]["article_ref"] = article_ref if article_ref is not None else self.record()["article_ref"]
+        if beats is not None:
+            outcome["beats"] = beats
+        if decision == "investigation_request":
+            outcome["request"] = request if request is not None else self.edit_request()
+        if article is not None or decision == "approve":
+            outcome["article"] = article if article is not None else self.working_article()
+        if assets is not None:
+            outcome["assets"] = assets
+        outcome |= changes
+        if decision == "approve" and "final_render" not in changes:
+            outcome["final_render"] = self.final_render(outcome, base_url)
         return outcome
 
     def to_disposing(self, writing: dict | None = None):

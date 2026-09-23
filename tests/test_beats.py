@@ -16,9 +16,6 @@ class BeatStateTests(unittest.TestCase):
         self.newsroom = Path(self.temp.name)
         create_newsroom(self.newsroom)
         (self.newsroom / "baselines" / "baseline.json").write_text("{}\n", encoding="utf-8")
-        story = self.newsroom / "stories" / "published" / "revisions" / "1.json"
-        story.parent.mkdir(parents=True)
-        story.write_text("{}\n", encoding="utf-8")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -63,6 +60,7 @@ class BeatStateTests(unittest.TestCase):
             beat_id,
             supplied,
             delivered={"delivered"},
+            known_stories={"delivered", "published"},
             updated_by="find",
             cycle_id="cycle-one",
             predecessor_ref=predecessor,
@@ -105,15 +103,42 @@ class BeatStateTests(unittest.TestCase):
         self.assertEqual(document["revision"], 2)
         self.assertEqual(document["predecessor"], predecessor)
 
-    def test_refs_can_name_an_artifact_staged_by_the_same_return(self):
+    def test_refs_can_name_a_durable_artifact_staged_by_the_same_return(self):
         pending = _Pending(self.newsroom)
-        pending.add("evidence/new", b"new evidence\n")
+        digest = "a" * 64
+        pending.add(f"evidence/{digest}", b"new evidence\n")
         orientation = self.state()["orientation"]
-        orientation[0]["refs"] = ["evidence/new"]
+        orientation[0]["refs"] = [f"evidence/{digest}"]
 
         reference = self.validate(pending, self.state(orientation=orientation))
 
         self.assertIn(reference, pending.files)
+
+    def test_refs_to_working_material_are_refused(self):
+        """Beat memory outlives its commission, so it may not name what cleanup removes."""
+        pending = _Pending(self.newsroom)
+        working = "stories/published/revisions/1.json"
+        (self.newsroom / working).parent.mkdir(parents=True, exist_ok=True)
+        (self.newsroom / working).write_text("{}\n", encoding="utf-8")
+        for section, entry in (
+            ("orientation", {"id": "o", "statement": "s", "refs": [working], "established_by": []}),
+            ("baselines", {"id": "b", "statement": "s", "as_of": "2026-09-23", "refs": [working]}),
+            ("leads", {"id": "l", "proposition": "p", "kind": "news", "contained_by": None,
+                       "assumes": [], "why_not_now": "n", "refs": [working]}),
+        ):
+            with self.subTest(section=section):
+                self.assert_refused_unchanged(pending, self.state(**{section: [entry]}),
+                                              "not durable beat evidence")
+
+    def test_predecessor_revision_needs_no_predecessor_file(self):
+        """Older beat revisions are removed with the commission that wrote them."""
+        pending = _Pending(self.newsroom)
+
+        reference = self.validate(pending, self.state(), predecessor="beats/weforge/revisions/4.json")
+
+        self.assertEqual(reference, "beats/weforge/revisions/5.json")
+        self.assertEqual(json.loads(pending.files[reference])["predecessor"],
+                         "beats/weforge/revisions/4.json")
 
     def test_duplicate_ids_and_entries_without_support_are_refused_atomically(self):
         pending = _Pending(self.newsroom)
