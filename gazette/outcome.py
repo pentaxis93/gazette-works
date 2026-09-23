@@ -1,9 +1,9 @@
 """Socket-free checks a stage agent runs against its saved Gazette assignment.
 
 ``check`` is a pure preflight of a stage outcome: it writes nothing.  For
-investigation and writing it performs the complete editorial validation in
-memory, so an agent can correct a return before exiting.  The coordinator
-applies the same check before its single artifact-producing apply, which
+finding, commissioning, investigation and writing it performs the complete
+editorial validation in memory, so an agent can correct a return before
+exiting.  The coordinator applies the same check before its single artifact-producing apply, which
 remains the only acceptance.  ``reader-assessment`` saves only the
 immutable reader assessment of the challenge stage, never the root record.
 ``render`` writes the writer's candidate article page into its own invocation
@@ -112,19 +112,6 @@ def _existing_refs(stage: str, outcome: dict) -> list[tuple[str, Any]]:
     decision = outcome.get("decision")
     if isinstance(decision, dict) and "article_ref" in decision:
         refs.append(("decision.article_ref", decision["article_ref"]))
-    if stage == "find":
-        for collection in ("developments", "candidates"):
-            for i, item in enumerate(_collection(outcome, collection, f"outcome.{collection}")):
-                if isinstance(item, dict):
-                    refs += [(f"{collection}[{i}].evidence_refs[{j}]", value)
-                             for j, value in enumerate(_collection(
-                                 item, "evidence_refs", f"outcome.{collection}[{i}].evidence_refs"))]
-    if stage == "commission" and isinstance(outcome.get("commission"), dict):
-        commission = outcome["commission"]
-        for collection in ("source_boundary", "initial_evidence"):
-            refs += [(f"commission.{collection}[{i}]", value)
-                     for i, value in enumerate(_collection(
-                         commission, collection, f"outcome.commission.{collection}"))]
     if stage == "challenge":
         for i, finding in enumerate(_collection(outcome, "findings", "outcome.findings")):
             if isinstance(finding, dict):
