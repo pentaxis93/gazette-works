@@ -141,6 +141,7 @@ class CleanupTests(ContractNewsroom, unittest.TestCase):
 
         self.to_disposing()
         record = self.apply("edit", self.edit())
+        self.approved_dossier = self.dossier()
         prepared = prepare_publication(self.config())
         receipt_ref = f"publications/{prepared['action_id']}/receipt.json"
         updated = dict(record)
@@ -159,11 +160,64 @@ class CleanupTests(ContractNewsroom, unittest.TestCase):
         self.assertTrue(package["source_findings"])
         self.assertTrue(package["commission"]["question"])
         self.assertIn(SOURCE, package["support"])
+        admitted = {entry["ref"] for entry in self.approved_dossier["retained_evidence"]}
+        self.assertEqual(set(package["support"]), admitted)
         for original, entry in package["support"].items():
-            self.assertTrue(is_durable(original), original)
             self.assertTrue((self.newsroom / package_ref.parent / entry["path"]).is_file(), entry["path"])
         article = json.loads((self.newsroom / prepared["package"]["article"]["ref"]).read_text())
         self.assertEqual(article["title"], "A bounded Commons observation")
+
+    def test_support_changed_after_approval_is_refused_before_packaging(self):
+        from gazette.publish import PublicationError, prepare_publication
+
+        self.to_disposing()
+        self.apply("edit", self.edit())
+        descriptor = json.loads((self.newsroom / SOURCE).read_text())
+        descriptor["origin"] = "a substituted origin"
+        (self.newsroom / SOURCE).write_text(json.dumps(descriptor))
+        with self.assertRaisesRegex(PublicationError, "changed after it was admitted"):
+            prepare_publication(self.config())
+        self.assertFalse((self.newsroom / "publications").exists()
+                         and any((self.newsroom / "publications").rglob("intent.json")))
+
+    def test_cleanup_keeps_what_a_beat_cited_baseline_is_read_through(self):
+        import hashlib
+
+        self.to_disposing()
+        body = b'{"id": "older-node"}'
+        evidence = "evidence/" + hashlib.sha256(body).hexdigest()
+        (self.newsroom / evidence).write_bytes(body)
+        (self.newsroom / "baselines" / "older.json").write_text(json.dumps({
+            "schema_version": 1, "usable": False, "collection_ended_at": "2000-01-01T00:00:00+00:00",
+            "responses": [{"url": "https://seed.example/api/v1/node", "status": 200,
+                           "evidence_ref": evidence}]}))
+        lead = {"id": "older", "proposition": "An earlier observation may matter later.", "kind": "news",
+                "contained_by": None, "assumes": [], "why_not_now": "Not yet.",
+                "refs": ["baselines/older.json"]}
+        record = self.apply("edit", self.edit(
+            decision="decline", beats={"weforge": self.beat_state(leads=[lead], revision_note="Keep it.")}))
+        clean_commission(self.newsroom, record)
+        self.assertTrue((self.newsroom / "baselines" / "older.json").is_file())
+        self.assertTrue((self.newsroom / evidence).is_file())
+
+    def test_earlier_contract_history_is_never_cleaned(self):
+        self.to_disposing()
+        record = self.delivered(self.apply("edit", self.edit()))
+        legacy = dict(record)
+        legacy["editorial_contract"] = 6
+        replace_record(self.newsroom, legacy, record["revision"])
+        before = {path: path.read_bytes() for path in self.newsroom.rglob("*") if path.is_file()}
+        self.assertEqual(settle_working_material(self.newsroom, self.record()), self.record())
+        self.assertEqual({path: path.read_bytes() for path in self.newsroom.rglob("*") if path.is_file()},
+                         before)
+
+    def test_continuation_refuses_a_source_that_still_owes_cleanup(self):
+        from gazette.continuation import source_settlement_reason
+
+        self.to_disposing()
+        record = self.apply("edit", self.edit(decision="decline"))
+        self.assertRegex(source_settlement_reason(record), "finish cleanup")
+        self.assertIsNone(source_settlement_reason(clean_commission(self.newsroom, record)))
 
     def test_coverage_index_reads_a_package_after_its_story_material_is_gone(self):
         import shutil

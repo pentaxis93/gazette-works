@@ -482,11 +482,12 @@ raise SystemExit(result.returncode)
         prior["paragraphs"][0]["citation_refs"] *= 2
         article_ref = write_article(self.newsroom, prior, story_id="story")
         dossier = self.newsroom / "stories" / "story" / "revisions" / "2.json"
+        admitted = json.loads((self.newsroom / record["dossier_ref"]).read_text())["retained_evidence"]
         dossier.write_text(json.dumps({"schema_version": 1, "story_id": "story", "revision": 2,
                                        "article_ref": article_ref, "cycle_id": "cycle",
                                        "story": {"story_id": "story", "beat": "weforge"},
                                        "commission": {}, "source_findings": [], "contradictions": [],
-                                       "gaps": [], "experiments": [], "retained_evidence": [],
+                                       "gaps": [], "experiments": [], "retained_evidence": admitted,
                                        "decision": {"kind": "approve", "reason": "Supported.",
                                                     "revisit_condition": None}},
                                       sort_keys=True), encoding="utf-8")

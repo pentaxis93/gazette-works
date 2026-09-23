@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 from typing import Iterator
 
+from .editorial import EDITORIAL_CONTRACT
 from .records import RecordConflict, read_record, replace_record
 from .retention import is_durable
 
@@ -77,17 +78,24 @@ def cleanup_reason(record: dict) -> str | None:
     return kind
 
 
-def _baseline_evidence(newsroom: Path, reference: str) -> Iterator[str]:
-    """The retained response bytes an observation baseline reads when it is compared."""
+def _observation_references(newsroom: Path, reference: str) -> Iterator[str]:
+    """The baselines and response bytes an observation baseline or change context reads through."""
     try:
-        baseline = json.loads((newsroom / reference).read_text(encoding="utf-8"))
+        document = json.loads((newsroom / reference).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
-    if not isinstance(baseline, dict):
-        return
-    for response in baseline.get("responses") or []:
-        if isinstance(response, dict) and isinstance(response.get("evidence_ref"), str):
-            yield response["evidence_ref"]
+    pending = [document]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in {"ref", "evidence_ref"} and isinstance(item, str) and (
+                        item.startswith("evidence/") or item.startswith("baselines/")):
+                    yield item
+                else:
+                    pending.append(item)
+        elif isinstance(value, list):
+            pending.extend(value)
 
 
 def _latest_usable_baseline(newsroom: Path) -> str | None:
@@ -143,13 +151,19 @@ def keep_set(newsroom: Path, record: dict) -> set[str]:
     latest = _latest_usable_baseline(newsroom)
     if latest is not None:
         keep.add(latest)
-    for reference in list(keep):
-        if reference.startswith("baselines/"):
-            keep.update(_baseline_evidence(newsroom, reference))
     for reference in (record.get("beat_refs") or {}).values():
         if isinstance(reference, str):
             keep.add(reference)
             keep.update(_beat_references(newsroom, reference))
+    # A kept baseline or change context, whether current or cited by a beat,
+    # keeps the baselines and response bytes it is read through.
+    unread = [reference for reference in keep if reference.startswith(("baselines/", "contexts/"))]
+    while unread:
+        for found in _observation_references(newsroom, unread.pop()):
+            if found not in keep:
+                keep.add(found)
+                if found.startswith("baselines/"):
+                    unread.append(found)
     return keep
 
 
@@ -223,6 +237,9 @@ def clean_commission(newsroom: Path, record: dict) -> dict:
 
 def settle_working_material(newsroom: Path, record: dict) -> dict:
     """Finish a pending cleanup, or remove a settled commission's material, if either applies."""
+    # Earlier contracts' delivered history depends on their working material.
+    if record.get("editorial_contract") != EDITORIAL_CONTRACT:
+        return record
     if pending_cleanup(record) is not None or cleanup_reason(record) is not None:
         return clean_commission(newsroom, record)
     return record

@@ -22,7 +22,6 @@ from urllib.request import urlopen
 
 from .editorial import (EDITORIAL_CONTRACT, EditorialValidationError, _preview_identity, associate_preview,
                         preview_manifest, read_retained_png, resolve_article_citations)
-from .retention import is_durable
 from .records import (RecordConflict, newsroom_lock, read_record, replace_record,
                       sha256_bytes, write_immutable_artifact, write_immutable_json)
 from .render import RENDERER, RenderError, render_files
@@ -451,31 +450,34 @@ def _publication_package(newsroom: Path, action_id: str, selection: dict, citati
 
     A published page is Gazette's durable claim, so it carries what supports it:
     the exact article bytes, the account its dossier established, and copies of
-    the durable source material that account and the article's citations rest
-    on.  After the commission's working material is removed, this package still
-    reads on its own.
+    every artifact that account admitted as evidence, including the article's
+    citation descriptors and their captures.  Each copy must still match the
+    digest the approved dossier recorded, so support changed after approval is
+    refused rather than packaged.  After the commission's working material is
+    removed, this package still reads on its own.
     """
     dossier = selection["dossier"]
     directory = f"publications/{action_id}"
     article_ref = f"{directory}/article.json"
     article_bytes = (newsroom / _relative(selection["article_ref"], "selected article")).read_bytes()
-    support: dict[str, dict] = {}
-    admitted = [entry["ref"] for entry in dossier.get("retained_evidence", [])
-                if isinstance(entry, dict) and isinstance(entry.get("ref"), str)]
+    admitted = {entry["ref"]: entry.get("sha256") for entry in dossier.get("retained_evidence", [])
+                if isinstance(entry, dict) and isinstance(entry.get("ref"), str)}
     for item in citations:
-        admitted.append(item["citation_ref"])
-        admitted.append(item["provenance"].get("evidence_ref"))
+        for reference in (item["citation_ref"], item["provenance"].get("evidence_ref")):
+            if reference not in admitted:
+                raise PublicationError(f"cited support {reference} is not admitted by the approved dossier")
+    support: dict[str, dict] = {}
     try:
         write_immutable_artifact(newsroom, article_ref, article_bytes)
-        for reference in admitted:
-            if not is_durable(reference) or reference in support:
-                continue
+        for reference, digest in sorted(admitted.items()):
             source = newsroom.joinpath(*_relative(reference, "supporting evidence").parts)
             if source.is_symlink() or not source.is_file():
                 raise PublicationError(f"supporting evidence {reference} is not a regular retained artifact")
             payload = source.read_bytes()
+            if _sha256(payload) != digest:
+                raise PublicationError(f"supporting evidence {reference} changed after it was admitted")
             write_immutable_artifact(newsroom, f"{directory}/support/{reference}", payload)
-            support[reference] = {"path": f"support/{reference}", "sha256": _sha256(payload)}
+            support[reference] = {"path": f"support/{reference}", "sha256": digest}
         document = {
             "schema_version": 1, "story_id": selection["story_id"],
             "cycle_id": selection["active_cycle"],

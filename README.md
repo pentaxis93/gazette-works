@@ -411,7 +411,8 @@ After verified delivery, the durable article lives in
 `publications/<action-id>/article.json`. Beside it, `publication.json` contains story,
 cycle and beat identity, the commission, findings, contradictions, gaps, experiments
 and a support manifest mapping original source references to package-relative paths
-and digests. `support/` holds copied durable source descriptors and evidence;
+and digests. `support/` holds a digest-checked copy of all evidence the approved
+dossier admitted;
 `release/` holds the approved page and assets. Intent and receipt establish what
 was delivered. The package remains usable after the working newsroom is removed.
 

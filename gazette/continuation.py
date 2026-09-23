@@ -103,6 +103,11 @@ def source_settlement_reason(record: dict) -> str | None:
                 f"this Gazette continues only contract-{EDITORIAL_CONTRACT} newsrooms. Finish and continue that "
                 "commission with the Gazette release that started it (the last contract-6 release, 84ec22f, "
                 "or earlier)")
+    from .lifecycle import cleanup_reason, pending_cleanup
+
+    if pending_cleanup(record) is not None or cleanup_reason(record) is not None:
+        return ("source newsroom still holds its settled commission's working material; run its cycle "
+                "command to finish cleanup before continuing")
     probe = "continuation-probe"
     reason = admission_reason(record, probe)
     if reason:

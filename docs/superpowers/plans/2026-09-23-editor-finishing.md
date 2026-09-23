@@ -140,8 +140,9 @@ unchanged except for the package below.
   `contradictions`, `gaps`, `experiments` (copied values, not refs), plus a
   support manifest `{original_ref: {path, sha256}}`;
 - `support/` — copies of every file in the final dossier's retained-evidence
-  inventory that is a **durable kind** (see below), including citation source
-  descriptors and their evidence blobs.
+  inventory, each checked against its admitted digest, including citation
+  source descriptors and their evidence blobs. (Review found that restricting
+  this to durable kinds left accounts with dangling references.)
 
 Payloads are written (immutable writer) before the intent. The intent names
 the package's `article.json` and `publication.json` (relative refs under

@@ -162,8 +162,8 @@ Each publication has a self-contained package under `publications/<action-id>/`.
 `article.json` contains the final article bytes; `publication.json` records story,
 cycle and beat identity, the commission, findings, contradictions, gaps and
 experiments, and a support manifest mapping original references to package-relative
-paths and digests. `support/` contains durable source captures and evidence used
-by that account. `release/` contains the approved page, assets and release manifest;
+paths and digests. `support/` contains a copy of every artifact the approved
+dossier admitted as evidence, each checked against its admitted digest. `release/` contains the approved page, assets and release manifest;
 intent and receipt record delivery. Those files remain usable without the working
 dossier or newsroom that produced them. The coverage index's `article` and
 `publication` descriptors point into this package.
