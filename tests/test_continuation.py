@@ -143,6 +143,38 @@ class ContinuationTests(unittest.TestCase):
         self.assertIn("brief", prepared["editorial_inputs"]["expected_inputs"])
         self.assertEqual(prepared["editorial_inputs"]["expected_inputs"]["beats"], {})
 
+        from gazette.editorial import apply_stage_outcome
+
+        baseline = "baselines/next.json"
+        outcome = {
+            "schema_version": 1,
+            "expected_inputs": prepared["editorial_inputs"]["expected_inputs"],
+            "developments": [{"id": "continued-observation", "statement": "The continued baseline is retained.",
+                              "new_to": ["gazette"], "evidence_refs": [baseline]}],
+            "observation_limits": "Only the continued baseline was observed.",
+            "candidates": [{
+                "id": "continued-story", "proposition": "The continued newsroom has a new observation.",
+                "kind": "news", "evidence_refs": [baseline], "contained_by": None, "assumes": [],
+                "why_now": "The new cycle retained the observation.",
+                "what_follows": "Reporting can establish what changed.",
+                "disposition": {"kind": "selected", "reason": "It is the useful current story."},
+            }],
+            "decision": {"kind": "select", "candidate_id": "continued-story",
+                         "reason": "The current observation warrants reporting.",
+                         "revisit_condition": "New evidence changes the proposition."},
+            "story": {"story_id": "continued-story", "beat": "weforge"},
+            "beats": {"weforge": {
+                "scope": "WeForge and its current work.", "status": "active",
+                "revision_note": "Create beat state from the legacy brief and current observation.",
+                "orientation": [], "baselines": [], "trajectories": [], "threads": [], "leads": [],
+            }},
+            "evidence": [baseline],
+        }
+        advanced = apply_stage_outcome(self.destination, current, "find", outcome)
+        self.assertEqual(advanced["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
+        beat = json.loads((self.destination / advanced["beat_refs"]["weforge"]).read_text())
+        self.assertEqual(beat["revision"], 1)
+
     def test_continued_newsroom_carries_beats_and_rebuilds_coverage_index(self):
         from unittest.mock import patch
         from gazette.continuation import continue_newsroom

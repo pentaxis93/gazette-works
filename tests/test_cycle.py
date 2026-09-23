@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.support.editorial import BASELINE, ContractNewsroom
+from tests.support.editorial import BASELINE, SOURCE, ContractNewsroom, source
 from tests.test_agent_boundary import _fingerprint
 
 
@@ -40,6 +40,18 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         selection = json.loads((self.newsroom / record["selection_ref"]).read_text())
         self.assertNotIn("story", selection)
 
+    def test_find_select_accepts_a_candidate_reference_to_a_same_return_source(self):
+        outcome = self.find_outcome()
+        outcome["sources"] = [source()]
+        outcome["candidates"][0]["evidence_refs"] = [SOURCE]
+
+        record = self.apply("find", outcome)
+
+        selection = json.loads((self.newsroom / record["selection_ref"]).read_text())
+        self.assertEqual(selection["candidates"][0]["evidence_refs"], [SOURCE])
+        inventory = {entry["ref"] for entry in self.dossier()["retained_evidence"]}
+        self.assertIn(SOURCE, inventory)
+
     def test_find_refusals_write_nothing(self):
         cases = []
         folded = self.find_outcome()
@@ -51,15 +63,36 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         undefined = self.find_outcome()
         undefined["brief"] = {}
         cases.append((undefined, "undefined field.*brief"))
+        for decision in ("hold", "decline"):
+            empty_beats = self.find_outcome(decision)
+            empty_beats["beats"] = {}
+            cases.append((empty_beats, "find beats must not be empty"))
         for outcome, message in cases:
             with self.subTest(message=message):
                 self.assert_refused_whole("find", outcome, message)
+
+    def test_find_refuses_a_valid_then_invalid_multi_beat_return_whole(self):
+        outcome = self.find_outcome()
+        outcome["beats"]["other"] = self.beat_state()
+        outcome["beats"]["other"]["status"] = "archived"
+        self.assert_refused_whole("find", outcome, "beats.other.status")
 
     def test_commission_hold_requires_and_saves_beat_revision(self):
         self.apply("find", self.find_outcome())
         missing = self.commission_outcome("hold")
         del missing["beats"]
-        self.assert_refused_whole("commission", missing, "beats")
+        empty = self.commission_outcome("hold")
+        empty["beats"] = {}
+        other = self.commission_outcome("hold")
+        other["beats"] = {"other": self.beat_state()}
+        for outcome, message in ((missing, "beats must be an object"),
+                                 (empty, "story beat weforge"),
+                                 (other, "story beat weforge")):
+            self.assert_refused_whole("commission", outcome, message)
+        multi = self.commission_outcome("hold")
+        multi["beats"]["other"] = self.beat_state()
+        multi["beats"]["other"]["status"] = "archived"
+        self.assert_refused_whole("commission", multi, "beats.other.status")
         record = self.apply("commission", self.commission_outcome("hold"))
         self.assertEqual((record["stage"], record["editorial_outcome"]["kind"]), ("settled", "hold"))
         self.assertEqual(record["beat_refs"]["weforge"], "beats/weforge/revisions/2.json")
@@ -160,6 +193,18 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         self.assertEqual(dossier["schema_version"], 3)
         self.assertIn(BASELINE, {entry["ref"] for entry in dossier["retained_evidence"]})
         self.assertEqual(dossier["source_findings"], [])
+
+    def test_commission_accepts_initial_evidence_captured_in_the_same_return(self):
+        self.apply("find", self.find_outcome())
+        outcome = self.commission_outcome()
+        captured_ref = f"stories/{self.record()['active_story']}/sources/commission-source.json"
+        outcome["sources"] = [source("commission-source")]
+        outcome["commission"]["initial_evidence"] = [captured_ref]
+
+        self.apply("commission", outcome)
+
+        self.assertEqual(self.dossier()["commission"]["initial_evidence"], [captured_ref])
+        self.assertIn(captured_ref, {entry["ref"] for entry in self.dossier()["retained_evidence"]})
 
     def test_unavailable_evidence_skips_challenge_and_goes_to_disposition(self):
         self.to_writing(gaps=[self.gap()])
@@ -283,6 +328,10 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         other = self.edit()
         other["beats"] = {"other": self.beat_state()}
         self.assert_refused_whole("edit", other, "story beat weforge")
+        multi = self.edit()
+        multi["beats"]["other"] = self.beat_state()
+        multi["beats"]["other"]["status"] = "archived"
+        self.assert_refused_whole("edit", multi, "beats.other.status")
         record = self.apply("edit", self.edit())
         revision = json.loads((self.newsroom / record["beat_refs"]["weforge"]).read_text())
         self.assertEqual((revision["revision"], revision["updated_by"]), (2, "edit"))

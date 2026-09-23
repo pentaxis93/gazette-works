@@ -999,6 +999,22 @@ def _beat_revisions(pending: _Pending, record: dict, supplied: Any, *, delivered
 
 
 def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _return_ref: str) -> dict:
+    decision = _decision(outcome.get("decision"), {"select", "hold", "decline"}, {"candidate_id"})
+    if decision["kind"] == "select":
+        story_value = _fields(outcome.get("story"), "story", {"story_id", "beat"})
+        story_id = _id(story_value["story_id"], "story.story_id")
+        story_beat = _id(story_value["beat"], "story.beat")
+    else:
+        if "candidate_id" in decision:
+            raise EditorialValidationError("only a select decision may name candidate_id")
+        if "story" in outcome:
+            raise EditorialValidationError("only a select decision may return story")
+        story_id = None
+        story_beat = None
+
+    source_owner = story_id or record.get("active_cycle")
+    source_dir = None if story_id else f"selections/{record.get('active_cycle')}/sources"
+    sources = _retain_sources(newsroom, source_owner, outcome.get("sources", []), pending, directory=source_dir)
     delivered = _delivered_stories(newsroom, record)
     developments = []
     for index, item in enumerate(_list(outcome.get("developments"), "developments")):
@@ -1055,7 +1071,6 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
             seen.add(parent)
             parent = by_id[parent]["contained_by"]
 
-    decision = _decision(outcome.get("decision"), {"select", "hold", "decline"}, {"candidate_id"})
     selected = [item for item in candidates if item["disposition"]["kind"] == "selected"]
     if decision["kind"] == "select":
         if len(selected) != 1:
@@ -1063,9 +1078,6 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
         candidate_id = _id(decision.get("candidate_id"), "decision.candidate_id")
         if selected[0]["id"] != candidate_id:
             raise EditorialValidationError("decision.candidate_id must name the selected candidate")
-        story_value = _fields(outcome.get("story"), "story", {"story_id", "beat"})
-        story_id = _id(story_value["story_id"], "story.story_id")
-        story_beat = _id(story_value["beat"], "story.beat")
         if story_beat not in _object(outcome.get("beats"), "beats"):
             raise EditorialValidationError(f"selected story beat {story_beat} must be present in beats")
         prior_story = newsroom / _dossier_ref(story_id, 1)
@@ -1074,20 +1086,13 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
             if saved_story.get("cycle_id") != record.get("active_cycle"):
                 raise EditorialValidationError("a historical story identifier cannot be recommissioned")
     else:
-        if "candidate_id" in decision:
-            raise EditorialValidationError("only a select decision may name candidate_id")
-        if "story" in outcome:
-            raise EditorialValidationError("only a select decision may return story")
         if selected or any(item["disposition"]["kind"] == "folded" for item in candidates):
             raise EditorialValidationError("hold and decline decisions cannot select or fold candidates")
-        story_id = None
-        story_beat = None
 
-    source_owner = story_id or record.get("active_cycle")
-    source_dir = None if story_id else f"selections/{record.get('active_cycle')}/sources"
-    sources = _retain_sources(newsroom, source_owner, outcome.get("sources", []), pending, directory=source_dir)
-    beat_refs = _beat_revisions(pending, record, outcome.get("beats"), delivered=delivered, updated_by="find")
     returned_beats = _object(outcome.get("beats"), "beats")
+    if not returned_beats:
+        raise EditorialValidationError("find beats must not be empty")
+    beat_refs = _beat_revisions(pending, record, outcome.get("beats"), delivered=delivered, updated_by="find")
     for candidate in candidates:
         if candidate["disposition"]["kind"] != "lead":
             continue
@@ -1145,8 +1150,8 @@ def _commission(newsroom: Path, record: dict, outcome: dict, pending: _Pending, 
     prior = _previous_dossier(newsroom, record)
     decision = _decision(outcome.get("decision"), {"commission", "hold"}, ())
     delivered = _delivered_stories(newsroom, record)
-    evidence = pending.refs(outcome.get("evidence"), "outcome.evidence")
     sources = _retain_sources(newsroom, prior["story_id"], outcome.get("sources", []), pending)
+    evidence = pending.refs(outcome.get("evidence"), "outcome.evidence")
     if decision["kind"] == "commission":
         if "beats" in outcome:
             raise EditorialValidationError("a commission decision must not return beats")
