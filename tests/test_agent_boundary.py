@@ -956,7 +956,8 @@ class LaunchProvenanceTests(AgentNewsroom, unittest.TestCase):
                     "catalog", "semantic_type", "harness", "model", "effort", "effort_source", "argv", "cwd", "stdin"]
         argv = saved["argv"]
         altered = {
-            "stage_key": "write", "invocation_dir": "invocations/other", "editorial_contract": 3,
+            "stage_key": "write", "stage_key.retired": "select",
+            "invocation_dir": "invocations/other", "editorial_contract": 3,
             "assignment": dict(saved["assignment"], sha256="0" * 64),
             "catalog": dict(saved["catalog"], configured_path="agent-types.toml"),
             "catalog.format": dict(saved["catalog"], format_version=2),
@@ -1023,6 +1024,15 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
                     with self.assertRaisesRegex(CycleError, "19b8cd8 or earlier.*--continue-from"):
                         self.cycle(config=config)
                 self.assertEqual(_fingerprint(self.newsroom), before)
+
+    def test_unfinished_contract_five_record_is_refused_for_launch(self):
+        from gazette.cycle import CycleError
+
+        self.legacy(5, "observed")
+        before = _fingerprint(self.newsroom)
+        with self.assertRaisesRegex(CycleError, "f170fcd"):
+            self.cycle()
+        self.assertEqual(_fingerprint(self.newsroom), before)
 
     def test_preview_refuses_a_legacy_challenging_draft_without_writing(self):
         from gazette.publish import PublicationError, prepare_preview

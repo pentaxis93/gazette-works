@@ -37,6 +37,8 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         self.assertEqual((record["stage"], record["editorial_outcome"]["kind"]), ("settled", "hold"))
         self.assertEqual(record["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
         self.assertFalse(any((self.newsroom / "stories").iterdir()))
+        selection = json.loads((self.newsroom / record["selection_ref"]).read_text())
+        self.assertNotIn("story", selection)
 
     def test_find_refusals_write_nothing(self):
         cases = []

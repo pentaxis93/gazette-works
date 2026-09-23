@@ -1109,8 +1109,9 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
                  "developments": developments,
                  "observation_limits": _text(outcome.get("observation_limits"), "observation_limits"),
                  "candidates": candidates, "decision": decision, "evidence": evidence,
-                 "story": selection_story,
                  "beats": {beat: beat_refs[beat] for beat in returned_beats}}
+    if selection_story is not None:
+        selection["story"] = selection_story
     selection_ref = pending.json(f"selections/{record.get('active_cycle')}.json", selection)
     if story_id is None:
         return _cycle_update(record, stage="settled", beat_refs=beat_refs, selection_ref=selection_ref,

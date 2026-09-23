@@ -108,6 +108,92 @@ class ContinuationTests(unittest.TestCase):
         history = imported["cycles"]["old-cycle"]
         self.assertEqual((history["editorial_contract"], history["preview_ref"]), (3, "previews/old.json"))
 
+    def test_continued_legacy_newsroom_offers_brief_to_first_find(self):
+        from unittest.mock import patch
+        from gazette.continuation import continue_newsroom
+        from gazette.cycle import _capture_new_cycle_baseline, prepare_stage
+        from gazette.records import read_record, replace_record
+
+        record = read_record(self.source)
+        record["editorial_contract"] = 5
+        record.pop("beat_refs", None)
+        replace_record(self.source, record, record["revision"])
+        imported = continue_newsroom(self.config, self.source, "next-cycle")
+
+        def capture(_config, newsroom):
+            reference = "baselines/next.json"
+            (newsroom / reference).write_text(json.dumps({
+                "schema_version": 1, "usable": True, "repositories": {}, "coverage_gaps": [],
+            }))
+            return reference, {"usable": True}
+
+        with patch("gazette.observe.capture_baseline", side_effect=capture):
+            current, _reused, _usable = _capture_new_cycle_baseline(
+                self.config, self.destination, imported, "next-cycle")
+        prepared = prepare_stage(self.destination, current, "find")
+        self.assertIn("briefs/1.json", prepared["context"]["references"])
+        self.assertIn("brief", prepared["editorial_inputs"]["expected_inputs"])
+        self.assertEqual(prepared["editorial_inputs"]["expected_inputs"]["beats"], {})
+
+    def test_continued_newsroom_carries_beats_and_rebuilds_coverage_index(self):
+        from unittest.mock import patch
+        from gazette.continuation import continue_newsroom
+        from gazette.cycle import _capture_new_cycle_baseline
+        from gazette.records import read_record, replace_record
+
+        article_ref = "stories/old/articles/1.json"
+        (self.source / article_ref).write_text(json.dumps({
+            "title": "Old story", "standfirst": "What readers were told.", "kind": "news",
+            "establishes": ["The old fact is established."],
+        }))
+        dossier_ref = "stories/old/revisions/1.json"
+        (self.source / dossier_ref).parent.mkdir(parents=True, exist_ok=True)
+        (self.source / dossier_ref).write_text(json.dumps({
+            "cycle_id": "old-cycle", "story": {"beat": "weforge"},
+        }))
+        beat_ref = "beats/weforge/revisions/1.json"
+        (self.source / beat_ref).parent.mkdir(parents=True, exist_ok=True)
+        (self.source / beat_ref).write_text(json.dumps({"scope": "WeForge", "revision": 1}))
+        intent_path = self.source / "publications/old/intent.json"
+        intent = json.loads(intent_path.read_text())
+        intent.update({
+            "article": {"ref": article_ref, "sha256": hashlib.sha256(
+                (self.source / article_ref).read_bytes()).hexdigest()},
+            "dossier": {"ref": dossier_ref, "sha256": hashlib.sha256(
+                (self.source / dossier_ref).read_bytes()).hexdigest()},
+            "article_path": "stories/old/index.html", "predecessor_receipt_ref": None,
+        })
+        intent_path.write_text(json.dumps(intent))
+        record = read_record(self.source)
+        record.update(editorial_contract=6, beat_refs={"weforge": beat_ref})
+        replace_record(self.source, record, record["revision"])
+        imported = continue_newsroom(self.config, self.source, "next-cycle")
+        self.assertEqual(imported["beat_refs"], {"weforge": beat_ref})
+
+        def capture(_config, newsroom):
+            reference = "baselines/next.json"
+            (newsroom / reference).write_text(json.dumps({
+                "schema_version": 1, "usable": True, "repositories": {}, "coverage_gaps": [],
+            }))
+            return reference, {"usable": True}
+
+        with patch("gazette.observe.capture_baseline", side_effect=capture):
+            current, _reused, _usable = _capture_new_cycle_baseline(
+                self.config, self.destination, imported, "next-cycle")
+        self.assertEqual(current["beat_refs"], {"weforge": beat_ref})
+        index = json.loads((self.destination / current["coverage_index_ref"]).read_text())
+        self.assertEqual([entry["story_id"] for entry in index["entries"]], ["old"])
+
+    def test_settled_contract_five_history_continues_with_legacy_brief(self):
+        from gazette.continuation import continue_newsroom
+        from gazette.records import read_record, replace_record
+
+        record = read_record(self.source)
+        record["editorial_contract"] = 5
+        replace_record(self.source, record, record["revision"])
+        imported = continue_newsroom(self.config, self.source, "next-cycle")
+        self.assertEqual((imported["editorial_contract"], imported["brief_ref"]), (6, "briefs/1.json"))
+
     def test_unresolved_approval_is_never_imported_as_history(self):
         from gazette.continuation import ContinuationError, continue_newsroom
         from gazette.records import read_record, replace_record
