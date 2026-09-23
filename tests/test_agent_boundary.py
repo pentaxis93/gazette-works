@@ -398,6 +398,43 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         replace_record(self.newsroom, self.record(), self.record()["revision"])
         self.assertEqual(check(), 4)
 
+    def test_check_preflights_find_and_commission_nested_references(self):
+        from gazette.cycle import _open_invocation, assignment_ref, execute_stage, prepare_stage
+        from gazette.editorial import expected_inputs
+
+        def check(record, stage, outcome):
+            path = self.root / f"{stage}-outcome.json"
+            path.write_text(json.dumps(outcome), encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, "-m", "gazette.outcome", "check", "--assignment",
+                 assignment_ref(record["revision"], stage), "--outcome", str(path)],
+                cwd=self.newsroom, capture_output=True,
+                env=self.environment | {"PYTHONPATH": ".gazette-runtime"},
+            ).returncode
+
+        record = _open_invocation(self.newsroom, self.record(), "find")
+        prepare_stage(self.newsroom, record, "find")
+        finding = {"schema_version": 1, "expected_inputs": expected_inputs(self.newsroom, record, "find"),
+                   "developments": [{"evidence_refs": ["baselines/baseline.json"]}],
+                   "candidates": [{"evidence_refs": ["baselines/baseline.json"]}], "evidence": []}
+        self.assertEqual(check(record, "find", finding), 0)
+        finding["candidates"][0]["evidence_refs"] = ["baselines/absent.json"]
+        self.assertEqual(check(record, "find", finding), 3)
+
+        self.tearDown()
+        self.setUp()
+        with patch.dict(os.environ, self.env(), clear=True):
+            record = execute_stage(self.config(), self.record(), "find")
+        record = _open_invocation(self.newsroom, record, "commission")
+        prepare_stage(self.newsroom, record, "commission")
+        commission = {"schema_version": 1,
+                      "expected_inputs": expected_inputs(self.newsroom, record, "commission"),
+                      "commission": {"source_boundary": ["baselines/baseline.json"],
+                                     "initial_evidence": ["baselines/baseline.json"]}, "evidence": []}
+        self.assertEqual(check(record, "commission", commission), 0)
+        commission["commission"]["initial_evidence"] = ["baselines/absent.json"]
+        self.assertEqual(check(record, "commission", commission), 3)
+
     def test_malformed_semantic_collections_fail_check_and_recovery(self):
         from gazette.cycle import (_open_invocation, _prepare_pending_preview, assignment_ref,
                                    execute_stage, prepare_stage, recover_invocation)
