@@ -1113,13 +1113,17 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
             prepare_preview(self.config())
         self.assertEqual(_fingerprint(self.newsroom), before)
 
-    def test_settled_legacy_approval_still_delivers(self):
-        self.legacy(3, "settled", editorial_outcome={"kind": "approved"})
-        with patch("gazette.cycle._deliver_settled_approval", return_value=0) as deliver, \
-                patch("gazette.routing.load_snapshot", side_effect=AssertionError("catalog read")):
-            self.assertEqual(self.cycle(), 0)
-        deliver.assert_called_once()
+    def test_undelivered_legacy_approval_is_refused_and_delivered_history_is_not(self):
+        from gazette.cycle import CycleError, legacy_refusal
 
+        self.legacy(6, "settled", editorial_outcome={"kind": "approved"})
+        before = _fingerprint(self.newsroom)
+        with patch("gazette.cycle._deliver_settled_approval", side_effect=AssertionError("delivered")):
+            with self.assertRaisesRegex(CycleError, "84ec22f"):
+                self.cycle()
+        self.assertEqual(_fingerprint(self.newsroom), before)
+        delivered = self.record() | {"publication": {"status": "delivered"}}
+        self.assertIsNone(legacy_refusal(delivered, launching=True))
 
 if __name__ == "__main__":
     unittest.main()

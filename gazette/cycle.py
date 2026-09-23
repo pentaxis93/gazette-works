@@ -95,13 +95,17 @@ def legacy_refusal(record: dict, *, launching: bool) -> str | None:
 
     A pending legacy invocation is never recovered with current validation.
     With agents configured, no stage is launched for an unfinished legacy record.
-    Settled legacy history, including delivery of its approval, remains usable.
+    An undelivered legacy approval is unfinished too: only its own release can
+    deliver it.  Settled legacy history that needs no further action is not refused.
     """
     contract = record.get("editorial_contract")
     if contract == EDITORIAL_CONTRACT:
         return None
+    undelivered = ((record.get("editorial_outcome") or {}).get("kind") == "approved"
+                   and (record.get("publication") or {}).get("status") != "delivered")
     # "reporting" is the legacy stage between selection and challenge.
-    if pending_invocation(record) is not None or (launching and record.get("stage") in {*STAGES, "reporting"}):
+    if (pending_invocation(record) is not None or undelivered
+            or (launching and record.get("stage") in {*STAGES, "reporting"})):
         description, release = _LEGACY_RELEASES.get(contract, _FOUR_STAGE)
         return LEGACY_DIAGNOSTIC.format(contract=contract if contract is not None else "(unversioned)",
                                         description=description, release=release)

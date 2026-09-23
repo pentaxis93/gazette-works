@@ -17,7 +17,7 @@ from tests.support.editorial import SOURCE, STORY, ContractNewsroom
 class DurableKindTests(unittest.TestCase):
     def test_durable_kinds_are_exactly_the_material_that_outlives_a_commission(self):
         for reference in ("evidence/" + "a" * 64, f"stories/{STORY}/sources/note.json",
-                          "baselines/baseline.json", "contexts/cycle-1.json",
+                          "selections/cycle-1/sources/note.json", "baselines/baseline.json", "contexts/cycle-1.json",
                           "publications/action-one/article.json",
                           "publications/action-one/support/evidence/" + "b" * 64):
             with self.subTest(durable=reference):

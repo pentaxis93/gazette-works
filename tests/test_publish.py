@@ -262,7 +262,7 @@ raise SystemExit(result.returncode)
         dossier_ref = str(dossier.relative_to(self.newsroom))
         record = read_record(self.newsroom)
         record.update({
-            "active_cycle": "cycle", "active_story": "story", "stage": "settled",
+            "active_cycle": "cycle", "active_story": "story", "stage": "settled", "editorial_contract": 7,
             "article_ref": article_ref, "dossier_ref": dossier_ref, "preview_ref": preview["ref"],
             "editorial_outcome": {
                 "kind": "approved", "reason": "The article is supported.", "revisit_condition": None,
