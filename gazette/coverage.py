@@ -58,6 +58,8 @@ def _verified_entry(
         raise CoverageError(f"coverage receipt {receipt_ref} has an unverified intent: {reason}")
 
     recorded_intent = receipt.get("intent")
+    if receipt.get("verified_at") is not None and recorded_intent is None:
+        refuse("receipt-bound intent descriptor is missing")
     if recorded_intent is not None and recorded_intent != {
         "ref": intent_ref, "sha256": sha256_bytes(intent_bytes),
     }:
@@ -70,6 +72,8 @@ def _verified_entry(
         refuse("action id mismatch")
     if not isinstance(public, dict) or not isinstance(files, dict) or not isinstance(article_path, str):
         refuse("article delivery descriptor is invalid")
+    if article_path != delivery["manifest"].get("article") or files != delivery["manifest"].get("files"):
+        refuse("article delivery descriptor mismatch with the retained manifest")
     if public.get("article_sha256") != files.get(article_path):
         refuse("article digest mismatch")
     if not isinstance(article, dict):
@@ -117,7 +121,10 @@ def build_coverage_index(newsroom: Path, record: dict) -> dict:
     try:
         head = _receipt_delivery(newsroom, record)
     except PublicationError as exc:
-        reference = record.get("delivery_ref") or (record.get("publication") or {}).get("receipt_ref")
+        publication = record.get("publication")
+        reference = record.get("delivery_ref")
+        if reference is None and isinstance(publication, dict):
+            reference = publication.get("receipt_ref")
         raise CoverageError(f"coverage receipt {reference!r} is invalid: {exc}") from exc
     if head is None:
         return {"schema_version": 1, "entries": []}

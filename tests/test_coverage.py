@@ -154,6 +154,16 @@ class CoverageIndexTests(unittest.TestCase):
         with self.assertRaisesRegex(CoverageError, f"{second}.*no readable"):
             build_coverage_index(self.newsroom, {"delivery_ref": second})
 
+    def test_current_receipt_requires_its_intent_descriptor(self):
+        receipt_ref = self.publication("current", establishes=["A verified fact."])
+        receipt_path = self.newsroom / receipt_ref
+        receipt = json.loads(receipt_path.read_bytes())
+        del receipt["intent"]
+        receipt_path.write_bytes(_json_bytes(receipt))
+
+        with self.assertRaisesRegex(CoverageError, f"{receipt_ref}.*intent descriptor is missing"):
+            build_coverage_index(self.newsroom, {"delivery_ref": receipt_ref})
+
     def test_substituted_intent_cannot_redirect_the_predecessor_walk(self):
         first = self.publication("first", establishes=["A verified fact."])
         second = self.publication("second", predecessor=first, establishes=["A second fact."])
