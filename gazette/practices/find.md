@@ -46,7 +46,10 @@ unfamiliar system through a useful comparison, expose a gap between a promise
 and observed behavior, or make a direction of travel visible across developments.
 It can also introduce the larger undertaking that makes several smaller events
 intelligible. These are ways of recognising reader value, not prescribed story
-forms. Keep the proposition provisional: reporting may qualify or disprove it.
+forms. Identify the attraction while comparing candidates: the particular fact,
+action, consequence, contradiction or idea that would make an unfamiliar reader
+want to continue. Keep the proposition and proposed opening provisional:
+reporting may qualify or disprove them.
 
 For every candidate, climb the containing-story ladder. Ask what larger story
 makes this one intelligible, then ask the same of that larger story. Make a
@@ -90,9 +93,16 @@ only explicitly public or authorized material, never private development access.
 Choose the story that deserves this cycle's attention and explain the comparison
 with the other candidates in `decision.reason`. Weigh what readers would learn,
 the available basis, the missing prerequisites and the consequences of leaving
-the containing story untold. There is no scoring, ranking or candidate-count rule.
+the containing story untold, and what makes each account worth reading. There is
+no hook quota, scoring, ranking, candidate-count rule or extra selection stage.
 Generate the candidates the material warrants; do not manufacture alternatives
 to fill a list or let their order decide the choice.
+
+Carry the selected opening forward in `story.framing`: name its attraction,
+what belongs above the fold, the evidence supporting it and the limits that keep
+it honest. This is a short working judgment, not a drafted lede or a second
+commission. Do not imply observed conflict, failure or surprise unless the
+retained evidence supports it; surprise needs a defensible expectation.
 
 On a new beat, orientation may supply understanding every narrower story assumes.
 On a mature beat, delivered coverage may already supply it, allowing a specific
@@ -166,7 +176,7 @@ and beat revisions are not a permanent archive.
 ## Return contract
 
 Write one strict JSON object to the Invocation block's `outcome` path for editorial
-contract 7. This is the return shape; alternatives and placeholders below describe
+contract 8. This is the return shape; alternatives and placeholders below describe
 values, not literal JSON to copy:
 
 ```text
@@ -179,7 +189,8 @@ values, not literal JSON to copy:
                  "why_now": "...", "what_follows": "...",
                  "disposition": {"kind": "selected" | "folded" | "lead" | "dropped", "reason": "..."}}],
  "decision": {"kind": "select" | "hold" | "decline", "reason": "...", "revisit_condition": "...", "candidate_id": "..."},
- "story": {"story_id": "...", "beat": "beat-id"},
+ "story": {"story_id": "...", "beat": "beat-id",
+           "framing": {"attraction": "...", "above_the_fold": "...", "limits": [], "evidence_refs": ["..."]}},
  "beats": {"beat-id": <authored beat state>},
  "sources": [...optional, investigate capture shape...],
  "evidence": ["..."]}
@@ -202,6 +213,12 @@ candidate `selected` when `decision.kind == "select"` and it equals
 must have a lead with the same `id` in `beats[story.beat].leads` (for select) or
 in some returned beat (for hold/decline); `beats` may add beats or retire existing
 ones; a beat not in `beats` is unchanged.
+
+For select, `story` has exactly `story_id`, `beat` and `framing`. Framing has
+exactly the four fields shown: `attraction` and `above_the_fold` are nonempty
+text; `limits` is a list of nonempty text, possibly empty; `evidence_refs` is a
+nonempty list of retained references, including captures added by this return.
+Validation checks structure and references, not interest or truthfulness.
 
 Use unique development and candidate IDs. Each assumption's `established_by` is a
 list of delivered story IDs; use `[]` for an unestablished concept. `decision.reason`
@@ -256,8 +273,10 @@ The coordinator adds beat metadata (`schema_version`, `beat`, `revision`,
 includes it. The coordinator saves the selection at `selections/<cycle>.json`.
 For `select`, it derives the full `story` from the selected candidate, including
 the IDs of folded candidates, and creates dossier revision 1 with `commission:
-null`, `story`, the `selection` reference/digest and `beat_ref`. Commission follows.
-A hold or decline saves the selection and beats and settles the cycle.
+null`, `story`, the `selection` reference/digest, `beat_ref` and top-level `framing`.
+The dossier keeps the proposition in `story.proposition`; framing is not duplicated
+inside its `story`. Commission adds reader value in `commission.reader_value` and
+carries framing unchanged. A hold or decline saves the selection and beats and settles the cycle.
 
 For a detectable missing prerequisite or unusable association, return only
 `{schema_version, expected_inputs, blocked: {reason, evidence_refs}}`, using version

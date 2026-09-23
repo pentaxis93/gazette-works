@@ -62,6 +62,12 @@ occurred.
 
 ## Establish hierarchy before drafting
 
+Before drafting, reassess the dossier's current `framing` against the retained
+reporting. Find the most compelling truthful thing it now supports, even if that
+replaces the original attraction. Return the current framing with every `article`
+or `narrowed_article`; keep the proposition in `story.proposition` and reader
+value in `commission.reader_value`, without duplicating them in framing.
+
 Once the dossier supports an answer, identify the central finding, the essential
 supporting findings (usually two to five, not a quota), the limitations that could
 change its meaning, and the technical detail needed principally for verification.
@@ -70,10 +76,19 @@ to investigation: do not amend them to record narrative placement. If the eviden
 needs correction or development, return an investigation request. Do not invent
 extra return fields or force the evidence to match the commission's hypothesis.
 
-Build the body around the first three categories. Start with an ordinary-language
-proposition or question, show its evidence, then teach only the mechanism needed
-to understand it. A concrete example must be sourced or clearly labeled as an
-illustration, never invented as an observed event. Give unfamiliar readers enough
+Build the body around the first three categories. Begin where the story becomes
+interesting, with enough orientation to grasp the attraction immediately. Give
+readers something worth knowing now; develop background and mechanics as the
+story creates a need for them. This is how the complete account supplies a durable
+minimum mental model, without requiring an introductory survey first.
+
+Ask whether these opening paragraphs could appear substantially unchanged in a
+README, design document, release note or technical manual. If so, look again for
+the story's front page. This is a warning for judgment, not a mechanical rejection
+test. Let voice follow the story, and place qualifications that change the
+attraction's meaning beside it, even when they make the opening less dramatic.
+A concrete example must be sourced or clearly labeled as an illustration, never
+invented as an observed event. Give unfamiliar readers enough
 context for this story and later coverage without narrating every reporting step.
 
 Keep exact source revisions, hashes, retrieval conditions and reproducibility
@@ -117,7 +132,9 @@ record. Open the rendered page and review it in this order:
    understand; is it important enough to interrupt the narrative here; could it
    be more concrete; does it advance the story? Repair equal-weight inventories
    and repeated qualification chains without reducing the story to a summary.
-   Answer the four reader questions in `reader_pass` below from this presentation.
+   Answer the four reader questions in `reader_pass` below from this presentation,
+   including what specifically makes the opening worth continuing and where the
+   page delivers it. Use the existing opening and detail fields, not new fields.
 2. Check the evidence, material claim by material claim: what supports it; are its
    limits represented accurately; can the supporting evidence be inspected; did
    relocating detail remove necessary context or only verification mechanics?
@@ -265,10 +282,17 @@ Add only the fields for the selected variant:
 
 | `kind` | Required additional fields | Optional fields |
 | --- | --- | --- |
-| `article` | `article`, `reader_pass` | `assets` |
-| `narrowed_article` | `article`, `narrowing: {scope, reason, gap_ids}`, `reader_pass` | `assets` |
+| `article` | `article`, `framing`, `reader_pass` | `assets` |
+| `narrowed_article` | `article`, `framing`, `narrowing: {scope, reason, gap_ids}`, `reader_pass` | `assets` |
 | `investigation_request` | `request: {reason, items}` | None |
 | `unresolved` | `reason`, `gap_ids`, `revisit_condition` | None |
+
+`framing` has exactly `attraction`, `above_the_fold`, `limits` and `evidence_refs`.
+The first two are nonempty text; `limits` is a list of nonempty text, possibly
+empty; `evidence_refs` is nonempty and names only evidence in the assigned
+dossier's retained inventory. Each article return replaces the dossier's current
+framing, even when the judgment is unchanged. The other two variants must omit
+framing. It is working material, not part of the article or publication package.
 
 `reader_pass` has exactly six fields:
 
@@ -276,14 +300,15 @@ Add only the fields for the selected variant:
   `render` object. `files` maps each visible-file path to its sha256 digest.
 - `opening_understanding`: nonempty text explaining what the opening makes
   intelligible to the intended reader, including the subject and question worth
-  understanding.
+  understanding and what specifically makes this opening worth continuing.
 - `whole_story_understanding`: nonempty text stating the central finding and
   essential support learned from the complete rendered story, including its visuals.
 - `unanswered_questions`: nonempty text identifying confusion, missing context or
   questions left open; distinguish consequential gaps from reasonable scope limits.
 - `detail_and_context`: nonempty text judging whether the sequence earns its
   technical detail, how form helps or obstructs understanding, and what narrow-screen
-  reading and text alternatives convey. Name concrete elements and their effects.
+  reading and text alternatives convey. Identify where the page delivers the
+  opening's attraction. Name concrete elements and their effects.
 - `public_paths`: one entry per material observation claim and per material
   limitation on the rendered page. Each entry is exactly
   `{claim, claim_ids, location, public_path}` or

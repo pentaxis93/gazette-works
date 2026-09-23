@@ -245,6 +245,19 @@ def settle_working_material(newsroom: Path, record: dict) -> dict:
     return record
 
 
+def _earlier_contract_reason(record: dict) -> str | None:
+    """Abandonment applies this release's settlement and cleanup; an earlier
+    contract's commission is finished or discarded with its own release."""
+    contract = record.get("editorial_contract")
+    if contract == EDITORIAL_CONTRACT:
+        return None
+    from .cycle import _FOUR_STAGE, _LEGACY_RELEASES
+
+    _description, release = _LEGACY_RELEASES.get(contract, _FOUR_STAGE)
+    return (f"the commission uses editorial contract {contract if contract is not None else '(unversioned)'}; "
+            f"abandon or finish it with the Gazette release that started it ({release} or earlier)")
+
+
 def abandon_reason(record: dict, cycle_id: str) -> str | None:
     """Return why this commission cannot be abandoned, or None.
 
@@ -253,6 +266,9 @@ def abandon_reason(record: dict, cycle_id: str) -> str | None:
     has been made but not delivered: that selection is finished editorial work,
     and only delivery or a deliberate later decision settles it.
     """
+    contract_refusal = _earlier_contract_reason(record)
+    if contract_refusal:
+        return contract_refusal
     if record.get("active_cycle") != cycle_id:
         return f"cycle {cycle_id} is not this newsroom's active cycle"
     if record.get("stage") == "settled":
@@ -281,6 +297,10 @@ def abandon_commission(config, cycle_id: str, reason: str) -> dict:
     newsroom = Path(config.newsroom)
     with newsroom_lock(newsroom):
         record = read_record(newsroom)
+        # An earlier contract's record is refused before any current-release check.
+        legacy = _earlier_contract_reason(record)
+        if legacy:
+            raise LifecycleError(f"cannot abandon cycle {cycle_id}: {legacy}")
         invocation = record.get("invocation")
         if isinstance(invocation, dict) and invocation.get("revision") == record.get("revision"):
             live = agents.invocation_liveness(newsroom / invocation["dir"])

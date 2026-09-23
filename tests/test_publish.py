@@ -262,7 +262,7 @@ raise SystemExit(result.returncode)
         dossier_ref = str(dossier.relative_to(self.newsroom))
         record = read_record(self.newsroom)
         record.update({
-            "active_cycle": "cycle", "active_story": "story", "stage": "settled", "editorial_contract": 7,
+            "active_cycle": "cycle", "active_story": "story", "stage": "settled", "editorial_contract": 8,
             "article_ref": article_ref, "dossier_ref": dossier_ref, "preview_ref": preview["ref"],
             "editorial_outcome": {
                 "kind": "approved", "reason": "The article is supported.", "revisit_condition": None,
@@ -782,7 +782,7 @@ publish_selected(config)
             self._selected_newsroom(public_url=server.url + "/source", base_url=server.url)
             record = read_record(self.newsroom)
             record['stage'] = 'disposing'
-            record['editorial_contract'] = 7
+            record['editorial_contract'] = 8
             record['baseline_ref'] = 'baselines/existing.json'
             (self.newsroom / record['baseline_ref']).write_text('{}')
             approved = record.pop('editorial_outcome')

@@ -96,7 +96,7 @@ class PreviewBoundContracts(ContractNewsroom, unittest.TestCase):
         def challenge_only(_config, record, stage, **_launch):
             stages.append(stage)
             self.assertEqual(stage, "challenge")
-            self.assertEqual(record["editorial_contract"], 7)
+            self.assertEqual(record["editorial_contract"], 8)
             self.assertIsInstance(record.get("preview_ref"), str)
             return dict(record, stage="blocked")
 
@@ -106,7 +106,7 @@ class PreviewBoundContracts(ContractNewsroom, unittest.TestCase):
 
         self.assertEqual(stages, ["challenge"])
         record = read_record(self.newsroom)
-        self.assertEqual(record["editorial_contract"], 7)
+        self.assertEqual(record["editorial_contract"], 8)
         self.assertIsInstance(record.get("preview_ref"), str)
 
     def test_preview_manifest_binds_all_reader_visible_bytes_and_release_reuses_them(self):

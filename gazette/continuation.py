@@ -98,11 +98,11 @@ def source_settlement_reason(record: dict) -> str | None:
     if record.get("stage") != "settled":
         return "source newsroom is not settled"
     contract = record.get("editorial_contract")
-    if contract != EDITORIAL_CONTRACT:
+    if contract not in {7, EDITORIAL_CONTRACT}:
         return (f"source newsroom uses editorial contract {contract if contract is not None else '(unversioned)'}; "
-                f"this Gazette continues only contract-{EDITORIAL_CONTRACT} newsrooms. Finish and continue that "
-                "commission with the Gazette release that started it (the last contract-6 release, 84ec22f, "
-                "or earlier)")
+                f"this Gazette continues only contract-7 or contract-{EDITORIAL_CONTRACT} newsrooms. Finish and "
+                "continue that commission with the Gazette release that started it (the last contract-6 release, "
+                "84ec22f, or earlier)")
     from .lifecycle import cleanup_reason, pending_cleanup
 
     if pending_cleanup(record) is not None or cleanup_reason(record) is not None:

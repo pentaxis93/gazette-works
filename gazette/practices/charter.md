@@ -26,6 +26,29 @@ problem, alternatives, criticism and developments that help explain the subject.
 A source need not be seeded or linked from a seeded repository. Judge what it can establish by its
 credibility and evidence, with the same scrutiny for every affiliation.
 
+## Put the story above the fold
+
+Readers owe a story no attention. Before writing, find the most compelling
+truthful thing in the reporting and put it above the fold: in the headline,
+standfirst, initial paragraphs or opening visual. Give readers something worth
+knowing immediately, with enough context to grasp it. Begin where the story
+becomes interesting, rather than merely where the subject needs explaining.
+
+The attraction may be a consequence, contradiction, unexpected failure, revealing
+detail, decision, ambition or beautiful idea. Prefer concrete events and details,
+consequences and strong verbs to abstract system descriptions. A quiet explainer
+can earn attention through an idea or comparison; it needs no invented event,
+conflict or human protagonist. Above the fold means editorial prominence, not a
+pixel position, paragraph count or fixed template. The opening and body must
+keep the same promise.
+
+Voice follows the story. Be serious, amused, curious, restrained or delighted as
+the reporting warrants; precision can make a fact striking without a loud voice.
+Never exaggerate, manufacture conflict, invent scenes, inflate a headline or
+withhold inconvenient facts to make an attraction stronger. Qualifications that
+change its meaning belong beside it. The proposed opening is a hypothesis to
+test, not a conclusion the reporting must protect.
+
 ## Orient the reader
 
 Gazette owes its intended reader a way into the subject before explaining its
@@ -33,7 +56,11 @@ details. Write for an interested reader who may never have heard of it: make cle
 what it is and is for, whose work it is, how it fits into the wider work Gazette
 covers, and what is at stake in understanding it. Supply the context the reader
 needs as the explanation develops; technical experience is not familiarity with
-the project.
+the project. Orient readers through the story: give enough context to understand
+the attraction immediately, then develop background as curiosity creates a need
+for it. Duties to explain something “first” mean before the reader needs it,
+not a general introduction before anything interesting happens. A cryptic opening
+fails this duty just as a technical preamble can fail to earn attention.
 
 Orientation is owed; significance must be earned from evidence. Orientation is
 not a licence to manufacture significance. Context must itself be supported by
@@ -52,7 +79,9 @@ original conclusion, source quota or prescribed length is required.
 
 Treat every story as potentially the first installment of a continuing beat unless
 there is a strong reason otherwise. Give the unfamiliar reader a durable minimum
-mental model that later coverage can build on. This is journalism about developments,
+mental model that later coverage can build on. Build that understanding through
+the complete account; an arresting opening cannot substitute for evidence,
+explanation, consequences and honest limits. This is journalism about developments,
 not documentation, a changelog or an automated source summary. Complete articles
 need space for explanation; a summary or news brief cannot satisfy that commission.
 

@@ -28,10 +28,55 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         self.assertEqual(record["beat_refs"], {"weforge": "beats/weforge/revisions/1.json"})
         dossier = self.dossier()
         selection = json.loads((self.newsroom / record["selection_ref"]).read_text())
-        self.assertEqual((dossier["schema_version"], dossier["commission"]), (3, None))
+        self.assertEqual((dossier["schema_version"], dossier["commission"]), (4, None))
         self.assertEqual(dossier["story"]["proposition"], selection["candidates"][0]["proposition"])
         self.assertEqual(dossier["story"]["folded"], ["gazette-launch"])
         self.assertEqual(dossier["selection"]["ref"], record["selection_ref"])
+
+    def test_find_requires_exact_supported_framing_and_retains_it(self):
+        cases = []
+        missing = self.find_outcome()
+        missing["story"].pop("framing")
+        cases.append((missing, "missing required field.*framing"))
+        for field in ("attraction", "above_the_fold", "limits", "evidence_refs"):
+            outcome = self.find_outcome()
+            outcome["story"]["framing"].pop(field)
+            cases.append((outcome, f"missing required field.*{field}"))
+        extra = self.find_outcome()
+        extra["story"]["framing"]["who"] = "finder"
+        cases.append((extra, "undefined field.*who"))
+        empty_attraction = self.find_outcome()
+        empty_attraction["story"]["framing"]["attraction"] = " "
+        cases.append((empty_attraction, "attraction must be nonempty text"))
+        empty_refs = self.find_outcome()
+        empty_refs["story"]["framing"]["evidence_refs"] = []
+        cases.append((empty_refs, "evidence_refs must not be empty"))
+        unknown_ref = self.find_outcome()
+        unknown_ref["story"]["framing"]["evidence_refs"] = ["evidence/unknown"]
+        cases.append((unknown_ref, "does not resolve to a readable artifact"))
+        for outcome, message in cases:
+            with self.subTest(message=message):
+                self.assert_refused_whole("find", outcome, message)
+
+        selected = self.find_outcome()
+        expected = selected["story"]["framing"]
+        record = self.apply("find", selected)
+        selection = json.loads((self.newsroom / record["selection_ref"]).read_text())
+        # The selection record is admitted, packageable support; framing is
+        # working material kept only in the dossier.
+        self.assertNotIn("framing", selection["story"])
+        self.assertEqual(self.dossier()["framing"], expected)
+        self.assertNotIn("framing", self.dossier()["story"])
+        self.assertLessEqual(set(expected["evidence_refs"]),
+                             {item["ref"] for item in self.dossier()["retained_evidence"]})
+
+    def test_commission_and_investigation_carry_framing_unchanged(self):
+        original = self.find_outcome()["story"]["framing"]
+        self.apply("find", self.find_outcome())
+        self.apply("commission", self.commission_outcome())
+        self.assertEqual(self.dossier()["framing"], original)
+        self.apply("investigate", self.investigation())
+        self.assertEqual(self.dossier()["framing"], original)
 
     def test_find_hold_settles_and_still_saves_beats(self):
         record = self.apply("find", self.find_outcome("hold"))
@@ -45,11 +90,13 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         outcome = self.find_outcome()
         outcome["sources"] = [source()]
         outcome["candidates"][0]["evidence_refs"] = [SOURCE]
+        outcome["story"]["framing"]["evidence_refs"] = [SOURCE]
 
         record = self.apply("find", outcome)
 
         selection = json.loads((self.newsroom / record["selection_ref"]).read_text())
         self.assertEqual(selection["candidates"][0]["evidence_refs"], [SOURCE])
+        self.assertEqual(self.dossier()["framing"]["evidence_refs"], [SOURCE])
         inventory = {entry["ref"] for entry in self.dossier()["retained_evidence"]}
         self.assertIn(SOURCE, inventory)
 
@@ -191,7 +238,7 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         self.assertEqual(record["stage"], "investigating")
         self.assertEqual(record["commission_ref"], record["dossier_ref"])
         dossier = self.dossier()
-        self.assertEqual(dossier["schema_version"], 3)
+        self.assertEqual(dossier["schema_version"], 4)
         self.assertIn(BASELINE, {entry["ref"] for entry in dossier["retained_evidence"]})
         self.assertEqual(dossier["source_findings"], [])
 
@@ -214,6 +261,31 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         self.assertEqual(record["stage"], "disposing")
         self.assertIsNone(record["article_ref"])
         self.assertEqual(self.dossier()["writing_result"]["gap_ids"], ["gap-1"])
+
+    def test_writing_variants_enforce_and_replace_only_supported_framing(self):
+        self.to_writing(gaps=[self.gap()])
+        for kind in ("article", "narrowed_article"):
+            outcome = self.writing(kind)
+            outcome.pop("framing")
+            with self.subTest(kind=kind):
+                self.assert_refused_whole("write", outcome, "missing required field.*framing")
+        for kind in ("investigation_request", "unresolved"):
+            outcome = self.writing(kind)
+            outcome["framing"] = self.framing()
+            with self.subTest(kind=kind):
+                self.assert_refused_whole("write", outcome, "undefined field.*framing")
+
+        (self.newsroom / "notes").mkdir()
+        (self.newsroom / "notes" / "unretained.txt").write_text("not admitted", encoding="utf-8")
+        unretained = self.writing()
+        unretained["framing"]["evidence_refs"] = ["notes/unretained.txt"]
+        self.assert_refused_whole("write", unretained, "not retained evidence")
+
+        accepted = self.writing()
+        expected = accepted["framing"]
+        self.apply("write", accepted)
+        self.assertEqual(self.dossier()["framing"], expected)
+        self.assertNotIn("framing", self.dossier()["writing_result"])
 
     def test_canonical_article_is_immutable_under_its_story(self):
         self.to_writing()
@@ -327,6 +399,75 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         challenged = self.record()["article_ref"]
         record = self.apply("edit", self.edit())
         self.assertEqual(record["article_ref"], challenged)
+
+    def test_edit_approval_keeps_or_replaces_the_current_framing(self):
+        self.to_disposing()
+        current = self.dossier()["framing"]
+        self.apply("edit", self.edit())
+        self.assertEqual(self.dossier()["framing"], current)
+
+        self.tearDown()
+        self.setUp()
+        self.to_disposing()
+        replacement = self.framing(
+            attraction="The explicit reporting limit is the strongest useful account.",
+            above_the_fold="The finished page leads with the limit readers need.", limits=[])
+        self.apply("edit", self.edit(framing=replacement))
+        self.assertEqual(self.dossier()["framing"], replacement)
+
+    def test_edit_framing_requires_an_article_and_retained_evidence(self):
+        self.to_disposing()
+        declined = self.edit(decision="decline")
+        declined["framing"] = self.framing()
+        self.assert_refused_whole("edit", declined, "undefined field.*framing")
+
+        articleless = self.edit(decision="investigation_request")
+        articleless["framing"] = self.framing()
+        self.assert_refused_whole("edit", articleless, "only when it carries an article")
+
+        (self.newsroom / "notes").mkdir()
+        (self.newsroom / "notes" / "unretained.txt").write_text("not admitted", encoding="utf-8")
+        unretained = self.edit(framing=self.framing(evidence_refs=["notes/unretained.txt"]))
+        self.assert_refused_whole("edit", unretained, "not retained evidence")
+
+    def test_edit_request_with_an_article_may_replace_framing(self):
+        self.to_disposing()
+        replacement = self.framing(
+            attraction="The working article's qualification now carries the story.",
+            above_the_fold="The qualified finding appears before the reporting request.")
+        requested = self.edit(
+            decision="investigation_request", article=self.working_article(), framing=replacement,
+            dispositions=[self.disposition(status="unresolved", reason="More reporting is needed.")])
+        self.apply("edit", requested)
+        self.assertEqual(self.dossier()["framing"], replacement)
+
+    def test_framing_preflight_is_write_free_at_find_write_and_edit(self):
+        from gazette.editorial import preflight_stage_outcome
+        from gazette.publish import prepare_preview
+
+        finding = self.find_outcome()
+        before = _fingerprint(self.newsroom)
+        preflight_stage_outcome(self.newsroom, self.record(), "find", finding)
+        self.assertEqual(_fingerprint(self.newsroom), before)
+        self.apply("find", finding)
+        self.apply("commission", self.commission_outcome())
+        self.apply("investigate", self.investigation())
+
+        writing = self.writing()
+        before = _fingerprint(self.newsroom)
+        preflight_stage_outcome(self.newsroom, self.record(), "write", writing)
+        self.assertEqual(_fingerprint(self.newsroom), before)
+        self.apply("write", writing)
+        prepare_preview(self.config())
+        self.apply("challenge", self.challenge())
+
+        editing = self.edit(framing=self.framing(
+            attraction="The final limit is the page's most useful revelation.",
+            above_the_fold="The final page leads with its evidentiary boundary."))
+        before = _fingerprint(self.newsroom)
+        preflight_stage_outcome(self.newsroom, self.record(), "edit", editing,
+                                "https://gazette.example.invalid")
+        self.assertEqual(_fingerprint(self.newsroom), before)
 
     def test_correction_requires_an_actually_changed_article(self):
         from gazette.editorial import EditorialValidationError
@@ -531,7 +672,43 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
                 self.assertEqual(updated["active_cycle"], f"later-explicit-cycle-{kind}")
                 self.assertEqual(updated["baseline_ref"], captured[0])
                 self.assertEqual(updated["stage"], "observed")
-                self.assertEqual(updated["editorial_contract"], 7)
+                self.assertEqual(updated["editorial_contract"], 8)
+
+    def test_settled_contract_7_history_is_continued_not_extended_in_place(self):
+        from gazette.config import Config
+        from gazette.cycle import CycleError, run_editorial_cycle
+        from gazette.lifecycle import clean_commission
+        from gazette.records import replace_record
+
+        config = Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=Path(self.temp.name),
+                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom)
+        legacy = clean_commission(self.newsroom, self.apply("find", self.find_outcome("hold")))
+        legacy["editorial_contract"] = 7
+        replace_record(self.newsroom, legacy, legacy["revision"])
+        before = (self.newsroom / "record.json").read_bytes()
+        with self.assertRaisesRegex(CycleError, "--continue-from.*743f8c6"):
+            run_editorial_cycle(config, "cycle-2")
+        self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
+
+    def test_unfinished_contract_7_work_is_refused_without_agents(self):
+        from gazette.config import Config
+        from gazette.cycle import CycleError, run_editorial_cycle
+        from gazette.records import read_record, replace_record
+
+        config = Config(seed_url="https://seed.invalid", node_id="z6fixture", rad_home=Path(self.temp.name),
+                        public_key="z6fixture", alias="Gazette", newsroom=self.newsroom)
+        for stage, blocker in (("observed", None), ("investigating", None),
+                               ("blocked", {"kind": "observation_failure", "reason": "seed unavailable"})):
+            with self.subTest(stage=stage):
+                legacy = read_record(self.newsroom)
+                legacy.update(editorial_contract=7, stage=stage, blocker=blocker)
+                replace_record(self.newsroom, legacy, legacy["revision"])
+                before = (self.newsroom / "record.json").read_bytes()
+                with patch("gazette.observe.capture_baseline") as capture:
+                    with self.assertRaisesRegex(CycleError, "743f8c6"):
+                        run_editorial_cycle(config, legacy["active_cycle"])
+                    capture.assert_not_called()
+                self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
 
     def test_fresh_cycle_clears_working_refs_and_keeps_only_durable_history(self):
         from gazette.records import transition_to_cycle
@@ -550,7 +727,7 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
             self.assertNotIn(key, history, key)
         self.assertEqual(history["editorial_outcome"]["kind"], "decline")
         self.assertEqual(history["active_story"], "commons-explained")
-        self.assertEqual(history["editorial_contract"], 7)
+        self.assertEqual(history["editorial_contract"], 8)
 
     def test_unresolved_approved_publication_blocks_a_different_cycle(self):
         from gazette.config import Config

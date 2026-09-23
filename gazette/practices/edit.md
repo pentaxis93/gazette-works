@@ -26,13 +26,23 @@ Find the useful answer the reporting supports. Judge it against the selected
 story's proposition, `why_now` and `what_follows`, including any reasoned narrowing
 in the commission. Evidence may qualify or disprove that proposed account. Improve
 the headline, standfirst, structure, explanation, prose, citations, qualifications
-and presentation wherever the story needs it. Make the central finding apparent,
+and presentation wherever the story needs it. You own the finished opening as
+well as the complete story. Promote the revealing detail, replace an inflated
+headline or rebuild around the supported finding. Give enough immediate context
+to understand the attraction and keep qualifications that change its meaning
+beside it. Voice follows the story, without manufactured drama.
+
+Reassess the current dossier `framing` against the reporting and the finished page;
+you may replace it with an article-bearing return. When the proposed attraction
+fails, find the strongest useful account the evidence still supports. The original
+hook has no entitlement to survive. Make the central finding apparent,
 give essential support its proper weight, and introduce technical detail when it
 answers a question the reader can understand. An accurate inventory may still need
 a better account. Length alone establishes neither completeness nor excess.
 
 Keep the changes within the commission's subject and retained evidence. A different
-story belongs to story selection. You may narrow claims or remove unsupported
+opening or refuted hypothesis can remain the same story; an unrelated discovery
+belongs to future story selection. You may narrow claims or remove unsupported
 material; a necessary rewrite has no arbitrary size limit. You may also approve
 an unchanged draft that already works. There is no quota for revisions, commentary
 or editorial attention, and no second challenge after your changes.
@@ -187,8 +197,8 @@ a top-level `kind`, or a dossier or assignment wrapper.
 
 | `decision.kind` | Required additional fields | Optional fields |
 | --- | --- | --- |
-| `approve` | `article`, `final_render` | `assets` |
-| `investigation_request` | `request` | `article`, `assets`, only when a working article exists |
+| `approve` | `article`, `final_render` | `assets`, `framing` |
+| `investigation_request` | `request` | `article`, `assets`, `framing`, only when a working article exists; `framing` also requires a returned `article` |
 | `decline` | None | None |
 
 `article` follows the [writing article contract](write.md#return-contract), with
@@ -199,6 +209,15 @@ already-retained PNGs without resupplying their bytes; supply new PNGs through
 approval still returns the complete article. A request without a working article
 must omit both `article` and `assets`; decline must omit them and `final_render`.
 Only approval returns `final_render`.
+
+Optional `framing` has exactly `attraction`, `above_the_fold`, `limits` and
+`evidence_refs`. The first two are nonempty text; `limits` is a list of nonempty
+text, possibly empty; `evidence_refs` is nonempty and drawn from the assigned
+dossier's retained inventory. Return it only with `article`, on approval or an
+investigation request. It replaces the dossier's current framing; omission keeps
+that value. Decline refuses framing. The proposition and reader value stay in
+their existing story and commission fields. Framing is removed with working
+material and is not copied into publication packages.
 
 Each new `editor_findings` entry has exactly `{id, affected_claim_ids, material,
 finding, evidence_refs}`. IDs must be unique and distinct from challenge and

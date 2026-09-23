@@ -41,7 +41,7 @@ class ContractNewsroom:
             {"schema_version": 1, "usable": True, "repositories": {}, "coverage_gaps": []}), encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": BASELINE,
-                       "change_context_ref": BASELINE, "editorial_contract": 7})
+                       "change_context_ref": BASELINE, "editorial_contract": 8})
         record["coverage_index_ref"] = write_coverage_index(self.newsroom, record)
         replace_record(self.newsroom, record, record["revision"])
 
@@ -75,6 +75,12 @@ class ContractNewsroom:
                       publication=PublicationConfig(base_url, "fixture-target", root / "release", root / "publish"))
 
     # Finding and commissioning ---------------------------------------------
+
+    def framing(self, **changes) -> dict:
+        return {"attraction": "A familiar baseline records less than readers may assume.",
+                "above_the_fold": "The observation is bounded before its mechanism is explained.",
+                "limits": ["The retained interval does not establish adoption or growth."],
+                "evidence_refs": [BASELINE]} | changes
 
     def beat_state(self, *, leads: list[dict] | None = None, revision_note: str = "Establish the beat.") -> dict:
         return {"scope": "WeForge and its Commons collaboration work.", "status": "active",
@@ -130,7 +136,7 @@ class ContractNewsroom:
                   "beats": beats, "evidence": [BASELINE]}
         if decision == "select":
             result["decision"]["candidate_id"] = "weforge-exists"
-            result["story"] = {"story_id": STORY, "beat": "weforge"}
+            result["story"] = {"story_id": STORY, "beat": "weforge", "framing": self.framing()}
         return result
 
     def commission_outcome(self, decision: str = "commission") -> dict:
@@ -228,6 +234,9 @@ class ContractNewsroom:
                   "evidence": [BASELINE]}
         if kind in {"article", "narrowed_article"}:
             result["article"] = self.article()
+            result["framing"] = self.framing(
+                attraction="The bounded interval is the useful finding, not evidence of a trend.",
+                above_the_fold="Readers first encounter what the observation can and cannot establish.")
         if kind == "narrowed_article":
             result["narrowing"] = {"scope": "The interval itself, not participation trends.",
                                    "reason": "Earlier participation cannot be established.", "gap_ids": ["gap-1"]}

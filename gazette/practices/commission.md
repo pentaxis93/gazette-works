@@ -16,14 +16,24 @@ material, hold it with a beat revision. There is no return path to find.
 ## Turn the story into an inquiry
 
 State the `question` that reporting must answer and the concrete `reader_value`
-of that answer. Set a `return_condition` describing what investigation should
-establish, what the complete story should explain, which uncertainties need
+of that answer: why might someone outside this project care? Make the interest
+concrete without inventing broad importance. Read the dossier's current `framing`
+and turn uncertainties in its attraction, evidence and limits into reporting
+questions. The opening must be tested, not vindicated. The coordinator carries
+framing unchanged; this stage returns no replacement framing.
+
+Set a `return_condition` describing what investigation should establish, what the
+complete story should explain, which uncertainties need
 examination and what would count as enough evidence to write. A commission asks
 for an evidence basis and a complete account; it does not predeclare findings or
 require investigation to produce a draft.
 
-Use the story's `assumes` to identify what the reader must be told first. Every
-concept with `established_by: []` lacks established reader knowledge: make its
+Use the story's `assumes` to identify what the reader must be told first to grasp
+the opening and then follow the account. Orient readers through the story: enough
+context makes the attraction intelligible immediately, while background develops
+as needed to build a durable minimum mental model. “First” does not prescribe a
+general introduction ahead of the story. Every concept with `established_by: []`
+lacks established reader knowledge: make its
 necessary explanation part of the reporting and return condition. For concepts
 with delivered story IDs, inspect what those articles actually taught and what
 this account still needs to explain for its `intended_reader`. Prior coverage
@@ -91,7 +101,7 @@ Do not predeclare any of those outcomes.
 ## Return contract
 
 Write one strict JSON object to the Invocation block's `outcome` path for editorial
-contract 7. The shape below uses alternatives and placeholders; return only the
+contract 8. The shape below uses alternatives and placeholders; return only the
 fields allowed for your decision:
 
 ```text

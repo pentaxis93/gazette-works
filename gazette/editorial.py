@@ -27,11 +27,10 @@ class EditorialValidationError(ValueError):
 
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
-# Editorial contract 7 makes the final editor finish the article: it may revise
-# the draft, record its own findings, request reporting inside the commission
-# and approve the exact page it rendered and read.  There is no second
-# challenge and no editorial hold.
-EDITORIAL_CONTRACT = 7
+# Editorial contract 8 carries one explicit working story framing from
+# selection through writing and final editing.  The framing is supported by
+# retained evidence; its editorial quality remains editorial judgment, not validation.
+EDITORIAL_CONTRACT = 8
 _STAGE_BEFORE = {"find": "observed", "commission": "found", "investigate": "investigating", "write": "writing",
                  "challenge": "challenging", "edit": "disposing"}
 _OUTCOME_FIELDS = {
@@ -51,8 +50,8 @@ _OUTCOME_REQUIRED = {
 _EDIT_COMMON = {"schema_version", "expected_inputs", "decision", "beats", "evidence",
                 "editor_findings", "dispositions"}
 _EDIT_VARIANTS = {
-    "approve": ({"article", "final_render"}, {"assets"}),
-    "investigation_request": ({"request"}, {"article", "assets"}),
+    "approve": ({"article", "final_render"}, {"assets", "framing"}),
+    "investigation_request": ({"request"}, {"article", "assets", "framing"}),
     "decline": (set(), set()),
 }
 # Investigation returns a complete evidence basis; empty collections are explicit.
@@ -63,8 +62,8 @@ _INVESTIGATE_FIELDS = {
 # Writing returns exactly one closed variant.  None of them accepts new evidence.
 _WRITE_COMMON = {"schema_version", "expected_inputs", "kind", "evidence"}
 _WRITE_VARIANTS = {
-    "article": ({"article", "reader_pass"}, {"assets"}),
-    "narrowed_article": ({"article", "narrowing", "reader_pass"}, {"assets"}),
+    "article": ({"article", "reader_pass", "framing"}, {"assets"}),
+    "narrowed_article": ({"article", "narrowing", "reader_pass", "framing"}, {"assets"}),
     "investigation_request": ({"request"}, set()),
     "unresolved": ({"reason", "gap_ids", "revisit_condition"}, set()),
 }
@@ -120,6 +119,24 @@ def _fields(value: Any, where: str, required: Iterable[str], optional: Iterable[
     if missing:
         raise EditorialValidationError(f"{where} is missing required field(s): {', '.join(missing)}")
     return source
+
+
+def _framing(supplied: Any, where: str, validate_refs) -> dict:
+    """Validate the one working account of what belongs above the fold.
+
+    Mechanical validation covers only its exact shape, nonempty text and
+    evidence association.  Whether the proposed attraction is interesting,
+    honest or reflected in an article remains editorial judgment.
+    """
+    value = _fields(supplied, where, {"attraction", "above_the_fold", "limits", "evidence_refs"})
+    limits = [_text(item, f"{where}.limits[{index}]")
+              for index, item in enumerate(_list(value["limits"], where + ".limits"))]
+    evidence_refs = validate_refs(value["evidence_refs"], where + ".evidence_refs")
+    if not evidence_refs:
+        raise EditorialValidationError(f"{where}.evidence_refs must not be empty")
+    return {"attraction": _text(value["attraction"], where + ".attraction"),
+            "above_the_fold": _text(value["above_the_fold"], where + ".above_the_fold"),
+            "limits": limits, "evidence_refs": evidence_refs}
 
 
 def _regular_ref(newsroom: Path, reference: Any, where: str) -> str:
@@ -745,7 +762,7 @@ def _experiments(pending: _Pending, supplied: Any) -> list[dict]:
 # Cumulative dossier content carries forward to every later revision.  The
 # per-revision fields (finding_changes, the request/response association,
 # dispositions and decision) describe only the transition that wrote them.
-_DOSSIER_CARRIED = ("story", "selection", "beat_ref", "commission", "source_findings", "contradictions", "gaps", "open_questions",
+_DOSSIER_CARRIED = ("story", "selection", "beat_ref", "framing", "commission", "source_findings", "contradictions", "gaps", "open_questions",
                     "additional_sources", "experiments", "retained_evidence", "writing_result",
                     "article_ref", "challenge", "edit_notes", "revisit_condition")
 
@@ -808,7 +825,7 @@ def _next_dossier(pending: _Pending, record: dict, prior: dict, **changes: Any) 
     """Write the next dossier revision, preserving its commission and evidence."""
     document = {key: prior[key] for key in _DOSSIER_CARRIED}
     document.update({
-        "schema_version": 3, "story_id": prior["story_id"], "revision": prior["revision"] + 1,
+        "schema_version": 4, "story_id": prior["story_id"], "revision": prior["revision"] + 1,
         "predecessor": record.get("dossier_ref"), "cycle_id": record.get("active_cycle"),
         "baseline_ref": record.get("baseline_ref"),
         "finding_changes": [], "investigation_request": None, "investigation_response": None,
@@ -885,7 +902,7 @@ def _previous_dossier(newsroom: Path, record: dict) -> dict:
     if not isinstance(reference, str):
         raise EditorialValidationError("the commission has no saved story dossier")
     dossier = _read_json(newsroom, reference, "saved dossier")
-    if dossier.get("schema_version") != 3:
+    if dossier.get("schema_version") != 4:
         raise EditorialValidationError("the saved dossier is not a current story dossier")
     return dossier
 
@@ -922,7 +939,7 @@ def expected_inputs(newsroom: Path, record: dict, stage: str) -> dict:
     dossier_ref = record.get("dossier_ref")
     if record.get("editorial_contract") == EDITORIAL_CONTRACT and isinstance(dossier_ref, str):
         dossier = _read_json(newsroom, dossier_ref, "saved dossier")
-        if dossier.get("schema_version") == 3:
+        if dossier.get("schema_version") == 4:
             inventory = _verified_inventory(newsroom, dossier)
             values["retained_evidence"] = {"entries": len(inventory), "sha256": _sha256_bytes(_json_bytes(inventory))}
             if isinstance(dossier.get("challenge"), dict):
@@ -1063,9 +1080,10 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
           _base_url: str | None = None) -> dict:
     decision = _decision(outcome.get("decision"), {"select", "hold", "decline"}, {"candidate_id"})
     if decision["kind"] == "select":
-        story_value = _fields(outcome.get("story"), "story", {"story_id", "beat"})
+        story_value = _fields(outcome.get("story"), "story", {"story_id", "beat", "framing"})
         story_id = _id(story_value["story_id"], "story.story_id")
         story_beat = _id(story_value["beat"], "story.beat")
+        framing_value = story_value["framing"]
     else:
         if "candidate_id" in decision:
             raise EditorialValidationError("only a select decision may name candidate_id")
@@ -1073,10 +1091,13 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
             raise EditorialValidationError("only a select decision may return story")
         story_id = None
         story_beat = None
+        framing_value = None
 
     source_owner = story_id or record.get("active_cycle")
     source_dir = None if story_id else f"selections/{record.get('active_cycle')}/sources"
     sources = _retain_sources(newsroom, source_owner, outcome.get("sources", []), pending, directory=source_dir)
+    framing = (_framing(framing_value, "story.framing", pending.refs)
+               if framing_value is not None else None)
     delivered = _delivered_stories(newsroom, record)
     developments = []
     for index, item in enumerate(_list(outcome.get("developments"), "developments")):
@@ -1166,6 +1187,9 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
             raise EditorialValidationError(f"lead candidate {candidate['id']} is missing from returned beat leads")
 
     evidence = pending.refs(outcome.get("evidence"), "outcome.evidence")
+    # Framing is working material kept only in the dossier.  The selection
+    # record is admitted support that publication packages retain, so it never
+    # carries the framing.
     selection_story = None
     if story_id is not None:
         chosen = selected[0]
@@ -1192,11 +1216,12 @@ def _find(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
                 *(_source_evidence(newsroom, pending, reference) for reference in sources)]
     admitted += [ref for item in developments for ref in item["evidence_refs"]]
     admitted += [ref for item in candidates for ref in item["evidence_refs"]]
+    admitted += framing["evidence_refs"]
     document = {
-        "schema_version": 3, "story_id": story_id, "revision": 1, "predecessor": None,
+        "schema_version": 4, "story_id": story_id, "revision": 1, "predecessor": None,
         "cycle_id": record.get("active_cycle"), "baseline_ref": record.get("baseline_ref"),
         "story": selection_story, "selection": {"ref": selection_ref, "sha256": pending.digest(selection_ref)},
-        "beat_ref": beat_refs[story_beat], "commission": None,
+        "beat_ref": beat_refs[story_beat], "framing": framing, "commission": None,
         "source_findings": [], "finding_changes": [], "contradictions": [], "gaps": [], "open_questions": [],
         "additional_sources": sources, "experiments": [],
         "retained_evidence": _inventory(pending, [ref for ref in admitted if isinstance(ref, str)]),
@@ -1672,6 +1697,8 @@ def _write(newsroom: Path, record: dict, outcome: dict, pending: _Pending, retur
     result = {"kind": kind, "return_ref": return_ref, "reason": None, "narrowing": None, "gap_ids": [],
               "assets": [], "reader_pass": None}
     if kind in {"article", "narrowed_article"}:
+        framing = _framing(outcome["framing"], "outcome.framing",
+                           lambda values, where: _retained_refs(values, where, retained))
         article_ref, document, result["assets"], figures = _written_article(newsroom, prior, outcome, pending,
                                                                             retained)
         pass_ref = _reader_pass(newsroom, pending, prior["story_id"], article_ref, document, figures,
@@ -1685,7 +1712,7 @@ def _write(newsroom: Path, record: dict, outcome: dict, pending: _Pending, retur
                                    "reason": _text(narrowing["reason"], "narrowing.reason"),
                                    "gap_ids": result["gap_ids"]}
         dossier_ref = _next_dossier(pending, record, prior, article_ref=article_ref, writing_result=result,
-                                    challenge=None)
+                                    framing=framing, challenge=None)
         return _cycle_update(record, stage="challenging", dossier_ref=dossier_ref, article_ref=article_ref,
                              preview_ref=None)
     if kind == "investigation_request":
@@ -1894,6 +1921,13 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, return
             raise EditorialValidationError("there is no working article for this commission to revise")
     elif not isinstance(challenge, dict):
         raise EditorialValidationError("an article needs a separate saved challenge before editing")
+    if "framing" in outcome and "article" not in outcome:
+        raise EditorialValidationError("an editing return may revise framing only when it carries an article")
+
+    retained = {entry["ref"] for entry in prior["retained_evidence"]}
+    framing = (prior["framing"] if "framing" not in outcome else
+               _framing(outcome["framing"], "outcome.framing",
+                        lambda values, where: _retained_refs(values, where, retained)))
 
     notes = prior.get("edit_notes") or {}
     carried = list(notes.get("editor_findings") or [])
@@ -1943,12 +1977,12 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, return
     updated = _cycle_update(record, beat_refs=beat_refs)
 
     if kind == "investigation_request":
-        retained = {entry["ref"] for entry in prior["retained_evidence"]}
         request_ref, _reason = _investigation_request(
             newsroom, updated, prior, pending, outcome["request"], retained,
             origin_stage="edit", return_ref=return_ref)
         dossier_ref = _next_dossier(
-            pending, updated, prior, article_ref=final_ref or working_ref, editor_findings=recorded,
+            pending, updated, prior, article_ref=final_ref or working_ref, framing=framing,
+            editor_findings=recorded,
             dispositions=dispositions, decision=decision,
             edit_notes={"editor_findings": [*carried, *recorded], "dispositions": dispositions},
             investigation_request={"ref": request_ref, "sha256": pending.digest(request_ref)})
@@ -1958,6 +1992,7 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, return
                              preview_ref=record.get("preview_ref") if article_ref == working_ref else None)
 
     dossier_ref = _next_dossier(pending, updated, prior, article_ref=final_ref or working_ref,
+                                framing=framing,
                                 editor_findings=recorded, dispositions=dispositions, decision=decision,
                                 edit_notes=None, revisit_condition=decision["revisit_condition"])
     if kind == "decline":

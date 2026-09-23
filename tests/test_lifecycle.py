@@ -159,11 +159,14 @@ class CleanupTests(ContractNewsroom, unittest.TestCase):
                          (STORY, "weforge", "cycle-1"))
         self.assertTrue(package["source_findings"])
         self.assertTrue(package["commission"]["question"])
+        self.assertNotIn('"framing"', json.dumps(package, sort_keys=True))
         self.assertIn(SOURCE, package["support"])
         admitted = {entry["ref"] for entry in self.approved_dossier["retained_evidence"]}
         self.assertEqual(set(package["support"]), admitted)
         for original, entry in package["support"].items():
-            self.assertTrue((self.newsroom / package_ref.parent / entry["path"]).is_file(), entry["path"])
+            payload = self.newsroom / package_ref.parent / entry["path"]
+            self.assertTrue(payload.is_file(), entry["path"])
+            self.assertNotIn(b'"framing"', payload.read_bytes(), entry["path"])
         article = json.loads((self.newsroom / prepared["package"]["article"]["ref"]).read_text())
         self.assertEqual(article["title"], "A bounded Commons observation")
 
@@ -289,6 +292,21 @@ class AbandonTests(ContractNewsroom, unittest.TestCase):
         replace_record(self.newsroom, approved, record["revision"])
         with self.assertRaisesRegex(LifecycleError, "already settled"):
             abandon_commission(self.config(), "cycle-1", "No longer useful.")
+
+    def test_abandonment_refuses_earlier_contract_work_unchanged(self):
+        for stage, blocker in (("investigating", None),
+                               ("blocked", {"kind": "observation_failure", "reason": "seed unavailable"})):
+            with self.subTest(stage=stage):
+                record = self.record()
+                record.update(editorial_contract=7, stage=stage, blocker=blocker,
+                              invocation={"dir": "invocations/legacy", "revision": record["revision"] + 1})
+                replace_record(self.newsroom, record, record["revision"])
+                before = (self.newsroom / "record.json").read_bytes()
+                with patch("gazette.agents.invocation_liveness", return_value="running") as liveness:
+                    with self.assertRaisesRegex(LifecycleError, "contract 7.*743f8c6"):
+                        abandon_commission(self.config(), "cycle-1", "No longer useful.")
+                    liveness.assert_not_called()
+                self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
 
     def test_abandonment_refuses_another_cycle_an_unresolved_publication_and_no_reason(self):
         self.to_disposing()

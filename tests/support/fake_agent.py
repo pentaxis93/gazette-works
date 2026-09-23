@@ -94,7 +94,12 @@ def _find(record: dict, mode: str, _index: int) -> dict:
               "beats": beats}
     if kind == "select":
         result["decision"]["candidate_id"] = "bounded-story"
-        result["story"] = {"story_id": STORY, "beat": "fixture"}
+        result["story"] = {"story_id": STORY, "beat": "fixture", "framing": {
+            "attraction": "A small retained baseline sharply limits what Gazette can claim.",
+            "above_the_fold": "Readers encounter the bounded observation before its mechanics.",
+            "limits": ["The observation does not establish new activity."],
+            "evidence_refs": [BASELINE],
+        }}
     return result
 
 
@@ -194,7 +199,13 @@ def _write(record: dict, mode: str, index: int) -> dict:
         "uncertainty": "The account is limited to the retained interval.",
         "disclosures": "Gazette conducted this reporting; review is internal Gazette review.",
         "byline": "Gazette", "kind": "explainer", "intended_reader": READER,
-        "establishes": ["The retained baseline records a bounded observation."]}}
+        "establishes": ["The retained baseline records a bounded observation."]},
+        "framing": {
+            "attraction": "The retained interval establishes less than a reader might expect.",
+            "above_the_fold": "The page opens with the boundary on what the observation shows.",
+            "limits": ["The interval does not establish a trend."],
+            "evidence_refs": [BASELINE],
+        }}
     if mode == "narrowed":
         result["narrowing"] = {"scope": "The interval itself, not participation trends.",
                                "reason": "Participation before the interval cannot be established.",

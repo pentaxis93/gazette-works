@@ -91,7 +91,7 @@ class AgentNewsroom:
             encoding="utf-8")
         record = read_record(self.newsroom)
         record.update({"active_cycle": "cycle-1", "stage": "observed", "baseline_ref": "baselines/baseline.json",
-                       "change_context_ref": "baselines/baseline.json", "editorial_contract": 7})
+                       "change_context_ref": "baselines/baseline.json", "editorial_contract": 8})
         record["coverage_index_ref"] = write_coverage_index(self.newsroom, record)
         replace_record(self.newsroom, record, record["revision"])
         for name in ("codex", "claude"):
@@ -796,7 +796,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                     self.assertIn(f'model_reasoning_effort="{effort}"', launch["argv"])
                 self.assertEqual(self.notes(directory)["argv"][1:], launch["argv"][1:])
                 self.assertEqual(launch["assignment"]["ref"], f"assignments/{directory.name[:8]}-{stage}.json")
-                self.assertEqual(launch["editorial_contract"], 7)
+                self.assertEqual(launch["editorial_contract"], 8)
         self.assertEqual((self.newsroom / f"catalogs/{catalog_sha}.toml").read_bytes(), self.catalog.read_bytes())
 
     def test_catalog_change_takes_effect_on_the_next_command_not_mid_command(self):
@@ -1094,7 +1094,7 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
     def test_unfinished_earlier_contract_records_are_refused_for_launch(self):
         from gazette.cycle import CycleError
 
-        for contract, release in ((5, "f170fcd"), (6, "84ec22f")):
+        for contract, release in ((5, "f170fcd"), (6, "84ec22f"), (7, "743f8c6")):
             with self.subTest(contract=contract):
                 self.tearDown()
                 self.setUp()
@@ -1109,7 +1109,7 @@ class LegacyContractTests(AgentNewsroom, unittest.TestCase):
 
         self.legacy(3, "challenging", article_ref="stories/old/articles/draft.json")
         before = _fingerprint(self.newsroom)
-        with self.assertRaisesRegex(PublicationError, "contract-7"):
+        with self.assertRaisesRegex(PublicationError, "contract-8"):
             prepare_preview(self.config())
         self.assertEqual(_fingerprint(self.newsroom), before)
 

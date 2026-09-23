@@ -12,7 +12,7 @@ def _compact(value: object) -> bytes:
 
 
 class ContinuationTests(unittest.TestCase):
-    """A settled contract-7 newsroom carries forward memory and publications only.
+    """A settled current newsroom carries forward memory and publications only.
 
     Its commission's working material was removed when the commission ended, so
     an import copies observation memory, beat state, retained source bytes and
@@ -51,7 +51,7 @@ class ContinuationTests(unittest.TestCase):
         record = read_record(self.source)
         record.update({
             "active_cycle": "old-cycle", "active_story": "old", "stage": "settled",
-            "editorial_contract": 7, "baseline_ref": "baselines/old.json",
+            "editorial_contract": 8, "baseline_ref": "baselines/old.json",
             "beat_refs": {"weforge": beat_ref},
             "editorial_outcome": {"kind": "approved", "reason": "The article was supported."},
             "delivery_ref": self.delivery_ref,
@@ -122,7 +122,7 @@ class ContinuationTests(unittest.TestCase):
         self.assertIsNone(imported["publication"])
         self.assertIsNone(imported["editorial_outcome"])
         self.assertIsNone(imported["run"])
-        self.assertEqual(imported["editorial_contract"], 7)
+        self.assertEqual(imported["editorial_contract"], 8)
         self.assertEqual(imported["cycles"]["old-cycle"]["story_id"], "old")
         self.assertEqual(imported["cycles"]["next-cycle"]["stage"], "idle")
         copied = self.destination / "sources" / "rad:z6source" / "objects" / "object"
@@ -155,6 +155,36 @@ class ContinuationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ContinuationError, "84ec22f"):
                     continue_newsroom(self.config, self.source, "next-cycle")
                 self.assertFalse(self.destination.exists())
+
+    def test_settled_cleaned_contract_7_source_continues_as_contract_8(self):
+        from gazette.continuation import continue_newsroom
+        from gazette.records import read_record, replace_record
+
+        record = read_record(self.source)
+        record["editorial_contract"] = 7
+        replace_record(self.source, record, record["revision"])
+
+        imported = continue_newsroom(self.config, self.source, "next-cycle")
+
+        self.assertEqual(imported["editorial_contract"], 8)
+        self.assertEqual(imported["cycles"]["old-cycle"]["editorial_contract"], 7)
+
+    def test_contract_7_source_must_be_settled_and_cleaned(self):
+        from gazette.continuation import ContinuationError, continue_newsroom
+        from gazette.records import read_record, replace_record
+
+        record = read_record(self.source)
+        record.update(editorial_contract=7, stage="investigating")
+        replace_record(self.source, record, record["revision"])
+        with self.assertRaisesRegex(ContinuationError, "not settled"):
+            continue_newsroom(self.config, self.source, "next-cycle")
+
+        record = read_record(self.source)
+        record.update(stage="settled", dossier_ref="stories/old/revisions/1.json")
+        replace_record(self.source, record, record["revision"])
+        with self.assertRaisesRegex(ContinuationError, "finish cleanup"):
+            continue_newsroom(self.config, self.source, "next-cycle")
+        self.assertFalse(self.destination.exists())
 
     def test_continued_newsroom_starts_a_find_from_its_carried_memory(self):
         from unittest.mock import patch
@@ -197,7 +227,11 @@ class ContinuationTests(unittest.TestCase):
             "decision": {"kind": "select", "candidate_id": "continued-story",
                          "reason": "The current observation warrants reporting.",
                          "revisit_condition": "New evidence changes the proposition."},
-            "story": {"story_id": "continued-story", "beat": "weforge"},
+            "story": {"story_id": "continued-story", "beat": "weforge", "framing": {
+                "attraction": "A continued newsroom has a newly retained observation.",
+                "above_the_fold": "Readers first encounter what changed in the new cycle.",
+                "limits": [], "evidence_refs": [baseline],
+            }},
             "beats": {"weforge": {
                 "scope": "WeForge and its current work.", "status": "active",
                 "revision_note": "Revise beat state from the current observation.",
