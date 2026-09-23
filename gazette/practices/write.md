@@ -205,9 +205,10 @@ through its text alternatives. Labels, comparisons and qualifications must remai
 intelligible in both. Return the complete article, assets and pass for the local
 preview prepared before challenge. The writer's command and that preview use the
 same publication renderer for the article HTML, stylesheet and every figure.
-The preview binds the exact article/dossier associations and renderer/base-URL
-inputs; its visible files must equal the writer's recorded render before challenge
-can launch. A mismatch blocks the commission with `blocker.kind: render_mismatch`
+The preview binds the exact article and renderer/base-URL inputs; the assignment
+and challenge separately bind the reporting dossier. Its visible files must equal
+the writer's recorded render before challenge can launch. A mismatch blocks the
+commission with `blocker.kind: render_mismatch`
 and its reason; neither rendering substitutes for the other. Missing assets or a
 failed render leave it unready; do not silently drop a figure, substitute prose or
 claim it was reviewed.
@@ -229,8 +230,9 @@ Ask a question that can be investigated, without prescribing the answer. Name
 retained evidence that locates the problem. A request need not refer to an already
 recorded gap: the investigator can assess a newly identified omission.
 
-The coordinator saves the request and returns the commission and current dossier
-to investigation. Investigation addresses every item or explains what remains
+The coordinator saves the request with `origin_stage: "write"`, its `return_ref`
+and base dossier binding, then returns the commission and current dossier to
+investigation. Investigation addresses every item or explains what remains
 partial or unavailable, then you receive the updated dossier. There is no round
 limit, launch allowance or automatic pause. This loop serves one commission; it
 is neither continuous commissioning nor a promise of eventual publication.
@@ -240,14 +242,17 @@ Return `unresolved` only when investigation has marked essential gaps unavailabl
 and no useful supported narrowing can fulfill the commission. Identify those gaps,
 explain why they prevent the account, and give a concrete revisit condition. An
 open gap alone cannot take this path: request its investigation first. The editor
-then holds or declines without a draft or challenge. Returning no article is honest;
+then requests investigation for a concrete remaining route or declines, without
+a draft or challenge. Returning no article is honest;
 inventing one to reach challenge is a failure. Missing runtime prerequisites or
 unusable input associations use the blocked return instead of an editorial verdict.
 
 A completed article goes to the coordinator's rendered preview and separate
-challenge. The investigation/writing loop ends at that boundary. Challenge and edit
-cannot call you back for substantive repair within this cycle; needed rewriting
-leads to a hold and later explicit cycle with a newly challenged article.
+challenge. The editor then finishes the story within this commission: it may
+revise the article and request specific further investigation, whose response
+returns to editing when a working article exists. Those revisions need no second
+challenge. Drafts and reader passes remain working material until the commission
+ends; publications retain their own article and source support.
 
 ## Return contract
 

@@ -32,10 +32,11 @@ Do not turn missing prerequisites into an unsupported preamble or inflate them
 into a different story.
 
 Grep the coverage index for the relevant concepts and read matching `establishes`
-entries, following article and dossier references when their scope or qualifications
-matter. Retrieve past beat revisions when a proposed comparison depends on what
-was understood or expected then. Read relevant history rather than the entire
-index or archive. A held dossier is useful reporting history, not reader knowledge.
+entries, following `article` and `publication` descriptors when their scope or
+qualifications matter. Publication packages retain the account and source support;
+current beat state retains useful questions and leads. Earlier dossiers, selection
+records and beat revisions are working material removed at completion. A deferred
+lead is not reader knowledge.
 
 Define `source_boundary` and `initial_evidence` with retained references, and
 use `constraints` to explain consequential gaps and limits. The boundary names
@@ -82,13 +83,15 @@ A commission proceeds to investigation. The separate writer can request further
 investigation within this commission, with no round limit or promise of eventual
 publication. A supported complete article proceeds to preview, challenge and edit;
 essential evidence established as unavailable may instead lead writing to return
-unresolved work for a hold or decline. After challenge, substantive repair requires
-a later explicit cycle. Do not predeclare any of those outcomes.
+unresolved work for editing to request investigation for a concrete remaining
+route or decline. After challenge the editor can revise the article, request
+specific investigation and approve the finished page without a second challenge.
+Do not predeclare any of those outcomes.
 
 ## Return contract
 
 Write one strict JSON object to the Invocation block's `outcome` path for editorial
-contract 6. The shape below uses alternatives and placeholders; return only the
+contract 7. The shape below uses alternatives and placeholders; return only the
 fields allowed for your decision:
 
 ```text
@@ -131,6 +134,9 @@ For `decision.kind: "hold"`, each value in `beats` uses exactly the
 with the entry fields and reference rules defined there. Include the story's beat
 and return its full replacement state, not a patch or saved metadata. The canonical
 saved revision, including coordinator metadata, must fit within 65536 bytes.
+Beat `refs` must name durable source captures, evidence blobs, baselines, contexts
+or publication-package files, including eligible files this return adds. Do not
+point a beat entry at this commission's dossier or other temporary working material.
 
 `evidence` is a list of retained references supporting this return. Optional
 `sources` uses exactly the capture fields in

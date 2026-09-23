@@ -13,8 +13,9 @@ independent validation.
 
 Use the preview identified by the assignment and its manifest, not raw article
 JSON, an earlier release or a rendering you assemble yourself. The manifest must
-bind the canonical article and reporting dossier references and digests, article
-HTML, stylesheet, every figure asset, renderer identity and public base URL.
+bind the canonical article reference and digest, article HTML, stylesheet, every
+figure asset, renderer identity and public base URL. The assignment separately
+binds the reporting dossier; the preview manifest does not contain that binding.
 Confirm the supplied association without opening the dossier or source contents.
 If the preview is absent, stale, incomplete or unreadable, report the missing
 prerequisite. Do not replace a failed render with a text-only review or record a
@@ -189,9 +190,9 @@ account, not by how easy a sentence would be to change.
 Explain what would resolve a material concern: for example, evidence for a
 particular assertion, a narrower scope, a necessary disclosure or removal of an
 unsupported implication. These are findings for editorial judgment, not rewritten
-copy or instructions to reopen the investigation/writing loop after challenge.
-The editor must hold this cycle if resolving them requires substantive revision
-or further reporting.
+copy or a publication decision. The editor can repair the article, request specific
+investigation within the commission, or decline. Its revisions require no second
+challenge; your findings describe the draft you examined.
 
 Do not manufacture objections to sound rigorous. “Seems biased” or “needs more
 sources” is not an actionable finding without a named claim, evidential basis
@@ -201,7 +202,8 @@ record what consequential claims and framing you checked, with the evidence and
 limits of that examination. Absence of findings is not proof of universal accuracy.
 
 Save the findings and examination limits in the story dossier against the exact
-article revision and preview manifest. Preserve the draft and earlier records.
+article revision and preview manifest. These are working records for the editor
+and recovery, not a permanent draft archive.
 Return the challenge for the editor's dispositions; do not select, publish or
 replace the article.
 

@@ -7,12 +7,6 @@ inputs. Read every beat's scope line and the full state of beats the changes
 touch. Decide what the story is before a commission decides what reporting must
 establish. Return candidate propositions, a reasoned choice and revised beat state.
 
-A newsroom continued from an earlier release may have a legacy `brief_ref`,
-supplied as the `brief` input. Consult that brief as archive material when writing
-the first beat state. Reassess its questions, evidence and hypotheses against the
-current observation and delivered coverage; do not copy its accumulated history
-into the new state or treat an earlier verdict as an established fact.
-
 ## Establish what is new
 
 Distinguish three baselines for each development:
@@ -132,7 +126,7 @@ Keep five sections, using empty lists where nothing merits retention:
 - `baselines`: what normal looks like, with `as_of` identifying when it held, so
   a later deviation can be recognised.
 - `trajectories`: direction across developments, with the relevant `stories`
-  and archive references as evidence rather than an unsupported forecast.
+  and durable evidence rather than an unsupported forecast.
 - `threads`: developments, open questions, claims or promises being followed,
   with `why_it_matters` and the `condition` that would make a story or close it.
 - `leads`: untold candidate propositions, their containing story and reader
@@ -142,7 +136,8 @@ The governing rule is: an entry stays only while it helps Gazette recognise,
 evaluate or pursue a future story. Remove resolved threads, told leads, obsolete
 baselines and orientation a delivered story now carries when they no longer help
 that work. Keep a useful current relationship or comparison even when its evidence
-is old. Archive references make removal safe; memory is not a chronology of every
+is old. Publications and their support remain available; obsolete working
+material and older beat revisions do not. Memory is not a chronology of every
 decision. Never confuse an unpublished selection with a story readers have received.
 
 Use `revision_note` to explain what changed, what was removed and why in this
@@ -154,24 +149,24 @@ Create a beat by adding a new beat ID and full state with a clear `scope` and
 `status: "active"` when the subject needs distinct continuing attention. Read the
 other scope lines to avoid duplicating their work. Retire a beat by returning its
 full revised state with `status: "retired"` and explaining why in `revision_note`.
-Preserve useful attention in an appropriate active beat; retiring state does not
-erase its immutable history. The selected story's beat must appear in this return.
+Preserve useful attention in an appropriate active beat; only current beat
+revisions and their durable support survive cleanup. The selected story's beat
+must appear in this return.
 
-## Retrieve history when a subject has prior coverage
+## Retrieve publications when a subject has prior coverage
 
 Grep the coverage index for a candidate's subject and assumptions. Follow matching
-article and dossier references to inspect what those stories established, what
-they expected and the qualifications that matter now. When asking whether a
-direction reversed, read beat revisions from that period as well as current state.
-Use selection records to recover why an earlier story was chosen or deferred.
-Do not load the entire archive into working memory or infer a reversal from the
-latest state alone. Every historical artifact remains addressable; keep references
-to the particular history that bears on the present judgment.
+`article` and `publication` descriptors to inspect what those stories established,
+what they expected and the qualifications that matter now. The publication package
+contains the account and a manifest locating its retained source support. Compare
+that evidence with current observations before inferring a reversal. Current beat
+state preserves useful questions and leads; earlier selection records, dossiers
+and beat revisions are not a permanent archive.
 
 ## Return contract
 
 Write one strict JSON object to the Invocation block's `outcome` path for editorial
-contract 6. This is the return shape; alternatives and placeholders below describe
+contract 7. This is the return shape; alternatives and placeholders below describe
 values, not literal JSON to copy:
 
 ```text
@@ -230,12 +225,22 @@ and edit:
 
 Rules: ids unique within each list; every entry has at least one `refs` item or
 one story id (leads and baselines need `refs`); `refs` are canonical
-newsroom-relative retained files, including files the same return adds;
-`established_by` ids must be in the coverage index; `stories` ids must have
-`stories/<id>/revisions/1.json`; text fields nonempty; canonical bytes at most
-`65536`. A lead's `contained_by` is the containing story in text or `null`, not
+newsroom-relative durable files, including files the same return adds;
+`established_by` IDs must be in the coverage index; `stories` IDs must be known
+story identities from the active story, saved cycle entries or delivered coverage,
+including a story selected by the same return; text fields nonempty; canonical
+bytes at most `65536`. A lead's `contained_by` is the containing story in text or `null`, not
 the temporary candidate link used above. Story references preserve editorial
-history; only `established_by` declares delivered reader knowledge.
+identity without requiring a surviving dossier; only `established_by` declares
+delivered reader knowledge.
+
+Durable `refs` may name `evidence/<sha256>`, source descriptors under
+`stories/<id>/sources/` or `selections/<cycle>/sources/`, `baselines/*.json`,
+`contexts/*.json`, or files in `publications/<action>/`. Do not reference dossiers,
+drafts, previews, assessments, requests, returns, selection records, coverage
+snapshots or beat revisions: these are working material. A current beat retains
+its durable references and the evidence bytes named by source descriptors. Its
+`predecessor` is metadata, not a promise that an older revision remains available.
 
 IDs, including beat IDs, start with an ASCII letter or digit, use only letters,
 digits, `.`, `_` or `-`, and are at most 128 characters. Reference lists contain

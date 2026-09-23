@@ -8,7 +8,8 @@ request is pending, read it in full. Establish the question, reader value, sourc
 boundary and return condition before researching.
 Return the evidence basis for a story: tested findings, their support and limits,
 contradictions, gaps and open questions. Do not draft an article or decide publication.
-The separate [writer](write.md) develops the account from your retained work.
+The [writer](write.md) develops the draft from your retained work; the
+[editor](edit.md) may request more reporting while finishing that article.
 
 ## Follow the question into the evidence
 
@@ -103,8 +104,9 @@ prescribed length.
 Return the complete current findings, contradictions, gaps and open questions,
 including still-relevant items from the assigned dossier. These collections
 replace their previous current sets. Sources, experiments and retained evidence
-accumulate; earlier dossier revisions remain inspectable. Preserving evidence
-does not require preserving a disproved conclusion as current.
+accumulate while this commission is active. After completion, current beat
+knowledge and publications with their source support outlive the working dossier.
+Preserving evidence does not require preserving a disproved conclusion as current.
 
 Every earlier finding you change or omit needs a `finding_changes` entry naming
 its `prior_id`, the current `replacement_ids`, the reason and supporting
@@ -121,7 +123,7 @@ a difficult question or an elapsed invocation is not evidence of unavailability.
 Mark whether the gap is essential to fulfilling the commission. Keep unavailable
 evidence distinct from a missing runtime prerequisite or unusable record association.
 
-## Answer the current writing request
+## Answer the current investigation request
 
 Address every requested item exactly once. State what you established, what
 remains partial or unavailable, and why; name the current findings and gaps that
@@ -129,17 +131,18 @@ carry that answer. A `partial` or `unavailable` response must name at least one
 gap. Make each gap's status and explanation consistent with the response. Do not
 substitute a response to an earlier request or answer only its easiest item.
 
-The coordinator preserves the request, its base dossier digest and writer return,
-then saves your response with the exact request reference/digest and your return
-reference. It advances to writing even when evidence remains unavailable. The
-writer may request further investigation, produce a useful supported narrowing,
-or return unresolved work to edit when essential evidence is unavailable and no
-useful account can fulfill the commission. You supply findings and limits for
-that judgment; you neither manufacture a draft nor send work directly to edit.
+The request records its `origin_stage` (`write` or `edit`), `return_ref` and
+base dossier digest. The coordinator saves your response with the exact request
+reference/digest and your investigation return reference. An edit-origin request
+with a working article returns to editing, preserving that article, its challenge
+and editor notes. Otherwise investigation proceeds to writing, even when evidence
+remains unavailable. A request from edit without a draft therefore goes through
+writing and the initial challenge if an article becomes possible. Supply findings
+and limits for the writer or editor to choose a supported account, useful narrowing
+or an end to the commission; do not manufacture a draft or choose the successor.
 
-There is no investigation/writing round limit, launch allowance or automatic pause
-in this pre-challenge loop. Each return ends your invocation; the coordinator
-selects the successor from saved state. This remains one commission, not continuous
+There is no investigation round limit, launch allowance or automatic pause. Each
+return ends your invocation; the coordinator selects the successor from saved state. This remains one commission, not continuous
 commissioning or a promise of eventual publication. Do not repeat unproductive
 research merely to obtain a story. Record unavailable evidence honestly and give
 a concrete condition under which revisiting would become useful.
@@ -194,7 +197,7 @@ You may name existing files or the source descriptors and evidence blobs this
 return will add: `stories/<story>/sources/<id>.json` and `evidence/<sha256>`.
 The coordinator derives each blob hash from the decoded capture bytes and writes
 its descriptor. Do not invent extra `dossier`, `article`, `assets`, `kind` or
-assignment-wrapper fields, or overwrite installed practices, saved inputs or history.
+assignment-wrapper fields, or overwrite installed practices or saved inputs.
 
 Public article citations need admitted source descriptors, with their captured
 bytes, in the dossier's `additional_sources` and retained inventory. A local note
