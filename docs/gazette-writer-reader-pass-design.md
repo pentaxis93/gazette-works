@@ -1,15 +1,18 @@
 # The writer reads its own rendered page
 
-Writing returns structured article JSON. The page a reader receives is produced
-afterwards by the renderer, which resolves citation paths to retained sources,
-numbers them across the article, places their markers and applies the stylesheet.
-The writer therefore never sees the artifact everyone downstream judges. Challenge
-opens that page as a first reader, and edit disposes of what challenge finds.
+Before the reader pass was introduced, the writer returned structured article
+JSON without seeing the rendered page. The renderer resolves citation paths to
+retained sources, numbers them across the article, places their markers and
+applies the stylesheet. Challenge opened that page as a first reader, and edit
+disposed of what challenge found.
 
 This document records the rationale for closing that gap: the writer renders its
 candidate article and records a reader pass before returning it. The design is
 implemented as editorial contract 5. The [runtime documentation](../README.md)
-remains the guide to the current cycle.
+remains the guide to the current cycle. Editorial contract 7 extends rendering
+to the editor, who can revise and approve the finished page without another
+challenge. Its publication packages and cleanup supersede earlier archive and
+legacy-continuation assumptions.
 
 ## The evidence for it
 
@@ -86,12 +89,12 @@ The writer's pass never satisfies the challenge assessment requirement.
 
 ## Where the renderer lives
 
-The renderer currently sits in `publish.py` alongside release construction, the SSH
-delivery call and readback. The newsroom runtime deliberately excludes that module,
+At the time of this design, the renderer sat in `publish.py` alongside release
+construction, the SSH delivery call and readback. The newsroom runtime deliberately excludes that module,
 and delivery code has no place in a stage workspace.
 
-Extract the rendering of an article and its citations into its own module, which
-takes an article, its resolved citations, the stylesheet and the base URL and
+The implementation extracted rendering of an article and its citations into
+`render.py`, which takes an article, its resolved citations, the stylesheet and the base URL and
 returns the files. Publication keeps release construction and delivery and calls
 it. The new module joins the newsroom runtime alongside the existing helpers, so
 one renderer serves the writer's command and the coordinator's preview, and their
@@ -102,15 +105,19 @@ the first.
 
 The writing return gains a required field for two of its four variants, so this is
 editorial contract 5. An unfinished contract-4 commission is refused by the message
-that already exists: finish it with the release that started it, then continue into
-a fresh newsroom. Settled contract-4 history, including trial `20260922-2`, remains
-readable, continuable and publishable as it is.
+used by that release: finish it with the release that started it, then continue
+into a fresh newsroom. Contract 5 allowed settled contract-4 history, including
+trial `20260922-2`, to remain continuable and publishable. Contract 7 supersedes
+that compatibility: legacy work must use its own release, and continuation now
+accepts only settled contract-7 sources.
 
 The write practice gains the render command, the reader pass and the three routes
 available when a rendered citation cannot carry its claim. The challenge practice
 gains the ordering rule for the writer's pass. Selection, investigation and edit
-keep their present duties; edit continues to read both passes and to dispose of
-material findings without reopening writing.
+kept their duties in contract 5. Contract 7 now makes edit responsible for
+finishing the story, using both readings and the reporting, and rendering and
+reading its final page. It can request investigation within the commission and
+revise without reopening writing or challenge when a working article exists.
 
 ## Verification
 

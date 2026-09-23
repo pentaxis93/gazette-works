@@ -2,6 +2,10 @@
 
 Editorial contract 6 splits this design's select stage into `find` and
 `commission`; see the [story-finding design](gazette-story-finding-design.md).
+Contract 7 makes editing responsible for finishing the story and replaces this
+design's frozen-draft and permanent-history assumptions. The configuration examples
+and five-stage naming below record the original contract-4 design; the README
+gives the current six-stage configuration.
 
 Gazette assigns a semantic agent type to each editorial stage, spending stronger
 authoring capability on choosing stories and writing them. A shared catalog maps
@@ -24,7 +28,7 @@ and fixture verification do not establish deployment or a live trial of this des
 | Investigate | `general` | Gather sources, test findings and assemble the evidence dossier. |
 | Write | `advanced` | Develop a complete sourced article from retained evidence. |
 | Challenge | `general` | Examine the exact rendered article, then its supporting evidence. |
-| Edit | `general` | Resolve findings and approve the exact reviewed article, hold or decline. |
+| Edit | `general` | Finish the story, dispose of findings, render and read the final page, and approve it, request investigation or decline. |
 
 These assignments are explicit in Gazette configuration, not a stage-to-model
 table or dynamic classification in code. The commissioning stage, assignment names
@@ -118,8 +122,8 @@ quietly fetch a source or perform an informal evidential check. The coordinator
 sends the request, commission and current dossier to investigation. Each request
 item receives an answer or an explanation of what remains partial or unavailable.
 
-The updated dossier preserves the evidence, earlier revisions and request-response
-association. Findings may be corrected, superseded or withdrawn with reasons;
+The updated dossier preserves the evidence and request-response association
+needed by the active commission. Findings may be corrected, superseded or withdrawn with reasons;
 every earlier finding changed or omitted needs a change entry. Sources and
 experiments accumulate, while findings, contradictions, gaps and open questions
 are returned as complete current sets. Preserving evidence does not preserve a
@@ -129,16 +133,20 @@ This pre-challenge loop has no launch allowance, round cap or automatic pause.
 It remains one commission, not continuous commissioning, and does not promise
 eventual publication. Investigation must record when essential evidence is
 unavailable. Writing can narrow to a useful supported account within the commission;
-if that cannot fulfill it, writing returns unresolved work to edit for hold or
-decline. An open gap alone cannot support that unresolved return. Evidence limits
+if that cannot fulfill it, writing returns unresolved work to edit for a concrete
+further investigation route or decline. An open gap alone cannot support that unresolved return. Evidence limits
 are editorial inputs; process failures and missing runtime prerequisites are blockers.
 
 Only an article proceeds to rendered preview and challenge. Challenge first saves
 an immutable assessment of the exact preview as a reader, then examines the dossier
-and sources. Edit may approve only the exact reviewed article and presentation
-with material findings resolved. Publication and public readback follow approval.
-Substantive repair after challenge requires a hold and later explicit cycle;
-there is no post-challenge rewriting loop.
+and sources. Under contract 7, edit reads the draft as a story and uses that
+feedback and reporting to improve it. It accounts for every finding and renders
+and reads its final page before approval; substantive revisions need no second
+challenge. Edit may request specific investigation within the commission. With a
+working article, the response returns to edit, preserving the article and notes;
+without one it goes to writing and an initial challenge. Useful narrowing or
+decline handles unavailable essential evidence. Publication verifies the final
+approval and reuses its page and assets without reopening the challenged draft.
 
 ### Return contracts and retained associations
 
@@ -146,9 +154,11 @@ Every stage outcome uses `schema_version: 1` and copies `expected_inputs` exactl
 from its saved assignment. The envelope binds the root record and available
 baseline, brief, dossier, article, selection context, preview, commission and
 current request as `{ref, sha256}` pairs; edit also binds the saved reader
-assessment, which approval and publication preparation recheck. Its `retained_evidence` binding contains
+assessment as an editorial input. Under contract 7, publication checks the
+editor's own final approval rather than that assessment. Its `retained_evidence` binding contains
 an entry count and inventory digest; computing it rechecks every admitted artifact's
-bytes. Select, challenge and edit keep their existing envelopes. There is no
+bytes. The [edit practice](../gazette/practices/edit.md#return-contract) defines
+contract 7's revised decision, article, final-render and disposition fields. There is no
 universal `kind`/`assignment` wrapper.
 
 - Investigation returns `findings`, `finding_changes`, `contradictions`, `gaps`,
@@ -160,7 +170,8 @@ universal `kind`/`assignment` wrapper.
   `narrowed_article` with `article` and `{scope, reason, gap_ids}` narrowing;
   `investigation_request` with `{reason, items}` request; or `unresolved` with
   `reason`, `gap_ids` and `revisit_condition`. Unresolved gaps must all be essential
-  and unavailable. Only article variants may add `assets`.
+  and unavailable. Only article variants may add `assets`. Contract 5 also requires
+`reader_pass` on both article variants; contract 7 retains that requirement.
 - Any stage can instead return exactly `schema_version`, `expected_inputs` and
   `blocked: {reason, evidence_refs}` for a detectable prerequisite failure. It
   records no editorial verdict.
@@ -175,33 +186,35 @@ reading other material, so the practice also governs their actions.
 
 Requests are immutable artifacts under `stories/<story>/investigation-requests/`.
 They record the root record revision, base dossier `{ref, sha256}` and
-`writer_return_ref`. The response in the next investigation dossier records the
+`origin_stage` (`write` or `edit`) with `return_ref`. The response in the next investigation dossier records the
 request `{ref, sha256}` and its own `return_ref`. These links use saved returns
 and record binding rather than a separate assignment pair. Dossier predecessors
-and retained returns preserve the exchange after the current request is cleared.
+and retained returns support the active exchange and interruption recovery.
+After delivery, decline or abandonment, temporary editorial and execution material
+is removed. Publications carry their final article, account and source support;
+current beat knowledge keeps durable references without drafting history.
 
-The coordinator alone writes the root record. For investigation and writing,
-`gazette.outcome check` fully validates shape and references without writing
-artifacts; the older stages retain their existing narrower checks. The stage
+The coordinator alone writes the root record. In contract 7,
+`gazette.outcome check` fully validates find, commission, investigate, write and
+edit without writing artifacts; challenge retains narrower preflight checks. The stage
 runs its supplied check command before exiting. Acceptance still belongs to the
 coordinator after the whole process group exits successfully. An exit status or
 valid JSON alone establishes no editorial acceptance.
 
 ## Compatibility and continuation
 
-New work uses editorial contract 4. This release refuses stage launches for
-unfinished contract-2/3 or unversioned records, including legacy observation-only
-records still at `observed`, and does not recover a pending legacy invocation
-under the new contract. Finish the commission with the Gazette release that
-started it (the last four-stage release, `19b8cd8` or earlier), then use
-`gazette cycle --continue-from` to import settled history into a fresh newsroom.
-No old `report` return is reinterpreted as investigation or writing.
+This design introduced contract 4. Current work uses contract 7, which refuses
+unfinished legacy stages, pending invocations and undelivered approvals. Finish
+legacy work with its own release (`84ec22f` is the last contract-6 release;
+`19b8cd8` the last four-stage release). There is no legacy migration or
+reinterpretation of old returns.
 
-Settled legacy history remains readable for continuation, earlier story pages
-and publication chaining. Continuation preserves verified delivery and coverage
-memory without carrying forward execution or approval authority. Resolve uncertain
-effects and approved-but-undelivered work in the source first. The command imports
-and immediately continues the requested cycle; it is not just configuration setup.
+Current continuation accepts only settled contract-7 sources after delivery and
+cleanup. It carries independently verified publications and current memory into a
+fresh newsroom without execution or approval authority or a `history/` archive.
+Resolve uncertain effects and approved-but-undelivered work in the source first.
+The command imports and immediately continues the requested cycle. Earlier public
+pages remain usable independently of their newsroom.
 
 The old `[agent]` table is refused with a migration diagnostic, including when
 both `[agent]` and `[agents]` appear. Configure a catalog path, an effort choice
@@ -209,7 +222,8 @@ and all five stage types explicitly; Gazette never silently spreads one concrete
 model across them. There is no legacy execution lane or content-addressed runtime
 bundle mechanism. Installed practices and helpers that differ from this release
 cause refusal before new work; retain the original release to finish active work,
-then continue settled history into a fresh newsroom.
+then continue retained memory into a fresh newsroom only when the source uses
+contract 7.
 
 ## Verification and delivery boundary
 

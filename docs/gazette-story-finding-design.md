@@ -14,7 +14,10 @@ This document records the design that replaces that stage with two: story findin
 which answers *what is the story*, and commissioning, which answers *what must a
 reporter establish to tell it rigorously*. It also replaces the coverage brief with
 beat state that stays compact over years of publishing, and a derived index of what
-readers have already been told. The design is implemented as editorial contract 6.
+readers have already been told. The design was implemented as editorial contract 6.
+Editorial contract 7 retains that selection model and supersedes its permanent
+working-history and legacy-continuation assumptions, as described below and in
+the [editor-finishing design](gazette-editor-finishing-design.md).
 The [runtime documentation](../README.md) remains the guide to the current cycle.
 
 ## The evidence for it
@@ -79,28 +82,30 @@ Investigation and writing keep their contracts. The writer adds one field to the
 article: `establishes`, a list of plain-language propositions the story makes
 available to later coverage. Challenge checks those propositions against the
 rendered page, since they are claims about the article. Edit returns a beat
-revision instead of a brief and judges the article against the story proposition
-and the selection record rather than a rationale inside the commission.
+revision on approval or decline instead of a brief, and judges the article against
+the story proposition and selection record. Under contract 7, an edit investigation
+request leaves beats unchanged and returns `beats: {}`.
 
 ## Editorial memory
 
 Two stores have different owners. Authored beat state holds current editorial
 understanding and is revised by judgment. A derived coverage index holds what
 readers have been told and is built mechanically from delivery receipts. The
-archive is everything Gazette already retains: article revisions, dossiers,
-selection records, beat revisions and evidence. No working document accumulates
-history, because the archive already preserves it.
+durable record under contract 7 is the publications and their supporting material,
+plus current observation and beat memory. Drafts, dossiers, selection records and
+older beat revisions are working material removed when a commission ends. This
+replaces the original design's assumption of a permanent archive behind beat state.
 
 ### Beat state
 
 Beat state is one JSON document per beat, replaced whole at each revision.
 Revisions are immutable under `beats/<beat>/revisions/<n>.json`. The record names
-each beat's current revision and scope line. Gazette launches with one beat. The
+each beat's current revision. Gazette starts without beat state. The
 finder may create a beat or retire one in its return. It reads every beat's scope
 line and the full state only of beats its changes touch.
 
 The document has five sections. Each is a list of short entries with an id, a
-statement and references into the archive:
+statement and references to durable evidence or known story identities:
 
 - **Orientation**: what the beat covers, how the domain currently works, the actors
   and institutions and their relationships. An entry may name the delivered stories
@@ -118,7 +123,10 @@ statement and references into the archive:
 Each revision carries a revision note stating what changed, what was removed and
 why. The note belongs to that revision and never accumulates.
 
-Forgetting is safe because every entry points into the archive. The governing rule
+Beat references must outlive the commission: source descriptors and captured bytes,
+baselines, contexts or publication files. A story identity comes from the active
+story, saved cycle entries or delivered coverage; it needs no surviving dossier.
+Old beat revisions and their predecessor files need not remain. The governing rule
 is that an entry stays only while it helps Gazette recognise, evaluate or pursue a
 future story. Resolved threads, told leads, obsolete baselines and orientation that
 a delivered story now carries all leave the state. The coordinator validates shape,
@@ -128,11 +136,13 @@ target: something an editor rereads at the start of every cycle.
 
 ### Coverage index
 
-The coordinator rebuilds `coverage/index.json` from verified delivery receipts, one
-entry per delivered article: story id, publication date, title, standfirst, kind,
-beat, public path, article and dossier references, and the article's `establishes`
-list. Only delivered articles count as reader knowledge. Held and declined stories
-remain in their dossiers and, while still relevant, in the beat's leads. At
+The coordinator rebuilds a content-addressed `coverage/<sha256>.json` from verified
+delivery receipts, one entry per delivered article: story and cycle IDs, verification
+time, title, standfirst, kind, beat, public path, `article`, `publication` and
+`receipt` descriptors, and the article's `establishes` list. The record's
+`coverage_index_ref` selects it. Only delivered articles count as reader knowledge.
+Deferred and declined stories remain only as useful beat knowledge and leads,
+without retaining their dossiers. At
 thousands of stories the index is a few hundred kilobytes; the practices tell
 agents to grep it, not read it.
 
@@ -140,15 +150,16 @@ agents to grep it, not read it.
 
 Find and commission run in the newsroom with a shell. The practices say when to
 look back: a candidate touching a subject with prior coverage means grep the index,
-read what those stories established and what they expected, and read the beat
-revisions of that period when the question is whether something reversed. There
-is no search service, no embedding store and no permanent context of past
-coverage. The coordinator guarantees that the index is complete and correct and
-that every historical artifact is immutable and addressable.
+read what those stories established and what they expected, and inspect source
+support in their publication packages when judging whether something reversed.
+There is no search service or embedding store. The coordinator checks the delivery
+receipt chain and package digests; it does not establish the truth of the article
+or preserve every earlier editorial artifact.
 
-A newsroom continued from an earlier release keeps its briefs as archive material.
-The first find on such a newsroom is told to consult them when writing the first
-beat state. No migration code converts a brief into beat state.
+Contract 7 continues only settled contract-7 newsrooms, carrying retained
+publications, observation and current beat memory. It creates no draft or execution
+archive and provides no migration of legacy briefs. Earlier-contract work requires
+its own release; the last contract-6 release is `84ec22f`.
 
 ## Finding the story
 
@@ -201,10 +212,11 @@ assumptions are now established, and the ladder above it is short.
 
 Fixture tests cover the boundaries: find cannot return commission fields;
 commission cannot alter the proposition; a hold at commission needs a beat
-revision; edit must return a beat revision; the index derives only from verified
-receipts; the ceiling and reference checks refuse a malformed state; continuation
-carries beats, the index and legacy briefs; and legacy contract-5 work is refused
-for new launches. They establish mechanics, not editorial judgment.
+revision; edit approval and decline must return a beat revision while a request
+returns an empty map; the index derives only from verified receipts; the ceiling
+and durable-reference checks refuse a malformed state; continuation carries current
+memory and publications only from contract 7; and legacy work is refused for
+new launches. They establish mechanics, not editorial judgment.
 
 The acceptance trial is a rerun of Zero History from a fresh newsroom, followed by
 a second cycle on the same newsroom. Whether the stories chosen are the ones a

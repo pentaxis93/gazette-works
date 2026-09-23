@@ -27,8 +27,10 @@ accepts no headline, thesis, angle, draft or editorial decision.
 The implemented capability is one reporting cycle from source observation to an
 editorial decision and, when a story is approved, verified public delivery.
 Gazette retains its source evidence, sends the complete draft presentation to a
-separate challenger, and lets the editor approve that exact version, hold it or
-decline it. Publication verifies what the website actually serves.
+separate challenger, and gives the editor responsibility for finishing the story.
+The editor can revise, request specific investigation, or decline; approval selects
+the exact final page it rendered and read. Publication verifies what the website
+actually serves, then cleanup removes the commission's working material.
 
 As of 2026-09-20 Gazette has its own Radicle node in a dedicated Babbie
 Quadlet container. Its private key stays in that node's store; the reporting
@@ -46,7 +48,9 @@ as the publication model develops.
 The [roadmap](docs/roadmap.md) describes open direction and shipped capabilities;
 the [newspaper design](docs/gazette-design.md) describes the full intended product,
 and the [explanatory-journalism design](docs/gazette-explanatory-journalism-design.md)
-explains its approach to relevance and expressive stories.
+explains its approach to relevance and expressive stories. The implemented
+[editor-finishing design](docs/gazette-editor-finishing-design.md) describes the
+editor's final authority and the publication and cleanup contract.
 
 See [operations](docs/operations.md) for the installed public test services and
 trial retention procedure.
@@ -128,12 +132,13 @@ investigative findings through its return.
 A writing request returns the commission and current dossier to investigation.
 Every requested item must receive an answer or an explanation of what remains
 partial or unavailable. Findings can be corrected or withdrawn with reasons;
-evidence, prior dossier revisions and request-response links remain retained.
+evidence and request-response links remain available during the commission.
 There is no round cap or automatic pause in this pre-challenge loop. It serves
 one commission, not continuous commissioning, and does not promise eventual
 publication. When investigation establishes essential evidence as unavailable,
 the writer can narrow to a useful supported account within the commission or,
-if that cannot fulfill it, send unresolved work to edit for hold or decline.
+if that cannot fulfill it, send unresolved work to edit for a concrete further
+investigation route or decline.
 
 Before returning an article or supported narrowing, the writer renders its final
 candidate with the Invocation block's `render_command` and reads that page. Its
@@ -152,15 +157,16 @@ against a fresh render of the returned article at the configured base URL.
 After accepting the article and pass, Gazette retains the pass at
 `stories/<story>/reader-passes/<sha256>.json`, named by the dossier's
 `writing_result.reader_pass`, and prepares the complete local preview. The preview
-binds the article, dossier, renderer, base URL, stylesheet and every retained figure
-byte. Before launching challenge, the coordinator checks that its visible files
+binds the article, renderer, base URL, stylesheet and every retained figure
+byte; the assignment and challenge separately bind the dossier. Before launching challenge, the coordinator checks that its visible files
 exactly match the writer's recorded render. A mismatch blocks the commission with
 `blocker.kind: render_mismatch` and its reason; neither rendering substitutes for
 the other. Investigation requests and unresolved returns carry no reader pass.
 Every assignment binds the saved beat state, coverage index, selection, dossier
-and evidence references applicable to its stage. The final editor cannot approve
-a replacement article or presentation the challenger did not examine, or an
-article with an undisposed material challenge finding.
+and evidence references applicable to its stage. The final editor may revise the
+article and presentation within the commission, then approve the exact final page
+it rendered and read. Every challenge and editor finding needs a disposition;
+approval cannot leave any finding unresolved.
 
 Find starts with the current and preceding usable same-source observations,
 including public issues/patches and gaps. A first survey does not invent earlier
@@ -178,9 +184,11 @@ trajectories, threads and leads. Each revision replaces the whole state, with
 references and a note explaining changes and removals; its canonical JSON must
 fit within 65,536 bytes. Find can create or retire beats. A fresh newsroom starts
 with none. Find returns beat revisions with its selection, hold or decline;
-a commission hold and every edit decision must revise at least the story's beat.
-Resolved or obsolete material leaves the current state while earlier revisions
-remain in the archive.
+a commission hold and edit approval or decline must revise at least the story's
+beat. An edit investigation request returns `beats: {}`. Beat references name
+durable source captures, evidence, baselines, contexts or publication files; story
+IDs do not depend on a surviving dossier. Resolved or obsolete material leaves
+current state, and cleanup removes earlier revisions.
 
 The coverage index records only delivered articles verified against retained
 receipts and publication intents. The coordinator rebuilds it when a new cycle
@@ -188,39 +196,57 @@ captures a usable baseline; find and commission search it to check prior coverag
 and reader knowledge. Each new article, whether news or explainer, declares a
 nonempty `establishes` list of propositions it makes available to later coverage.
 Challenge checks those propositions against the rendered page; the renderer does
-not display the list. Held and declined stories remain in dossiers and relevant
-beat entries, without becoming delivered coverage.
+not display the list. Deferred or declined stories may leave useful beat knowledge
+and actionable leads, without becoming delivered coverage or a draft backlog.
 
 The challenger first reads the rendered preview, including its intended-reader
 description, figures, narrow-screen presentation, and text alternatives, then
 saves an immutable reader assessment before examining the dossier and sources.
 Only then may it read the writer’s retained pass, which never satisfies challenge’s
 assessment requirement or substitutes for reading the page. It tests choice,
-completeness and emphasis as well as factual support. The editor can hold an
-accurate article that fails those duties; a substantive revision changes the
-preview and requires another challenge.
+completeness and emphasis as well as factual support. The editor reads the complete
+draft as a story first, then uses these readings and reporting to improve its
+opening, structure, explanation and prose. Accuracy repairs belong in the article,
+not only in private dispositions. There is no revision quota or second challenge.
+
+Edit returns `approve`, `investigation_request` or `decline`. Approval includes the
+complete finished article and `final_render`, the `{base_url, files}` binding from
+the editor's render command. The editor reads that complete page, including its
+citations, figures and accessible presentation, and re-renders and reads after any
+change. Findings receive `corrected`, `removed`, `disagreed`, `not-material` or
+`unresolved` dispositions; the last is unavailable on approval. The
+[edit practice](gazette/practices/edit.md#return-contract) defines the exact fields.
+
+When retained reporting cannot resolve a named consequential gap, editing can
+request investigation within the commission. The request preserves the working
+article, challenge and editor notes; its response returns to edit. With no draft,
+the response goes to writing, and any resulting article receives its initial
+challenge. Unavailable essential evidence calls for useful narrowing or decline,
+not repeated requests for the same unavailable material. There is no edit hold.
 
 `python3 -m gazette preview --config /absolute/path/gazette.toml` is the
 local, pre-challenge entry for inspecting or recovering the current draft
 preview. It never publishes. A normal `cycle` performs the same association
 automatically after writing returns an article. Release refuses to proceed unless
-it can reuse the exact HTML, stylesheet, and retained PNG figure bytes that the reader
-assessment and challenge covered.
+it can verify and reuse the editor-approved HTML, stylesheet and retained PNG
+figure bytes. Publication does not reopen the challenged draft, challenge or
+reader assessment.
 
 The newsroom receives Gazette's charter, stage practices, and a small
 Gazette-owned outcome helper in `.gazette-runtime`. The runtime also includes
 `gazette/render.py` and `site.css`: one renderer serves the writer’s command and
-the coordinator’s preview, while `gazette/publish.py` keeps release construction
-and delivery. The writer’s render writes only files inside its invocation directory,
+the coordinator’s preview and the editor’s final page, while `gazette/publish.py`
+keeps release construction and delivery. Each stage’s render writes only files
+inside its invocation directory,
 replacing an earlier render without changing newsroom artifacts or the record.
 For each stage the cycle coordinator creates
 `invocations/<revision>-<stage>-<id>/`, records that directory in `record.json`, and saves the stage assignment with the digests of
 its expected inputs. It then launches the agent in the newsroom with the prompt
 on stdin. The agent writes `outcome.json` in its invocation directory. It can
 run the helper's `check` command, which compares the outcome with the saved
-assignment and writes nothing. Investigation and writing receive full shape and
-reference validation there, including retained-evidence byte checks; the other
-stages use narrower preflight checks. All stage outcomes use
+assignment and writes nothing. Find, commission, investigate, write and edit
+receive full preflight validation; challenge uses narrower reference checks before
+the coordinator applies its complete validation. All stage outcomes use
 `schema_version: 1` and copy `expected_inputs` exactly. The
 [investigation](gazette/practices/investigate.md#return-contract) and
 [writing](gazette/practices/write.md#return-contract) practices give their exact
@@ -233,7 +259,7 @@ artifacts appropriate to the stage and the next root record. Exit status is
 evidence only. A missing, invalid or failed outcome blocks the stage with its
 invocation directory and reason, and records no editorial verdict.
 
-Each invocation directory keeps the prompt, `launch.json`, the agent's pid and
+During the active commission, each invocation directory keeps the prompt, `launch.json`, the agent's pid and
 start token, stdout and stderr, last message and `exit.json`. `launch.json` records
 the exact argv, stage and configuration key, semantic type, effective harness,
 model and effort, effort source, editorial contract and assignment reference/digest.
@@ -252,23 +278,21 @@ the agent's process group. If the coordinator stops in any other way, the next
 the agent is still running. Once the agent has exited, it applies a valid saved
 outcome once, or else blocks the stage as abandoned.
 
-The editorial endpoint is editorial disposition, not publication. A find hold or
-decline, a commission hold, a final hold/decline, or approval of the exact
-challenged article fulfills that endpoint. An `unresolved` writing return names essential dossier
-gaps marked `unavailable` and goes directly to the final editor, without a draft
-or challenge. After challenge, any needed substantive rewriting or investigation
-requires a hold and a later explicit cycle; the editor can approve only the exact
-reviewed article. Launch, agent and outcome failures leave the commission blocked
-rather than forcing an
-editorial verdict. An unsettled invocation, an unresolved association saved by
+A find hold or decline, a commission hold, final decline or approval of the
+finished article ends editorial work. Approval remains distinct from publication
+and verified delivery. An `unresolved` writing return names essential dossier
+gaps marked `unavailable` and goes directly to edit without a draft or challenge;
+the editor can request investigation for a concrete remaining route or decline.
+Launch, agent and outcome failures leave the commission blocked rather than
+forcing an editorial verdict. An unsettled invocation, an unresolved association saved by
 the retired WeForge Run boundary, or an effective stop blocks every cycle ID
 from capturing a new baseline or starting another stage.
 
 ## Static release and delivery evidence
 
 After an accepted approved disposition, the same `cycle` invokes the
-publisher; repeating that cycle reconciles its saved delivery. It renders exactly the retained selected article—no delivery agent
-rewrites it—into a local immutable preview at
+publisher; repeating an unfinished delivery reconciles its saved state. It verifies
+the final approval and reuses the approved page and asset bytes in a local release at
 `publications/<action-id>/release/`. That tree contains `/index.html`,
 `/stories/<story-id>/index.html`, a content-versioned stylesheet, and `release.json`.
 Later releases carry forward earlier story pages and assets unchanged; the latest
@@ -278,7 +302,7 @@ server can serve that directory for review; that preview is not public delivery.
 
 Before any target mutation, Gazette saves
 `publications/<action-id>/intent.json`. The immutable intent records the selected
-article and dossier digests, deterministic release ID, content-file hashes,
+article and publication-package digests, deterministic release ID, content-file hashes,
 manifest hash, intended URL, and verified predecessor. The target receives a
 complete programmatically built tar archive through its fixed `publish activate`
 operation; the publisher never places article or source text in a shell command.
@@ -308,22 +332,18 @@ the baseline and exits 4, without running an editorial stage. A current-contract
 observation can continue under the same cycle ID after configuring agents. Earlier
 releases' observation-only records are subject to the legacy refusal below.
 
-New cycles use editorial contract 6. Unfinished contract-5, contract-4,
-contract-2/3 or unversioned records cannot launch stages with this release;
-an older observation-only record at `observed` is refused too. Pending legacy
-invocations cannot recover under the new contract. Finish that work with the
-Gazette release that started it (`f170fcd` is the last contract-5 release;
-`a6ff453` is the last contract-4 release; `19b8cd8` is the last four-stage release),
-then use `--continue-from` into a fresh contract-6 newsroom. An old `report`
-outcome is never interpreted as investigation or writing. Settled legacy history
-remains readable, continuable and publishable. Continuation preserves beat
-revisions and legacy briefs as archive material; the first find can consult a
-legacy brief to author beat state, without automatic conversion.
+New cycles use editorial contract 7. Unfinished legacy records, including observed
+work, pending invocations and undelivered approvals, must finish with their own
+release. `84ec22f` is the last contract-6 release; `f170fcd` the last contract-5
+release, `a6ff453` the last contract-4 release and `19b8cd8` the last four-stage
+release. This release does not migrate or continue those newsrooms. Start fresh
+for contract 7; existing published pages remain independently usable.
 
 When installed practices or helper files differ from this release, the coordinator
 refuses new work in that newsroom. Finish active work with its original release,
-then continue from the settled newsroom into a fresh configured destination. This
-preserves coverage memory without replacing historical runtime or practice bytes:
+then, for a contract-7 source, continue from the settled and cleaned newsroom
+into a fresh configured destination. This preserves useful memory and publications
+with fresh runtime and practice files:
 
 ```sh
 python3 -m gazette cycle --config /absolute/path/new-gazette.toml --cycle NEXT_ID \
@@ -337,12 +357,13 @@ harness executables before creating or importing the destination. When the
 destination already exists, pending work is recovered first and the catalog is
 checked afterwards.
 Resolve uncertain effects and approved-but-undelivered work in the source newsroom
-first. Import independently copies and verifies evidence, source objects and
-editorial history, archives earlier execution records as inert evidence, and starts
-fresh execution without inherited approval authority. It preserves revision counts,
-coverage memory and the latest verified delivery. The atomic completed import is
-repeatable; historical identifiers remain inspectable and cannot be recommissioned.
-A held cycle keeps the previous delivered publication.
+first. Only settled contract-7 sources are accepted. Import independently copies
+and verifies retained publications, evidence, source objects and current memory,
+and starts fresh execution without inherited approval authority. It creates no
+`history/` archive. A manifest under `continuations/` records copied file digests
+for repeat verification without the source. Revision counts, known story IDs and
+the latest verified delivery survive; completed story IDs cannot be reused. A
+declined or early held cycle keeps the previous delivered publication.
 
 Inspect saved state without using the network:
 
@@ -364,21 +385,20 @@ dates, and explicit coverage gaps. Bare source repositories live in
 revision, including its scope; `record.json` maps beat IDs to current revision
 references. `selections/<cycle>.json` retains developments, candidates, their
 dispositions and the chosen story when there is one. `coverage/<sha256>.json`
-contains the derived index in delivery order, with article, dossier and receipt
-references, public paths and declared propositions. Its `verified_at` timestamp
+contains the derived index in delivery order, with `article`, `publication` and
+`receipt` descriptors, public paths and declared propositions. Its `verified_at` timestamp
 comes from the receipt and is null for legacy receipts without one. The record's
-`coverage_index_ref` selects the current index. Legacy `briefs/<revision>.json`
-files remain archive material.
-Immutable `stories/<id>/revisions/<revision>.json` dossiers retain their predecessor,
+`coverage_index_ref` selects the current index. During an active commission,
+immutable `stories/<id>/revisions/<revision>.json` dossiers retain their predecessor,
 story proposition, selection reference, beat reference, commission, current
 findings and reasoned changes, contradictions, open or unavailable gaps, open
 questions, cumulative source descriptors, experiments and retained-evidence
 inventory. They also retain writing results, request/response
 associations, article, challenge, dispositions, decision and revisit condition.
 Requests live in `stories/<id>/investigation-requests/<digest>.json`, bound to the
-base dossier and writer return. The response in its successor dossier names the
-request digest and investigation return. Earlier revisions preserve the full
-exchange even after the current request has been answered.
+base dossier, `origin_stage` (`write` or `edit`) and requesting `return_ref`. The
+response in its successor dossier names the request digest and investigation return. Working records preserve the exchange
+needed to complete this commission and recover from interruption.
 `stories/<id>/articles/<digest>.json` contains the canonical title, standfirst,
 material claims, uncertainty, disclosure, Gazette byline and `establishes` list.
 Version 1 keeps paragraphs with typed source references; version 2 uses an ordered
@@ -386,3 +406,26 @@ body of paragraphs, headings, lists, comparisons, and PNG figures with localized
 citations, captions, and text alternatives. These mechanical contracts make a
 later editorial inspection possible; they do not assert that a citation proves
 a claim or a story is worth publishing.
+
+After verified delivery, the durable article lives in
+`publications/<action-id>/article.json`. Beside it, `publication.json` contains story,
+cycle and beat identity, the commission, findings, contradictions, gaps, experiments
+and a support manifest mapping original source references to package-relative paths
+and digests. `support/` holds copied durable source descriptors and evidence;
+`release/` holds the approved page and assets. Intent and receipt establish what
+was delivered. The package remains usable after the working newsroom is removed.
+
+Completion removes drafts, dossiers, previews, reader passes, assessments, selection
+records, requests, returns, assignments, invocations, catalog snapshots and obsolete
+beat revisions. Cleanup follows verified delivery, decline, an early hold or explicit
+abandonment. It keeps publications, current beat knowledge and its durable evidence,
+source repository mirrors, current observation and coverage memory, the root record
+and installed runtime. A saved cleanup marker lets a later cycle command finish an
+interrupted removal. Unsettled invocations and uncertain delivery keep their working
+state until resolved; approval alone cannot trigger cleanup.
+
+`gazette abandon --config PATH --cycle ID --reason TEXT` deliberately ends an active
+unfinished commission and removes its working material. It refuses live or unsettled
+invocations, approved-but-undelivered work and unresolved publication. A blocked
+commission is not abandoned automatically. See [operations](docs/operations.md)
+for recovery, cleanup and trial retention.

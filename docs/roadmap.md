@@ -10,9 +10,11 @@ subject.
 
 The working newspaper runs one commission at a time: observe the territory,
 find a story, commission reporting, investigate, write, challenge the complete
-rendered story, and decide whether to approve, hold or decline it. Writing can request more
-investigation before challenge, with no round cap or guarantee of publication.
-Unavailable evidence can lead to a useful narrowing or editorial hold/decline.
+rendered story, and finish it in edit for approval or decline. Writing and editing
+can request specific investigation within the commission, with no round cap or
+guarantee of publication. Edit renders and reads the final page after revision;
+no second challenge is required. Unavailable essential evidence calls for useful
+narrowing or decline. Find and commission retain their early hold decisions.
 Approved stories proceed to static publication with verification of the exact content readers receive.
 
 ## Open direction

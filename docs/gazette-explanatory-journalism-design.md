@@ -1,7 +1,9 @@
 # Gazette: relevant stories and expressive explainers
 
 This extends the [newspaper design](gazette-design.md) with the editorial and
-publication principles for contextual explanations and visual stories.
+publication principles for contextual explanations and visual stories. The
+[editor-finishing design](gazette-editor-finishing-design.md), implemented in
+editorial contract 7, supersedes this design's original mandatory rechallenge rule.
 
 ## Purpose and success
 
@@ -74,7 +76,8 @@ making an unfamiliar idea intelligible. Claims of historical novelty or practica
 advantage still need evidence. A broader trend belongs in the account only when
 its connection to the subject is specific enough to explain.
 
-Preserve these judgments in the existing commission, findings and coverage brief.
+Preserve these judgments in the active commission and findings, and useful
+continuing attention in current beat state.
 Do not add a mandatory essay about relevance to every stage return. Reader value
 must appear in the published work, not just its internal justification.
 
@@ -107,7 +110,8 @@ The canonical article uses a versioned body representation, retaining support
 for existing paragraph-only articles. The static renderer supports retained PNG
 figures; the [README](../README.md) describes the available elements. References
 to figure bytes include their content digests, so changing a visual changes the article
-revision that requires challenge and approval.
+revision. The writer's draft receives challenge; subsequent editorial changes
+require a final render, reading and approval, without another challenge.
 
 The reporter prepares the complete article and a rendered preview through the
 same rendering path used for publication. The challenger first encounters the
@@ -125,19 +129,27 @@ events in the place where readers encounter it.
 The editor judges whether the actual story establishes relevance, explains its
 distinctive contribution and makes its account intelligible. An accurate account
 that leaves those essentials unclear has a substantive editorial defect. A merely
-preferred visual style does not. Keep the current rule that substantive revisions
-require a new challenged revision before approval.
+preferred visual style does not. The original requirement that every substantive
+revision receive another challenge is superseded by editorial contract 7. The
+editor improves the story and writing, repairs accuracy in the article, accounts
+for every finding, then renders and reads the finished page before approval.
+Its authority includes substantive revision within the commission and evidence;
+no second challenge or quota of changes is required.
 
-Publication packages the approved article, its assets and citations into the
-existing release manifest. Preserve earlier pages and assets byte-for-byte.
+Publication verifies the editor's final approval and reuses its page and asset
+bytes. The publication package retains the final article, account and source
+support independently of discarded drafts and assessments. Preserve earlier pages
+and assets byte-for-byte.
 Reject missing or changed assets, invalid content references and unreviewed
 substitutions rather than silently dropping a figure or publishing a different
 explanation. Use validated content and asset types through the renderer; reading
 an outside source does not make its executable page content a publication input.
 
-If reporting lacks essential context, narrow the account or return a supported
-hold. A failed retrieval establishes a gap. A failed render establishes an
-unready publication. Neither is a reason to invent a conclusion or silently
+If retained reporting lacks essential context, request specific investigation
+within the commission. Its response returns to edit when a working article exists.
+When essential evidence is unavailable, narrow to a useful supported account or
+decline. Editing has no hold decision. A failed retrieval establishes a gap. A
+failed render establishes an unready publication. Neither is a reason to invent a conclusion or silently
 change the approved form.
 
 ## Demonstrate the result

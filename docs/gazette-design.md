@@ -2,7 +2,9 @@
 
 This design describes the intended full newspaper. The [README](../README.md)
 explains the finite reporting cycle available today; scheduling, editions,
-corrections and participation remain product ambitions.
+corrections and participation remain product ambitions. The
+[editor-finishing design](gazette-editor-finishing-design.md), implemented as
+editorial contract 7, governs final editing and the working-state lifecycle.
 
 ## Purpose and readers
 
@@ -89,23 +91,24 @@ outside endorsement.
 Stories should establish what happened, why it matters, what supports the account,
 and what remains uncertain. Reporters distinguish observations, attributed source
 statements, and their own interpretations. The editor can narrow a claim, seek
-more evidence, hold a story, or drop an inquiry. Failed experiments and abandoned
-conventions can be as revealing as successful innovations.
+more evidence within the commission, or decline an inquiry when no useful supported
+account survives. Failed experiments and abandoned conventions can be as revealing as successful innovations.
 These principles form Gazette's initial editorial charter.
 
 ## A newsroom with memory
 
-The editor maintains areas of sustained attention, or beats, through saved briefs
-containing earlier findings, sources, and open questions. One coverage brief is
-sufficient at launch. The editor can create, combine, or retire beats as reporting
-warrants them, including attention to neglected projects and connections across
-repositories.
+The newsroom maintains areas of sustained attention, or beats, through current
+authored states containing orientation, baselines, trajectories, threads and leads.
+A fresh newsroom starts without beat state; story finding creates it. The newsroom
+can create, combine or retire beats as reporting warrants, including attention to
+neglected projects and connections across repositories.
 
 A lead records a question, its supporting observations, possible significance,
 and what additional work might establish. A commissioned investigation maintains
 a story dossier: the question, evidence, conversations, experiments, unresolved
 claims, drafts, assessments, and editorial decisions. Stable story IDs connect
-successive commissions, publications, and follow-ups.
+the active commission, its publication and later references to that story. New
+commissions use new story IDs.
 
 Evidence identifies the repository, source object or revision, and observation
 time. Retained artifacts let a later invocation examine the actual basis of an
@@ -114,19 +117,26 @@ would make that basis unrecoverable.
 
 The editorial cycle is flexible:
 
-| Work | Durable result | Editorial decision |
+| Work | Result | Editorial decision |
 | --- | --- | --- |
 | Observe and develop leads | Population snapshots, changes, evidence references, and questions. | Which questions merit attention, connection with existing work, or further observation? |
 | Commission reporting | A question, intended reader value, initial evidence, and return condition. | What work would materially improve the account? |
 | Investigate | Source analysis, conversations, experiments, findings, and gaps. | Is there a supported story, a narrower question, or reason to stop? |
-| Draft and assess | Article revision, examination of claims and framing, and disposition of findings. | Publishable, further reporting required, held, or declined? |
+| Write, challenge and finish | Working article, separate challenge, editorial repairs and finding dispositions, and a final page read by the editor. | Approve the finished account, request specific reporting, or decline? |
 | Assemble an edition | Selection of exact article revisions and supporting material. | Is this a useful, sufficiently supported edition for readers? |
 | Publish and verify | Release identity, permanent addresses, and served-result evidence. | Did readers receive the selected edition? |
 | Follow up and correct | New assignments, revisions, or explicit corrections. | What does changed evidence require Gazette to do? |
 
 A separate internal invocation challenges consequential stories against their
 underlying evidence, seeking alternative explanations, missing perspectives,
-and unsupported conclusions. The editor records how it resolves the findings.
+and unsupported conclusions. The editor first reads the complete rendered draft
+as a story, then uses the challenge and reporting to improve its account and
+writing. It repairs accuracy in the article, accounts for every finding and
+renders and reads the final page before approval. Its revisions require no second
+challenge, and attention is not measured by a revision quota. Specific missing
+evidence can return to investigation within the same commission; with a working
+article, the response returns to edit. If essential evidence is unavailable,
+useful narrowing or decline ends the inquiry rather than a held-article backlog.
 A publication decision remains an editorial judgment; schema validation cannot
 establish whether a story is true or worthwhile.
 
@@ -168,7 +178,7 @@ methodology or WeForge Run.
 | Component | Responsibility |
 | --- | --- |
 | Observatory | Discover the seeded population, retrieve available material, and retain observations, changes, and coverage. |
-| Newsroom memory | Preserve beats, leads, dossiers, evidence, conversations, and editorial decisions. |
+| Newsroom memory | Keep current beats and leads, publications with their source support, and working material needed by active commissions and recovery. |
 | Editor | Assess significance and evidence; commission work; decide publication, correction, and follow-up. |
 | Coordination service | Persist incoming events, schedule editorial attention, validate decisions mechanically, and launch agents. |
 | Agent launcher | Execute supplied assignments with process ownership, interruption handling and retained invocation results. |
@@ -182,14 +192,15 @@ change need not trigger an agent invocation.
 The coordination service records an observation, reply, stage return, or scheduled
 wake-up, reconciles existing execution, and provides the editor with relevant
 evidence and record revisions. The editor writes decisions such as a commission,
-a request for verification, a hold, or an edition selection. The service validates
-their shape, references, authority, and current basis, then prepares concrete agent
+a request for reporting, an early decision to defer selection or commissioning,
+or a publication selection. The service validates their shape, references, authority, and current basis, then prepares concrete agent
 assignments. A changed basis requires reassessment before the affected action.
 Agent stages return to this service rather than launch nested coordinator loops.
 
-A held investigation records what would make it worth revisiting: a reply, new
-evidence, or a scheduled editorial review. Waiting for a source consumes no agent
-process. Publication work has its own scheduling and ownership: a long-running
+An inquiry that ends without a story leaves a lead only when specified new
+evidence or changed circumstances could make it worth selecting again. There is
+no held-article backlog. Future reply handling should wait without consuming an
+agent process. Publication work has its own scheduling and ownership: a long-running
 investigation must not monopolize the capacity needed to prepare an edition.
 Collection and serving the existing newspaper also proceed independently.
 Concurrency and isolation must preserve these properties; the design does not
@@ -210,9 +221,10 @@ also uses it to save the immutable reader assessment. Invocation directories
 retain prompts, launch details, process identity, logs and outcomes for recovery.
 Unavailable harnesses and invalid or absent outcomes block the affected stage.
 
-A commission's endpoint is editorial disposition: approval of the exact challenged
-article, a supported hold, or a decline. Publication remains a separate deterministic
-action with its own saved intent and served-result receipt. Scheduling and broader
+After challenge, the editor finishes and approves the exact final article and
+page it read, or declines. Editing may first request further investigation.
+Find and commission retain their early hold decisions; edit has no hold.
+Publication remains a separate deterministic action with its own saved intent and served-result receipt. Scheduling and broader
 autonomous resumption belong to Gazette's coordination service.
 
 ## Durable state, publication, and recovery
@@ -222,18 +234,35 @@ Each kind of state has one authoritative owner:
 | State | Owner |
 | --- | --- |
 | Observations, source positions, wake-ups, and external-action intent/results | Gazette's observation and coordination store. |
-| Story questions, findings, drafts, and editorial decisions | Versioned dossiers and article records. |
+| Active story questions, findings, drafts, and editorial decisions | Working dossiers and article records, retained through completion and recovery. |
 | Source snapshots and experiment outputs | Retained evidence artifacts referenced by stable identity and revision. |
 | Process ownership, invocation state, and agent outcomes | Gazette's invocation directories and owning newsroom record. |
-| Selected article revisions | Edition manifests, linked to verified delivery receipts in the action store. |
+| Published articles and their support | Self-contained publication packages and release manifests, linked to verified delivery receipts. |
 
 Publication history follows the edition manifests and their canonical delivery
 receipts. Indexes may reference these records without becoming competing authorities.
 The current implementation uses immutable files and one owning `record.json`
 inside a Git newsroom checkout. Evidence is written before an atomic record
 replacement checked against the previous revision. Future storage and concurrency
-choices must preserve the recorded basis of every decision and allow edition
-progress while other investigations continue.
+choices must preserve published accounts and their supporting evidence, retain
+active work needed for recovery, and allow edition progress while other
+investigations continue.
+
+Under contract 7, approval binds the finished article, complete preview and
+supporting dossier. Publication checks the bindings and rendering inputs, including
+the public base URL, then reuses approved HTML, stylesheet and figure bytes. It
+does not reopen the challenged draft or its reader assessment. Rendering is not
+approval, and approval is not verified delivery. Only the latter supplies reader
+knowledge to the coverage index.
+
+Each publication package carries the final article, account, assets and source
+support independently of the working newsroom. Verified delivery, decline, early
+hold or explicit abandonment removes temporary drafts, dossiers, previews,
+assessments and execution material. Current beat knowledge retains durable evidence
+and useful leads without its revision history. Cleanup waits while delivery is
+uncertain and resumes after interruption. Continuation imports only settled
+contract-7 newsrooms with their retained memory and publications; it creates no
+archive of obsolete execution or drafts.
 
 Public actions have stable identifiers and recorded intent before execution.
 After uncertain delivery of a question or edition, Gazette inspects the target
@@ -290,6 +319,8 @@ Acceptance requires both journalistic substance and operational evidence:
 | Agent execution | A Gazette commission executes and resumes through the configured harness without development skills or a shared runtime; saved outcomes are validated before editorial state changes. |
 
 Successful mechanical checks do not establish compelling reporting or universal
-absence of bias. Retain the actual article, editorial assessment, experimental
-results, and observed limitations so those conclusions can be evaluated. Ongoing
-quality is assessed through subsequent reporting and corrections.
+absence of bias. Keep the published article and necessary source support.
+Comparison artifacts, editorial assessments and observed limitations may be
+retained while evaluating a trial and removed when that work ends; evaluation
+does not create a permanent draft archive. Ongoing quality is assessed through
+subsequent reporting and corrections.
