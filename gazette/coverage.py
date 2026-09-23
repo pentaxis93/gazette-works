@@ -6,8 +6,11 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .publish import PublicationError, _receipt_delivery
 from .records import canonical_json_bytes, sha256_bytes, write_immutable_json
+
+
+class CoverageError(RuntimeError):
+    """A retained delivery chain cannot be trusted as reader memory."""
 
 
 def _read_json(newsroom: Path, reference: object) -> tuple[dict, bytes] | None:
@@ -42,7 +45,7 @@ def _verified_entry(
     intent: dict,
     intent_ref: str,
     intent_bytes: bytes,
-) -> dict | None:
+) -> dict:
     receipt = delivery["receipt"]
     article = intent.get("article")
     dossier = intent.get("dossier")
@@ -51,33 +54,40 @@ def _verified_entry(
     article_path = intent.get("article_path")
     receipt_ref = delivery["receipt_ref"]
     action_id = PurePosixPath(receipt_ref).parts[1]
-    if (delivery["release_id"] != intent.get("release_id")
-            or receipt.get("manifest_sha256") != intent.get("manifest_sha256")
-            or intent.get("action_id") != action_id
-            or not isinstance(public, dict)
-            or not isinstance(files, dict)
-            or not isinstance(article_path, str)
-            or public.get("article_sha256") != files.get(article_path)
-            or not isinstance(article, dict)
-            or not isinstance(dossier, dict)):
-        return None
+    def refuse(reason: str) -> None:
+        raise CoverageError(f"coverage receipt {receipt_ref} has an unverified intent: {reason}")
+
     recorded_intent = receipt.get("intent")
     if recorded_intent is not None and recorded_intent != {
         "ref": intent_ref, "sha256": sha256_bytes(intent_bytes),
     }:
-        return None
+        refuse("receipt-bound intent descriptor mismatch")
+    if delivery["release_id"] != intent.get("release_id"):
+        refuse("release id mismatch")
+    if receipt.get("manifest_sha256") != intent.get("manifest_sha256"):
+        refuse("manifest digest mismatch")
+    if intent.get("action_id") != action_id:
+        refuse("action id mismatch")
+    if not isinstance(public, dict) or not isinstance(files, dict) or not isinstance(article_path, str):
+        refuse("article delivery descriptor is invalid")
+    if public.get("article_sha256") != files.get(article_path):
+        refuse("article digest mismatch")
+    if not isinstance(article, dict):
+        refuse("retained article descriptor is invalid")
+    if not isinstance(dossier, dict):
+        refuse("retained dossier descriptor is invalid")
     loaded_article = _read_json(newsroom, article.get("ref"))
     if loaded_article is None or sha256_bytes(loaded_article[1]) != article.get("sha256"):
-        return None
+        refuse("retained article digest mismatch")
     loaded_dossier = _read_json(newsroom, dossier.get("ref"))
     if loaded_dossier is None or sha256_bytes(loaded_dossier[1]) != dossier.get("sha256"):
-        return None
+        refuse("retained dossier digest mismatch")
     article_document = loaded_article[0]
     dossier_document = loaded_dossier[0]
     article_ref = PurePosixPath(article["ref"])
     if (len(article_ref.parts) < 3 or article_ref.parts[0] != "stories"
             or article_ref.parts[2] != "articles"):
-        return None
+        refuse("retained article reference is not a story article")
     story = dossier_document.get("story")
     beat = story.get("beat") if isinstance(story, dict) else None
     receipt_bytes = (newsroom / receipt_ref).read_bytes()
@@ -99,8 +109,16 @@ def _verified_entry(
 
 def build_coverage_index(newsroom: Path, record: dict) -> dict:
     """Build ordered reader memory from the record's verified receipt chain."""
+    # Keep this import off the module path used by the newsroom's outcome
+    # checker.  That runtime needs ``delivered_story_ids`` but never publishes.
+    from .publish import PublicationError, _receipt_delivery
+
     newsroom = Path(newsroom)
-    head = _receipt_delivery(newsroom, record)
+    try:
+        head = _receipt_delivery(newsroom, record)
+    except PublicationError as exc:
+        reference = record.get("delivery_ref") or (record.get("publication") or {}).get("receipt_ref")
+        raise CoverageError(f"coverage receipt {reference!r} is invalid: {exc}") from exc
     if head is None:
         return {"schema_version": 1, "entries": []}
     entries: list[dict] = []
@@ -113,15 +131,17 @@ def build_coverage_index(newsroom: Path, record: dict) -> dict:
         seen.add(receipt_ref)
         found = _intent_for(newsroom, receipt_ref)
         if found is None:
-            break
+            raise CoverageError(f"coverage receipt {receipt_ref} has no readable co-located intent")
         intent, intent_ref, intent_bytes = found
         entry = _verified_entry(newsroom, delivery, intent, intent_ref, intent_bytes)
-        if entry is not None:
-            entries.append(entry)
+        entries.append(entry)
         predecessor = intent.get("predecessor_receipt_ref")
         if predecessor is None:
             break
-        delivery = _receipt_delivery(newsroom, {"delivery_ref": predecessor})
+        try:
+            delivery = _receipt_delivery(newsroom, {"delivery_ref": predecessor})
+        except PublicationError as exc:
+            raise CoverageError(f"coverage receipt {predecessor!r} is invalid: {exc}") from exc
     entries.reverse()
     for sequence, entry in enumerate(entries, 1):
         entry["sequence"] = sequence

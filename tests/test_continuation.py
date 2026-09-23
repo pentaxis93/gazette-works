@@ -27,6 +27,11 @@ class ContinuationTests(unittest.TestCase):
         source_object.write_bytes(b"independent git object bytes")
         (self.source / "stories" / "old" / "articles").mkdir(parents=True)
         (self.source / "stories" / "old" / "articles" / "1.json").write_text('{"title": "old"}')
+        dossier_ref = "stories/old/revisions/1.json"
+        (self.source / dossier_ref).parent.mkdir(parents=True, exist_ok=True)
+        (self.source / dossier_ref).write_text(json.dumps({
+            "cycle_id": "old-cycle", "story": {"beat": "weforge"},
+        }))
         publication = self.source / "publications" / "old"
         (publication / "release" / "stories" / "old").mkdir(parents=True)
         article_html = b"<h1>Old</h1>"
@@ -39,6 +44,9 @@ class ContinuationTests(unittest.TestCase):
         article_digest = hashlib.sha256((self.source / article_ref).read_bytes()).hexdigest()
         (publication / "intent.json").write_text(json.dumps({
             "action_id": "old", "release_id": "old-release", "article": {"ref": article_ref, "sha256": article_digest},
+            "dossier": {"ref": dossier_ref, "sha256": hashlib.sha256(
+                (self.source / dossier_ref).read_bytes()).hexdigest()},
+            "article_path": "stories/old/index.html", "predecessor_receipt_ref": None,
             "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "files": manifest["files"],
         }))
         (publication / "receipt.json").write_text(json.dumps({

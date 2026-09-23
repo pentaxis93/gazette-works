@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gazette.coverage import build_coverage_index, delivered_story_ids, write_coverage_index
-from gazette.records import create_newsroom
+from gazette.coverage import CoverageError, build_coverage_index, delivered_story_ids, write_coverage_index
+from gazette.records import create_newsroom, read_record, replace_record
 
 
 def _json_bytes(value: object) -> bytes:
@@ -116,12 +116,8 @@ class CoverageIndexTests(unittest.TestCase):
     def test_builds_verified_chain_in_delivery_order_with_legacy_defaults(self):
         first = self.publication("first", establishes=None, verified_at=None)
         second = self.publication("second", predecessor=first, establishes=["The second fact."])
-        bad = self.publication(
-            "held", predecessor=second, establishes=["This must not reach readers."],
-            mismatch="manifest_sha256",
-        )
 
-        index = build_coverage_index(self.newsroom, {"delivery_ref": bad})
+        index = build_coverage_index(self.newsroom, {"delivery_ref": second})
 
         self.assertEqual([entry["sequence"] for entry in index["entries"]], [1, 2])
         self.assertEqual([entry["story_id"] for entry in index["entries"]], ["first", "second"])
@@ -134,7 +130,7 @@ class CoverageIndexTests(unittest.TestCase):
         self.assertEqual(second_entry["cycle_id"], "cycle-second")
         self.assertEqual(second_entry["title"], "Title second")
 
-    def test_each_intent_mismatch_excludes_the_delivery_but_keeps_its_predecessor(self):
+    def test_each_intent_mismatch_refuses_the_chain(self):
         for mismatch in (
             "release_id", "manifest_sha256", "article_sha256", "retained_article_sha256",
             "action_id", "dossier_sha256",
@@ -147,22 +143,44 @@ class CoverageIndexTests(unittest.TestCase):
                     "held", predecessor=first, establishes=["An unverified claim."], mismatch=mismatch,
                 )
 
-                index = build_coverage_index(self.newsroom, {"delivery_ref": bad})
+                with self.assertRaisesRegex(CoverageError, f"{bad}.*mismatch"):
+                    build_coverage_index(self.newsroom, {"delivery_ref": bad})
 
-                self.assertEqual([entry["story_id"] for entry in index["entries"]], ["first"])
-
-    def test_recorded_intent_digest_excludes_a_substituted_descriptor(self):
+    def test_missing_intent_refuses_the_chain(self):
         first = self.publication("first", establishes=["A verified fact."])
         second = self.publication("second", predecessor=first, establishes=["A second fact."])
-        first_intent = json.loads((self.newsroom / first).with_name("intent.json").read_bytes())
+        (self.newsroom / second).with_name("intent.json").unlink()
+
+        with self.assertRaisesRegex(CoverageError, f"{second}.*no readable"):
+            build_coverage_index(self.newsroom, {"delivery_ref": second})
+
+    def test_substituted_intent_cannot_redirect_the_predecessor_walk(self):
+        first = self.publication("first", establishes=["A verified fact."])
+        second = self.publication("second", predecessor=first, establishes=["A second fact."])
+        substituted = self.publication("substituted", establishes=["A substituted fact."])
         second_intent_path = (self.newsroom / second).with_name("intent.json")
         second_intent = json.loads(second_intent_path.read_bytes())
-        second_intent["dossier"] = first_intent["dossier"]
+        second_intent["predecessor_receipt_ref"] = substituted
         second_intent_path.write_bytes(_json_bytes(second_intent))
 
-        index = build_coverage_index(self.newsroom, {"delivery_ref": second})
+        with self.assertRaisesRegex(CoverageError, f"{second}.*intent descriptor mismatch"):
+            build_coverage_index(self.newsroom, {"delivery_ref": second})
 
-        self.assertEqual([entry["story_id"] for entry in index["entries"]], ["first"])
+    def test_cycle_surfaces_coverage_refusal_without_advancing_the_record(self):
+        from unittest.mock import patch
+        from gazette.cycle import CycleError, _capture_new_cycle_baseline
+
+        receipt = self.publication("bad", establishes=["An unverified claim."], mismatch="release_id")
+        record = read_record(self.newsroom)
+        record["delivery_ref"] = receipt
+        replace_record(self.newsroom, record, record["revision"])
+        record = read_record(self.newsroom)
+        before = (self.newsroom / "record.json").read_bytes()
+        with patch("gazette.observe.capture_baseline", return_value=("baselines/new.json", {"usable": True})), \
+                patch("gazette.cycle._change_context_ref", return_value=None):
+            with self.assertRaisesRegex(CycleError, f"{receipt}.*release id mismatch"):
+                _capture_new_cycle_baseline(object(), self.newsroom, record, "cycle-new")
+        self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
 
     def test_uses_receipt_html_digest_and_intent_retained_article_digest(self):
         receipt = self.publication("old", establishes=["Earlier explanation."])
