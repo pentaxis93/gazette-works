@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 
-RID = "rad:z6TESTrepository"
+RID = "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5"
 NODE_ID = "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2"
 
 
@@ -30,12 +30,17 @@ def make_bare_repo(root: Path) -> str:
 
 
 class SeedFixture:
-    def __init__(self, root: Path, *, pages: list[list[dict]], inventory: list[str] | None = None,
+    def __init__(self, root: Path, *, pages: list[list[dict]], inventory: object | None = None,
+                 policies: object | None = None,
                  node_id: str = NODE_ID, fail_path: str | None = None,
                  activity_pages: dict[str, list[list[dict]]] | None = None):
         self.root = root
         self.pages = pages
         self.inventory = inventory if inventory is not None else [RID]
+        self.policies = policies if policies is not None else [
+            {"rid": rid, "policy": {"policy": "allow", "scope": "all"}}
+            for rid in self.inventory
+        ]
         self.node_id = node_id
         self.fail_path = fail_path
         self.activity_pages = activity_pages or {}
@@ -64,7 +69,7 @@ class SeedFixture:
                 if parsed.path == f"/api/v1/nodes/{NODE_ID}/inventory":
                     return self.reply(owner.inventory)
                 if parsed.path == "/api/v1/node/policies/repos":
-                    return self.reply([{"rid": rid, "policy": {"policy": "allow", "scope": "all"}} for rid in owner.inventory])
+                    return self.reply(owner.policies)
                 if parsed.path == "/api/v1/repos":
                     query = parse_qs(parsed.query)
                     if query.get("show") != ["all"]:

@@ -11,25 +11,20 @@ alias = "Gazette"
 [newsroom]
 path = "/srv/gazette/newsroom"
 
-# Optional: without [agents], a cycle only captures observations.
-# [agent] is rejected, even alongside [agents]; migrate all six stage assignments.
-# Babbie installs Method config/agent-types.toml in the Orca controller at the path below.
-# Paths must be absolute and visible to the runtime; TOML does not expand ~.
-# Each command snapshots the catalog for new launches; recovery uses saved facts.
+# Required for `gazette cycle`: assign all five newsroom roles.
 [agents]
-catalog = "/var/lib/orca/.config/weforge/agent-types.toml"  # the shared semantic agent catalog
-effort = "high"  # low, medium, high or xhigh; used when a catalog type fixes no effort
+catalog = "/var/lib/orca/.config/weforge/agent-types.toml"
+effort = "high" # low, medium, high or xhigh when the tier fixes no effort
 
-[agents.stages]  # all six keys are required
-find = "advanced"
-commission = "general"
-investigate = "general"
-write = "advanced"
-challenge = "general"
-edit = "general"
+[agents.roles]
+reporter = "advanced"
+editor = "advanced"
+writer = "advanced"
+standards = "general"
+readers-editor = "advanced"
 
 [publication]
 public_base_url = "https://gazette.example.invalid"
-ssh_destination = "gazette-publisher@example.invalid"
+ssh_destination = "gazette-delivery@example.invalid"
 release_root = "/var/www/gazette"
-publish_operation = "/usr/local/libexec/gazette/publish"
+publish_operation = "/usr/local/libexec/weforge-seed/gazette-publish"

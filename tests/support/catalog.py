@@ -12,8 +12,8 @@ TIERS = {
     "advanced": ("codex", "fixture-astra", None),
     "long_running": ("claude", "claude-fixture[1m]", "high"),
 }
-STAGES = {"find": "advanced", "commission": "general", "investigate": "general", "write": "advanced",
-          "challenge": "general", "edit": "general"}
+ROLES = {"reporter": "advanced", "editor": "advanced", "writer": "advanced",
+         "standards": "general", "readers-editor": "advanced"}
 
 
 def catalog_text(tiers: dict = TIERS, *, version: int = 1) -> str:
@@ -32,7 +32,7 @@ def write_catalog(path: Path, tiers: dict = TIERS) -> Path:
     return path
 
 
-def agents_config(catalog: Path, *, effort: str = "high", stages: dict = STAGES):
+def agents_config(catalog: Path, *, effort: str = "high", roles: dict = ROLES):
     from gazette.config import AgentsConfig
 
-    return AgentsConfig(catalog=Path(catalog), effort=effort, stages=dict(stages))
+    return AgentsConfig(catalog=Path(catalog), effort=effort, roles=dict(roles))

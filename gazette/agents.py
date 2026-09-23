@@ -205,7 +205,7 @@ class _Interruption:
     def __init__(self):
         self.child: subprocess.Popen | None = None
         self.received: list[int] = []
-        self.previous: dict = {}
+        self.original: dict = {}
 
     def _handle(self, signum, _frame):
         self.received.append(signum)
@@ -218,11 +218,11 @@ class _Interruption:
     def __enter__(self):
         if threading.current_thread() is threading.main_thread():
             for sig in (signal.SIGTERM, signal.SIGINT):
-                self.previous[sig] = signal.signal(sig, self._handle)
+                self.original[sig] = signal.signal(sig, self._handle)
         return self
 
     def __exit__(self, *_exc):
-        for sig, handler in self.previous.items():
+        for sig, handler in self.original.items():
             signal.signal(sig, handler)
 
 

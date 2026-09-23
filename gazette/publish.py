@@ -1,4 +1,4 @@
-"""Deterministic local Gazette release preparation and conditional delivery."""
+"""Immutable release construction and conditional, read-back delivery."""
 
 from __future__ import annotations
 
@@ -15,278 +15,131 @@ import ssl
 import subprocess
 import tarfile
 import tempfile
-from typing import Any
+from contextlib import nullcontext
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 from urllib.request import urlopen
 
-from .editorial import (EDITORIAL_CONTRACT, EditorialValidationError, _preview_identity, associate_preview,
-                        preview_manifest, read_retained_png, resolve_article_citations)
-from .records import (RecordConflict, newsroom_lock, read_record, replace_record,
-                      sha256_bytes, write_immutable_artifact, write_immutable_json)
-from .render import RENDERER, RenderError, render_files
+from .records import (canonical_json_bytes, newsroom_lock, read_record,
+                      replace_record, sha256_bytes, write_immutable_artifact, write_immutable_json)
 
 
 class PublicationError(RuntimeError):
-    """The selected article cannot safely be prepared or reconciled."""
+    pass
 
 
 class ReadbackMismatch(PublicationError):
-    """The target is reachable but is serving bytes other than this release."""
+    pass
 
 
 _IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9-]{0,127}\Z")
 _STORY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
-def _json_compact(value: object) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-                       allow_nan=False) + "\n").encode("utf-8")
-
-
 def _sha256(value: bytes) -> str:
     return sha256_bytes(value)
 
 
-def _text(value: object, where: str) -> str:
+def _relative(value: object, where: str) -> PurePosixPath:
     if not isinstance(value, str) or not value:
-        raise PublicationError(f"{where} must be non-empty text")
-    return value
-
-
-def _relative(reference: object, where: str) -> PurePosixPath:
-    if not isinstance(reference, str) or not reference:
         raise PublicationError(f"{where} must be a non-empty relative path")
-    path = PurePosixPath(reference)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+    path = PurePosixPath(value)
+    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
         raise PublicationError(f"{where} must be a safe relative path")
     return path
 
 
-def _pair(newsroom: Path, reference: object, where: str) -> dict:
+def _pair(newsroom: Path, reference: str, where: str) -> dict:
     path = newsroom.joinpath(*_relative(reference, where).parts)
-    if not path.is_file() or path.is_symlink():
+    if path.is_symlink() or not path.is_file():
         raise PublicationError(f"{where} is not a regular retained artifact")
     return {"ref": reference, "sha256": _sha256(path.read_bytes())}
 
 
-def _article_selection(newsroom: Path, *, approved: bool = True) -> dict:
-    """Return the exact article, dossier and preview one editorial selection binds.
+def _publication_config(config):
+    publication = getattr(config, "publication", None)
+    if publication is None:
+        raise PublicationError("a strict [publication] configuration is required for delivery")
+    return publication
 
-    An approval is the editor's own finished selection: it names the article it
-    revised, the page it rendered and read, and the dossier revision that
-    records its dispositions.  Publication verifies those three bindings and
-    never reopens the challenged draft.
-    """
+
+def stage_candidate(newsroom: Path, key: str, story_id: str, article_path: Path,
+                    rendered: Path, source_refs: list[str], *, correction: bool = False,
+                    notice: str | None = None) -> str:
+    """Persist an editor-selected page outside working storage before delivery."""
+    if not _IDENTIFIER.fullmatch(key) or not _STORY_ID.fullmatch(story_id):
+        raise PublicationError("publication candidate key or story ID is invalid")
+    newsroom, rendered = Path(newsroom), Path(rendered)
+    base = f"publications/candidates/{key}"
+    article_bytes = Path(article_path).read_bytes()
+    rendered_article = rendered / "article.json"
+    if rendered_article.is_symlink() or not rendered_article.is_file() or rendered_article.read_bytes() != article_bytes:
+        raise PublicationError("rendered candidate does not contain the selected article")
+    article_ref = write_immutable_artifact(newsroom, f"{base}/article.json", article_bytes)
+    files = {}
+    for path in sorted(rendered.rglob("*")):
+        if path.is_dir() and not path.is_symlink():
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise PublicationError("rendered candidate contains a non-regular file")
+        relative = path.relative_to(rendered).as_posix()
+        if relative == "article.json":
+            continue
+        _relative(relative, "rendered candidate file")
+        reference = write_immutable_artifact(newsroom, f"{base}/page/{relative}", path.read_bytes())
+        files[relative] = _pair(newsroom, reference, "rendered candidate file")
+    public_article = f"stories/{story_id}/index.html"
+    if public_article not in files or len([name for name in files if name.startswith("site-")]) != 1:
+        raise PublicationError("rendered candidate lacks its story page or stylesheet")
+    for reference in source_refs:
+        _pair(newsroom, reference, "held source")
+    meta = {"key": key, "story_id": story_id, "article": _pair(newsroom, article_ref, "candidate article"),
+            "article_path": public_article, "files": files, "sources": list(source_refs),
+            "correction": bool(correction), "notice": notice}
+    return write_immutable_json(newsroom, f"{base}/candidate.json", meta)
+
+
+def _selection(newsroom: Path) -> dict:
     record = read_record(newsroom)
-    outcome = record.get("editorial_outcome")
-    if approved and (not isinstance(outcome, dict) or outcome.get("kind") != "approved"):
-        raise PublicationError("only an approved editorial outcome is publishable")
-    article_ref = record.get("article_ref")
-    if not isinstance(article_ref, str) or (approved and outcome.get("article_ref") != article_ref):
-        raise PublicationError("the selected article does not match the approved outcome")
-    article_path = _relative(article_ref, "selected article")
-    if (len(article_path.parts) != 4 or article_path.parts[0] != "stories"
-            or article_path.parts[2] != "articles" or not _STORY_ID.fullmatch(article_path.parts[1])):
-        raise PublicationError("selected article is not a canonical story article")
-    source = newsroom.joinpath(*article_path.parts)
-    if not source.is_file() or source.is_symlink():
-        raise PublicationError("selected article is not a regular retained artifact")
-    article_bytes = source.read_bytes()
-    article_digest = _sha256(article_bytes)
-    if article_path.name != f"{article_digest}.json":
-        raise PublicationError("selected article digest does not match its retained revision")
+    reference = record.get("selection_ref")
+    if not isinstance(reference, str):
+        raise PublicationError("there is no selected page to publish")
+    pair = _pair(newsroom, reference, "publication selection")
     try:
-        article = json.loads(article_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PublicationError("selected article is not valid JSON") from exc
-    if not isinstance(article, dict):
-        raise PublicationError("selected article is not an object")
-
-    dossier_ref = record.get("dossier_ref")
-    if not isinstance(dossier_ref, str):
-        raise PublicationError("approved article has no selected dossier")
-    dossier_path = _relative(dossier_ref, "selected dossier")
-    dossier_source = newsroom.joinpath(*dossier_path.parts)
-    if not dossier_source.is_file() or dossier_source.is_symlink():
-        raise PublicationError("selected dossier is not a regular retained artifact")
-    dossier_bytes = dossier_source.read_bytes()
-    try:
-        dossier = json.loads(dossier_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PublicationError("selected dossier is not valid JSON") from exc
-    if not isinstance(dossier, dict) or dossier.get("article_ref") != article_ref:
-        raise PublicationError("selected dossier does not approve the exact selected article")
-    dossier_digest = _sha256(dossier_bytes)
-    preview_ref = record.get("preview_ref")
-    if approved:
-        if (not isinstance(dossier.get("decision"), dict)
-                or dossier["decision"].get("kind") != "approve"):
-            raise PublicationError("selected dossier does not record the editor's approval")
-        if outcome.get("dossier") != {"ref": dossier_ref, "sha256": dossier_digest}:
-            raise PublicationError("approved editorial outcome does not bind its exact dossier")
-        if not isinstance(preview_ref, str):
-            raise PublicationError("approved article has no final preview")
-        if outcome.get("preview") != _pair(newsroom, preview_ref, "approved preview"):
-            raise PublicationError("approved editorial outcome does not bind its exact final preview")
-    story_id = record.get("active_story")
-    if story_id != article_path.parts[1] or not isinstance(story_id, str):
-        raise PublicationError("selected article does not match the active story")
-    return {
-        "record": record, "article_ref": article_ref, "article": article,
-        "article_sha256": article_digest, "dossier_ref": dossier_ref,
-        "dossier": dossier, "dossier_sha256": dossier_digest, "story_id": story_id,
-        "active_cycle": record.get("active_cycle"),
-    }
-
-
-def _escape(value: object, where: str) -> str:
-    return escape(_text(value, where), quote=True)
-
-
-def _render_home(stories: list[dict], stylesheet: str) -> bytes:
-    excerpts = []
-    for story in stories:
-        excerpts.append(
-            '<article><h2>%s</h2><p class="summary-label">Summary</p><p>%s</p>'
-            '<p><a class="read-full" href="/%s">Read full story<span class="visually-hidden">: %s</span></a></p></article>'
-            % (_escape(story["title"], "story title"), _escape(story["standfirst"], "story standfirst"),
-               escape(story["path"], quote=True), _escape(story["title"], "story title"))
-        )
-    return ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Gazette</title>"
-            "<link rel=\"stylesheet\" href=\"/%s\"></head><body><main><h1>Gazette</h1>"
-            "<p class=\"test-publication\">Public test newspaper · Experimental reporting for reader review</p>"
-            "%s</main></body></html>\n" % (escape(stylesheet, quote=True), "".join(excerpts))).encode("utf-8")
+        value = json.loads((newsroom / reference).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise PublicationError("publication selection is unreadable") from exc
+    if not isinstance(value, dict) or not _STORY_ID.fullmatch(value.get("story_id", "")):
+        raise PublicationError("publication selection has an invalid shape")
+    article = value.get("article")
+    if not isinstance(article, dict) or article != _pair(newsroom, article.get("ref"), "selected article"):
+        raise PublicationError("publication selection article changed")
+    files = value.get("files")
+    if not isinstance(files, dict) or not files:
+        raise PublicationError("publication selection has no page files")
+    selected_files = {}
+    for name, file_pair in files.items():
+        _relative(name, "selected page path")
+        if not isinstance(file_pair, dict) or file_pair != _pair(newsroom, file_pair.get("ref"), "selected page file"):
+            raise PublicationError("publication selection page file changed")
+        selected_files[name] = (newsroom / file_pair["ref"]).read_bytes()
+    for source in value.get("sources", []):
+        _pair(newsroom, source, "selected held source")
+    return {"record": record, "selection_ref": reference, "selection": value,
+            "selection_sha256": pair["sha256"], "files": selected_files}
 
 
 def _release_tree(path: Path) -> dict[str, bytes]:
-    result: dict[str, bytes] = {}
+    result = {}
     if not path.is_dir() or path.is_symlink():
         return result
-    for entry in path.rglob("*"):
-        if entry.is_symlink() or not entry.is_file():
-            if entry.is_dir() and not entry.is_symlink():
-                continue
-            return {}
-        result[entry.relative_to(path).as_posix()] = entry.read_bytes()
-    return result
-
-
-class _Excerpt(HTMLParser):
-    """Read only the two public strings needed to rebuild an archive listing."""
-
-    def __init__(self):
-        super().__init__()
-        self.title: list[str] = []
-        self.standfirst: list[str] = []
-        self._inside: str | None = None
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        classes = (dict(attrs).get("class") or "").split()
-        if tag == "h1":
-            self._inside = "title"
-        elif tag == "p" and "standfirst" in classes:
-            self._inside = "standfirst"
-
-    def handle_endtag(self, tag: str) -> None:
-        if (tag == "h1" and self._inside == "title") or (tag == "p" and self._inside == "standfirst"):
-            self._inside = None
-
-    def handle_data(self, data: str) -> None:
-        if self._inside == "title":
-            self.title.append(data)
-        elif self._inside == "standfirst":
-            self.standfirst.append(data)
-
-
-def _release_manifest(release: Path, expected_release: str) -> tuple[dict, dict[str, bytes]]:
-    files = _release_tree(release)
-    try:
-        manifest = json.loads(files["release.json"].decode("utf-8"))
-    except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PublicationError("verified delivery has no readable local release manifest") from exc
-    if not isinstance(manifest, dict) or manifest.get("release_id") != expected_release:
-        raise PublicationError("verified delivery does not match its local release")
-    declared = manifest.get("files")
-    if not isinstance(declared, dict) or not declared:
-        raise PublicationError("verified delivery has an invalid local release manifest")
-    for name, digest in declared.items():
-        _relative(name, "verified release content path")
-        if not isinstance(digest, str) or files.get(name) is None or _sha256(files[name]) != digest:
-            raise PublicationError("verified delivery local release bytes do not match its manifest")
-    if set(files) != set(declared) | {"release.json"}:
-        raise PublicationError("verified delivery local release has an unexpected file")
-    return manifest, files
-
-
-def _receipt_delivery(newsroom: Path, record: dict) -> dict | None:
-    """Return the last delivery that the record itself says was read back.
-
-    Older records stored the receipt only under ``publication.receipt_ref``;
-    newer transitions retain it in ``delivery_ref`` while clearing publication.
-    Both forms are intentionally accepted, but an unverified target current is
-    never substituted for a receipt.
-    """
-    publication = record.get("publication")
-    reference = record.get("delivery_ref")
-    if not isinstance(reference, str) and isinstance(publication, dict) and publication.get("status") == "delivered":
-        reference = publication.get("receipt_ref")
-    if reference is None:
-        return None
-    receipt_path = _relative(reference, "latest delivery receipt")
-    source = newsroom.joinpath(*receipt_path.parts)
-    if not source.is_file() or source.is_symlink():
-        raise PublicationError("latest delivery receipt is not a regular retained artifact")
-    try:
-        receipt = json.loads(source.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PublicationError("latest delivery receipt cannot be read") from exc
-    if not isinstance(receipt, dict):
-        raise PublicationError("latest delivery receipt is not an object")
-    release_id = receipt.get("release_id")
-    target = receipt.get("target")
-    if not isinstance(release_id, str) and isinstance(target, dict):
-        release_id = target.get("current")
-    if not isinstance(release_id, str) or not _IDENTIFIER.fullmatch(release_id):
-        raise PublicationError("latest delivery receipt has no valid release")
-    if isinstance(target, dict) and target.get("current") not in {None, release_id}:
-        raise PublicationError("latest delivery receipt disagrees about its release")
-    if (len(receipt_path.parts) != 3 or receipt_path.parts[0] != "publications"
-            or receipt_path.name != "receipt.json"
-            or not _IDENTIFIER.fullmatch(receipt_path.parts[1])):
-        raise PublicationError("latest delivery receipt path is invalid")
-    action_id = receipt_path.parts[1]
-    if receipt.get("action_id", action_id) != action_id:
-        raise PublicationError("latest delivery receipt action disagrees with its path")
-    release = source.parent / "release"
-    manifest, files = _release_manifest(release, release_id)
-    digest = _sha256(files["release.json"])
-    public = receipt.get("public", {})
-    if (receipt.get("manifest_sha256") != digest
-            or public.get("manifest_sha256") != digest
-            or public.get("article_sha256") != manifest["files"].get(manifest.get("article"))):
-        raise PublicationError("latest delivery receipt does not verify its retained manifest and article")
-    return {"receipt_ref": reference, "receipt": receipt, "release_id": release_id,
-            "release_path": release, "manifest": manifest, "files": files}
-
-
-def _previous_excerpts(files: dict[str, bytes]) -> list[dict]:
-    stories = []
-    for path, content in sorted(files.items()):
-        match = re.fullmatch(r"stories/([^/]+)/index\.html", path)
-        if not match:
+    for item in path.rglob("*"):
+        if item.is_dir() and not item.is_symlink():
             continue
-        parser = _Excerpt()
-        try:
-            parser.feed(content.decode("utf-8"))
-        except UnicodeDecodeError as exc:
-            raise PublicationError("preserved article is not UTF-8") from exc
-        title, standfirst = "".join(parser.title).strip(), "".join(parser.standfirst).strip()
-        if not title or not standfirst:
-            raise PublicationError("preserved article has no readable homepage excerpt")
-        stories.append({"path": path, "title": title, "standfirst": standfirst})
-    return stories
+        if item.is_symlink() or not item.is_file():
+            return {}
+        result[item.relative_to(path).as_posix()] = item.read_bytes()
+    return result
 
 
 def _write_release(newsroom: Path, action_id: str, files: dict[str, bytes]) -> Path:
@@ -299,12 +152,11 @@ def _write_release(newsroom: Path, action_id: str, files: dict[str, bytes]) -> P
         return release
     stage = Path(tempfile.mkdtemp(prefix=".release-", dir=action))
     try:
-        for name, content in files.items():
-            relative = _relative(name, "release content path")
-            target = stage.joinpath(*relative.parts)
+        for name, payload in files.items():
+            target = stage.joinpath(*_relative(name, "release file").parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("xb") as handle:
-                handle.write(content)
+                handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
         os.replace(stage, release)
@@ -314,333 +166,152 @@ def _write_release(newsroom: Path, action_id: str, files: dict[str, bytes]) -> P
     return release
 
 
-def _publication_config(config):
-    publication = getattr(config, "publication", None)
-    if publication is None:
-        raise PublicationError("a strict [publication] configuration is required for delivery")
-    return publication
+class _Excerpt(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.title = []
+        self.standfirst = []
+        self.inside = None
+    def handle_starttag(self, tag, attrs):
+        classes = (dict(attrs).get("class") or "").split()
+        if tag == "h1":
+            self.inside = "title"
+        elif tag == "p" and "standfirst" in classes:
+            self.inside = "standfirst"
+    def handle_endtag(self, tag):
+        if tag in {"h1", "p"}:
+            self.inside = None
+    def handle_data(self, data):
+        if self.inside:
+            getattr(self, self.inside).append(data)
 
 
-def _figure_files(newsroom: Path, selection: dict) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
-    if selection["article"].get("schema_version") != 2:
-        return files
-    for element in selection["article"].get("body", []):
-        if element.get("type") != "figure":
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "a" and values.get("class") == "source" and values.get("href"):
+            self.urls.append(values["href"])
+
+
+def _home(files: dict[str, bytes], stylesheet: str) -> bytes:
+    stories = []
+    for path, payload in sorted(files.items()):
+        if not re.fullmatch(r"stories/[^/]+/index\.html", path):
             continue
-        asset = element.get("asset", {})
+        parser = _Excerpt()
         try:
-            value = read_retained_png(newsroom, selection["story_id"], asset, "selected figure asset")
-        except EditorialValidationError as exc:
-            raise PublicationError("selected figure asset is unavailable") from exc
-        files[asset["ref"]] = value
-    return files
+            parser.feed(payload.decode())
+        except UnicodeDecodeError as exc:
+            raise PublicationError("preserved story is not UTF-8") from exc
+        title = "".join(parser.title).strip()
+        standfirst = "".join(parser.standfirst).strip()
+        if not title or not standfirst:
+            raise PublicationError("story has no homepage excerpt")
+        stories.append((path, title, standfirst))
+    entries = "".join(f'<article><h2>{escape(title)}</h2><p>{escape(standfirst)}</p>'
+                      f'<p><a href="/{escape(path, quote=True)}">Read full story</a></p></article>'
+                      for path, title, standfirst in stories)
+    return (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
+            f'content="width=device-width, initial-scale=1"><title>Gazette</title><link rel="stylesheet" '
+            f'href="/{escape(stylesheet, quote=True)}"></head><body><main><h1>Gazette</h1>{entries}'
+            f'</main></body></html>\n').encode()
 
 
-def _draft_files(newsroom: Path, selection: dict, public_base_url: str) -> tuple[dict[str, bytes], str, str, list[str]]:
-    try:
-        citations = resolve_article_citations(newsroom, selection["article_ref"])
-    except EditorialValidationError as exc:
-        raise PublicationError(f"selected article citations cannot be resolved: {exc}") from exc
-    try:
-        return render_files(selection["article"], selection["story_id"], citations,
-                            _figure_files(newsroom, selection), public_base_url)
-    except RenderError as exc:
-        raise PublicationError(str(exc)) from exc
-
-
-def _write_preview(newsroom: Path, preview_id: str, files: dict[str, bytes], manifest: dict) -> str:
-    try:
-        for name, content in files.items():
-            _relative(name, "preview file")
-            write_immutable_artifact(newsroom, f"previews/{preview_id}/{name}", content)
-        return write_immutable_json(newsroom, f"previews/{preview_id}.json", manifest)
-    except RecordConflict as exc:
-        raise PublicationError(f"immutable preview file collision: {exc}") from None
-
-
-def prepare_preview(config) -> dict:
-    """Render the current challenging draft locally and associate its immutable manifest."""
-    publication = _publication_config(config)
-    newsroom = Path(config.newsroom)
-    try:
-        if read_record(newsroom).get("editorial_contract") != EDITORIAL_CONTRACT:
-            raise PublicationError(f"a preview can be prepared only for a contract-{EDITORIAL_CONTRACT} "
-                                   "commission; finish an earlier commission with the Gazette release "
-                                   "that started it")
-        selection = _article_selection(newsroom, approved=False)
-    except RecordConflict as exc:
-        raise PublicationError(f"draft selection cannot be read: {exc}") from exc
-    if selection["record"].get("stage") != "challenging":
-        raise PublicationError("a preview requires a current challenging draft")
-    files, _stylesheet, article_path, source_urls = _draft_files(newsroom, selection, publication.public_base_url)
-    hashes = {name: _sha256(data) for name, data in sorted(files.items())}
-    article_pair = {"ref": selection["article_ref"], "sha256": selection["article_sha256"]}
-    preview_id = _preview_identity(article_pair, publication.public_base_url, hashes)
-    manifest = {"schema_version": 1, "article": article_pair,
-                "renderer": RENDERER, "base_url": publication.public_base_url, "files": hashes}
-    reference = _write_preview(newsroom, preview_id, files, manifest)
-    try:
-        updated = associate_preview(newsroom, selection["record"], reference)
-        checked = preview_manifest(newsroom, reference)
-    except (EditorialValidationError, RecordConflict) as exc:
-        raise PublicationError(f"draft preview cannot be associated: {exc}") from exc
-    return {"preview_ref": reference, "preview_sha256": checked["sha256"], "files": hashes,
-            "article_path": article_path, "source_urls": source_urls, "record_revision": updated["revision"]}
-
-
-def _approved_preview(newsroom: Path, selection: dict, public_base_url: str) -> tuple[dict, dict[str, bytes], str, str, list[str]]:
-    """Return the exact page bytes the editor approved, verified against retained inputs.
-
-    This opens only the approval's own preview: its manifest must name the
-    approved article, be rendered for the configured public base URL, and cover
-    exactly the article HTML, one stylesheet and the article's figures, whose
-    bytes must still equal the story's retained PNGs and whose source links must
-    still equal the article's validated citations.  The challenged draft, the
-    challenge and its reader assessment are never reopened here.
-    """
-    reference = selection["record"].get("preview_ref")
+def _receipt_delivery(newsroom: Path, record: dict) -> dict | None:
+    reference = record.get("delivery_ref")
     if not isinstance(reference, str):
-        raise PublicationError("approved article has no final preview")
-    try:
-        manifest = preview_manifest(newsroom, reference)
-    except EditorialValidationError as exc:
-        raise PublicationError(f"approved preview is invalid: {exc}") from exc
-    if manifest["article"] != {"ref": selection["article_ref"], "sha256": selection["article_sha256"]}:
-        raise PublicationError("approved preview does not name the approved article")
-    if manifest["base_url"] != public_base_url:
-        raise PublicationError("approved preview was rendered with a different public base URL")
-    root = newsroom / "previews" / Path(reference).stem
-    files: dict[str, bytes] = {}
-    for name, digest in manifest["files"].items():
-        path = root / _relative(name, "approved preview file")
-        if path.is_symlink() or not path.is_file() or _sha256(path.read_bytes()) != digest:
-            raise PublicationError("approved preview file changed or is missing")
-        files[name] = path.read_bytes()
-    article_path = next((name for name in files if name == f"stories/{selection['story_id']}/index.html"), None)
-    stylesheets = [name for name in files if re.fullmatch(r"site-[0-9a-f]{64}\.css", name)]
-    figures = {element["asset"]["ref"] for element in selection["article"].get("body", [])
-               if isinstance(element, dict) and element.get("type") == "figure"}
-    if article_path is None or len(stylesheets) != 1:
-        raise PublicationError("approved preview lacks article HTML or exactly one stylesheet")
-    if set(files) != {article_path, *stylesheets} | figures:
-        raise PublicationError("approved preview does not cover exactly the approved presentation files")
-    for element in selection["article"].get("body", []):
-        if not isinstance(element, dict) or element.get("type") != "figure":
-            continue
-        try:
-            retained = read_retained_png(newsroom, selection["story_id"], element.get("asset"),
-                                         "approved figure asset")
-        except EditorialValidationError as exc:
-            raise PublicationError("approved preview has an invalid retained figure") from exc
-        if files.get(element["asset"]["ref"]) != retained:
-            raise PublicationError("approved preview figure differs from retained PNG bytes")
-    links = _Links(); links.feed(files[article_path].decode("utf-8"))
-    citations = resolve_article_citations(newsroom, selection["article_ref"])
-    if any(url not in {item["public_url"] for item in citations} for url in links.urls):
-        raise PublicationError("approved preview sources differ from retained citations")
-    return manifest, files, stylesheets[0], article_path, links.urls
-
-
-_ACCOUNT = ("story", "commission", "source_findings", "contradictions", "gaps", "experiments")
-
-
-def _publication_package(newsroom: Path, action_id: str, selection: dict, citations: list[dict]) -> dict:
-    """Write the publication's own self-contained record beside its release.
-
-    A published page is Gazette's durable claim, so it carries what supports it:
-    the exact article bytes, the account its dossier established, and copies of
-    every artifact that account admitted as evidence, including the article's
-    citation descriptors and their captures.  Each copy must still match the
-    digest the approved dossier recorded, so support changed after approval is
-    refused rather than packaged.  After the commission's working material is
-    removed, this package still reads on its own.
-    """
-    dossier = selection["dossier"]
-    directory = f"publications/{action_id}"
-    article_ref = f"{directory}/article.json"
-    article_bytes = (newsroom / _relative(selection["article_ref"], "selected article")).read_bytes()
-    admitted = {entry["ref"]: entry.get("sha256") for entry in dossier.get("retained_evidence", [])
-                if isinstance(entry, dict) and isinstance(entry.get("ref"), str)}
-    for item in citations:
-        for reference in (item["citation_ref"], item["provenance"].get("evidence_ref")):
-            if reference not in admitted:
-                raise PublicationError(f"cited support {reference} is not admitted by the approved dossier")
-    support: dict[str, dict] = {}
-    try:
-        write_immutable_artifact(newsroom, article_ref, article_bytes)
-        for reference, digest in sorted(admitted.items()):
-            source = newsroom.joinpath(*_relative(reference, "supporting evidence").parts)
-            if source.is_symlink() or not source.is_file():
-                raise PublicationError(f"supporting evidence {reference} is not a regular retained artifact")
-            payload = source.read_bytes()
-            if _sha256(payload) != digest:
-                raise PublicationError(f"supporting evidence {reference} changed after it was admitted")
-            write_immutable_artifact(newsroom, f"{directory}/support/{reference}", payload)
-            support[reference] = {"path": f"support/{reference}", "sha256": digest}
-        document = {
-            "schema_version": 1, "story_id": selection["story_id"],
-            "cycle_id": selection["active_cycle"],
-            "beat": (dossier.get("story") or {}).get("beat"),
-            "article": {"path": "article.json", "sha256": selection["article_sha256"]},
-            **{name: dossier.get(name) for name in _ACCOUNT},
-            "support": support,
-        }
-        publication_ref = write_immutable_json(newsroom, f"{directory}/publication.json", document)
-    except RecordConflict as exc:
-        raise PublicationError(f"publication package cannot be retained: {exc}") from None
-    return {"article": {"ref": article_ref, "sha256": _sha256(article_bytes)},
-            "publication": _pair(newsroom, publication_ref, "publication record")}
+        return None
+    receipt_pair = _pair(newsroom, reference, "latest delivery receipt")
+    receipt = json.loads((newsroom / reference).read_text(encoding="utf-8"))
+    release_id, action_id = receipt.get("release_id"), receipt.get("action_id")
+    if not _IDENTIFIER.fullmatch(release_id or "") or not _IDENTIFIER.fullmatch(action_id or ""):
+        raise PublicationError("latest delivery receipt is invalid")
+    release = newsroom / "publications" / action_id / "release"
+    files = _release_tree(release)
+    if not files or "release.json" not in files:
+        raise PublicationError("latest local release is missing")
+    manifest = json.loads(files["release.json"])
+    if manifest.get("release_id") != release_id or receipt.get("manifest_sha256") != _sha256(files["release.json"]):
+        raise PublicationError("latest delivery receipt disagrees with its release")
+    declared = manifest.get("files")
+    if (not isinstance(declared, dict) or set(files) != set(declared) | {"release.json"}
+            or any(not isinstance(digest, str) or _sha256(files.get(name, b"")) != digest
+                   for name, digest in declared.items())):
+        raise PublicationError("latest local release bytes differ from its manifest")
+    return {"receipt_ref": reference, "receipt_pair": receipt_pair, "receipt": receipt,
+            "release_id": release_id, "release_path": release, "files": files, "manifest": manifest}
 
 
 def prepare_publication(config) -> dict:
-    """Save a complete deterministic local preview of the exact approved article.
-
-    This does not inspect or mutate a target, and deliberately does not create a
-    delivery intent.  It is useful evidence for review before any delivery call.
-    """
-    publication = _publication_config(config)
     newsroom = Path(config.newsroom)
-    try:
-        selection = _article_selection(newsroom)
-        citations = resolve_article_citations(newsroom, selection["article_ref"])
-    except (EditorialValidationError, RecordConflict) as exc:
-        raise PublicationError(f"selected article citations cannot be resolved: {exc}") from exc
-    saved = selection["record"].get("publication") or {}
-    predecessor = _receipt_delivery(newsroom, selection["record"])
-    if saved.get("status") == "delivered":
-        if predecessor is None or saved.get("receipt_ref") != predecessor["receipt_ref"]:
-            raise PublicationError("delivered publication is missing its verified receipt")
-        try:
-            intent = json.loads((newsroom / _relative(saved.get("intent_ref"), "delivered intent")).read_text())
-        except (OSError, ValueError) as exc:
-            raise PublicationError("delivered publication intent cannot be read") from exc
-        package = _publication_package(newsroom, intent["action_id"], selection, citations)
-        if not _intent_selects(intent, package):
-            raise PublicationError("a fresh cycle must clear its prior delivered publication")
-        manifest = predecessor["manifest"]
-        manifest_bytes = predecessor["files"]["release.json"]
-        if (intent.get("release_id") != predecessor["release_id"]
-                or intent.get("manifest_sha256") != _sha256(manifest_bytes)
-                or intent.get("files") != manifest["files"]):
-            raise PublicationError("delivered intent differs from its verified release")
-        parser = _Links()
-        parser.feed(predecessor["files"][manifest["article"]].decode("utf-8"))
-        if any(url not in {item["public_url"] for item in citations} for url in parser.urls):
-            raise PublicationError("delivered sources differ from retained article citations")
-        return {**selection, "action_id": intent["action_id"], "release_id": predecessor["release_id"],
-                "article_path": manifest["article"], "source_urls": parser.urls, "package": package,
-                "files": manifest["files"], "manifest": manifest, "manifest_bytes": manifest_bytes,
-                "manifest_sha256": _sha256(manifest_bytes), "release_path": predecessor["release_path"],
-                "predecessor": predecessor}
-    # An approval releases the exact page the editor rendered, read and bound.
-    _preview, new_files, stylesheet, article_path, source_urls = _approved_preview(
-        newsroom, selection, publication.public_base_url)
-    carried: dict[str, bytes] = {}
-    previous_stories: list[dict] = []
-    if predecessor is not None:
-        previous_stories = _previous_excerpts(predecessor["files"])
-        carried = {name: value for name, value in predecessor["files"].items()
-                   if name not in {"index.html", "release.json"}}
-    for name, content in new_files.items():
-        if name in carried and carried[name] != content:
-            raise PublicationError("new release collides with preserved delivered content")
-        carried[name] = content
-    stories = [story for story in previous_stories if story["path"] != article_path]
-    stories.append({"path": article_path, "title": selection["article"].get("title"),
-                    "standfirst": selection["article"].get("standfirst")})
-    content = {
-        **carried,
-        "index.html": _render_home(stories, stylesheet),
-    }
-    hashes = {name: _sha256(bytes_) for name, bytes_ in sorted(content.items())}
-    release_id = "release-" + _sha256(_json_compact({
-        "article_ref": selection["article_ref"], "article_sha256": selection["article_sha256"],
-        "files": hashes,
-    }))
-    if not _IDENTIFIER.fullmatch(release_id):
-        raise PublicationError("derived release ID is invalid")
+    publication = _publication_config(config)
+    selected = _selection(newsroom)
+    predecessor = _receipt_delivery(newsroom, selected["record"])
+    carried = {} if predecessor is None else {name: payload for name, payload in predecessor["files"].items()
+                                               if name not in {"index.html", "release.json"}}
+    article_path = selected["selection"]["article_path"]
+    for name, payload in selected["files"].items():
+        if name in carried and name != article_path and carried[name] != payload:
+            raise PublicationError("new page collides with preserved delivered content")
+        carried[name] = payload
+    stylesheets = [name for name in selected["files"] if re.fullmatch(r"site-[0-9a-f]{64}\.css", name)]
+    if len(stylesheets) != 1:
+        raise PublicationError("selected page lacks exactly one stylesheet")
+    content = carried | {"index.html": _home(carried, stylesheets[0])}
+    hashes = {name: _sha256(payload) for name, payload in sorted(content.items())}
+    release_id = "release-" + _sha256(canonical_json_bytes({"selection": selected["selection_sha256"], "files": hashes}))
     manifest = {"release_id": release_id, "article": article_path, "files": hashes}
-    if predecessor is not None:
+    if predecessor:
         manifest["previous_release"] = predecessor["release_id"]
-    manifest_bytes = _json_compact(manifest)
-    action_id = "action-" + _sha256(_json_compact({
-        "article": {"ref": selection["article_ref"], "sha256": selection["article_sha256"]},
-        "dossier": {"ref": selection["dossier_ref"], "sha256": selection["dossier_sha256"]},
-        "target": {"public_base_url": publication.public_base_url,
-                   "ssh_destination": publication.ssh_destination,
-                   "release_root": str(publication.release_root)},
-        "predecessor": predecessor["release_id"] if predecessor is not None else None,
-    }))
-    if not _IDENTIFIER.fullmatch(action_id):
-        raise PublicationError("derived action ID is invalid")
-    # The package is written before the release and before any intent, so a
-    # retained intent never names a payload that is not already durable.
-    package = _publication_package(newsroom, action_id, selection, citations)
+    manifest_bytes = canonical_json_bytes(manifest)
+    action_id = "action-" + _sha256(canonical_json_bytes({
+        "selection": selected["selection_sha256"], "target": {
+            "public_base_url": publication.public_base_url, "ssh_destination": publication.ssh_destination,
+            "release_root": str(publication.release_root)},
+        "predecessor": predecessor["release_id"] if predecessor else None}))
     release = _write_release(newsroom, action_id, content | {"release.json": manifest_bytes})
-    return {
-        "action_id": action_id, "release_id": release_id, "article_ref": selection["article_ref"],
-        "article_sha256": selection["article_sha256"], "dossier_ref": selection["dossier_ref"],
-        "dossier_sha256": selection["dossier_sha256"], "story_id": selection["story_id"],
-        "active_cycle": selection["active_cycle"], "package": package,
-        "article_path": article_path,
-        "source_urls": source_urls, "files": hashes, "manifest": manifest,
-        "manifest_sha256": _sha256(manifest_bytes), "manifest_bytes": manifest_bytes,
-        "release_path": release, "predecessor": predecessor,
-    }
-
-
-def _revalidate_selection(newsroom: Path, prepared: dict) -> None:
-    """Reject a preview whose exact editorial selection is no longer current."""
-    try:
-        current = _article_selection(newsroom)
-    except PublicationError as exc:
-        raise PublicationError(f"editorial selection changed before delivery: {exc}") from exc
-    for key in ("article_ref", "article_sha256", "dossier_ref", "dossier_sha256", "story_id", "active_cycle"):
-        if current.get(key) != prepared.get(key):
-            raise PublicationError("editorial selection changed before delivery")
+    parser = _Links()
+    parser.feed(content[article_path].decode())
+    return selected | {"action_id": action_id, "release_id": release_id, "article_path": article_path,
+                       "source_urls": parser.urls, "files_hashes": hashes, "manifest": manifest,
+                       "manifest_bytes": manifest_bytes, "manifest_sha256": _sha256(manifest_bytes),
+                       "release_path": release, "predecessor": predecessor}
 
 
 def _archive(prepared: dict) -> bytes:
-    entries = _release_tree(prepared["release_path"])
-    if entries.get("release.json") != prepared["manifest_bytes"]:
-        raise PublicationError("local release is not the prepared manifest and content")
+    files = _release_tree(prepared["release_path"])
+    if files.get("release.json") != prepared["manifest_bytes"]:
+        raise PublicationError("local release differs from its prepared manifest")
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode="w") as archive:
-        for name, content in sorted(entries.items()):
-            _relative(name, "release content path")
+        for name, payload in sorted(files.items()):
             entry = tarfile.TarInfo(name)
-            entry.size = len(content)
+            entry.size = len(payload)
             entry.mode = 0o644
             entry.mtime = 0
             entry.uid = entry.gid = 0
             entry.uname = entry.gname = ""
-            archive.addfile(entry, io.BytesIO(content))
+            archive.addfile(entry, io.BytesIO(payload))
     return stream.getvalue()
 
 
 def _remote(config, arguments: list[str], payload: bytes | None = None) -> tuple[int, dict]:
     publication = _publication_config(config)
-    command = ["ssh", publication.ssh_destination, str(publication.publish_operation), *arguments]
     try:
-        # Even inspection travels through the target-side command.  Close stdin
-        # explicitly so an interactive invoking terminal cannot hold that read
-        # open in an SSH wrapper.
-        completed = subprocess.run(command, input=b"" if payload is None else payload,
-                                   capture_output=True, timeout=30)
+        completed = subprocess.run(["ssh", publication.ssh_destination, str(publication.publish_operation), *arguments],
+                                   input=b"" if payload is None else payload, capture_output=True, timeout=30)
     except (OSError, subprocess.SubprocessError) as exc:
         raise PublicationError(f"target operation could not be reached: {exc}") from exc
     try:
-        document = json.loads(completed.stdout.decode("utf-8"))
+        report = json.loads(completed.stdout.decode())
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        detail = completed.stderr.decode("utf-8", errors="replace").strip()
-        raise PublicationError(
-            "target operation did not return its required JSON report"
-            + (f": {detail}" if detail else "")
-        ) from exc
-    if not isinstance(document, dict):
+        raise PublicationError("target operation did not return its required JSON report") from exc
+    if not isinstance(report, dict):
         raise PublicationError("target operation returned a non-object report")
-    return completed.returncode, document
+    return completed.returncode, report
 
 
 def _inspect(config) -> dict:
@@ -652,237 +323,219 @@ def _inspect(config) -> dict:
     if not isinstance(report.get("initialized"), bool) or not isinstance(report.get("releases"), list):
         raise PublicationError("target inspection has an invalid shape")
     current = report.get("current")
-    if current is not None and (not isinstance(current, str) or not _IDENTIFIER.fullmatch(current)):
+    if current is not None and not _IDENTIFIER.fullmatch(current):
         raise PublicationError("target inspection has an invalid current release")
-    return report
+    releases = report["releases"]
+    if any(not isinstance(release, str) or not _IDENTIFIER.fullmatch(release)
+           for release in releases):
+        raise PublicationError("target inspection has an invalid release inventory")
+    if len(set(releases)) != len(releases):
+        raise PublicationError("target inspection has a duplicate release inventory")
+    if current is not None and current not in releases:
+        raise PublicationError("target inspection current is absent from its release inventory")
+    return {"initialized": report["initialized"], "current": current,
+            "releases": sorted(releases)}
 
 
 def _intent(prepared: dict, config, target: dict) -> dict:
     if not target.get("initialized"):
         raise PublicationError("publication target is not initialized")
     predecessor = prepared.get("predecessor")
-    expected = predecessor["release_id"] if predecessor is not None else None
-    if target.get("current") != expected:
-        if predecessor is None:
-            raise PublicationError("an initial delivery requires an empty verified target")
+    expected = predecessor["release_id"] if predecessor else None
+    if expected is None and (target.get("current") is not None or target.get("releases")):
+        raise PublicationError("an initial delivery requires an empty verified target")
+    if expected is not None and target.get("current") != expected:
         raise PublicationError("target current differs from the last verified delivery")
-    return {
-        "schema_version": 1, "action_id": prepared["action_id"], "release_id": prepared["release_id"],
-        # The intent names this publication's own package, not the working
-        # article and dossier of a commission whose material is later removed.
-        "article": dict(prepared["package"]["article"]),
-        "publication": dict(prepared["package"]["publication"]),
-        "article_path": prepared["article_path"], "files": prepared["files"],
-        "manifest_sha256": prepared["manifest_sha256"],
-        "intended_url": urljoin(_publication_config(config).public_base_url + "/", prepared["article_path"]),
-        "expected_target": {"initialized": True, "current": expected},
-        "predecessor_receipt_ref": predecessor["receipt_ref"] if predecessor is not None else None,
-        "target": {"ssh_destination": _publication_config(config).ssh_destination,
-                   "release_root": str(_publication_config(config).release_root)},
-    }
+    publication = _publication_config(config)
+    return {"action_id": prepared["action_id"], "release_id": prepared["release_id"],
+            "selection": {"ref": prepared["selection_ref"], "sha256": prepared["selection_sha256"]},
+            "article_path": prepared["article_path"], "files": prepared["files_hashes"],
+            "manifest_sha256": prepared["manifest_sha256"],
+            "intended_url": urljoin(publication.public_base_url + "/", prepared["article_path"]),
+            "expected_current": expected, "predecessor_receipt_ref": predecessor["receipt_ref"] if predecessor else None,
+            "target": {"ssh_destination": publication.ssh_destination, "release_root": str(publication.release_root)}}
 
 
 def _intent_matches(intent: object, prepared: dict) -> bool:
-    return isinstance(intent, dict) and _intent_selects(intent, prepared["package"]) and all((
-        intent.get("action_id") == prepared["action_id"],
-        intent.get("release_id") == prepared["release_id"],
-        intent.get("files") == prepared["files"],
+    return isinstance(intent, dict) and all((intent.get("action_id") == prepared["action_id"],
+        intent.get("release_id") == prepared["release_id"], intent.get("files") == prepared["files_hashes"],
         intent.get("manifest_sha256") == prepared["manifest_sha256"],
-        intent.get("expected_target", {}).get("current")
-        == (prepared["predecessor"]["release_id"] if prepared.get("predecessor") is not None else None),
-        intent.get("predecessor_receipt_ref")
-        == (prepared["predecessor"]["receipt_ref"] if prepared.get("predecessor") is not None else None),
-    ))
+        intent.get("selection") == {"ref": prepared["selection_ref"], "sha256": prepared["selection_sha256"]},
+        intent.get("expected_current") == (prepared["predecessor"]["release_id"] if prepared["predecessor"] else None)))
 
 
-def _intent_selects(intent: object, package: dict) -> bool:
-    """Compare the publication package an intent names without requiring a new render."""
-    return isinstance(intent, dict) and all((
-        intent.get("article") == package["article"],
-        intent.get("publication") == package["publication"],
-    ))
-
-
-def _update_publication(newsroom: Path, record: dict, **values: object) -> dict:
-    publication = dict(record.get("publication") or {})
-    publication.update(values)
+def _update(newsroom: Path, record: dict, **values) -> dict:
     replacement = dict(record)
+    publication = dict(replacement.get("publication") or {})
+    publication.update(values)
     replacement["publication"] = publication
-    if isinstance(publication.get("receipt_ref"), str):
+    if publication.get("receipt_ref"):
         replacement["delivery_ref"] = publication["receipt_ref"]
     replace_record(newsroom, replacement, record["revision"])
     return read_record(newsroom)
 
 
-class _Links(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.urls: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "a":
-            values = dict(attrs)
-            href = values.get("href")
-            if values.get("class") == "source" and href is not None:
-                self.urls.append(href)
-
-
 def _readback(config, prepared: dict, target: dict) -> dict:
     base = _publication_config(config).public_base_url + "/"
-    article_url = urljoin(base, prepared["article_path"])
-    manifest_url = urljoin(base, "release.json")
     try:
         context = ssl.create_default_context()
-        manifest_bytes = urlopen(manifest_url, timeout=10, context=context).read()
-        article_bytes = urlopen(article_url, timeout=10, context=context).read()
-        for path, digest in prepared["files"].items():
-            if path == prepared["article_path"]:
-                continue
-            content = urlopen(urljoin(base, path), timeout=10, context=context).read()
-            if _sha256(content) != digest:
-                raise ReadbackMismatch(f"public release content differs at {path}")
+        public = {}
+        for name, digest in prepared["files_hashes"].items():
+            payload = urlopen(urljoin(base, name), timeout=10, context=context).read()
+            if _sha256(payload) != digest:
+                raise ReadbackMismatch(f"public release content differs at {name}")
+            public[name] = payload
+        manifest_bytes = urlopen(urljoin(base, "release.json"), timeout=10, context=context).read()
     except HTTPError as exc:
         exc.close()
         if exc.code == 404:
-            raise ReadbackMismatch("public release is missing its selected manifest or article") from exc
+            raise ReadbackMismatch("public release is missing selected content") from exc
         raise PublicationError(f"public readback failed: {exc}") from exc
     except (URLError, OSError) as exc:
         raise PublicationError(f"public readback failed: {exc}") from exc
     if manifest_bytes != prepared["manifest_bytes"]:
-        raise ReadbackMismatch("public manifest bytes do not match the selected release")
-    local_article = (prepared["release_path"] / prepared["article_path"]).read_bytes()
-    if article_bytes != local_article:
-        raise ReadbackMismatch("public article bytes do not match the selected release")
+        raise ReadbackMismatch("public manifest differs")
     parser = _Links()
-    try:
-        parser.feed(article_bytes.decode("utf-8"))
-    except UnicodeDecodeError as exc:
-        raise PublicationError("public article is not UTF-8") from exc
+    parser.feed(public[prepared["article_path"]].decode())
     if parser.urls != prepared["source_urls"]:
-        raise ReadbackMismatch("public article source links do not match validated citations")
-    return {
-        "schema_version": 1, "action_id": prepared["action_id"], "release_id": prepared["release_id"],
-        "manifest_sha256": prepared["manifest_sha256"], "target": target,
-        "verified_at": datetime.now(timezone.utc).isoformat(),
-        "public": {"article_url": article_url, "article_sha256": _sha256(article_bytes),
-                   "manifest_url": manifest_url, "manifest_sha256": _sha256(manifest_bytes),
-                   "source_urls": parser.urls},
-    }
+        raise ReadbackMismatch("public source links differ")
+    return {"action_id": prepared["action_id"], "release_id": prepared["release_id"],
+            "manifest_sha256": prepared["manifest_sha256"],
+            "target": _receipt_target(target),
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "public": {"article_url": urljoin(base, prepared["article_path"]),
+                       "article_sha256": prepared["files_hashes"][prepared["article_path"]],
+                       "manifest_url": urljoin(base, "release.json"),
+                       "manifest_sha256": prepared["manifest_sha256"], "source_urls": parser.urls}}
 
 
-def _finish_receipt(config, prepared: dict, record: dict, target: dict, intent_ref: str) -> dict:
+def _receipt_target(target: dict) -> dict:
+    return {"initialized": target.get("initialized"), "current": target.get("current")}
+
+
+def _finish(config, prepared: dict, record: dict, target: dict, intent_ref: str) -> dict:
     receipt = _readback(config, prepared, target)
+    receipt["target"] = _receipt_target(target)
     receipt_ref = f"publications/{prepared['action_id']}/receipt.json"
-    newsroom = Path(config.newsroom)
-    intent_path = newsroom.joinpath(*_relative(intent_ref, "publication intent").parts)
-    receipt["intent"] = {"ref": intent_ref, "sha256": _sha256(intent_path.read_bytes())}
-    receipt_path = newsroom.joinpath(*_relative(receipt_ref, "publication receipt").parts)
+    receipt["intent"] = _pair(Path(config.newsroom), intent_ref, "publication intent")
+    receipt_path = Path(config.newsroom) / receipt_ref
     if receipt_path.is_file() and not receipt_path.is_symlink():
         try:
-            existing = json.loads(receipt_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            existing = json.loads(receipt_path.read_text())
+        except (OSError, ValueError):
             existing = None
-        if isinstance(existing, dict) and isinstance(existing.get("verified_at"), str):
-            prior_readback = dict(existing)
-            fresh_readback = dict(receipt)
-            prior_readback.pop("verified_at")
-            fresh_readback.pop("verified_at")
-            if prior_readback == fresh_readback:
+        if isinstance(existing, dict):
+            stored = dict(existing)
+            candidate = dict(receipt)
+            stored.pop("verified_at", None)
+            candidate.pop("verified_at", None)
+            if stored == candidate and isinstance(existing.get("verified_at"), str):
                 receipt["verified_at"] = existing["verified_at"]
     write_immutable_json(config.newsroom, receipt_ref, receipt)
-    _update_publication(newsroom, record, action_id=prepared["action_id"], status="delivered",
-                        intent_ref=intent_ref, receipt_ref=receipt_ref)
+    _update(Path(config.newsroom), record, action_id=prepared["action_id"], status="delivered",
+            intent_ref=intent_ref, receipt_ref=receipt_ref)
     return prepared | {"status": "delivered", "intent_ref": intent_ref, "receipt_ref": receipt_ref}
 
 
 def _blocked(newsroom: Path, record: dict, prepared: dict, intent_ref: str, reason: str) -> dict:
-    _update_publication(newsroom, record, action_id=prepared["action_id"], status="blocked",
-                        intent_ref=intent_ref, reason=reason)
-    return prepared | {"status": "blocked", "intent_ref": intent_ref}
+    _update(newsroom, record, action_id=prepared["action_id"], status="blocked", intent_ref=intent_ref, reason=reason)
+    return prepared | {"status": "blocked", "intent_ref": intent_ref, "reason": reason}
 
 
-def publish_selected(config) -> dict:
-    """Deliver or reconcile one exact approved selection, never blind-retrying it."""
+def _reconcile_delivered(config, selected: dict, record: dict, saved: dict) -> dict:
     newsroom = Path(config.newsroom)
-    with newsroom_lock(newsroom):
+    delivery = _receipt_delivery(newsroom, record)
+    if delivery is None or saved.get("receipt_ref") != delivery["receipt_ref"]:
+        raise PublicationError("delivered publication is missing its verified receipt")
+    intent_ref = saved.get("intent_ref")
+    if not isinstance(intent_ref, str):
+        raise PublicationError("delivered publication is missing its retained intent")
+    try:
+        intent = json.loads((newsroom / intent_ref).read_text())
+    except (OSError, ValueError) as exc:
+        raise PublicationError("delivered publication intent cannot be read") from exc
+    selection_pair = {"ref": selected["selection_ref"], "sha256": selected["selection_sha256"]}
+    if intent.get("selection") != selection_pair:
+        raise PublicationError("a fresh selection must clear its prior delivered publication")
+    manifest = delivery["manifest"]
+    manifest_bytes = delivery["files"]["release.json"]
+    article_path = manifest.get("article")
+    parser = _Links()
+    parser.feed(delivery["files"][article_path].decode())
+    prepared = selected | {"action_id": saved["action_id"], "release_id": delivery["release_id"],
+        "article_path": article_path, "source_urls": parser.urls, "files_hashes": manifest["files"],
+        "manifest": manifest, "manifest_bytes": manifest_bytes,
+        "manifest_sha256": _sha256(manifest_bytes), "release_path": delivery["release_path"],
+        "predecessor": None}
+    target = _inspect(config)
+    if target.get("in_flight"):
+        return prepared | {"status": "in-flight", "intent_ref": intent_ref}
+    if target.get("current") != delivery["release_id"]:
+        raise PublicationError("target current differs from the last verified delivery")
+    _readback(config, prepared, target)
+    return prepared | {"status": "delivered", "intent_ref": intent_ref,
+                       "receipt_ref": delivery["receipt_ref"]}
+
+
+def publish_selected(config, *, _locked: bool = False) -> dict:
+    """Deliver or reconcile one exact selection, never blind-retrying activation."""
+    newsroom = Path(config.newsroom)
+    with (nullcontext() if _locked else newsroom_lock(newsroom)):
+        selected = _selection(newsroom)
+        record = selected["record"]
+        saved = record.get("publication") or {}
+        if saved.get("status") == "delivered":
+            return _reconcile_delivered(config, selected, record, saved)
         prepared = prepare_publication(config)
-        _revalidate_selection(newsroom, prepared)
         record = read_record(newsroom)
         saved = record.get("publication") or {}
         intent_ref = f"publications/{prepared['action_id']}/intent.json"
-        # A delivered action is historical state, not an unresolved lock on a
-        # fresh cycle.  Its receipt remains in delivery_ref and is the basis for
-        # this release's carried content and conditional activation.
-        if isinstance(saved, dict) and saved.get("status") == "delivered":
-            previous = prepared.get("predecessor")
-            saved_intent_ref = saved.get("intent_ref")
-            if previous is None or saved.get("receipt_ref") != previous.get("receipt_ref"):
-                raise PublicationError("delivered publication is missing its latest verified receipt")
-            if not isinstance(saved_intent_ref, str):
-                raise PublicationError("delivered publication is missing its retained intent")
-            try:
-                delivered_intent = json.loads((newsroom / _relative(saved_intent_ref, "delivered intent")).read_text("utf-8"))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise PublicationError("delivered publication intent cannot be read") from exc
-            if _intent_selects(delivered_intent, prepared["package"]):
-                target = _inspect(config)
-                if target.get("in_flight"):
-                    return {"status": "in-flight"}
-                if target.get("current") != previous["release_id"]:
-                    raise PublicationError("target current differs from the last verified delivery")
-                _readback(config, prepared, target)
-                return prepared | {"status": "delivered", "intent_ref": saved_intent_ref,
-                                   "receipt_ref": previous["receipt_ref"],
-                                   "release_id": previous["release_id"]}
-            raise PublicationError("a fresh cycle must clear its prior delivered publication")
         if saved and saved.get("action_id") not in {None, prepared["action_id"]}:
-            raise PublicationError("another selected publication action is unresolved")
-        if saved.get("status") == "blocked":
-            return prepared | {"status": "blocked", "intent_ref": saved.get("intent_ref")}
-
+            raise PublicationError("another publication action is unresolved")
         if isinstance(saved.get("intent_ref"), str):
+            intent_ref = saved["intent_ref"]
             try:
-                intent = json.loads((newsroom / saved["intent_ref"]).read_text(encoding="utf-8"))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                intent = json.loads((newsroom / intent_ref).read_text())
+            except (OSError, ValueError) as exc:
                 raise PublicationError("saved publication intent cannot be read") from exc
             if not _intent_matches(intent, prepared):
-                raise PublicationError("saved publication intent differs from the exact selected release")
-            intent_ref = saved["intent_ref"]
+                raise PublicationError("saved intent differs from selected release")
         else:
             target = _inspect(config)
             if target.get("in_flight"):
                 return prepared | {"status": "in-flight"}
             intent = _intent(prepared, config, target)
-            try:
-                write_immutable_json(newsroom, intent_ref, intent)
-            except RecordConflict as exc:
-                raise PublicationError(f"publication intent cannot be retained: {exc}") from exc
-            record = _update_publication(newsroom, record, action_id=prepared["action_id"], status="pending",
-                                         intent_ref=intent_ref)
-
+            write_immutable_json(newsroom, intent_ref, intent)
+            record = _update(newsroom, record, action_id=prepared["action_id"], status="pending", intent_ref=intent_ref)
         target = _inspect(config)
         if target.get("in_flight"):
             return prepared | {"status": "in-flight", "intent_ref": intent_ref}
-        expected = intent.get("expected_target", {}).get("current")
+        expected = intent.get("expected_current")
+        if saved.get("status") == "blocked":
+            if target.get("current") != prepared["release_id"]:
+                return prepared | {"status": "blocked", "intent_ref": intent_ref,
+                                   "reason": saved.get("reason")}
+            try:
+                return _finish(config, prepared, record, target, intent_ref)
+            except (ReadbackMismatch, PublicationError) as exc:
+                return _blocked(newsroom, record, prepared, intent_ref, str(exc))
         if target.get("current") == prepared["release_id"]:
             try:
-                return _finish_receipt(config, prepared, record, target, intent_ref)
+                return _finish(config, prepared, record, target, intent_ref)
             except ReadbackMismatch as exc:
                 return _blocked(newsroom, record, prepared, intent_ref, str(exc))
             except PublicationError as exc:
                 if saved.get("status") == "uncertain":
-                    return _blocked(newsroom, record, prepared, intent_ref,
-                                    f"target remains unverifiable on reconciliation: {exc}")
-                _update_publication(newsroom, record, action_id=prepared["action_id"], status="uncertain",
-                                    intent_ref=intent_ref, reason=str(exc))
+                    return _blocked(newsroom, record, prepared, intent_ref, f"target remains unverifiable: {exc}")
+                _update(newsroom, record, action_id=prepared["action_id"], status="uncertain",
+                        intent_ref=intent_ref, reason=str(exc))
                 return prepared | {"status": "uncertain", "intent_ref": intent_ref, "reason": str(exc)}
         if target.get("current") != expected:
-            return _blocked(newsroom, record, prepared, intent_ref, "target current differs from the recorded predecessor")
-
-        activation_arguments = ["activate", "--root", str(_publication_config(config).release_root),
-                                "--release-id", prepared["release_id"]]
-        activation_arguments.extend(["--expect-none"] if expected is None else ["--expect-current", expected])
-        code, activation = _remote(config, activation_arguments, _archive(prepared))
+            return _blocked(newsroom, record, prepared, intent_ref, "target current differs from recorded predecessor")
+        arguments = ["activate", "--root", str(_publication_config(config).release_root),
+                     "--release-id", prepared["release_id"]]
+        arguments += ["--expect-none"] if expected is None else ["--expect-current", expected]
+        code, activation = _remote(config, arguments, _archive(prepared))
         if activation.get("in_flight"):
             return prepared | {"status": "in-flight", "intent_ref": intent_ref}
         observed = _inspect(config)
@@ -890,16 +543,16 @@ def publish_selected(config) -> dict:
             return prepared | {"status": "in-flight", "intent_ref": intent_ref}
         if observed.get("current") == prepared["release_id"]:
             try:
-                return _finish_receipt(config, prepared, record, observed, intent_ref)
+                return _finish(config, prepared, record, observed, intent_ref)
             except ReadbackMismatch as exc:
                 return _blocked(newsroom, record, prepared, intent_ref, str(exc))
             except PublicationError as exc:
-                _update_publication(newsroom, record, action_id=prepared["action_id"], status="uncertain",
-                                    intent_ref=intent_ref, reason=str(exc))
+                _update(newsroom, record, action_id=prepared["action_id"], status="uncertain",
+                        intent_ref=intent_ref, reason=str(exc))
                 return prepared | {"status": "uncertain", "intent_ref": intent_ref, "reason": str(exc)}
         if observed.get("current") != expected:
-            reason = activation.get("error", "target current differs from the recorded predecessor")
-            return _blocked(newsroom, record, prepared, intent_ref, str(reason))
+            return _blocked(newsroom, record, prepared, intent_ref,
+                            str(activation.get("error", "target current changed unexpectedly")))
         if code:
             return prepared | {"status": "pending", "intent_ref": intent_ref}
         raise PublicationError("target activation did not select the release it reported")

@@ -1,214 +1,403 @@
-"""Render one article as the page files its reader receives.
-
-Publication and the writer's own render both call this module, so the page the
-writer reads and the preview the challenger reads are the same bytes by
-construction.  It performs no delivery, network access or newsroom writes.
-"""
+"""Validate and render the one Gazette article shape."""
 
 from __future__ import annotations
 
+import binascii
 import hashlib
 from html import escape
-import json
-from pathlib import Path
-from urllib.parse import urlsplit
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import struct
+import tempfile
+import zlib
+
+from .handover import HandoverError, article as read_article, citation_refs, safe_relative, source_descriptor
 
 
-# Preview manifests name this identity; the bytes it produces are unchanged
-# since rendering moved out of the publication module.
-RENDERER = "gazette.publish/1"
+RENDERER = "gazette.render/1"
+_RENDER_MARKER = ".gazette-render"
+_RENDER_MARKER_BYTES = (RENDERER + "\n").encode()
+_STORY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+_MAX_PNG_BYTES = 64 * 1024 * 1024
+_MAX_PNG_DECOMPRESSED = 64 * 1024 * 1024
 
 
 class RenderError(ValueError):
-    """The article cannot be rendered as a complete page."""
+    pass
 
 
 def _sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def _json_compact(value: object) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-                       allow_nan=False) + "\n").encode("utf-8")
+def stylesheet() -> tuple[str, bytes]:
+    css = Path(__file__).with_name("site.css").read_bytes()
+    return f"site-{_sha256(css)}.css", css
+
+
+def validate_story_id(story_id: object) -> str:
+    if not isinstance(story_id, str) or not _STORY_ID.fullmatch(story_id):
+        raise RenderError("story ID must contain only letters, digits, '.', '_' or '-'")
+    return story_id
 
 
 def _text(value: object, where: str) -> str:
-    if not isinstance(value, str) or not value:
-        raise RenderError(f"{where} must be non-empty text")
+    if not isinstance(value, str) or not value.strip():
+        raise RenderError(f"{where} must be nonblank text")
     return value
 
 
-def _escape(value: object, where: str) -> str:
-    return escape(_text(value, where), quote=True)
+def resolve_citations(newsroom: Path, article: dict) -> list[dict]:
+    result = []
+    try:
+        refs = citation_refs(article)
+    except HandoverError as exc:
+        raise RenderError(str(exc)) from exc
+    for reference in refs:
+        if not reference.startswith("evidence/") or not reference.endswith(".json"):
+            raise RenderError(f"citation {reference} is not a held source descriptor")
+        descriptor_path = Path(newsroom) / reference
+        if descriptor_path.is_symlink() or not descriptor_path.is_file():
+            raise RenderError(f"held source descriptor {reference} is missing")
+        try:
+            descriptor = source_descriptor(descriptor_path)
+            retained = safe_relative(descriptor["file"], "held source file")
+        except HandoverError as exc:
+            raise RenderError(str(exc)) from exc
+        if not retained.startswith("evidence/"):
+            raise RenderError(f"held source descriptor {reference} names storage outside evidence")
+        body = Path(newsroom) / retained
+        if body.is_symlink() or not body.is_file():
+            raise RenderError(f"held source bytes {retained} are missing")
+        result.append({"ref": reference, **descriptor})
+    return result
 
 
-def _public_url(value: object, where: str) -> str:
-    url = _text(value, where)
-    parsed = urlsplit(url)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
-        raise RenderError(f"{where} is not a validated public HTTPS URL")
-    return url
+def validate_png(value: bytes) -> None:
+    if (not isinstance(value, bytes) or len(value) < 57 or len(value) > _MAX_PNG_BYTES
+            or value[:8] != b"\x89PNG\r\n\x1a\n"):
+        raise RenderError("figure asset is not a PNG")
+    cursor = 8
+    ihdr = None
+    palette = None
+    idat = []
+    seen_idat = False
+    idat_closed = False
+    seen_iend = False
+    while cursor < len(value):
+        if len(value) - cursor < 12:
+            raise RenderError("figure PNG has a truncated chunk")
+        length = struct.unpack(">I", value[cursor:cursor + 4])[0]
+        end = cursor + 12 + length
+        if end > len(value):
+            raise RenderError("figure PNG has an invalid chunk length")
+        kind = value[cursor + 4:cursor + 8]
+        data = value[cursor + 8:cursor + 8 + length]
+        checksum = struct.unpack(">I", value[cursor + 8 + length:end])[0]
+        if (len(kind) != 4 or any(not (65 <= byte <= 90 or 97 <= byte <= 122) for byte in kind)
+                or 97 <= kind[2] <= 122):
+            raise RenderError("figure PNG has an invalid chunk type")
+        if binascii.crc32(kind + data) & 0xffffffff != checksum:
+            raise RenderError("figure PNG has an invalid chunk checksum")
+        if cursor == 8 and kind != b"IHDR":
+            raise RenderError("figure PNG does not begin with IHDR")
+        if kind == b"IHDR":
+            if ihdr is not None or cursor != 8 or length != 13:
+                raise RenderError("figure PNG has an invalid IHDR")
+            ihdr = data
+        elif kind == b"PLTE":
+            if palette is not None or seen_idat or not length or length % 3 or length > 768:
+                raise RenderError("figure PNG has an invalid palette")
+            palette = data
+        elif kind == b"IDAT":
+            if idat_closed:
+                raise RenderError("figure PNG image data is not consecutive")
+            seen_idat = True
+            idat.append(data)
+        elif kind == b"IEND":
+            if length or not seen_idat or end != len(value):
+                raise RenderError("figure PNG has an invalid terminal chunk")
+            seen_iend = True
+            cursor = end
+            break
+        elif kind[0] & 32 == 0:
+            raise RenderError("figure PNG has an unknown critical chunk")
+        if seen_idat and kind != b"IDAT":
+            idat_closed = True
+        cursor = end
+    if ihdr is None or not seen_iend or cursor != len(value) or not idat or not b"".join(idat):
+        raise RenderError("figure PNG is incomplete")
+    width, height, bit_depth, color_type, compression, filtering, interlace = struct.unpack(">IIBBBBB", ihdr)
+    depths = {0: {1, 2, 4, 8, 16}, 2: {8, 16}, 3: {1, 2, 4, 8}, 4: {8, 16}, 6: {8, 16}}
+    if (not width or not height or width > 10000 or height > 10000
+            or bit_depth not in depths.get(color_type, set()) or compression != 0
+            or filtering != 0 or interlace not in {0, 1}):
+        raise RenderError("figure PNG dimensions or IHDR fields are invalid")
+    if color_type == 3:
+        if palette is None or len(palette) // 3 > 2 ** bit_depth:
+            raise RenderError("figure PNG palette is missing or too large")
+    elif color_type in {0, 4} and palette is not None:
+        raise RenderError("figure PNG color type cannot use a palette")
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    bits_per_pixel = channels * bit_depth
+    if interlace == 0:
+        passes = [(width, height)]
+    else:
+        passes = []
+        for x, y, dx, dy in ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8),
+                             (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)):
+            pass_width = (width - x + dx - 1) // dx if width > x else 0
+            pass_height = (height - y + dy - 1) // dy if height > y else 0
+            if pass_width and pass_height:
+                passes.append((pass_width, pass_height))
+    expected = sum(rows * (1 + (columns * bits_per_pixel + 7) // 8)
+                   for columns, rows in passes)
+    if expected > _MAX_PNG_DECOMPRESSED:
+        raise RenderError("figure PNG decompressed data exceeds its bound")
+    try:
+        decompressor = zlib.decompressobj()
+        decoded = decompressor.decompress(b"".join(idat), expected + 1)
+        if decompressor.unconsumed_tail or len(decoded) > expected:
+            raise RenderError("figure PNG decompressed data exceeds its declared size")
+        decoded += decompressor.flush(expected + 1 - len(decoded))
+    except zlib.error as exc:
+        raise RenderError("figure PNG image data does not decompress") from exc
+    if (not decompressor.eof or decompressor.unused_data or len(decoded) != expected):
+        raise RenderError("figure PNG decompressed data has the wrong size")
+    palette_entries = len(palette) // 3 if palette is not None else 0
+    offset = 0
+    for columns, rows in passes:
+        row_bytes = (columns * bits_per_pixel + 7) // 8
+        previous = bytes(row_bytes)
+        for _row in range(rows):
+            filter_type = decoded[offset]
+            if filter_type > 4:
+                raise RenderError("figure PNG has an invalid row filter")
+            start = offset + 1
+            row = _unfilter_png_row(decoded[start:start + row_bytes], previous,
+                                    max(1, (bits_per_pixel + 7) // 8), filter_type)
+            if color_type == 3:
+                mask = (1 << bit_depth) - 1
+                for column in range(columns):
+                    bit = column * bit_depth
+                    sample = (row[bit // 8] >> (8 - bit_depth - bit % 8)) & mask
+                    if sample >= palette_entries:
+                        raise RenderError("figure PNG uses a palette index that is not defined")
+            previous = row
+            offset = start + row_bytes
 
 
-def stylesheet() -> tuple[str, bytes]:
-    """Return the content-addressed stylesheet name and bytes."""
-    css = Path(__file__).with_name("site.css").read_bytes()
-    return "site-" + _sha256(css) + ".css", css
+def _unfilter_png_row(filtered: bytes, previous: bytes, bytes_per_pixel: int,
+                      filter_type: int) -> bytes:
+    row = bytearray(len(filtered))
+    for index, value in enumerate(filtered):
+        left = row[index - bytes_per_pixel] if index >= bytes_per_pixel else 0
+        above = previous[index]
+        upper_left = previous[index - bytes_per_pixel] if index >= bytes_per_pixel else 0
+        if filter_type == 0:
+            predictor = 0
+        elif filter_type == 1:
+            predictor = left
+        elif filter_type == 2:
+            predictor = above
+        elif filter_type == 3:
+            predictor = (left + above) // 2
+        else:
+            candidate = left + above - upper_left
+            distances = (abs(candidate - left), abs(candidate - above),
+                         abs(candidate - upper_left))
+            predictor = (left, above, upper_left)[distances.index(min(distances))]
+        row[index] = (value + predictor) & 0xff
+    return bytes(row)
+
+
+def resolve_figures(newsroom: Path, article: dict) -> dict[str, bytes]:
+    figures = {}
+    for element in article["body"]:
+        if element.get("type") != "figure":
+            continue
+        try:
+            reference = safe_relative(element.get("asset"), "figure asset")
+        except HandoverError as exc:
+            raise RenderError(str(exc)) from exc
+        if not reference.startswith("evidence/") or not reference.endswith(".png"):
+            raise RenderError("figure asset must be a held PNG under evidence")
+        path = Path(newsroom) / reference
+        if path.is_symlink() or not path.is_file():
+            raise RenderError(f"figure asset {reference} is missing")
+        payload = path.read_bytes()
+        validate_png(payload)
+        figures[reference] = payload
+    return figures
+
+
+def _markers(refs: object, citations: list[dict], position: list[int], sources: list[dict]) -> str:
+    if refs is None:
+        refs = []
+    if not isinstance(refs, list):
+        raise RenderError("citations must be a list")
+    result = []
+    for reference in refs:
+        if position[0] >= len(citations) or citations[position[0]]["ref"] != reference:
+            raise RenderError("citation order does not match held sources")
+        item = citations[position[0]]
+        position[0] += 1
+        sources.append(item)
+        number = len(sources)
+        result.append(f'<sup class="citation-marker"><a href="#citation-{number}" '
+                      f'id="citation-ref-{number}">[{number}]</a></sup>')
+    return "".join(result)
 
 
 def render_article(article: dict, story_id: str, citations: list[dict], public_base_url: str,
-                   stylesheet: str) -> tuple[str, bytes, list[str]]:
-    """Return the article page's path, bytes and source URLs in citation order."""
-    required = {"title", "standfirst", "uncertainty", "disclosures", "byline"}
-    if not required <= set(article) or article.get("byline") != "Gazette":
-        raise RenderError("selected article has an invalid canonical public shape")
-    position = 0
-    rendered_paragraphs: list[str] = []
-    sources: list[dict] = []
-    source_numbers: dict[bytes, int] = {}
-    def markers(citation_refs, location=None):
-        nonlocal position
-        if not isinstance(citation_refs, list): raise RenderError("selected article has invalid citations")
-        references = []
-        for citation_ref in citation_refs:
-            if position >= len(citations):
-                raise RenderError("citation resolution does not match the selected article")
-            resolved = citations[position]
-            position += 1
-            if (resolved.get("citation_ref") != citation_ref or not isinstance(resolved.get("provenance"), dict)
-                    or (location is not None and resolved.get("location") != location)):
-                raise RenderError("citation resolution does not match the selected article")
-            provenance = resolved["provenance"]
-            url = _public_url(resolved.get("public_url"), "citation public URL")
-            if provenance.get("public_url") != url:
-                raise RenderError("citation provenance differs from its validated public URL")
-            # A source descriptor is only shared when its complete retained
-            # provenance is byte-for-byte alike.  Similar-looking sources with a
-            # different capture or retained evidence remain separately visible.
-            descriptor = _json_compact({"public_url": url, "provenance": provenance})
-            number = source_numbers.get(descriptor)
-            if number is None:
-                number = len(sources) + 1
-                source_numbers[descriptor] = number
-                sources.append({"number": number, "url": url, "provenance": provenance,
-                                "backlinks": []})
-            reference_id = f"citation-ref-{number}-{len(sources[number - 1]['backlinks']) + 1}"
-            sources[number - 1]["backlinks"].append(reference_id)
-            references.append(
-                '<sup class="citation-marker"><a href="#citation-%d" id="%s" aria-label="Citation %d">[%d]</a></sup>'
-                % (number, reference_id, number, number)
-            )
-        return "".join(references)
-
-    if article.get("schema_version") == 2:
-        body = article.get("body")
-        if not isinstance(body, list) or not body: raise RenderError("selected article has no body")
-        for element_index, element in enumerate(body):
-            if not isinstance(element, dict): raise RenderError("invalid body element")
-            kind=element.get("type")
-            if kind == "paragraph": rendered_paragraphs.append("<p>%s%s</p>" % (_escape(element.get("text"), "article paragraph"), markers(element.get("citation_refs"), {"element":element_index,"part":"paragraph"})))
-            elif kind == "heading":
-                level=element.get("level")
-                if level not in (2,3,4): raise RenderError("invalid heading level")
-                rendered_paragraphs.append("<h%d>%s%s</h%d>" % (level,_escape(element.get("text"),"heading"),markers(element.get("citation_refs"),{"element":element_index,"part":"heading"}),level))
-            elif kind == "list":
-                tag="ol" if element.get("style") == "ordered" else "ul" if element.get("style") == "unordered" else None
-                if not tag or not isinstance(element.get("items"),list): raise RenderError("invalid list")
-                rendered_paragraphs.append("<%s>%s</%s>" % (tag,"".join("<li>%s%s</li>" % (_escape(item.get("text"),"list item"),markers(item.get("citation_refs"),{"element":element_index,"part":"item","item":i})) for i,item in enumerate(element["items"])),tag))
-            elif kind == "comparison":
-                headers, rows=element.get("headers"),element.get("rows")
-                if not isinstance(headers,list) or not isinstance(rows,list): raise RenderError("invalid comparison")
-                head="".join("<th>%s%s</th>" % (_escape(cell.get("text"),"header"),markers(cell.get("citation_refs"),{"element":element_index,"part":"header","cell":i})) for i,cell in enumerate(headers))
-                cells="".join("<tr>"+"".join("<td>%s%s</td>" % (_escape(cell.get("text"),"cell"),markers(cell.get("citation_refs"),{"element":element_index,"part":"cell","item":r,"cell":c})) for c,cell in enumerate(row))+"</tr>" for r,row in enumerate(rows))
-                rendered_paragraphs.append("<div class=\"comparison\"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>" % (head,cells))
-            elif kind == "figure":
-                asset=element.get("asset")
-                if not isinstance(asset,dict) or asset.get("media_type") != "image/png": raise RenderError("invalid figure")
-                rendered_paragraphs.append("<figure><img src=\"/%s\" alt=\"%s\"><figcaption>%s%s</figcaption></figure>" % (escape(asset.get("ref"),quote=True),escape(_text(element.get("alt"),"alt"),quote=True),_escape(element.get("caption"),"caption"),markers(element.get("citation_refs"),{"element":element_index,"part":"figure"})))
-            else: raise RenderError("unknown body element")
-    else:
-      paragraphs = article.get("paragraphs")
-      if not isinstance(paragraphs, list) or not paragraphs: raise RenderError("selected article has no paragraphs")
-      for paragraph in paragraphs:
-        if not isinstance(paragraph, dict) or not paragraph.get("citation_refs"): raise RenderError("selected article has an invalid paragraph")
-        rendered_paragraphs.append(
-            "<p>%s%s</p>" % (_escape(paragraph.get("text"), "article paragraph"), markers(paragraph["citation_refs"]))
-        )
-    if position != len(citations):
-        raise RenderError("citation resolution contains unrendered citations")
-    article_path = f"stories/{story_id}/index.html"
+                   stylesheet_name: str, *, correction_notice: str | None = None) -> tuple[str, bytes, list[str]]:
+    validate_story_id(story_id)
+    position = [0]
+    sources = []
+    body = []
+    def cell(item: dict, tag: str) -> str:
+        return f"<{tag}>{escape(_text(item.get('text'), tag))}{_markers(item.get('citations'), citations, position, sources)}</{tag}>"
+    for element in article["body"]:
+        kind = element.get("type")
+        if kind == "paragraph":
+            body.append(cell(element, "p"))
+        elif kind == "heading":
+            level = element.get("level")
+            if level not in (2, 3, 4):
+                raise RenderError("heading level must be 2, 3 or 4")
+            body.append(cell(element, f"h{level}"))
+        elif kind == "list":
+            tag = {"ordered": "ol", "unordered": "ul"}.get(element.get("style"))
+            if tag is None or not isinstance(element.get("items"), list) or not element["items"]:
+                raise RenderError("list body element is invalid")
+            body.append(f"<{tag}>" + "".join(cell(item, "li") for item in element["items"]) + f"</{tag}>")
+        elif kind == "comparison":
+            headers, rows = element.get("headers"), element.get("rows")
+            if not isinstance(headers, list) or not headers or not isinstance(rows, list) or not rows:
+                raise RenderError("comparison body element is invalid")
+            if any(not isinstance(row, list) or len(row) != len(headers) for row in rows):
+                raise RenderError("comparison rows must match its headers")
+            head = "".join(cell(item, "th") for item in headers)
+            rows_html = "".join("<tr>" + "".join(cell(item, "td") for item in row) + "</tr>" for row in rows)
+            body.append(f'<div class="comparison"><table><thead><tr>{head}</tr></thead><tbody>{rows_html}</tbody></table></div>')
+        elif kind == "figure":
+            reference = safe_relative(element.get("asset"), "figure asset")
+            caption = escape(_text(element.get("caption"), "figure caption"))
+            alt = escape(_text(element.get("alt"), "figure alternative"), quote=True)
+            body.append(f'<figure><img src="/{escape(reference, quote=True)}" alt="{alt}">'
+                        f'<figcaption>{caption}{_markers(element.get("citations"), citations, position, sources)}</figcaption></figure>')
+        else:
+            raise RenderError("unknown article body element")
+    if position[0] != len(citations):
+        raise RenderError("citation resolution contains unused sources")
     rendered_sources = []
-    for source in sources:
-        provenance = source["provenance"]
-        backlinks = " ".join(
-            '<a class="citation-backlink" href="#%s" aria-label="Back to citation %d">↩</a>'
-            % (reference, source["number"])
-            for reference in source["backlinks"]
-        )
-        rendered_sources.append(
-            '<li class="citation" id="citation-%d"><a class="source" href="%s">[%d] %s</a> %s'
-            '<details><summary>Provenance</summary><dl><dt>Captured</dt><dd>%s</dd>'
-            '<dt>Revision</dt><dd>%s</dd><dt>Evidence</dt><dd>%s</dd></dl></details></li>'
-            % (source["number"], escape(source["url"], quote=True), source["number"],
-               _escape(provenance.get("source_object"), "citation source object"), backlinks,
-               _escape(provenance.get("captured_at"), "citation capture date"),
-               _escape(provenance.get("revision"), "citation revision"),
-               _escape(provenance.get("evidence_ref"), "citation evidence reference"))
-        )
-    kind = article.get("kind")
-    if kind is not None and kind not in {"news", "explainer"}:
-        raise RenderError("article kind must be news or explainer")
-    intended_reader = article.get("intended_reader")
-    if intended_reader is not None and (not isinstance(intended_reader, str) or not intended_reader):
-        raise RenderError("article intended reader must be non-empty text")
-    metadata = ""
-    if kind is not None:
-        metadata += '<p class="article-kind">%s</p>' % escape(kind.title(), quote=True)
-    if intended_reader is not None:
-        metadata += '<p class="intended-reader">For %s</p>' % _escape(intended_reader, "article intended reader")
-    page = """<!doctype html>
-<html lang=\"en\">
-<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title} — Gazette</title><link rel=\"stylesheet\" href=\"/{stylesheet}\"></head>
-<body><header><p><a href=\"/\">Gazette</a> · {identity}</p><p class=\"test-publication\">Public test newspaper · Experimental reporting for reader review</p></header>
-<main><article><h1>{title}</h1>{metadata}<p class=\"standfirst\">{standfirst}</p><p>By Gazette</p>{paragraphs}
-<section aria-labelledby=\"sources-heading\"><h2 id=\"sources-heading\">Sources</h2><ol class=\"citations\">{sources}</ol></section>
-<section><h2>Uncertainty</h2><p>{uncertainty}</p></section>
-<section><h2>Affiliation and disclosure</h2><p>{disclosures}</p></section>
-<section><h2>Internal review</h2><p>Gazette's editorial challenge is internal review. It is not independent, external, third-party endorsement.</p></section>
-</article></main><footer><p>Published by Gazette.</p></footer></body></html>
-""".format(
-        title=_escape(article.get("title"), "article title"),
-        identity=escape(public_base_url, quote=True),
-        stylesheet=escape(stylesheet, quote=True),
-        standfirst=_escape(article.get("standfirst"), "article standfirst"),
-        metadata=metadata,
-        paragraphs="".join(rendered_paragraphs),
-        sources="".join(rendered_sources),
-        uncertainty=_escape(article.get("uncertainty"), "article uncertainty"),
-        disclosures=_escape(article.get("disclosures"), "article disclosures"),
-    )
-    return article_path, page.encode("utf-8"), [source["url"] for source in sources]
+    for number, source in enumerate(sources, 1):
+        detail = f"Captured {escape(source['captured_at'])}"
+        if source.get("revision"):
+            detail += f" · revision {escape(source['revision'])}"
+        rendered_sources.append(f'<li id="citation-{number}"><a class="source" href="{escape(source["public_url"], quote=True)}">'
+                                f'[{number}] {escape(source["description"])}</a> {detail} '
+                                f'<a href="#citation-ref-{number}">↩</a></li>')
+    correction = (f'<aside class="correction"><h2>Correction</h2><p>{escape(correction_notice)}</p></aside>'
+                  if correction_notice else "")
+    article_path = f"stories/{story_id}/index.html"
+    page = f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(article["title"])} — Gazette</title><link rel="stylesheet" href="/{stylesheet_name}"></head>
+<body><header><p><a href="/">Gazette</a> · {escape(public_base_url)}</p></header><main><article>
+<h1>{escape(article["title"])}</h1><p class="standfirst">{escape(article["standfirst"])}</p><p>By Gazette</p>{correction}
+{''.join(body)}<section><h2>Sources</h2><ol class="citations">{''.join(rendered_sources)}</ol></section>
+<section><h2>Uncertainty</h2><p>{escape(article["uncertainty"])}</p></section>
+<section><h2>Affiliation and disclosure</h2><p>{escape(article["disclosure"])}</p></section>
+</article></main><footer><p>Published by Gazette.</p></footer></body></html>\n'''
+    return article_path, page.encode(), [source["public_url"] for source in sources]
 
 
 def render_files(article: dict, story_id: str, citations: list[dict], figures: dict[str, bytes],
-                 public_base_url: str) -> tuple[dict[str, bytes], str, str, list[str]]:
-    """Return every visible file of the article page, with its stylesheet, path and source URLs.
-
-    ``figures`` maps each figure's asset reference to PNG bytes the caller has
-    already validated; a figure without bytes cannot be rendered.
-    """
+                 public_base_url: str, *, correction_notice: str | None = None) -> tuple[dict[str, bytes], str, str, list[str]]:
+    validate_story_id(story_id)
     name, css = stylesheet()
-    article_path, page, source_urls = render_article(article, story_id, citations, public_base_url, name)
-    files = {name: css, article_path: page}
-    if article.get("schema_version") == 2:
-        for element in article.get("body", []):
-            if isinstance(element, dict) and element.get("type") == "figure":
-                reference = (element.get("asset") or {}).get("ref")
-                if reference not in figures:
-                    raise RenderError("a figure asset is unavailable")
-                files[reference] = figures[reference]
-    return files, name, article_path, source_urls
+    article_path, page, urls = render_article(article, story_id, citations, public_base_url, name,
+                                               correction_notice=correction_notice)
+    required = {element["asset"] for element in article["body"] if element.get("type") == "figure"}
+    if set(figures) != required:
+        raise RenderError("figure bytes do not match the article")
+    return {name: css, article_path: page, **figures}, name, article_path, urls
 
 
-def digests(files: dict[str, bytes]) -> dict[str, str]:
-    return {name: _sha256(data) for name, data in sorted(files.items())}
+def _is_owned_render(destination: Path) -> bool:
+    marker = destination / _RENDER_MARKER
+    if marker.is_symlink() or not marker.is_file():
+        return False
+    try:
+        return marker.read_bytes() == _RENDER_MARKER_BYTES
+    except OSError:
+        return False
+
+
+def _install_render(staging: Path, destination: Path, replacing: bool) -> None:
+    if not replacing:
+        os.replace(staging, destination)
+        return
+    backup = Path(tempfile.mkdtemp(
+        prefix=f".{destination.name}.gazette-previous-", dir=destination.parent
+    ))
+    backup.rmdir()
+    os.replace(destination, backup)
+    try:
+        os.replace(staging, destination)
+    except BaseException:
+        os.replace(backup, destination)
+        raise
+    shutil.rmtree(backup)
+
+
+def render_to_directory(newsroom: Path, article_path: Path, story_id: str, destination: Path,
+                        public_base_url: str, *, correction_notice: str | None = None) -> dict:
+    validate_story_id(story_id)
+    try:
+        document = read_article(article_path)
+    except HandoverError as exc:
+        raise RenderError(str(exc)) from exc
+    citations = resolve_citations(newsroom, document)
+    figures = resolve_figures(newsroom, document)
+    files, stylesheet_name, page_path, urls = render_files(
+        document, story_id, citations, figures, public_base_url, correction_notice=correction_notice)
+    destination = Path(destination)
+    references = [*files, "article.json", _RENDER_MARKER]
+    for reference in [*files, "article.json"]:
+        if not isinstance(reference, str):
+            raise RenderError("rendered file reference must be text")
+        relative = PurePosixPath(reference)
+        if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+            raise RenderError("rendered file escaped the output directory")
+    if destination.is_symlink():
+        raise RenderError("render output directory is a symlink")
+    if destination.exists() and not destination.is_dir():
+        raise RenderError("render output path is not a directory")
+    replacing = destination.exists() and any(destination.iterdir())
+    if replacing and not _is_owned_render(destination):
+        raise RenderError("render output directory is not Gazette render output")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(
+        prefix=f".{destination.name}.gazette-render-", dir=destination.parent
+    ))
+    try:
+        targets = {
+            reference: staging.joinpath(*PurePosixPath(reference).parts)
+            for reference in references
+        }
+        for reference, payload in files.items():
+            target = targets[reference]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(payload)
+        targets["article.json"].write_bytes(Path(article_path).read_bytes())
+        targets[_RENDER_MARKER].write_bytes(_RENDER_MARKER_BYTES)
+        _install_render(staging, destination, replacing)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
+    return {"article": document, "article_path": page_path, "stylesheet": stylesheet_name,
+            "source_urls": urls, "files": {name: _sha256(payload) for name, payload in files.items()}}
