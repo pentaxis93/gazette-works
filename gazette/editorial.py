@@ -37,14 +37,14 @@ _OUTCOME_FIELDS = {
              "decision", "story", "beats", "evidence", "sources"},
     "commission": {"schema_version", "expected_inputs", "decision", "commission", "beats", "evidence", "sources"},
     "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
-    "edit": {"schema_version", "expected_inputs", "brief", "decision", "dispositions", "evidence"},
+    "edit": {"schema_version", "expected_inputs", "beats", "decision", "dispositions", "evidence"},
 }
 _OUTCOME_REQUIRED = {
     "find": {"schema_version", "expected_inputs", "developments", "observation_limits", "candidates",
              "decision", "beats", "evidence"},
     "commission": {"schema_version", "expected_inputs", "decision", "evidence"},
     "challenge": {"schema_version", "expected_inputs", "findings", "examination_limits", "evidence", "reader_assessment_ref"},
-    "edit": {"schema_version", "expected_inputs", "brief", "decision", "evidence"},
+    "edit": {"schema_version", "expected_inputs", "beats", "decision", "evidence"},
 }
 # Investigation returns a complete evidence basis; empty collections are explicit.
 _INVESTIGATE_FIELDS = {
@@ -216,38 +216,6 @@ def _next_revision(newsroom: Path, reference: str | None, where: str) -> tuple[i
     return revision + 1, reference
 
 
-def _brief(pending: _Pending, predecessor: str | None, supplied: Any, *, updated_by: str) -> str:
-    newsroom = pending.newsroom
-    source = _fields(supplied, "brief", {"questions"}, {"coverage_context"})
-    questions = _list(source.get("questions"), "brief.questions")
-    normal = []
-    for index, question in enumerate(questions):
-        value = _fields(question, f"brief.questions[{index}]", {
-            "id", "question", "why_it_matters", "evidence", "hypotheses", "revisit_condition",
-        })
-        normal.append({
-            "id": _id(value.get("id"), f"brief.questions[{index}].id"),
-            "question": _text(value.get("question"), f"brief.questions[{index}].question"),
-            "why_it_matters": _text(value.get("why_it_matters"), f"brief.questions[{index}].why_it_matters"),
-            "evidence": pending.refs(value.get("evidence"), f"brief.questions[{index}].evidence"),
-            "hypotheses": [_text(item, f"brief.questions[{index}].hypotheses")
-                           for item in _list(value.get("hypotheses"), f"brief.questions[{index}].hypotheses")],
-            "revisit_condition": _text(value.get("revisit_condition"), f"brief.questions[{index}].revisit_condition"),
-        })
-    if len({item["id"] for item in normal}) != len(normal):
-        raise EditorialValidationError("brief.questions contains duplicate IDs")
-    revision, predecessor = _next_revision(newsroom, predecessor, "brief predecessor")
-    document = {"schema_version": 1, "revision": revision, "predecessor": predecessor,
-                "updated_by": updated_by, "questions": normal}
-    if "coverage_context" in source:
-        document["coverage_context"] = _coverage_context(newsroom, source["coverage_context"])
-    elif predecessor:
-        prior = _read_json(newsroom, predecessor, "brief predecessor")
-        if "coverage_context" in prior:
-            document["coverage_context"] = prior["coverage_context"]
-    return pending.json(f"briefs/{revision}.json", document)
-
-
 def _commission_document(pending: _Pending, value: Any) -> dict:
     source = _fields(value, "dossier.commission", {
         "question", "reader_value", "return_condition", "source_boundary", "initial_evidence", "constraints",
@@ -265,27 +233,6 @@ def _commission_document(pending: _Pending, value: Any) -> dict:
         raise EditorialValidationError("commission.kind must be news or explainer")
     narrowing = source["narrowing"]
     result["narrowing"] = None if narrowing is None else _text(narrowing, "dossier.commission.narrowing")
-    return result
-
-
-def _coverage_context(newsroom: Path, supplied: Any) -> dict:
-    value = _fields(supplied, "coverage_context", {
-        "observation_context", "developments", "published_coverage", "missing_context", "saved_leads"})
-    context = _fields(value["observation_context"], "observation_context", {"ref", "sha256"})
-    if context != _digest_ref(newsroom, context["ref"]):
-        raise EditorialValidationError("coverage observation context digest mismatch")
-    result = {"observation_context": context,
-              "saved_leads": _text(value["saved_leads"], "coverage_context.saved_leads")}
-    for name in ("developments", "published_coverage", "missing_context"):
-        notes = []
-        for note in _list(value[name], f"coverage_context.{name}"):
-            note = _fields(note, f"coverage_context.{name}", {"assessment", "evidence_refs"})
-            refs = _validate_refs(newsroom, note["evidence_refs"], f"coverage_context.{name}.evidence_refs")
-            if not refs:
-                raise EditorialValidationError("coverage assessment needs retained evidence")
-            notes.append({"assessment": _text(note["assessment"], f"coverage_context.{name}.assessment"),
-                          "evidence_refs": refs})
-        result[name] = notes
     return result
 
 
@@ -1727,8 +1674,13 @@ def _edit(newsroom: Path, record: dict, outcome: dict, pending: _Pending, _retur
                           and item["status"] != "resolved"]
             if unresolved:
                 raise EditorialValidationError("an unresolved material challenge finding blocks approval")
-    brief_ref = _brief(pending, record.get("brief_ref"), outcome.get("brief"), updated_by="disposition")
-    updated = _cycle_update(record, brief_ref=brief_ref)
+    beats = _object(outcome.get("beats"), "beats")
+    story_beat = prior["story"]["beat"]
+    if not beats or story_beat not in beats:
+        raise EditorialValidationError(f"edit beats must include story beat {story_beat}")
+    beat_refs = _beat_revisions(pending, record, beats, delivered=_delivered_stories(newsroom, record),
+                                updated_by="edit")
+    updated = _cycle_update(record, beat_refs=beat_refs)
     dossier_ref = _next_dossier(pending, updated, prior,
                                 dispositions=dispositions, decision=decision,
                                 revisit_condition=decision["revisit_condition"])

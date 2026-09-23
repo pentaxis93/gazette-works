@@ -251,7 +251,8 @@ def _edit(record: dict, mode: str, _index: int) -> dict:
                 "revisit_condition": "New retained evidence."}
     if kind == "approve":
         decision["article_ref"] = record["article_ref"]
-    return {"brief": {"questions": []}, "decision": decision, "dispositions": dispositions}
+    return {"beats": {"fixture": _beat(note="Revise the beat after editing.")},
+            "decision": decision, "dispositions": dispositions}
 
 
 def _mode(stage: str, directory: Path) -> tuple[str, int]:

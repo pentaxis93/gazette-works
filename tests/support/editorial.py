@@ -291,7 +291,8 @@ class ContractNewsroom:
                    "dispositions": dispositions if dispositions is not None else [{
                        "finding_id": "challenge-1", "status": "resolved", "evidence_refs": [BASELINE],
                        "reason": "The exact article already states that uncertainty beside its claim."}],
-                   "brief": {"questions": []}, "evidence": [BASELINE]}
+                   "beats": {"weforge": self.beat_state(revision_note="Revise the beat after editing.")},
+                   "evidence": [BASELINE]}
         if decision == "approve" or article_ref is not None:
             outcome["decision"]["article_ref"] = article_ref if article_ref is not None else self.record()["article_ref"]
         return outcome

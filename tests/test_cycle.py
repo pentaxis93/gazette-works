@@ -273,6 +273,47 @@ class EditorialCycleTests(ContractNewsroom, unittest.TestCase):
         with self.assertRaises(EditorialValidationError):
             self.apply("edit", self.edit(dispositions=[]))
 
+    def test_edit_requires_and_saves_the_story_beat(self):
+        self.to_disposing()
+        empty = self.edit()
+        empty["beats"] = {}
+        self.assert_refused_whole("edit", empty, "story beat weforge")
+        other = self.edit()
+        other["beats"] = {"other": self.beat_state()}
+        self.assert_refused_whole("edit", other, "story beat weforge")
+        record = self.apply("edit", self.edit())
+        revision = json.loads((self.newsroom / record["beat_refs"]["weforge"]).read_text())
+        self.assertEqual((revision["revision"], revision["updated_by"]), (2, "edit"))
+        self.assertEqual(self.dossier()["beat_ref"], record["beat_refs"]["weforge"])
+
+    def test_articles_require_nonempty_establishes_in_both_schemas(self):
+        from gazette.editorial import EditorialValidationError, write_article
+
+        self.to_writing()
+        for article in (self.article(establishes=[]), {
+                "schema_version": 2, "title": "A bounded observation", "standfirst": "It is bounded.",
+                "body": [{"type": "paragraph", "text": "The baseline records an interval.",
+                          "citation_refs": ["stories/commons-explained/sources/source-note.json"]}],
+                "claims": [{"id": "claim-1", "finding_ids": ["finding-1"], "material": True}],
+                "uncertainty": "Limited to the interval.", "disclosures": "Internal Gazette review.",
+                "byline": "Gazette", "kind": "explainer", "intended_reader": "Developer new to this project",
+                "establishes": []}):
+            with self.subTest(schema=article.get("schema_version", 1)), \
+                    self.assertRaisesRegex(EditorialValidationError, "establishes must not be empty"):
+                write_article(self.newsroom, article, story_id="commons-explained")
+
+    def test_saved_article_keeps_establishes_and_renderer_ignores_it(self):
+        from gazette.editorial import render_candidate
+
+        self.to_writing()
+        proposition = "A proposition only later coverage should read."
+        outcome = self.writing(article=self.article(establishes=[proposition]))
+        files = render_candidate(self.newsroom, self.record(), outcome, "https://gazette.example.invalid")
+        self.apply("write", outcome)
+        article = json.loads((self.newsroom / self.record()["article_ref"]).read_text())
+        self.assertEqual(article["establishes"], [proposition])
+        self.assertNotIn(proposition.encode(), b"".join(files.values()))
+
     def test_settled_hold_or_decline_allows_only_a_different_explicit_cycle(self):
         from gazette.config import Config
         from gazette.cycle import run_editorial_cycle

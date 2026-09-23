@@ -96,8 +96,7 @@ class ValidateFirstTests(ContractNewsroom, unittest.TestCase):
         self.apply("challenge", challenge)
 
         edit = self.edit(dispositions=[])
-        edit["brief"] = {"questions": [{"id": "later", "question": "What changed?", "why_it_matters": "Readers.",
-                                        "evidence": [BASELINE], "hypotheses": [], "revisit_condition": "New data."}]}
+        edit["beats"]["weforge"]["revision_note"] = "Record what editing changed."
         self.assert_nothing_written("edit", edit, "every material challenge finding")
 
     def test_interrupted_commit_replays_once_at_every_stage(self):
