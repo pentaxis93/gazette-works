@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from dataclasses import replace
 import hashlib
 import json
@@ -371,6 +372,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         from gazette.cycle import _open_invocation, prepare_stage
         from gazette.editorial import expected_inputs
         from gazette.records import replace_record
+        from tests.support.fake_agent import _find
 
         record = _open_invocation(self.newsroom, self.record(), "find")
         prepare_stage(self.newsroom, record, "find")
@@ -383,7 +385,7 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
                                   env=self.environment | {"PYTHONPATH": ".gazette-runtime"}).returncode
 
         valid = {"schema_version": 1, "expected_inputs": expected_inputs(self.newsroom, record, "find"),
-                 "evidence": ["baselines/baseline.json"]}
+                 "evidence": ["baselines/baseline.json"], **_find(record, "valid", 0)}
         cases = [("valid", json.dumps(valid), 0), ("invalid JSON", "{", 2),
                  ("duplicate key", '{"a": 1, "a": 2}', 2),
                  ("stale digest", json.dumps(valid | {"expected_inputs": {"record": {}}}), 3),
@@ -398,9 +400,10 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
         replace_record(self.newsroom, self.record(), self.record()["revision"])
         self.assertEqual(check(), 4)
 
-    def test_check_preflights_find_and_commission_nested_references(self):
+    def test_check_fully_preflights_find_and_commission_without_writing(self):
         from gazette.cycle import _open_invocation, assignment_ref, execute_stage, prepare_stage
         from gazette.editorial import expected_inputs
+        from tests.support.fake_agent import _commission, _find
 
         def check(record, stage, outcome):
             path = self.root / f"{stage}-outcome.json"
@@ -414,12 +417,27 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
 
         record = _open_invocation(self.newsroom, self.record(), "find")
         prepare_stage(self.newsroom, record, "find")
-        finding = {"schema_version": 1, "expected_inputs": expected_inputs(self.newsroom, record, "find"),
-                   "developments": [{"evidence_refs": ["baselines/baseline.json"]}],
-                   "candidates": [{"evidence_refs": ["baselines/baseline.json"]}], "evidence": []}
+        skeletal_find = {"schema_version": 1,
+                         "expected_inputs": expected_inputs(self.newsroom, record, "find"), "evidence": []}
+        self.assertEqual(check(record, "find", skeletal_find), 3)
+        finding = {**skeletal_find, **_find(record, "valid", 0)}
+        before = _fingerprint(self.newsroom)
         self.assertEqual(check(record, "find", finding), 0)
-        finding["candidates"][0]["evidence_refs"] = ["baselines/absent.json"]
-        self.assertEqual(check(record, "find", finding), 3)
+        self.assertEqual(_fingerprint(self.newsroom), before)
+        invalid_finding = json.loads(json.dumps(finding))
+        invalid_finding["candidates"][0]["evidence_refs"] = ["baselines/absent.json"]
+        self.assertEqual(check(record, "find", invalid_finding), 3)
+        same_return_ref = "stories/bounded-story/sources/check-source.json"
+        same_return = json.loads(json.dumps(finding))
+        same_return["sources"] = [{
+            "id": "check-source", "origin": "https://example.invalid/check-source",
+            "public_url": "https://example.invalid/check-source", "captured_at": "2026-09-23T00:00:00+00:00",
+            "retrieval_outcome": "retrieved", "source_object": "check source", "revision": "one",
+            "content_type": "text/plain", "body_base64": base64.b64encode(b"check source\n").decode(),
+        }]
+        same_return["candidates"][0]["evidence_refs"] = [same_return_ref]
+        self.assertEqual(check(record, "find", same_return), 0)
+        self.assertEqual(_fingerprint(self.newsroom), before)
 
         self.tearDown()
         self.setUp()
@@ -427,13 +445,29 @@ class AgentBoundaryTests(AgentNewsroom, unittest.TestCase):
             record = execute_stage(self.config(), self.record(), "find")
         record = _open_invocation(self.newsroom, record, "commission")
         prepare_stage(self.newsroom, record, "commission")
-        commission = {"schema_version": 1,
-                      "expected_inputs": expected_inputs(self.newsroom, record, "commission"),
-                      "commission": {"source_boundary": ["baselines/baseline.json"],
-                                     "initial_evidence": ["baselines/baseline.json"]}, "evidence": []}
+        skeletal_commission = {"schema_version": 1,
+                               "expected_inputs": expected_inputs(self.newsroom, record, "commission"),
+                               "evidence": []}
+        self.assertEqual(check(record, "commission", skeletal_commission), 3)
+        commission = {**skeletal_commission, **_commission(record, "valid", 0)}
+        before = _fingerprint(self.newsroom)
         self.assertEqual(check(record, "commission", commission), 0)
-        commission["commission"]["initial_evidence"] = ["baselines/absent.json"]
-        self.assertEqual(check(record, "commission", commission), 3)
+        self.assertEqual(_fingerprint(self.newsroom), before)
+        invalid_commission = json.loads(json.dumps(commission))
+        invalid_commission["commission"]["initial_evidence"] = ["baselines/absent.json"]
+        self.assertEqual(check(record, "commission", invalid_commission), 3)
+        same_return_ref = "stories/bounded-story/sources/commission-source.json"
+        same_return = json.loads(json.dumps(commission))
+        same_return["sources"] = [{
+            "id": "commission-source", "origin": "https://example.invalid/commission-source",
+            "public_url": "https://example.invalid/commission-source",
+            "captured_at": "2026-09-23T00:00:00+00:00", "retrieval_outcome": "retrieved",
+            "source_object": "commission source", "revision": "one", "content_type": "text/plain",
+            "body_base64": base64.b64encode(b"commission source\n").decode(),
+        }]
+        same_return["commission"]["initial_evidence"] = [same_return_ref]
+        self.assertEqual(check(record, "commission", same_return), 0)
+        self.assertEqual(_fingerprint(self.newsroom), before)
 
     def test_malformed_semantic_collections_fail_check_and_recovery(self):
         from gazette.cycle import (_open_invocation, _prepare_pending_preview, assignment_ref,

@@ -26,7 +26,8 @@ STAGES = {"observed": "find", "found": "commission", "investigating": "investiga
           "challenging": "challenge", "disposing": "edit"}
 
 _PRACTICES = ("charter.md", "find.md", "commission.md", "investigate.md", "write.md", "challenge.md", "edit.md")
-_RUNTIME = ("__init__.py", "records.py", "editorial.py", "render.py", "site.css", "cycle.py", "outcome.py")
+_RUNTIME = ("__init__.py", "records.py", "editorial.py", "beats.py", "coverage.py", "render.py",
+            "site.css", "cycle.py", "outcome.py")
 _WORK = {
     "find": "Read the change context, baseline, coverage index and relevant beat state. Distinguish what is new to the world, Gazette and readers. Develop plain story propositions, climb each containing-story ladder and check assumptions against delivered coverage. Choose by judgment, record the comparison and dispose of every candidate. Revise beat state, or hold or decline with reasons and useful memory.",
     "commission": "Read the dossier's fixed story, selection record, beat state, coverage index, change context and retained sources. Commission what reporting must establish for the intended reader, including unestablished assumptions. Narrow only within the proposition with a reason, or hold with a beat revision when available material cannot support a commission.",

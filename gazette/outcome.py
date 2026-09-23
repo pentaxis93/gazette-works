@@ -149,7 +149,7 @@ def check_outcome(assignment_path: str | Path, outcome: dict) -> dict:
         raise OutcomeError(EXIT_INVALID, "outcome.schema_version must be 1")
     if outcome.get("expected_inputs") != assignment["expected_inputs"]:
         raise OutcomeError(EXIT_INVALID, "outcome.expected_inputs does not echo the saved assignment")
-    if stage in {"investigate", "write"}:
+    if stage in {"find", "commission", "investigate", "write"}:
         try:
             preflight_stage_outcome(newsroom, record, stage, outcome)
         except EditorialValidationError as exc:

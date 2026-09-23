@@ -1721,8 +1721,8 @@ _TRANSITIONS = {"find": _find, "commission": _commission, "investigate": _invest
 def _plan_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) -> tuple[dict, _Pending]:
     """Validate one return and derive its next record and the artifacts it would retain.
 
-    Investigation and writing derive every artifact in memory.  Selection,
-    challenge and edit still save some artifacts while validating.
+    Planning stages derive every artifact in memory. Challenge and edit still
+    save some artifacts while validating through their separate check paths.
     """
     newsroom = Path(newsroom)
     if stage not in _STAGE_BEFORE:
@@ -1750,8 +1750,8 @@ def _plan_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) 
 
 
 def preflight_stage_outcome(newsroom: Path, record: dict, stage: str, outcome: Any) -> dict:
-    """Fully validate an investigation or writing return without writing anything."""
-    if stage not in {"investigate", "write"}:
+    """Fully validate a planning-stage return without writing anything."""
+    if stage not in {"find", "commission", "investigate", "write"}:
         raise EditorialValidationError(f"stage {stage} has no write-free preflight")
     return _plan_stage_outcome(newsroom, record, stage, outcome)[0]
 
