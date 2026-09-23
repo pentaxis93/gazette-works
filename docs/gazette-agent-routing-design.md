@@ -1,5 +1,8 @@
 # Semantic agent routing and separate investigation and writing
 
+Editorial contract 6 splits this design's select stage into `find` and
+`commission`; see the [story-finding design](gazette-story-finding-design.md).
+
 Gazette assigns a semantic agent type to each editorial stage, spending stronger
 authoring capability on choosing stories and writing them. A shared catalog maps
 those types to harnesses and models, so a model-generation change can take effect

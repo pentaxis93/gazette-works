@@ -1,9 +1,9 @@
 # Running the public test newspaper
 
 Gazette runs one commission at a time. Configuration supplies its territory,
-identity and delivery destination; its agents choose the question, investigate,
-write, challenge and decide whether the story merits publication. The current
-site is <https://gazette.weforge.build>. Investigation and writing may repeat
+identity and delivery destination; its agents find a story, commission reporting,
+investigate, write, challenge and decide whether the story merits publication.
+The current site is <https://gazette.weforge.build>. Investigation and writing may repeat
 through explicit requests before challenge, without a round cap or promise of
 publication. After challenge, needed substantive repair leads to a hold for a
 later explicit cycle; a held story is not automatically retried.
@@ -51,12 +51,12 @@ host-side placement is
 `/var/mnt/stores/orca/controller-profile/.config/weforge/agent-types.toml`.
 Gazette requires an absolute path visible to its runtime; TOML paths do not expand
 `~`.
-Assign every `[agents.stages]` key: `commission`, `investigate`, `write`,
-`challenge` and `edit`. Commissioning keeps the internal stage/file name `select`.
-The example uses `advanced` for commissioning and writing, `general` for the rest.
+Assign all six `[agents.stages]` keys: `find`, `commission`, `investigate`, `write`,
+`challenge` and `edit`. The keys match the internal stages and practice filenames.
+The example uses `advanced` for finding and writing, `general` for the rest.
 `effort` defaults to `high`; a catalog type's fixed effort takes precedence.
 
-All five assignments must resolve, and their Codex or Claude executables must be
+All six assignments must resolve, and their Codex or Claude executables must be
 on `PATH`, before new work is admitted or a newsroom created or imported.
 Gazette refuses invalid assigned settings without substituting models or harnesses.
 It snapshots the catalog once per command that may launch stages and retains the
@@ -68,21 +68,25 @@ commands use catalog changes for new launches. See the
 [routing design](gazette-agent-routing-design.md) for the catalog boundary.
 
 The old `[agent]` table is a migration error, including alongside `[agents]`.
-Replace it with the catalog path, effort choice and all five stage types; one old
+Replace it with the catalog path, effort choice and all six stage types; one old
 concrete model is not automatically mapped to them. The retired `[run]` table is
 also unsupported. Omitting `[agents]` enables observation-only operation.
 
-New commissions use editorial contract 5. Use a fresh newsroom when installed
+New cycles use editorial contract 6. Use a fresh newsroom when installed
 runtime or practice files change: the coordinator refuses incompatible files.
-Unfinished contract-4, contract-2/3 or unversioned work, including a legacy
-`observed` record, must finish with the release that started it (`a6ff453` is the
-last contract-4 release; `19b8cd8` is the last four-stage release). Settled contract-4
-history, including trial `20260922-2`, remains readable, continuable and publishable.
-The new release never treats an old `report` return as investigation or writing.
-Continue the settled source into a fresh configured contract-5 destination with
+Unfinished contract-5, contract-4, contract-2/3 or unversioned work, including a
+legacy `observed` record or pending invocation, must finish with the release that
+started it (`f170fcd` is the last contract-5 release; `a6ff453` is the last
+contract-4 release; `19b8cd8` is the last four-stage release). Settled legacy
+history remains readable, continuable and publishable. The new release never
+treats an old `report` return as investigation or writing. Continue the settled
+source into a fresh configured contract-6 destination with
 `cycle --continue-from /absolute/path/previous-newsroom`. This command imports and
-immediately proceeds into the requested cycle. The import preserves reporting history and verified delivery, archives old execution
-state, and gives the new newsroom fresh authority. It refuses unresolved ownership,
+immediately proceeds into the requested cycle. The import preserves reporting
+history and verified delivery, archives old execution state, and gives the new
+newsroom fresh authority. Beat references survive the import; a usable new baseline rebuilds the coverage index from verified receipts.
+Legacy briefs remain archive material for find to consult when authoring beat
+state; they are not converted automatically. Import refuses unresolved ownership,
 stops and pending, uncertain or approved-but-undelivered publication. Resolve those
 conditions in the source first. Keep earlier newsrooms and their Git/source objects.
 
@@ -134,10 +138,12 @@ argv, logs and outcome retained there before changing state. For `render_mismatc
 use the preview and reader-pass comparison above. A cycle refuses to start while
 a saved invocation's agent is still running.
 
-Preserve each trial's baseline, source objects, installed practices and runtime,
-all article/dossier revisions, writer reader passes, previews, challenge reader
-assessments, challenge, decisions, intent, release, receipt,
-invocation directories, catalog snapshots and the Gazette release used. Preserve
+Preserve each trial's baseline, change context, source objects, installed practices
+and runtime, beat revisions under `beats/`, selection records under `selections/`,
+coverage indexes under `coverage/`, all article/dossier revisions, writer reader
+passes, previews, challenge reader assessments, challenge, decisions, intent,
+release, receipt, invocation directories, catalog snapshots and the Gazette release
+used. Preserve
 writing requests, investigation responses and the retained-evidence inventory too.
 Earlier newsrooms may also contain legacy Run records. Record source-head differences between trials separately from
 software changes. Keep these operational artifacts independently of the software

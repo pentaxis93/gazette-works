@@ -9,8 +9,8 @@ developments and tradeoffs, serving interested readers unfamiliar with the
 subject.
 
 The working newspaper runs one commission at a time: observe the territory,
-select a question, investigate, write, challenge the complete rendered story,
-and decide whether to approve, hold or decline it. Writing can request more
+find a story, commission reporting, investigate, write, challenge the complete
+rendered story, and decide whether to approve, hold or decline it. Writing can request more
 investigation before challenge, with no round cap or guarantee of publication.
 Unavailable evidence can lead to a useful narrowing or editorial hold/decline.
 Approved stories proceed to static publication with verification of the exact content readers receive.
@@ -35,8 +35,12 @@ investigation from writing and assigns each stage a semantic agent type. Gazette
 reads the shared catalog maintained in Method and installed by Babbie, while
 owning editorial assignments and execution. This supersedes the historical GAZ-6
 routing prohibition; Gazette does not read Orchestrate policy or templates or
-invoke development skills. The new loop and routing have fixture test coverage;
-they do not inherit the earlier live cycle's delivery evidence.
+invoke development skills. The implemented
+[story-finding design](gazette-story-finding-design.md) adds separate find and
+commission stages under contract 6, authored beat state and a coverage index
+derived from verified deliveries. These changes have fixture test coverage; the
+story-finding acceptance trial has not run, and they do not inherit the earlier
+live cycle's delivery evidence.
 
 The [newspaper design](gazette-design.md) describes the intended full product.
 The [explanatory-journalism design](gazette-explanatory-journalism-design.md)

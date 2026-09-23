@@ -22,7 +22,7 @@ effort = "high"  # low, medium, high or xhigh; used when a catalog type fixes no
 
 [agents.stages]  # all six keys are required
 find = "advanced"
-commission = "advanced"
+commission = "general"
 investigate = "general"
 write = "advanced"
 challenge = "general"
