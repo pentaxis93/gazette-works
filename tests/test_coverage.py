@@ -54,12 +54,19 @@ class CoverageIndexTests(unittest.TestCase):
         public_path = f"stories/{story_id}/index.html"
         html = f"<h1>{story_id}</h1>".encode()
         files = {public_path: hashlib.sha256(html).hexdigest()}
+        copy_path = f"stories/{story_id}/copy.html"
+        if mismatch == "article_path":
+            # The retained release holds an identical copy, so only the exact
+            # article path binding can tell which page the intent delivered.
+            files[copy_path] = files[public_path]
         manifest = {"release_id": release_id, "article": public_path, "files": files}
         manifest_bytes = _json_bytes(manifest)
         publication = self.newsroom / "publications" / action_id
         release = publication / "release"
         (release / public_path).parent.mkdir(parents=True, exist_ok=True)
         (release / public_path).write_bytes(html)
+        if mismatch == "article_path":
+            (release / copy_path).write_bytes(html)
         (release / "release.json").write_bytes(manifest_bytes)
 
         manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
@@ -89,6 +96,10 @@ class CoverageIndexTests(unittest.TestCase):
             intent["article"] = {"ref": article_ref, "sha256": "2" * 64}
         elif mismatch == "action_id":
             intent["action_id"] = "action-other"
+        elif mismatch == "article_path":
+            intent["article_path"] = copy_path
+        elif mismatch == "manifest_files":
+            intent["files"] = {**files, f"stories/{story_id}/extra.html": "4" * 64}
         elif mismatch == "dossier_sha256":
             intent["dossier"] = {"ref": dossier_ref, "sha256": "3" * 64}
         intent_bytes = _json_bytes(intent)
@@ -133,7 +144,7 @@ class CoverageIndexTests(unittest.TestCase):
     def test_each_intent_mismatch_refuses_the_chain(self):
         for mismatch in (
             "release_id", "manifest_sha256", "article_sha256", "retained_article_sha256",
-            "action_id", "dossier_sha256",
+            "action_id", "dossier_sha256", "article_path", "manifest_files",
         ):
             with self.subTest(mismatch=mismatch), tempfile.TemporaryDirectory() as temporary:
                 self.newsroom = Path(temporary)
@@ -176,21 +187,47 @@ class CoverageIndexTests(unittest.TestCase):
         with self.assertRaisesRegex(CoverageError, f"{second}.*intent descriptor mismatch"):
             build_coverage_index(self.newsroom, {"delivery_ref": second})
 
-    def test_cycle_surfaces_coverage_refusal_without_advancing_the_record(self):
+    def test_receipt_chain_cycle_is_a_coverage_refusal(self):
+        first = self.publication("first", predecessor="publications/action-second/receipt.json",
+                                 establishes=["A first fact."])
+        second = self.publication("second", predecessor=first, establishes=["A second fact."])
+
+        with self.assertRaisesRegex(CoverageError, "chain returns to"):
+            build_coverage_index(self.newsroom, {"delivery_ref": second})
+
+    def test_cycle_refuses_an_unverified_chain_before_observing_and_can_retry(self):
         from unittest.mock import patch
         from gazette.cycle import CycleError, _capture_new_cycle_baseline
 
-        receipt = self.publication("bad", establishes=["An unverified claim."], mismatch="release_id")
+        receipt = self.publication("held", establishes=["An unverified claim."])
+        intent_path = (self.newsroom / receipt).with_name("intent.json")
+        intent_bytes = intent_path.read_bytes()
+        intent_path.unlink()
         record = read_record(self.newsroom)
         record["delivery_ref"] = receipt
         replace_record(self.newsroom, record, record["revision"])
         record = read_record(self.newsroom)
         before = (self.newsroom / "record.json").read_bytes()
-        with patch("gazette.observe.capture_baseline", return_value=("baselines/new.json", {"usable": True})), \
-                patch("gazette.cycle._change_context_ref", return_value=None):
-            with self.assertRaisesRegex(CycleError, f"{receipt}.*release id mismatch"):
+
+        def capture(_config, newsroom):
+            return "baselines/new.json", {"usable": True}
+
+        with patch("gazette.observe.capture_baseline", side_effect=capture) as observed:
+            with self.assertRaisesRegex(CycleError, f"{receipt}.*no readable"):
                 _capture_new_cycle_baseline(object(), self.newsroom, record, "cycle-new")
-        self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
+            observed.assert_not_called()
+            self.assertEqual((self.newsroom / "record.json").read_bytes(), before)
+            for directory in ("contexts", "coverage"):
+                self.assertEqual(list((self.newsroom / directory).glob("*")), [])
+
+            intent_path.write_bytes(intent_bytes)
+            with patch("gazette.observe.change_context", return_value={"schema_version": 1}):
+                updated, reused, usable = _capture_new_cycle_baseline(
+                    object(), self.newsroom, record, "cycle-new")
+        self.assertEqual((updated["stage"], reused, usable), ("observed", False, True))
+        self.assertEqual(updated["change_context_ref"], "contexts/cycle-new.json")
+        index = json.loads((self.newsroom / updated["coverage_index_ref"]).read_bytes())
+        self.assertEqual([entry["story_id"] for entry in index["entries"]], ["held"])
 
     def test_uses_receipt_html_digest_and_intent_retained_article_digest(self):
         receipt = self.publication("old", establishes=["Earlier explanation."])

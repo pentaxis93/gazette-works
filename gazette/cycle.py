@@ -312,6 +312,13 @@ def _capture_new_cycle_baseline(config, newsroom: Path, record: dict, cycle_id: 
             record = transition_to_cycle(record, cycle_id)
         except RecordConflict as exc:
             raise CycleError(str(exc)) from exc
+    from .coverage import CoverageError, build_coverage_index, write_coverage_index
+    # Verify reader memory before observation writes anything named for this
+    # cycle, so a refused receipt chain leaves nothing that blocks a retry.
+    try:
+        coverage_index = build_coverage_index(newsroom, record)
+    except CoverageError as exc:
+        raise CycleError(f"cannot build coverage index: {exc}") from exc
     relative, manifest = capture_baseline(config, newsroom)
     # A failed collection is a blocker, not an editorial basis.  In particular,
     # do not consume this cycle's immutable context name before a retry has a
@@ -319,11 +326,7 @@ def _capture_new_cycle_baseline(config, newsroom: Path, record: dict, cycle_id: 
     context_ref = (_change_context_ref(config, newsroom, cycle_id, relative)
                    if manifest.get("usable", True) else None)
     if manifest.get("usable", True):
-        from .coverage import CoverageError, write_coverage_index
-        try:
-            coverage_index_ref = write_coverage_index(newsroom, record)
-        except CoverageError as exc:
-            raise CycleError(f"cannot build coverage index: {exc}") from exc
+        coverage_index_ref = write_coverage_index(newsroom, record, coverage_index)
     else:
         coverage_index_ref = record.get("coverage_index_ref")
     updated = dict(record)

@@ -134,7 +134,7 @@ def build_coverage_index(newsroom: Path, record: dict) -> dict:
     while delivery is not None:
         receipt_ref = delivery["receipt_ref"]
         if receipt_ref in seen:
-            raise PublicationError("verified delivery receipt chain contains a cycle")
+            raise CoverageError(f"coverage receipt chain returns to {receipt_ref}")
         seen.add(receipt_ref)
         found = _intent_for(newsroom, receipt_ref)
         if found is None:
@@ -155,8 +155,10 @@ def build_coverage_index(newsroom: Path, record: dict) -> dict:
     return {"schema_version": 1, "entries": entries}
 
 
-def write_coverage_index(newsroom: Path, record: dict) -> str:
-    index = build_coverage_index(newsroom, record)
+def write_coverage_index(newsroom: Path, record: dict, index: dict | None = None) -> str:
+    """Retain the index for ``record``, or an ``index`` already built from it."""
+    if index is None:
+        index = build_coverage_index(newsroom, record)
     digest = sha256_bytes(canonical_json_bytes(index))
     return write_immutable_json(Path(newsroom), f"coverage/{digest}.json", index)
 
