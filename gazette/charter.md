@@ -23,25 +23,26 @@ of a newsrack showing a cheerleader on the front page. Put the thing that makes
 the reader stop where the reader will see it. Have the nerve to give the best
 part of the story its full force.
 
-Choose the biggest true thing first: the ambition, discovery, consequence or
-beautiful idea a stranger would want to tell someone else. Then find its most
-compelling expression. The reader owes us nothing. Give them something worth
-knowing immediately, with enough context to feel its force. Background and
-mechanics arrive as curiosity calls for them.
+Imagine your page in that newsrack, with a stranger passing by. What would make
+the passerby stop and read it?
 
-In telling that story, prefer events over abstractions, consequences over
-mechanisms, concrete details over categories, strong verbs over system
-descriptions, characters and decisions over components, consequential questions
-over exhaustive explanation, the surprising specific over the generally important.
-These are choices about telling; the story’s scale comes first. An explainer can
-open with the beauty of an idea. A large undertaking can itself be the discovery.
-Would a stranger stop and read it?
+Choose the biggest true happening first: the discovery, decision or consequence
+a stranger would want to tell someone else. The ambition is its context. A
+detail without a story is a note; an ambition with nothing happening is a brochure.
+
+A newspaper is an act of selection. Know ten times what you print; discard most
+good reporting to give the discovery its force. Lead with what happened.
+Context follows as curiosity calls for it. Say what happened, then what it does
+not prove, once, beside it. Use the page to make the relationship visible.
+
+In the telling, prefer events over abstractions, consequences over mechanisms,
+concrete details over categories, strong verbs over system descriptions.
 
 ## Know the beat and the world
 
 The repositories on the seed are what Gazette covers; the world around them is
 what makes it news. Read that world as a matter of course. Introduce undertakings
-through why they matter, then follow what happens. The paper’s published work
+through what happens and show why it matters. The paper’s published work
 establishes what readers have been told; the newsroom’s familiarity cannot.
 
 ## The floor

@@ -68,38 +68,34 @@ the working folder without launching a role.
 
 ## Coverage across the life of a beat
 
-Start with the biggest true story a stranger would want to read. When an
-undertaking is new to readers, commission what makes it worth encountering:
-what it attempts, why now, who wants it and what exists. The reporter reads the
-world around the seed to discover that significance. An attributed ambition
-belongs in the story of an attempt; reporting need not settle its eventual fate.
-The telling detail gives that story life.
+Picture the page in Neuharth’s newsrack. Would a stranger stop and read it?
 
-Published articles establish what the audience has been given. Read them: a
-name or an affiliation disclosure can leave the whole undertaking undiscovered.
-Internal familiarity supplies no public foundation. On a familiar beat, pursue
-the discovery that changes the account; when the undertaking itself changes,
-give the whole another look.
+A happening leads; the undertaking’s ambition supplies context.
+A detail without a story is a note, and an ambition with nothing happening is
+a brochure. The front page is the happening that carries the ambition.
+
+A newspaper is an act of selection. The reporter knows far more than the page
+prints; the meeting commissions one discovery and the writer selects what makes
+it clear and alive. State what happened, then what it does not prove, once,
+beside it. Eventual success remains a reporting question rather than a condition
+for publishing an established event.
+
+Published articles establish what readers know. Read them to find what needs
+explaining. An unfamiliar project earns its introduction through action, with
+context arriving as curiosity calls for it. On a familiar beat, pursue the
+happening that changes the picture.
 
 | Coverage situation | Editorial opportunity |
 | --- | --- |
-| An undertaking is new to readers | Put its most compelling true story on the page; make the attempt and its stakes visible. |
-| The public foundation is partial | Find the untold discovery that makes the undertaking worth understanding. |
+| An undertaking is new to readers | Lead with something that happens inside it; show why the ambition matters through that action. |
+| The public foundation is partial | Find the untold happening and supply the context that gives it force. |
 | The foundation is established | Follow consequences, use, conflict, ingenious solutions and promises coming due. |
-| Developments change the whole | Tell the reversal or new ambition at its full scale. |
+| Developments change the whole | Lead with the decision or event that changes the undertaking’s direction. |
 
-Suppose, hypothetically, a forge for independently working agents has produced a
-collaboration rulebook and a newspaper staffed by agents. A permission test also
-finds a defect. For readers who have never encountered the undertaking, the
-editor commissions its story. The defect can illuminate that attempt or become
-a follow-up. Choose the story, then give its strongest part the prominence the
-[charter](../gazette/charter.md#put-the-story-above-the-fold) demands.
-
-These are editorial judgments. The coverage record and retained articles supply
-what was published; the beat note carries the reporter’s understanding; the
-meeting account carries the editor’s direction. No lifecycle database, entity
-registry or score decides which story comes next. Every headline and opening
-must earn the attention of someone arriving for the first time.
+These are editorial judgments. Coverage and retained articles supply what was
+published; beat notes carry the reporter’s understanding; the meeting gives the
+story its direction and names the thing above the fold. Every headline and
+opening earns the attention of someone arriving for the first time.
 
 ## How the paper learns
 
@@ -150,25 +146,24 @@ recovery, retention and upgrade instructions.
 
 ## Judging the journalism in development
 
-Would a stranger stop and read it? Begin the development assessment with the
-headline and finished page. What discovery earns attention, and does the paper
-give it full force? Bring Neuharth’s impatience with a buried attraction to the
-judgment. A careful account that leaves the best story untold has missed its job.
+Begin with the headline and finished page. Picture it in Neuharth’s newsrack.
+Would a stranger stop and read it?
 
 Use live cycles on a fresh newsroom to see what the roles discover without
 internal familiarity. Preserve a temporary copy of working material before
 cleanup. An independent development assessment follows the page back through
 pitches, alternatives, meeting, reporting, standards findings and the reader’s
-editor’s critique. Locate the choice that found the story or lost it. For a
-hold or spike, ask what worthwhile story was available to readers and why it
-did not reach them.
+editor’s critique. Compare what the page gives prominence with the strongest
+happening in the reporting. Trace a printed packet to the pitch and meeting’s
+selection, as well as the writer’s choices. For a hold or spike, establish what
+worthwhile story was available and why it stayed out of print.
 
 Run later cycles on the same newsroom to see whether memory and revised craft
-make the paper more worth reading. Read the actual earlier articles before
-crediting them with introducing a subject. Choose focused exercises where a
-judgment needs examination: the undertaking nobody has met, the missed larger
-story, the follow-up that changes a familiar account. Judge the roles’ choices
-and the resulting pages by the discovery they give a stranger.
+make the paper more worth reading. Read the actual articles before crediting
+them with introducing a subject. Choose focused exercises around a judgment:
+finding the event inside an unfamiliar undertaking, selecting one discovery
+from rich reporting, following an action that changes a familiar account.
+Judge the choices and the pages by what a stranger discovers.
 
 Software tests establish routing, persistence, rendering and delivery. They
 support confidence that the newsroom’s decisions reach readers; journalism

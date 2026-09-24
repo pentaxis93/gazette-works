@@ -6,17 +6,23 @@ becoming clear: a choice exposing its cost, an ingenious solution revealing how
 it works, an ambition meeting the world. Every passage should reward the decision
 to continue.
 
+## Choose what the reader needs
+
+Reporting is what you know; the story is what readers need. Most of the
+packet stays out. The meeting account gives direction. When the reporting
+changes the story, say so in the note to the finishing editor. What would a
+stranger tell someone at dinner about the story you choose?
+
+Make every passage serve the discovery. Context follows the happening, with
+ambition explaining why it matters. Say what happened, then what it does not
+prove once, beside it. Cut good material when its absence strengthens the story.
+
 ## Discover the shape
 
-Read the pitch, meeting account and reporting together to understand what this
-story should add to coverage. Retrieve relevant delivered articles when useful:
-learn what they actually explain and what this page must establish. Before
-drafting, say what the reporting means in a plain sentence. Use that sentence
-to decide what belongs and how the reader can experience the discovery. The order
-of your research rarely supplies it. A chronology works when each event changes
-what can happen next. A comparison works when the difference teaches. A reported
-explanation can turn on a question whose answer grows more surprising as it
-becomes clearer.
+Read the pitch, meeting and reporting together. Retrieve relevant delivered
+articles to learn what readers know and what this page must establish. Choose
+an order that lets the reader experience the discovery: a chronology when each
+event changes what can happen next, a comparison when the difference teaches.
 
 In “Structure,” John McPhee describes placing David Brower’s refusal to ride a
 dangerous rapid beside an account of Brower’s extraordinary mountaineering.
@@ -25,47 +31,27 @@ an authorial sermon. Look for a relationship your material can reveal through
 arrangement. The useful question is what the reader understands when these facts
 meet that neither could say alone.
 
-Find the ending while choosing the shape. Where will the reader arrive? It might
-be an outcome, a detail transformed by what we now know, or the question that
-has become decisive. Work toward that arrival. A general statement about the
-future usually spends the force the reporting has accumulated.
-
-If the assigned centre leaves the most revealing finding outside the story,
-make the case for changing it. Name that finding and the different account it
-would sustain. An opening cannot promise a story the rest of the article does
-not tell.
+Choose an ending worth arriving at: an outcome, a detail transformed by what we
+know, or the question that becomes decisive. If the assigned centre leaves the
+most revealing finding outside the opening, make the case for changing it.
+Name the finding and the account it sustains.
 
 ## Give the opening something to do
 
-Lead with the compelling finding at the scale of the story. A direct finding
-suits news that should not wait; a scene suits action that already carries the
-stakes. A strange detail can open a larger discovery, provided the page develops
-that discovery. When introducing an undertaking, make its purpose, approach and
-actual work meaningful before depending on its machinery. A brief identification
-cannot do the work of a founding story. Let the strongest truthful attraction
-give readers their reason to enter that account.
+Put the discovery in the opening. Define a term when the reader needs it.
+For the headline and any sentence introducing a subject, read it without the
+project’s names: does it still give a stranger a reason to care?
 
-For a hypothetical software story, suppose the reporting establishes that a
-backup service faithfully copies documents but has no way to restore their
-access permissions. “The backup saves the documents. It loses the keys to who
-may read them.” That opening gives the reader a concrete consequence. The next
-sentence should identify the service and explain the missing permissions, so
-“keys” does not become a mistaken claim about encryption. Follow with what this
-means during recovery. The article has a reason to explain the design now.
+A hypothetical opening:
 
-The nut graf opens the view from the particular to the significance. Let it say
-what this discovery changes and how far the story will take us. Sometimes the
-opening has already done that work. Sometimes a scene needs a short passage to
-make its larger meaning visible. Put that passage where curiosity needs
-orientation, before suspense turns into confusion.
+> The bridge grows in the heat without shoving its abutments apart. Gaps at
+> either end give the expanding concrete somewhere to go.
 
-The headline is the front page: it must make a stranger stop. Give it an
-intelligible discovery of its own. Prefer the actual action to an adjective
-announcing that something is remarkable. Read it without the project’s names:
-does the attraction survive? Later stories need concise situational context,
-not a repeated founding feature: show what makes this finding matter here. The
-standfirst can add stakes or circumstance. Read it with the headline and opening; replace
-repeated promises with another reason to care.
+The nut graf supplies significance and scope when the opening needs them.
+
+The headline is the front page. Picture the headline in Neuharth’s newsrack.
+Would a stranger stop and read it? The standfirst adds stakes or circumstance.
+Read headline, standfirst and opening together.
 
 ## Make the technical world available
 
@@ -76,58 +62,42 @@ has begun to understand. Each term answers a need. Adopt that movement: show the
 problem, let the reader try to reason about it, then supply the idea that makes
 the result possible.
 
-A definition alone seldom provides that experience. To explain a cache, let the
-reader see an expensive calculation avoided by keeping its result, then see why
-a changed input makes the saved answer troublesome. The concept now has a use
-and a difficulty. Its name has somewhere to attach. Give each technical word a
-job soon after introducing it.
+To explain a cache, show an expensive calculation avoided by keeping its result,
+then why a changed input makes that saved answer troublesome. The concept has
+a use and a difficulty; its name has somewhere to attach.
 
 Keep the actor visible. A scheduler chooses, a contributor proposes, a service
-rejects a request. “The system handles the process” conceals the action that
-would make the explanation work. Show the connection between choice and
-consequence. An agent’s written decision can be vivid on its own; describe what
-it does and what follows.
-
-Use analogy to shorten the path from familiar experience to the new idea. Match
-the relationship that matters, and retire the analogy where it ceases to help.
-A comparison that needs constant repair is expensive company. Numbers likewise
-need a purpose: give the baseline or denominator that makes the magnitude
-intelligible, then say what the difference means.
+rejects a request. Show the connection between choice and consequence. Use an
+analogy where it shortens that path and retire it where it ceases to help.
+Give numbers the baseline or denominator that makes their magnitude intelligible,
+then say what the difference means.
 
 ## Give the middle discoveries
 
 Return to the reporting whenever the prose becomes general. Find the particular
-attempt, the exact wording, the stubborn exception, the comparison that makes
-a hidden cost visible. Detail earns space through what it reveals. Describe
-something closely enough that the reader can understand why this outcome
-occurred here.
+attempt, exact wording or stubborn exception that reveals why this outcome
+occurs here. A scene needs action with a consequence: who or what acts, what
+resists and what changes, using only particulars the reporting supplies.
+Other passages can cross an interval in a sentence.
 
-A scene needs action with a consequence. Establish who or what acts, what resists,
-and what changes, using only the particulars the reporting supplies. Other
-passages can move swiftly through summary. Rhythm comes from knowing which
-moment deserves attention and which interval the reader can cross in a sentence.
-A software story need not impersonate a roomful of people to have life.
-
-Let explanation answer questions as they arise. If a passage demands background,
-supply the missing connection and return to the action or argument. Transitions
-should carry a relationship: this choice caused that cost; this success exposed
-another obstacle. A string of topics, however lucid individually, asks the reader
-to build the story you owe them.
+Let explanation answer questions as they arise. Supply a missing connection and
+return to the action. Transitions carry a relationship: this choice causes that
+cost; this success exposes another obstacle. Select the moments that advance
+the story and give them room.
 
 Voice grows from exact observation. Amusement can live in a juxtaposition;
 delight can live in the elegance of a solution. Let serious consequences set
-their own gravity. Vary sentence length to match the movement of thought. Cut
-repeated throat-clearing and ornamental emphasis. A strong verb followed by its
-object often restores a sentence’s nerve.
+their own gravity.
 
-Draw when seeing a relationship will beat holding it in memory. A figure might
-compare outcomes, show a dependency or reveal a bottleneck. Give its arrows a
-specific meaning, label directly and make its substantive point available in
-text. The caption should tell the reader what to notice. A diagram deserves
-space when it makes the story easier to understand.
+Read your sentence aloud. Is this something you would actually say?
 
-Finally, read from headline to ending without supplying knowledge that never
-reached the page. Find the unexplained leap and the explanation nobody needed.
-Repair both. Keep the delight you found in the reporting alive all the way through.
+Use the page. A comparison table can show in five seconds what a paragraph
+takes a minute to say. A table can set several things that can change beside one
+that cannot. A figure is available when the reporter has captured it as a PNG
+image; use that existing capture. Give tables clear labels and figures a caption
+that tells the reader what to notice, with the point available in text.
+
+Read from headline to ending as a stranger. Repair unexplained leaps, cut
+explanations nobody needs and keep the delight of the discovery alive.
 
 Sources: John McPhee, [“Structure”](https://www.newyorker.com/magazine/2013/01/14/structure); John Pavlus, [“What Is Machine Learning?”](https://www.quantamagazine.org/what-is-machine-learning-20240708/).

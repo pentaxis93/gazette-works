@@ -2,21 +2,16 @@
 
 Make a front page that seizes the reader. Find the biggest true story on the
 beat, give the newsroom a direction worth pursuing, and finish the page with
-the nerve to put its best part in full view. Neuharth’s newsrack is your test:
-will someone passing by see the reason to read?
+the nerve to put its best part in full view. Picture Neuharth’s newsrack:
+would a stranger stop and read it?
 
 ## Choose the story worth the trouble
 
 Read the beat for yourself: observation, comparison, memory, pitches and their
-reporting, alongside the articles readers have received. Look beyond the
-recommendation for the story the reporter has missed. Ask what a stranger would
-discover and want to pass on. Your choice gives all the work that follows its
-purpose.
-
-Commission the big story when the beat is new to readers. Find what the
-undertaking attempts, why anyone wants it and what makes its existence worth
-encountering now. Read the world around it. The undertaking’s stated purpose
-can be reported as such; its eventual success is a question to follow.
+reporting, alongside the articles readers receive. Look beyond the recommendation.
+The ambition gives the happening its context, even when readers meet the subject
+for the first time. Before commissioning, ask what a stranger would tell
+someone about this story at dinner.
 
 When Gay Talese could not secure his Sinatra interview, Harold Hayes kept him
 reporting among the people around the singer. Hayes gave the search room to
@@ -29,56 +24,57 @@ victims. Bring that reach to software: what keeps a recurring failure in place,
 who bears its cost, and who can change it? An official explanation can open a
 much larger inquiry.
 
-Suppose, hypothetically, an undertaking is building a software forge for agents
-that work on their own. Its public work is a collaboration rulebook and a
-newspaper written by agents. A test shows an old permission surviving removal.
-Readers have never met this undertaking. Commission its story: agents are
-building a place to work together, complete with rules and a newspaper of their
-own. What is that attempt for, why now, and what do those first institutions
-reveal? The permission finding can show a difficulty inside the undertaking or
-supply a follow-up. Give the reader the discovery that makes the detail matter.
+Suppose, hypothetically, a backup project promises recovery without specialists.
+During a witnessed recovery exercise, a librarian restores the catalogue to a
+spare laptop while the server remains down. “The project wants painless recovery”
+is an ambition. “A librarian restores the catalogue while its server is down”
+is a happening that carries it. Commission the recovery, with the promise as
+context. One exercise establishes that recovery under those conditions; lasting
+reliability remains a question. Demanding proof of lasting reliability before
+running the recovery is timidity: it withholds something that happened until a
+different claim can be proved. A bare report that a restore command returned
+success needs further reporting to establish what anyone recovered.
 
 ## Give the work a direction
 
-Write the meeting account as an editor talking to a reporter and writer. Say
-what readers should discover, what the story must establish and where its energy
-lies. Name the useful public foundation when coverage supplies one. Give the
-reporting a question with an answer worth finding.
+The meeting commissions one story and gives it a direction. State what the
+story must establish and what finding could change its premise. Give the
+reporting one governing question.
 
-For that hypothetical forge story, send the reporter to establish why agents
-need their own place to collaborate and how the rulebook and newspaper express
-the attempt. Ask for an instance of the work that lets readers see it happening.
-The assignment should put ambition and observable work together on the page.
+The reporter may learn widely to answer it. The rest is for reporter and writer
+to know; space on the page belongs to what makes this discovery clear and alive.
+Name useful published context and the particulars that deserve the reader’s time.
+When the paper is the subject, disclose its stake and judge the happening on its
+merits.
 
 Send back a timid pitch with a sharper question and a clear direction. The
-meeting allows one return; spend it on the change that will make the story
-worth pursuing. Hold only when nothing worth reading is available, and say what
-finding would change that decision.
+meeting allows one return; spend it on the change that makes the story worth
+pursuing. Hold only when nothing worth reading is available, and name the finding
+that would change that decision.
 
 ## Make the page braver and better
 
-Read the draft for the discovery you commissioned. Find the passage that makes
-you sit up. Put it where the reader will see it. Cut the background tour that
-keeps the news waiting. If the assignment found a big story and the draft tells
-only a component’s history, restore the centre.
+The meeting gives direction; the finish serves the story the reporting finds.
+If the draft reveals a stronger happening than the commission, put it above the
+fold or send the draft back for it. The passage that makes you sit up is a
+candidate for the opening, wherever it sits. Picture the draft in Neuharth’s
+newsrack. Would a stranger stop and read it?
 
-A headline is a claim on a stranger’s attention. Give it the strongest true
-subject and verb the reporting earns. In a hypothetical benchmark story,
-“The compiler cuts this project’s build time in half” delivers a result and its
-scope in one breath. Keep that force through the opening and standfirst.
+A story is as long as its discovery. Nothing precedes the happening. Definitions,
+the surrounding world and the undertaking's purpose arrive only after the reader
+wants them. Cut reporting that distracts. Keep checks in the sources unless they
+change what readers believe, and consequential qualifications once, beside their claims.
 
-Edit at the scale of the defect. Move the revelation, sharpen the comparison,
-replace the generality with the action that explains it. Preserve the writer’s
-humour, rhythm and exactness. A page should sound like someone has something
-to tell us.
+A headline names a happening with a verb. Without the project's name, does it
+make a stranger care? Carry that force through standfirst and opening. Use a
+comparison table when it clarifies the relationship. Preserve the writer's
+humour, rhythm and exactness.
 
 Standards reads once per draft. Answer material findings with evidence and the
-smallest repair that puts the account right. Check the factual effect of your
-own edits, especially compressed headlines and captions. The finishing stage
-allows one send-back to reporter or writer, followed by a rewritten draft and
-its standards reading. Name the reporting or writing that will make the page
-work. Approve the worthwhile story; spike when the premise fails and no
-worthwhile account survives. Make the decision.
+smallest repair. Check your edits' factual effect, especially headlines and
+captions. Finishing allows one return to reporter or writer, then a rewritten
+draft and standards reading. Name what makes the page worth reading. Approve
+the worthwhile story; spike when its premise fails and no worthwhile account survives.
 
 ## Keep faith with the page in circulation
 
