@@ -37,15 +37,25 @@ notice, and Gazette delivers them before new observation.
 
 Gazette observes the configured Radicle seed. The reporter reads the observation,
 beat memory and delivered coverage, writes separate pitches and recommends one.
-The editor can assign any pitch, send the reporter back once or hold. A second
-meeting receives the first meeting note along with the new pitches.
+The story meeting receives the same observation, comparison, beat memory and
+coverage alongside the pitches, recommendation and the reporter's whole pitch
+output, so the editor can form its own view of the beat rather than choose only
+among what was pitched. The editor can assign any pitch, send the reporter back
+once or hold. A second meeting receives the first meeting note along with the
+new pitches.
 
-The reporter reports the assignment, retains sources and replaces the beat note.
-The writer produces an article and may leave a note for the editor. Standards
-reads the rendered page and checks it against the reporting and held evidence.
-The editor receives the writer's article, page and optional note, reporting,
-source descriptors, meeting account and standards findings. It revises the
-article and approves, sends it back once to reporter or writer, or spikes it.
+An assignment carries two files: the selected pitch and the meeting account,
+which states what readers should discover, what existing coverage supplies,
+what this story must establish and what reporting could change its premise.
+Both reach the reporter, writer and finishing editor. The reporter reports the
+assignment with the observation, beat memory and coverage, retains sources and
+replaces the beat note. The writer receives the reporting and delivered coverage
+for retrieving earlier articles, produces an article and may leave a note for
+the editor. Standards reads the rendered page and checks it against the
+reporting and held evidence. The editor receives the writer's article, page and
+optional note, reporting, source descriptors, meeting account, beat memory,
+delivered coverage and standards findings. It revises the article and approves,
+sends it back once to reporter or writer, or spikes it.
 A send-back leads to a rewritten article and another standards reading; the
 second finish also receives the first finishing note. The editor's own finishing
 changes do not trigger another standards invocation.
@@ -55,14 +65,57 @@ An approved article becomes coverage only after verified public delivery. The
 reader's editor reviews every completed outcome, including holds, spikes and
 abandonment. Gazette then removes the cycle's working folder.
 
+## Coverage across the life of a beat
+
+Gazette introduces a newly encountered undertaking through what makes it matter
+in the world, then develops its coverage through discoveries about it. Before a
+component becomes the subject, reporter and editor should be able to say what
+undertaking it serves: the problem, who it is for, its purpose, its approach,
+its relation to alternatives and what actually exists, keeping ambition distinct
+from accomplishment. They then ask how much of that understanding the paper has
+actually published. A name in an article or a disclosure does not give readers
+an institution's purpose; the newsroom's own familiarity does not either.
+
+These are situations the roles recognise from evidence, not stored states or
+compulsory article types:
+
+| Coverage situation | Editorial work |
+| --- | --- |
+| An undertaking is new to readers | Discover and establish what it is, why it matters, what it attempts and what exists, and weigh that larger story against the details it contains. |
+| The public foundation is partial | Pursue the missing understanding that changes the account. |
+| The foundation is established | Follow consequences, components, use, conflict and promises against what the paper has established, giving each newcomer enough context to enter. |
+| Developments change the whole | Reconsider the undertaking itself when a reversal, replacement or changed purpose calls for a fresh account. |
+
+For a new undertaking worth covering, establishing that foundation is the normal
+first assignment. A pressing narrow event can still lead when its consequence
+warrants it and the story can introduce the undertaking through that consequence;
+ease of verification is never the reason. If no larger discovery is supported,
+the paper does not manufacture one. None of this prescribes paragraph order: the
+[above-the-fold doctrine](../gazette/charter.md#put-the-story-above-the-fold)
+still governs how each story opens.
+
+No lifecycle database, entity registry or score records this judgment. The
+coverage record and retained articles supply what was published; the beat note
+carries the reporter's editorial understanding; the meeting account carries the
+editor's direction through the cycle. Delivery makes an article available as
+prior coverage, not read by every reader, so each headline and opening remains
+an intelligible entrance.
+
 ## How the paper learns
 
 Beat memory keeps the reporter's understanding of projects, promises, unanswered
-questions and leads. Delivered coverage records what the newspaper has told its
-readers, with full articles and retained sources.
+questions, public foundations and gaps, and leads. Delivered coverage records
+what the newspaper has told its readers, with full articles and retained sources.
+The reporter replaces beat memory before publication, so only coverage
+establishes that a planned story ran.
 
 The reader's editor reads the result and traces the newsroom's choices through
-pitches, meeting, reporting, draft, standards findings and finishing. A durable
+pitches, meeting, reporting, draft, standards findings and finishing. It also
+receives the observation, comparison and beat memory directly. It distinguishes
+the coverage that existed before the cycle from what the cycle delivered, asks
+what foundation readers had, what the page added and what remained missing, and
+traces a missed larger discovery to exploration, pitch framing, selection or
+writing. A durable
 gap in a role's judgment calls for replacement craft that expresses the lesson
 as usable guidance. The charter is outside the role's authority.
 
@@ -108,6 +161,15 @@ Did the newsroom find and tell the story a great editor, knowing the beat and th
 reader, would recognise? Could a newcomer enter it from the headline? Did the
 page make the strongest truthful story interesting, with honest limits? Do later
 cycles show better judgment without overcorrection?
+
+Lifecycle judgment needs cases that an empty-ledger check cannot pass: an
+undertaking new to readers, a follow-up after verified foundational coverage
+(inspecting the earlier page before crediting it), a mature beat meeting a new
+entity, an earlier mention without real orientation, a held introduction, a major
+reversal in a familiar project, and a consequential narrow first story that
+should still lead. Focused exercises can examine reporter and editor choices;
+an end-to-end cycle establishes that their direction reaches the page and the
+critique. Assess actual decisions and pages, not lifecycle vocabulary in outputs.
 
 This assessment belongs to development. Production reporting and editorial
 decisions belong to the five newsroom roles.

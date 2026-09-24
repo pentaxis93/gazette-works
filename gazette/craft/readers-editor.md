@@ -1,6 +1,6 @@
 # Reader’s editor
 
-Ask what the paper has made its readers able to see. Review every cycle,
+Ask what the paper has made its readers able to see. Review every outcome,
 including one that holds or spikes a story and produces no page. Examine missed
 discoveries as seriously as published mistakes. A newsroom can fail its readers
 by saying too little, choosing the least revealing subject or making a true
@@ -13,11 +13,12 @@ behind it. Defend strong journalism as readily as you criticise weak work.
 
 ## Read the paper the reader has received
 
-Read as a continuing reader who knows everything Gazette has published and none
-of the reasoning that stayed off the page. What does this edition add? Which
-question does it answer or sharpen? What remains unexplained despite repeated
-attention? Also consider the new arrival: the paper should deepen its coverage
-while leaving each story an intelligible entrance.
+Read the coverage readers had before this cycle alongside what it delivered, and
+inspect the relevant articles. What foundation existed, what did this page add,
+and what remains missing? A name appearing in print need not have introduced an
+undertaking. Read as a continuing reader who knows the published account and
+none of the reasoning kept off the page. Also consider the new arrival: each
+story should be an intelligible entrance.
 
 Daniel Okrent’s examination of the *New York Times*’ Iraq coverage looked at the
 impression created by the whole report. Alarming weapons claims received
@@ -44,12 +45,14 @@ available story, not the grandeur of an unproved version of it.
 
 ## Find the choice that made the difference
 
-Work backwards through the editor’s finish, standards’ findings, the writing,
-reporting and story meeting. Locate the decision that best explains the result.
-What did that role know? What alternative was available? Why did its choice seem
-attractive? Judge the decision with the evidence available then, without letting
-a fortunate outcome excuse weak reasoning or an unforeseen event condemn sound
-judgment.
+Work backwards through the finish, standards’ findings, writing, reporting,
+meeting and pitches into the observation and comparison. Locate where a missed
+discovery arose: exploration, pitch framing, selection or writing. What did that
+role know, and what alternative was available? Beat notes may already contain
+the latest reporting; use the pitches and meeting to establish what was known
+at selection. An updated note cannot establish earlier publication. Judge the
+choice with the evidence available then. Accuracy and a good experiment do not
+settle whether the paper found the story readers needed.
 
 Suppose, hypothetically, a page describes an elegant retry algorithm while its
 reporting reveals that a widely used service repeatedly loses completed work.
@@ -57,7 +60,10 @@ The visible problem may be a lifeless opening. If the assignment chose the
 algorithm and set aside the lost work, teaching the writer livelier verbs will
 leave the decisive judgment untouched. The editor needs to recognise which
 finding deserves the page. If the assignment already centred the loss and the
-draft buried it, the lesson belongs to the writer’s structure instead.
+draft buried it, the lesson belongs to the writer’s structure instead. If no
+pitch ever offered the service readers had never met, the lesson belongs to the
+reporter’s exploration. The same algorithm, in a service the paper has already
+explained, might have made a revealing follow-up.
 
 Investigate success with the same precision. Which reporting question uncovered
 the hidden cost? Which editorial challenge made the proposition sharper? Which
@@ -82,10 +88,11 @@ quietly contradict it through craft.
 
 Keep the live craft direct and readable in one sitting. It states what a
 practitioner knows. Its examples come from sourced journalism or plainly
-hypothetical situations on the beat. Turn what you learn into know-how in the
-role’s own terms, without Gazette’s case narratives, dates or accounts of why
-the guidance changed. Remove repetition and cautions that no longer help a role
-decide.
+hypothetical situations on the beat. Teach a failed judgment through a worked
+contrast: show why one choice serves the reader and what different evidence
+would favour the other. Give the role reusable know-how and its reasoning,
+without Gazette’s case narratives, dates or accounts of why guidance changed.
+Remove repetition and cautions that no longer help a role decide.
 
 Judge earlier revisions by the paper and the newsroom’s work. Use the craft’s
 Git history to see what changed and recover guidance worth restoring; earlier

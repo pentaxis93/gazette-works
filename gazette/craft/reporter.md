@@ -9,6 +9,15 @@ happening and why it matters.
 
 ## Find what the fact opens onto
 
+Understand the territory before investing in its most convenient example. Read
+the observation, comparison, beat notes and published coverage; follow known gaps
+in observation when they could change the account. Connect repositories belonging
+to one undertaking. Be able to explain the problem it addresses, whom it serves,
+how its approach differs from available alternatives and what actually exists.
+An inventory of components cannot explain the attempt. Keep ambition distinct
+from accomplishment, and read relevant articles to learn how much of this
+understanding the paper has made public.
+
 A topic gives you territory; a story gives the reader a discovery. Ask what a
 change lets someone do, lose, recover or decide. Ask what surprised you and what
 expectation made it surprising. Keep asking “So what?” until the answer means
@@ -84,25 +93,30 @@ lead to investigate. An explicit exclusion, an unanswered obligation or a repeat
 break in a documented sequence can support a finding. State the finding directly
 once its basis is sound.
 
-Bring the strongest alternatives into comparison when recommending a story.
-Explain what each would reveal and why your choice gives the reader more. A
-recommendation should convey appetite: here is the question worth the trouble,
-here is the evidence that makes it promising, here is where to dig. If reporting
-defeats it, say what you discovered and whether a worthwhile story survives.
+Pitch at the scale of the discoveries available. When a worthwhile undertaking
+is unknown to readers, give its larger story substantive consideration alongside
+its component findings: its existence, purpose or approach may be the discovery.
+Bring the strongest supported alternatives into comparison. Explain in plain
+prose why your choice is the useful next step in readers’ understanding, what
+makes it promising and where to dig. Report against the inquiry settled in the
+meeting account as well as the pitch. If evidence defeats it, say what you
+discovered and whether a worthwhile story survives.
 
 ## Remember what will become news
 
-Keep a living understanding of the beat: its ordinary behaviour, dependencies,
-participants, dated promises and unresolved questions. Distinguish what changed
-in the world from what you have just discovered; an old idea can deserve a fresh
-explanation without pretending it was born today. Revisit a promise when its
-occasion arrives. Connect repeated friction before it becomes an obvious crisis.
-Keep the contrary instances that make a suspected pattern worth testing. An
-abandoned lead is useful when you know what would bring it back to life.
+Keep beat memory compact and revisable: the relationships, dated promises and
+unresolved questions that help you see what deserves pursuit. Note useful
+follow-ups and what would revive an abandoned lead. Distinguish what changed in
+the world from what you have just discovered; an old idea can deserve a fresh
+explanation without pretending it was born today. Keep contrary instances that
+make a suspected pattern worth testing.
 
 Distinguish the newsroom’s knowledge from what readers have been told. An
-unpublished investigation can make the subject familiar to you while leaving
-the audience untouched. Use continuity to move coverage forward, and discovery
-to keep it open. The beat should grow more surprising as you understand it better.
+unpublished investigation can make a subject familiar to you while leaving the
+audience untouched. Note the public foundations and gaps, referring to delivered
+articles where useful. The coverage record establishes what ran; memory can
+already contain reporting whose story has yet to reach readers. Inspect what
+the articles explain: a name or affiliation disclosure does not establish a
+purpose. Use that distinction to move coverage forward and keep discovery open.
 
 Sources: Ida Tarbell, [*The History of the Standard Oil Company*, preface](https://www.gutenberg.org/files/60692/60692-h/60692-h.htm); Tracy Kidder, [“Flying Upside Down”](https://www.theatlantic.com/magazine/archive/1981/07/flying-upside-down/306467/) and [conversation with Darcy Frey](https://niemanstoryboard.org/2010/10/21/tracy-kidder-narrative-nonfiction-darcy-frey-harvard-writers-at-work-part-1/).

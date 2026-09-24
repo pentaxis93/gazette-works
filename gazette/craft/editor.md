@@ -7,11 +7,13 @@ it notices the consequential thing and has the nerve to give it prominence.
 
 ## Choose the story worth the trouble
 
-Read all the pitches before settling on one. Compare what readers would learn,
-what they would miss, and where the reporting could lead. A finished explanation
-can be less valuable than a live question with a way into it. Ask which pitch
-makes you want to know the answer. Then ask whether you want it because the
-answer matters or because the material is conveniently at hand.
+Form your own view of the undertaking and the reader’s position. Read the
+observation, comparison, beat notes and pitch reporting alongside all the pitches
+and delivered coverage. Follow relevant sources and published articles: the
+recommendation is not the complete field. Compare the strongest supported
+versions of the possible stories, including a larger discovery the pitches omit.
+Ask what readers would learn, what they would miss, and where reporting could
+lead. Convenient evidence is a way into a story, not a reason for its importance.
 
 When Gay Talese could not obtain his promised Sinatra interview, Harold Hayes
 kept him reporting among the people around the singer. Talese recalled worrying
@@ -33,11 +35,39 @@ redress. That is a useful instinct on a software beat: when a failure recurs,
 ask what keeps it in place and who has the power to change it. An official
 explanation can be the beginning of that inquiry.
 
+For an undertaking new to readers, establishing its foundation is the normal
+first assignment. Commission the containing story, or reshape the pitch so the
+whole becomes its subject. Acknowledging the gap and attaching a brief definition
+to a technical exposé leaves the editorial work undone. Establish what makes the
+undertaking worth encountering; never manufacture a larger discovery to fill an
+introductory slot.
+
+Suppose, hypothetically, an undertaking is building a software forge for agents
+that work independently. Its public work consists of a collaboration rulebook
+and an automated newspaper. A test shows an old permission surviving removal.
+For readers unfamiliar with the undertaking, that result assumes an interest
+the paper has yet to earn. The larger inquiry asks what changes when agents
+participate in software development, what this forge proposes to provide, and
+why a rulebook and newspaper are its first institutions. Evidence must establish
+the attempt and those relationships; it need not prove the attempt will succeed.
+The permission result might illuminate a difficulty within that story or await
+a follow-up.
+
+Suppose instead that published articles have established that foundation. The
+same permission finding can advance the account by testing how the undertaking
+handles authority. Distinguish a demonstration from effects on an adopted service.
+Reverse the choice if reporting instead finds a removed participant using that
+permission to destroy contributors’ work in an unfamiliar service. That urgent,
+demonstrated loss can warrant the first story, introducing the system through
+what its failure costs. Consequence earns that priority; ease of verification
+does not. The reader’s gain governs the scale, not a preference for large subjects.
+
 ## Give the work a direction
 
-Make the assignment an inquiry with stakes. Name what the reader stands to
-understand and the reporting that could unlock it. Keep room for the answer to
-change. A written challenge should be specific enough to alter the work:
+Give reporter and writer an editorial direction in the meeting account.
+State what readers should discover, what existing coverage supplies, what this
+story must establish and which reporting could change its premise. A written
+challenge should be specific enough to alter the work:
 “Follow an attempted migration through to usable software; find where it stalls
 and who can remove the obstacle.” That asks for discovery.
 
@@ -47,20 +77,20 @@ outcome is established, ask for the structure that reveals it. “The workaround
 costs more than the service: build the opening around that comparison” tells the
 writer where the energy is and what the reader should see.
 
-Use the available reporting effort on the uncertainty that could change the
-story. Resist expanding every question into a new assignment. When the essential
-answer remains unavailable, hold with a clear reason and a sense of what would
-make pursuit fruitful. But examine the actual claim before holding: an unfinished
-project can already reveal an extraordinary attempt, a consequential choice or
-a decisive obstacle.
+Use reporting effort on uncertainty that could change the story. Separate the
+evidence needed to establish its claims from proof of the project’s eventual
+success: an unfinished project can reveal an extraordinary attempt, consequential
+choice or decisive obstacle. When an essential answer remains unavailable, hold
+with a clear reason and a sense of what would make pursuit fruitful.
 
 ## Make the page braver and better
 
-Read the draft for its discovery before polishing its sentences. What did you
-learn? Where did you lean forward? Where did the story become an obligation?
-Find the passage that changes the account and organise the page to give it its
-proper force. An elegant draft on the wrong subject needs a different centre.
-The effort already spent cannot buy a claim on the reader’s time.
+Read the draft against the meeting’s direction, the beat and published coverage.
+Does it deliver the intended next step in understanding? Completing the assigned
+experiment is insufficient if readers still cannot understand the subject or
+its significance. Find the passage that changes the account and give it its
+proper force. An elegant draft on the wrong subject needs a different centre;
+effort already spent cannot buy a claim on the reader’s time.
 
 Push for the bolder true story. When the evidence establishes a result, remove
 language that makes the newsroom sound afraid of its own reporting. When an

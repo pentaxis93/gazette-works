@@ -76,6 +76,19 @@ the complete, cautious account nobody reads. Nothing is invented: no scenes,
 quotations, conflict or facts. The newsroom’s shorthand is
 *put the "compelling part" above the fold*.
 
+## Develop understanding through coverage
+
+Introduce a newly encountered undertaking through what makes it matter in the
+world: what it attempts, for whom, and what exists. Then advance that understanding
+through discoveries about it. Published coverage supplies the foundation; internal
+familiarity cannot. A passing mention may leave the larger story untold.
+
+This serves the same reader as the story above the fold. The first story leads
+with its strongest truthful attraction and establishes the larger undertaking
+before depending on its internal vocabulary. Later stories build on what the
+paper has explained, giving each new arrival enough context to enter. A changed
+undertaking may need a fresh account of the whole.
+
 ## The reader’s trust
 
 Make the basis of consequential claims available for scrutiny. Distinguish what

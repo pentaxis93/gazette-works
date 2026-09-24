@@ -47,6 +47,12 @@ evidence that would reopen an inquiry. That beat memory is distinct from
 what the paper has delivered to readers. Full published articles and their held
 sources supply the public record.
 
+Coverage is cumulative. Gazette first establishes a meaningful public
+understanding of a newly encountered undertaking — what it attempts, why it
+matters and what actually exists — and then advances that understanding through
+discoveries about it. The [newsroom design](gazette-newsroom-design.md#coverage-across-the-life-of-a-beat)
+explains how the roles judge where a beat stands.
+
 Every cycle ends with the reader's editor examining the result and the choices
 that produced it. The [learning model](gazette-newsroom-design.md#how-the-paper-learns)
 explains how that review improves newsroom judgment and addresses published errors.

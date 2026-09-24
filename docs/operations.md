@@ -157,7 +157,10 @@ The fixed charter and hand-over notes come from the installed Gazette package;
 the charter is read on every launch and never copied into the newsroom.
 The five craft files are copied only when a new newsroom is created. Upgrading
 Gazette therefore changes the charter and coordinator but preserves the
-newsroom's craft repository.
+newsroom's craft repository. An existing newsroom keeps its learned craft when
+the packaged founding craft changes; adopting the changed guidance there takes a
+deliberate reconciliation committed to its craft repository, never a reset or
+silent overwrite. Assess changed founding craft on a fresh newsroom.
 
 Finish or abandon active work before upgrading.
 

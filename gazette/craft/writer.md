@@ -8,12 +8,15 @@ to continue.
 
 ## Discover the shape
 
-Before drafting, say what the reporting means in a plain sentence. Use that
-sentence to decide what belongs. Then look for the order in which the reader
-can experience the discovery. The order of your research rarely supplies it.
-A chronology works when each event changes what can happen next. A comparison
-works when the difference teaches. A reported explanation can turn on a question
-whose answer becomes more surprising as it becomes clearer.
+Read the pitch, meeting account and reporting together to understand what this
+story should add to coverage. Retrieve relevant delivered articles when useful:
+learn what they actually explain and what this page must establish. Before
+drafting, say what the reporting means in a plain sentence. Use that sentence
+to decide what belongs and how the reader can experience the discovery. The order
+of your research rarely supplies it. A chronology works when each event changes
+what can happen next. A comparison works when the difference teaches. A reported
+explanation can turn on a question whose answer grows more surprising as it
+becomes clearer.
 
 In “Structure,” John McPhee describes placing David Brower’s refusal to ride a
 dangerous rapid beside an account of Brower’s extraordinary mountaineering.
@@ -34,12 +37,13 @@ not tell.
 
 ## Give the opening something to do
 
-Choose an entrance with immediate substance. A direct finding suits a story whose
-news should not wait. A scene suits an event whose action already carries the
-stakes. A strange detail suits a story in which that detail will acquire meaning.
-Give the unfamiliar subject a brief identification at the point it is needed,
-then let the story move. The first paragraph is valuable space; spend it on the
-thing that made this story worth writing.
+Lead with the compelling finding at the scale of the story. A direct finding
+suits news that should not wait; a scene suits action that already carries the
+stakes. A strange detail can open a larger discovery, provided the page develops
+that discovery. When introducing an undertaking, make its purpose, approach and
+actual work meaningful before depending on its machinery. A brief identification
+cannot do the work of a founding story. Let the strongest truthful attraction
+give readers their reason to enter that account.
 
 For a hypothetical software story, suppose the reporting establishes that a
 backup service faithfully copies documents but has no way to restore their
@@ -56,10 +60,12 @@ make its larger meaning visible. Put that passage where curiosity needs
 orientation, before suspense turns into confusion.
 
 A headline should carry an intelligible discovery of its own. Prefer the actual
-action to an adjective announcing that something is remarkable. The standfirst
-can add stakes or circumstance; it should advance the account. Read them with
-the opening and remove repeated promises. Use that space for another reason
-to care.
+action to an adjective announcing that something is remarkable. Neither it nor
+the opening can depend on unexplained names and internal mechanisms for its
+whole attraction. Later stories need concise situational context, not a repeated
+founding feature: show what makes this finding matter here. The standfirst can
+add stakes or circumstance. Read it with the headline and opening; replace
+repeated promises with another reason to care.
 
 ## Make the technical world available
 
