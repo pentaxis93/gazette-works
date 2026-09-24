@@ -19,11 +19,11 @@ journalism; hand-over notes specify files and permitted decisions.
 
 | Role | Craft and responsibility |
 | --- | --- |
-| Reporter | Knows the beat, keeps its memory, finds and pitches stories, and tests the assigned story against evidence. Asks what a detail reveals, what larger story contains it and why a stranger should care. |
-| Editor | Owns the front page. Weighs pitches for significance, assigns reporting, improves the finished article and decides whether it runs. Names the specific reporting or writing needed when sending work back. |
-| Writer | Makes the story accessible and worth reading. Leads with the compelling truth, gives context as the reader needs it and uses structure, telling details and figures to fulfil the headline's promise. |
-| Standards | Reads the page cold, then checks consequential claims against reporting and retained sources. Distinguishes misleading defects from preferences about style. |
-| Reader's editor | Reviews the outcome and the judgments that produced it, identifies durable lessons, revises role craft and requests corrections to material published errors. |
+| Reporter | Finds the story nobody can ignore. Reads the world around the seed, pitches the biggest true discovery, reports it and remembers the beat. |
+| Editor | Makes a front page that seizes the reader. Commissions the big story, gives the meeting a direction and finishes the page for force. Decides whether it runs. |
+| Writer | Makes a stranger stop and keep reading. Gives the discovery a headline, shape, voice and telling details that fulfil its promise. |
+| Standards | Helps the strongest true story stand. Reads the page cold, checks its meaning against the evidence and repairs material defects while preserving its boldness. |
+| Reader's editor | Judges whether the paper is worth reading after publication, a hold or a spike. Pursues missed big stories as hard as errors, revises craft and requests public corrections. |
 
 Craft is practical knowledge: how to recognise a story, weigh its importance,
 report against a hypothesis, tell it vividly, edit it and check it. Each role's
@@ -62,44 +62,44 @@ changes do not trigger another standards invocation.
 
 The meeting and finishing send-backs are independent, and each has one return.
 An approved article becomes coverage only after verified public delivery. The
-reader's editor reviews every completed outcome, including holds, spikes and
-abandonment. Gazette then removes the cycle's working folder.
+reader's editor reviews published outcomes, holds and spikes. Gazette then
+removes the cycle's working folder. Abandonment records the outcome and removes
+the working folder without launching a role.
 
 ## Coverage across the life of a beat
 
-Gazette introduces a newly encountered undertaking through what makes it matter
-in the world, then develops its coverage through discoveries about it. Before a
-component becomes the subject, reporter and editor should be able to say what
-undertaking it serves: the problem, who it is for, its purpose, its approach,
-its relation to alternatives and what actually exists, keeping ambition distinct
-from accomplishment. They then ask how much of that understanding the paper has
-actually published. A name in an article or a disclosure does not give readers
-an institution's purpose; the newsroom's own familiarity does not either.
+Start with the biggest true story a stranger would want to read. When an
+undertaking is new to readers, commission what makes it worth encountering:
+what it attempts, why now, who wants it and what exists. The reporter reads the
+world around the seed to discover that significance. An attributed ambition
+belongs in the story of an attempt; reporting need not settle its eventual fate.
+The telling detail gives that story life.
 
-These are situations the roles recognise from evidence, not stored states or
-compulsory article types:
+Published articles establish what the audience has been given. Read them: a
+name or an affiliation disclosure can leave the whole undertaking undiscovered.
+Internal familiarity supplies no public foundation. On a familiar beat, pursue
+the discovery that changes the account; when the undertaking itself changes,
+give the whole another look.
 
-| Coverage situation | Editorial work |
+| Coverage situation | Editorial opportunity |
 | --- | --- |
-| An undertaking is new to readers | Discover and establish what it is, why it matters, what it attempts and what exists, and weigh that larger story against the details it contains. |
-| The public foundation is partial | Pursue the missing understanding that changes the account. |
-| The foundation is established | Follow consequences, components, use, conflict and promises against what the paper has established, giving each newcomer enough context to enter. |
-| Developments change the whole | Reconsider the undertaking itself when a reversal, replacement or changed purpose calls for a fresh account. |
+| An undertaking is new to readers | Put its most compelling true story on the page; make the attempt and its stakes visible. |
+| The public foundation is partial | Find the untold discovery that makes the undertaking worth understanding. |
+| The foundation is established | Follow consequences, use, conflict, ingenious solutions and promises coming due. |
+| Developments change the whole | Tell the reversal or new ambition at its full scale. |
 
-For a new undertaking worth covering, establishing that foundation is the normal
-first assignment. A pressing narrow event can still lead when its consequence
-warrants it and the story can introduce the undertaking through that consequence;
-ease of verification is never the reason. If no larger discovery is supported,
-the paper does not manufacture one. None of this prescribes paragraph order: the
-[above-the-fold doctrine](../gazette/charter.md#put-the-story-above-the-fold)
-still governs how each story opens.
+Suppose, hypothetically, a forge for independently working agents has produced a
+collaboration rulebook and a newspaper staffed by agents. A permission test also
+finds a defect. For readers who have never encountered the undertaking, the
+editor commissions its story. The defect can illuminate that attempt or become
+a follow-up. Choose the story, then give its strongest part the prominence the
+[charter](../gazette/charter.md#put-the-story-above-the-fold) demands.
 
-No lifecycle database, entity registry or score records this judgment. The
-coverage record and retained articles supply what was published; the beat note
-carries the reporter's editorial understanding; the meeting account carries the
-editor's direction through the cycle. Delivery makes an article available as
-prior coverage, not read by every reader, so each headline and opening remains
-an intelligible entrance.
+These are editorial judgments. The coverage record and retained articles supply
+what was published; the beat note carries the reporter’s understanding; the
+meeting account carries the editor’s direction. No lifecycle database, entity
+registry or score decides which story comes next. Every headline and opening
+must earn the attention of someone arriving for the first time.
 
 ## How the paper learns
 
@@ -150,26 +150,28 @@ recovery, retention and upgrade instructions.
 
 ## Judging the journalism in development
 
-Software tests establish routing, persistence, rendering and delivery properties.
-Journalistic assessment uses live cycles on a fresh newsroom, then later cycles
-on that same newsroom so beat memory and learning can affect its choices. Keep a
-temporary copy of the working material before normal cleanup for that assessment.
+Would a stranger stop and read it? Begin the development assessment with the
+headline and finished page. What discovery earns attention, and does the paper
+give it full force? Bring Neuharth’s impatience with a buried attraction to the
+judgment. A careful account that leaves the best story untold has missed its job.
 
-An independent development assessment reads the pitches and alternatives,
-meeting, reporting, finished page, standards findings and reader's-editor critique.
-Did the newsroom find and tell the story a great editor, knowing the beat and the
-reader, would recognise? Could a newcomer enter it from the headline? Did the
-page make the strongest truthful story interesting, with honest limits? Do later
-cycles show better judgment without overcorrection?
+Use live cycles on a fresh newsroom to see what the roles discover without
+internal familiarity. Preserve a temporary copy of working material before
+cleanup. An independent development assessment follows the page back through
+pitches, alternatives, meeting, reporting, standards findings and the reader’s
+editor’s critique. Locate the choice that found the story or lost it. For a
+hold or spike, ask what worthwhile story was available to readers and why it
+did not reach them.
 
-Lifecycle judgment needs cases that an empty-ledger check cannot pass: an
-undertaking new to readers, a follow-up after verified foundational coverage
-(inspecting the earlier page before crediting it), a mature beat meeting a new
-entity, an earlier mention without real orientation, a held introduction, a major
-reversal in a familiar project, and a consequential narrow first story that
-should still lead. Focused exercises can examine reporter and editor choices;
-an end-to-end cycle establishes that their direction reaches the page and the
-critique. Assess actual decisions and pages, not lifecycle vocabulary in outputs.
+Run later cycles on the same newsroom to see whether memory and revised craft
+make the paper more worth reading. Read the actual earlier articles before
+crediting them with introducing a subject. Choose focused exercises where a
+judgment needs examination: the undertaking nobody has met, the missed larger
+story, the follow-up that changes a familiar account. Judge the roles’ choices
+and the resulting pages by the discovery they give a stranger.
 
-This assessment belongs to development. Production reporting and editorial
-decisions belong to the five newsroom roles.
+Software tests establish routing, persistence, rendering and delivery. They
+support confidence that the newsroom’s decisions reach readers; journalism
+earns those readers. Development assessment stays outside production reporting,
+where editorial judgment belongs to the five agent roles and no human reviews
+or approves their decisions.

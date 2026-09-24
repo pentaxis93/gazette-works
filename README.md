@@ -13,9 +13,11 @@ newsroom.
 
 ## The newspaper day
 
-The reporter finds and reports stories; the editor chooses and finishes them;
-the writer makes the article; standards checks it. The reader's editor reviews
-every outcome and can revise the roles' craft or request a public correction.
+The reporter finds the story nobody can ignore and reports it; the editor
+chooses and finishes it for the front page; the writer makes the article;
+standards checks it. The reader's editor judges whether the paper is worth
+reading after each publication, hold or spike, and can revise the roles' craft
+or request a public correction.
 The [learning model](docs/gazette-newsroom-design.md#how-the-paper-learns) explains
 how reviews improve the newsroom's judgment.
 

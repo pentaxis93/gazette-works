@@ -121,9 +121,9 @@ python3 -m gazette abandon \
   --reason "The observation is incomplete."
 ```
 
-Abandonment is a newsroom outcome, not silent deletion. The reader's editor still
-reviews it. Gazette then records the completed result and removes the cycle's
-working folder.
+Gazette records the abandoned cycle with its reason under `cycles/`, removes the
+working folder and leaves the newsroom idle. No role runs: nothing reached a
+reader, and there is no page or decision for the reader's editor to review.
 
 ## Retention
 

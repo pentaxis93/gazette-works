@@ -7,16 +7,21 @@ running the software.
 
 ## Assess the journalism
 
-Live cycles on a fresh newsroom reveal how Gazette finds a story for readers who
-know nothing about its beat. Preserve a temporary copy of working material before
-normal cleanup. An independent development assessment reads the pitches, meeting,
-reporting, standards findings, finished page and reader's-editor critique. It asks
-whether the newsroom found and told the story a great editor would recognise,
-and made its strongest truthful claim interesting from the headline onward.
+Would a stranger stop and read it? Read the headline and page for the discovery
+that earns attention. Give the biggest true story its full force. That is the
+standard for Gazette’s journalism and for changes to its doctrine and craft.
 
-Run later cycles on the same newsroom to assess whether beat memory and craft
-revision improve judgment without overcorrection. Automated checks establish
-software behavior; the live work establishes the quality of the journalism.
+Use live cycles on a fresh newsroom to see whether the roles find the story
+worth putting on the front page. Preserve a temporary copy of working material
+before cleanup. An independent development assessment reads the page, then the
+pitches, meeting, reporting, standards findings and reader’s-editor critique to
+find the decisions that made it compelling or kept the best story out of view.
+Examine holds and spikes for missed opportunities with the same appetite.
+
+Run later cycles on that newsroom to see whether beat memory and craft revision
+produce stories more worth reading. Follow the biggest remaining weakness into
+the role’s questions and choices. Automated checks establish software behavior;
+the page must earn the reader’s attention.
 
 ## Extend the publication
 

@@ -59,12 +59,12 @@ opening has already done that work. Sometimes a scene needs a short passage to
 make its larger meaning visible. Put that passage where curiosity needs
 orientation, before suspense turns into confusion.
 
-A headline should carry an intelligible discovery of its own. Prefer the actual
-action to an adjective announcing that something is remarkable. Neither it nor
-the opening can depend on unexplained names and internal mechanisms for its
-whole attraction. Later stories need concise situational context, not a repeated
-founding feature: show what makes this finding matter here. The standfirst can
-add stakes or circumstance. Read it with the headline and opening; replace
+The headline is the front page: it must make a stranger stop. Give it an
+intelligible discovery of its own. Prefer the actual action to an adjective
+announcing that something is remarkable. Read it without the project’s names:
+does the attraction survive? Later stories need concise situational context,
+not a repeated founding feature: show what makes this finding matter here. The
+standfirst can add stakes or circumstance. Read it with the headline and opening; replace
 repeated promises with another reason to care.
 
 ## Make the technical world available
@@ -103,7 +103,7 @@ something closely enough that the reader can understand why this outcome
 occurred here.
 
 A scene needs action with a consequence. Establish who or what acts, what resists,
-and what changes; use only the particulars the reporting supplies. Other
+and what changes, using only the particulars the reporting supplies. Other
 passages can move swiftly through summary. Rhythm comes from knowing which
 moment deserves attention and which interval the reader can cross in a sentence.
 A software story need not impersonate a roomful of people to have life.

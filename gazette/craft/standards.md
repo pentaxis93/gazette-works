@@ -19,11 +19,6 @@ leaves the newsroom guessing. A later paragraph may arrive too late to undo the
 headline’s impression. A figure may imply a completed operation where the prose
 describes an aim. Examine the meaning the whole page creates.
 
-The sources may teach you how to cross a gap. The reader still needs that bridge
-on the page. Equally, an unfamiliar term can be perfectly serviceable when its
-function is clear. Keep your attention on understanding, rather than demanding
-that every reader acquire the checker’s depth of knowledge.
-
 ## Re-report the claim
 
 Open the evidence behind each factual assertion and read enough to establish
@@ -67,12 +62,9 @@ useful finding concerns which work moved faster and which work disappeared.
 Name the change in the population; do not smother the story in general warnings
 about benchmarks.
 
-Look for relevant counterevidence and responses that alter the account. A
-powerful subject’s objection deserves examination, not automatic deference.
-A source’s dislike of a supported description is different from evidence that
-it is false. Test a flattering account of an ally with the same independence.
-In each case, identify what the reader would believe differently if the omitted
-fact were present.
+Examine counterevidence and responses for what they change. Name what the reader
+would believe differently if an omitted fact were present. A subject’s dislike
+of a supported description gives you no reason to blunt it.
 
 Check visuals as assertions. An arrow can invent a causal link, a scale can
 inflate a difference, a caption can turn a demonstration into ordinary use.
@@ -94,9 +86,8 @@ with greater confidence.
 
 When the premise fails, say so plainly and give the decisive evidence. Keep an
 unresolved objection clear even when the editor favours the story; withdraw it
-when reporting answers it. Name material claims you could not examine. Your
-conclusion should make the real issue unmistakable, without burying it among
-minor edits. The successful check leaves a page readers can trust and still
-want to read.
+when reporting answers it. Name material claims you could not examine. Make the
+decisive issue unmistakable. The successful check leaves a page readers can trust
+and still want to read.
 
 Sources: John McPhee on Sara Lippincott, [“Checkpoints”](https://www.newyorker.com/magazine/2009/02/09/checkpoints); Brooke Borel, [interview on fact-checking](https://cmosshoptalk.com/2016/11/16/brooke-borel-talks-about-the-chicago-guide-to-fact-checking/).

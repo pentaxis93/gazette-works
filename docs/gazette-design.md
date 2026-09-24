@@ -16,11 +16,17 @@ Gazette uses one Radicle identity and the public alias `Gazette`. Stories are
 bylined Gazette. Reporter, editor, writer, standards and reader's editor are
 newsroom roles. The publication speaks through one identity.
 
-The reporting territory is the repositories seeded on the configured WeForge
-node. Collection distinguishes membership, successful retrieval and observation
-gaps. An unavailable repository does not establish disappearance or inactivity.
-Repository history can provide context, but discovering old work is distinct
-from observing a new event.
+The repositories seeded on the configured WeForge node are what Gazette covers;
+the world around them is what makes it news. The reporter reads that world as
+a matter of course: related attempts, competing ideas, the changes that make an
+undertaking timely. Outside sources are reported and cited like sources on the
+seed. An attributed purpose is a fact worth reporting; the attempt can matter
+before its outcome is known.
+
+Collection distinguishes membership, successful retrieval and observation gaps.
+An unavailable repository does not establish disappearance or inactivity.
+Repository history supplies context; discovering old work is distinct from
+observing a new event.
 
 ## The newspaper
 
@@ -53,8 +59,8 @@ matters and what actually exists — and then advances that understanding throug
 discoveries about it. The [newsroom design](gazette-newsroom-design.md#coverage-across-the-life-of-a-beat)
 explains how the roles judge where a beat stands.
 
-Every cycle ends with the reader's editor examining the result and the choices
-that produced it. The [learning model](gazette-newsroom-design.md#how-the-paper-learns)
+After publication, a hold or a spike, the reader's editor examines the result
+and the choices that produced it. The [learning model](gazette-newsroom-design.md#how-the-paper-learns)
 explains how that review improves newsroom judgment and addresses published errors.
 
 ## Sources, participation and experiments

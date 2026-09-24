@@ -538,14 +538,21 @@ class CycleTests(unittest.TestCase):
         article = json.loads((self.config.newsroom / article_ref).read_text())
         self.assertEqual(article["body"][-1]["asset"], relative)
 
-    def test_abandonment_is_reviewed(self):
+    def test_abandonment_records_the_reason_without_a_review(self):
         record = read_record(self.config.newsroom)
         replace_record(self.config.newsroom, record | {"active_cycle": "cycle-x", "stage": "review",
                        "progress": {}, "outcome": None}, record["revision"])
+        work = self.config.newsroom / "work/cycle-x"
+        work.mkdir(parents=True); (work / "observation.json").write_text("{}")
         with fake_harness(self.root, {}):
-            self.assertEqual(abandon_cycle(self.config, "cycle-x", "Stop this cycle."), 0)
-        self.assertEqual(self.result("cycle-x")["outcome"], "abandoned")
-        self.assertEqual(self.counts()["readers-editor"], 1)
+            self.assertEqual(abandon_cycle(self.config, "cycle-x", "Stop this cycle.\n"), 0)
+        result = self.result("cycle-x")
+        self.assertEqual(result["outcome"], "abandoned")
+        self.assertEqual(result["reason"], "Stop this cycle.")
+        self.assertFalse(result["reviewed"])
+        self.assertFalse((self.config.newsroom / "work/.fake-counts.json").exists())
+        self.assertFalse(work.exists())
+        self.assertIsNone(read_record(self.config.newsroom)["active_cycle"])
 
     def test_abandon_refuses_unfounded_paths_without_changing_them(self):
         for existing in (False, True):

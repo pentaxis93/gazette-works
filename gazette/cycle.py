@@ -393,7 +393,8 @@ def _remove_cycle_work(newsroom: Path, cycle_id: str) -> None:
         raise CycleError(f"cycle {cycle_id} working folder could not be removed")
 
 
-def _finish_cycle(newsroom: Path, record: dict, *, review_failure: str | None = None) -> None:
+def _finish_cycle(newsroom: Path, record: dict, *, review_failure: str | None = None,
+                  reviewed: bool = True, **summary_values) -> None:
     cycle = record["active_cycle"]
     progress = record.get("progress") or {}
     summary = {
@@ -401,8 +402,9 @@ def _finish_cycle(newsroom: Path, record: dict, *, review_failure: str | None = 
         "outcome": record.get("outcome"),
         "baseline_ref": progress.get("baseline_ref"),
         "delivery_ref": record.get("delivery_ref"),
-        "reviewed": review_failure is None,
+        "reviewed": reviewed and review_failure is None,
         "review_failure": review_failure,
+        **summary_values,
     }
     write_cycle(newsroom, cycle, summary)
     _remove_cycle_work(newsroom, cycle)
@@ -1053,8 +1055,6 @@ def abandon_cycle(config, cycle_id: str, reason: str, *, snapshot=None) -> int:
             raise CycleError("a live agent prevents abandonment")
         if (record.get("publication") or {}).get("status") is not None:
             raise CycleError("an unresolved publication prevents abandonment")
-        note = newsroom / "work" / cycle_id / "abandonment.md"
-        note.parent.mkdir(parents=True, exist_ok=True)
-        note.write_text(reason.strip() + "\n", encoding="utf-8")
-        _save(newsroom, record, stage="review", outcome="abandoned", invocation=None)
-    return run_editorial_cycle(config, cycle_id, snapshot=snapshot)
+        record = _save(newsroom, record, stage="review", outcome="abandoned", invocation=None)
+        _finish_cycle(newsroom, record, reviewed=False, reason=reason.strip())
+    return 0
