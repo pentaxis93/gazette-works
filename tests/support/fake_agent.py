@@ -64,10 +64,10 @@ def write_json(name: str, value: object) -> None:
 def writer_article() -> dict:
     descriptors = path_list("held source descriptors")
     citation = descriptors[0].relative_to(NEWSROOM).as_posix() if descriptors else None
-    element = {"type": "paragraph", "text": "The retained observation supports a bounded account."}
+    element = {"type": "paragraph", "text": "In this hypothetical move between software hosts, every code file arrives, but the review discussions stay behind. The exported project keeps the chosen changes and loses the arguments that explain them."}
     if citation: element["citations"] = [citation]
-    return {"title": "A bounded account", "standfirst": "Gazette reports what the retained observation establishes.",
-            "body": [element], "uncertainty": "The account is limited to the retained evidence.",
+    return {"title": "The code moves house. Its memory stays behind.", "standfirst": "A trial export leaves the reasons for code changes on the old host.",
+            "body": [element], "uncertainty": "The trial covers one export; whether the discussions can travel separately is still unknown.",
             "disclosure": "Gazette reports on the forge of which it is a part."}
 
 

@@ -221,7 +221,7 @@ class CycleTests(unittest.TestCase):
         })
         article_ref = self.coverage()["stories"][0]["versions"][0]["article"]["ref"]
         value = json.loads((self.config.newsroom / article_ref).read_text())
-        self.assertEqual(value["title"], "A bounded account")
+        self.assertEqual(value["title"], "The code moves house. Its memory stays behind.")
         self.assertEqual(
             [element["type"] for element in value["body"]],
             ["paragraph", "list", "comparison", "figure"],

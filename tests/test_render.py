@@ -50,10 +50,11 @@ class RenderTests(unittest.TestCase):
         self.source_ref = write_immutable_json(self.newsroom, "evidence/sources/source.json", {
             "public_url": "https://source.invalid/item", "captured_at": "2026-09-23T00:00:00Z",
             "description": "source description", "revision": "abc", "file": body_ref})
-        self.article = {"title": "A story", "standfirst": "The useful summary.",
-                        "body": [{"type": "paragraph", "text": "A supported statement.",
+        self.article = {"title": "The code moves house. Its memory stays behind.",
+                        "standfirst": "A trial export leaves the reasons for code changes on the old host.",
+                        "body": [{"type": "paragraph", "text": "In this hypothetical move, the code arrives but the review discussions stay behind.",
                                   "citations": [self.source_ref]}],
-                        "uncertainty": "The evidence is bounded.",
+                        "uncertainty": "The trial covers one export; whether the discussions can travel separately is still unknown.",
                         "disclosure": "Gazette covers the forge of which it is a part."}
 
     def tearDown(self): self.temporary.cleanup()
@@ -66,7 +67,7 @@ class RenderTests(unittest.TestCase):
 
     def test_renders_article_and_copy_with_gazette_byline(self):
         result, output = self.render(); page = (output / result["article_path"]).read_text()
-        self.assertIn("By Gazette", page); self.assertIn("A supported statement", page)
+        self.assertIn("By Gazette", page); self.assertIn("the code arrives but the review discussions stay behind", page)
         self.assertEqual(json.loads((output / "article.json").read_text()), self.article)
 
     def test_citation_names_a_held_descriptor_and_bytes(self):
