@@ -35,6 +35,15 @@ class ObserveTests(unittest.TestCase):
         self.assertEqual(repository["retrieval"]["outcome"], "fetched")
         self.assertTrue(repository["public_activity"]["issues"]["complete"])
 
+    def test_public_activity_includes_merged_and_closed_items(self):
+        patches = [{"id": "a", "state": {"status": "open"}},
+                   {"id": "b", "state": {"status": "merged"}},
+                   {"id": "c", "state": {"status": "archived"}}]
+        with SeedFixture(self.root, pages=[[listing(RID, self.head)]],
+                         activity_pages={"issues": [[]], "patches": [patches]}) as seed:
+            _reference, manifest = capture_baseline(self.config(seed.url), self.newsroom)
+        self.assertEqual(manifest["repositories"][RID]["public_activity"]["patches"]["returned_count"], 3)
+
     def test_response_bytes_are_retained_by_digest(self):
         with SeedFixture(self.root, pages=[[listing(RID, self.head)]]) as seed:
             _reference, manifest = capture_baseline(self.config(seed.url), self.newsroom)

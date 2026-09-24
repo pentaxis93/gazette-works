@@ -349,7 +349,7 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
             complete = False
             returned_count = 0
             while True:
-                path = f"/api/v1/repos/{quote(rid, safe=':')}/{kind}?state=all&perPage=100&page={page}"
+                path = f"/api/v1/repos/{quote(rid, safe=':')}/{kind}?status=all&perPage=100&page={page}"
                 try:
                     response, items = _get(config, newsroom, path)
                     responses.append(response)
@@ -369,7 +369,7 @@ def capture_baseline(config: Config, newsroom: Path) -> tuple[str, dict]:
                     break
             # A short final page proves only pagination ended. A contradictory
             # repository count leaves coverage uncertain (including when a seed
-            # ignores the requested state filter). Capture timing may also differ.
+            # ignores the requested status filter). Capture timing may also differ.
             for item, listing_response in listings:
                 if item.get("rid") == rid:
                     for listed_count in _listed_activity_counts(item, kind):

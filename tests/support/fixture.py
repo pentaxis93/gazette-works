@@ -80,7 +80,12 @@ class SeedFixture:
                     if parsed.path == f"/api/v1/repos/{RID}/{kind}":
                         query = parse_qs(parsed.query)
                         page = int(query.get("page", ["0"])[0])
-                        return self.reply(pages[page] if page < len(pages) else [])
+                        items = pages[page] if page < len(pages) else []
+                        # Radicle httpd filters on `status` and lists only open items by default.
+                        if query.get("status") != ["all"]:
+                            items = [item for item in items
+                                     if item.get("state", {}).get("status", "open") == "open"]
+                        return self.reply(items)
                 return super().do_GET()
 
             def reply(self, value):
