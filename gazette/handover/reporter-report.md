@@ -1,11 +1,14 @@
 Write nonblank `reporting.md` and a complete replacement `beat.md` in your output
 directory. The cycle replaces its saved beat with your `beat.md`.
 
-Your assignment is the selected pitch. Observation is a baseline manifest with
-`source_ref` paths to bare Git repositories and `evidence_ref` paths to captured
-responses, relative to the newsroom containing `baselines/`. Beat notes holds the
-saved memory; held evidence contains existing captures and descriptors. The
-optional editor's finishing send-back is the requested follow-up.
+Your assignment is the selected pitch; meeting account is the editor's direction
+for it. Observation is a baseline manifest with `source_ref` paths to bare Git
+repositories and `evidence_ref` paths to captured responses, relative to the
+newsroom containing `baselines/`. Beat notes holds the saved memory. Delivered
+coverage lists published stories and versions with newsroom-relative references;
+the story now being reported is not in it. Held evidence contains existing
+captures and descriptors. The optional editor's finishing send-back is the
+requested follow-up.
 
 Put each new capture and its descriptor in your output's `sources/` directory.
 For example, save `sources/example.txt` and `sources/example.json`:

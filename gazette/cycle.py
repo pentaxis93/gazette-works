@@ -427,7 +427,13 @@ def _review(config, snapshot, record: dict, *, env=None) -> int:
         "delivered coverage": str(newsroom / "coverage.json"),
         "published releases": str(newsroom / "publications"),
         "newsroom craft repository": str(newsroom / "craft"),
+        "beat notes": str(newsroom / "beats"),
     }
+    progress = record.get("progress") or {}
+    if progress.get("baseline_ref"):
+        paths["observation"] = str(newsroom / progress["baseline_ref"])
+    if progress.get("change_ref"):
+        paths["observation comparison"] = str(newsroom / progress["change_ref"])
     record, output, meta = _invoke(config, snapshot, record, "readers-editor", paths, env=env)
     if meta.get("failure"):
         diagnostic = f"Reader's editor hand-over failed after repair: {meta['failure']}\n"
@@ -677,12 +683,16 @@ def _stage_pitching(config, snapshot, record: dict, *, env=None) -> dict:
 
 def _stage_meeting(config, snapshot, record: dict, *, env=None) -> dict:
     newsroom = Path(config.newsroom)
-    progress = _progress(record, "pitch_output", "pitches")
+    progress = _progress(record, "pitch_output", "pitches", "baseline_ref", "change_ref")
     round_number = 2 if progress.get("meeting_sendback") else 1
     pitch_output = newsroom / progress["pitch_output"]
     paths = {
         "pitches": str(pitch_output / "pitches"),
         "recommendation": str(pitch_output / "recommendation.md"),
+        "pitch reporting": str(pitch_output),
+        "observation": str(newsroom / progress["baseline_ref"]),
+        "observation comparison": str(newsroom / progress["change_ref"]),
+        "beat notes": str(newsroom / "beats"),
         "delivered coverage": str(newsroom / "coverage.json"),
     }
     if round_number == 2:
@@ -720,12 +730,14 @@ def _stage_meeting(config, snapshot, record: dict, *, env=None) -> dict:
 
 def _stage_reporting(config, snapshot, record: dict, *, env=None) -> dict:
     newsroom = Path(config.newsroom)
-    progress = _progress(record, "assignment", "baseline_ref")
+    progress = _progress(record, "assignment", "meeting", "baseline_ref")
     round_number = 2 if progress.get("finish_sendback") else 1
     paths = {
         "assignment": str(newsroom / progress["assignment"]),
+        "meeting account": str(newsroom / progress["meeting"]),
         "observation": str(newsroom / progress["baseline_ref"]),
         "beat notes": str(newsroom / "beats"),
+        "delivered coverage": str(newsroom / "coverage.json"),
         "held evidence": str(newsroom / "evidence"),
     }
     if progress.get("finish_note"):
@@ -769,10 +781,12 @@ def _render_command(config, newsroom: Path, story_id: str) -> str:
 
 def _stage_writing(config, snapshot, record: dict, *, env=None) -> dict:
     newsroom = Path(config.newsroom)
-    progress = _progress(record, "assignment", "report_output", "story_id")
+    progress = _progress(record, "assignment", "meeting", "report_output", "story_id")
     round_number = 2 if progress.get("finish_sendback") else 1
     paths = {
         "assignment": str(newsroom / progress["assignment"]),
+        "meeting account": str(newsroom / progress["meeting"]),
+        "delivered coverage": str(newsroom / "coverage.json"),
         "reporting": str(
             newsroom / progress["report_output"] / "reporting.md"
         ),
@@ -865,7 +879,9 @@ def _stage_finishing(config, snapshot, record: dict, *, env=None) -> dict:
         "standards findings": str(
             newsroom / progress["standards_output"] / "findings.md"
         ),
-        "meeting decision": str(newsroom / progress["meeting"]),
+        "meeting account": str(newsroom / progress["meeting"]),
+        "beat notes": str(newsroom / "beats"),
+        "delivered coverage": str(newsroom / "coverage.json"),
         "render command": _render_command(config, newsroom, progress["story_id"]),
     }
     if progress.get("writer_note"):

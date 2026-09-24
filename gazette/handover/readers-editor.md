@@ -2,8 +2,12 @@ Write nonblank `critique.md` and `learning.json` in your output directory. Input
 `completed cycle` contains task prompts, inputs, outputs and previews;
 `cycle outcome` records the cycle and its saved outcome—review that exact saved
 outcome; `delivered coverage` indexes published stories and versions with
-newsroom-relative references; `published releases` holds publication records and
-retained release files; `newsroom craft repository` holds current role files at
+newsroom-relative references, including anything delivered by this cycle, whose
+new story carries the cycle's id as its `story_id`; `published releases` holds
+publication records and retained release files; `beat notes` holds the reporter's
+saved memory, possibly already replaced during this cycle; `observation` and
+`observation comparison`, when the cycle reached them, are the baseline manifest
+and its comparison given to the reporter and editor; `newsroom craft repository` holds current role files at
 its committed `HEAD`. Use its Git log and diffs to inspect earlier craft changes;
 earlier critiques are not supplied.
 

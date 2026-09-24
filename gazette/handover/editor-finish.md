@@ -1,8 +1,11 @@
 Write nonblank `finish.md`, a complete `article.json`, and `decision.json` in your
 output directory, including when you send back or spike. Your assignment is the
-selected pitch; writer page is its rendered draft; meeting decision is the editor's
-meeting account. The supplied writer article is the JSON to revise. Use these
-with the reporting, standards findings and optional writer's note (`note.md`).
+selected pitch; writer page is its rendered draft; meeting account is the editor's
+direction from the story meeting. The supplied writer article is the JSON to
+revise. Use these with the reporting, standards findings and optional writer's
+note (`note.md`). Beat notes holds the reporter's saved memory; delivered coverage
+lists published stories and versions with newsroom-relative references, for
+judging what this page adds to what readers have already been given.
 A second finish also receives your first `finish.md` as first finishing note.
 
 Write exactly one of these decision objects, without extra fields:

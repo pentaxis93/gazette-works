@@ -156,6 +156,42 @@ class CycleTests(unittest.TestCase):
         })
         self.assertEqual(self.result()["outcome"], "approved")
 
+    def test_editorial_direction_reaches_every_role_on_first_and_return_rounds(self):
+        self.execute_cycle(plan={
+            "editor-meeting": ["send_back", "require-context"],
+            "reporter-report": "require-direction",
+            "writer": "require-direction",
+            "editor-finish": ["require-context-send_reporter", "require-context"],
+            "readers-editor": "require-review-inputs",
+        })
+        self.assertEqual(self.result()["outcome"], "approved")
+        self.assertEqual(self.counts()["reporter-report"], 2)
+        self.assertEqual(self.counts()["writer"], 2)
+
+    def test_writer_relaunched_after_coordinator_loss_keeps_its_direction(self):
+        original = cycle_module.agents.launch
+        lost = {"value": False}
+        def launch(resolution, newsroom, directory, prompt, **kwargs):
+            if "/tasks/writer-1/" in str(directory) + "/" and not lost["value"]:
+                lost["value"] = True
+                raise RuntimeError("lost coordinator")
+            return original(resolution, newsroom, directory, prompt, **kwargs)
+        with patch("gazette.cycle.agents.launch", side_effect=launch):
+            with self.assertRaisesRegex(RuntimeError, "lost coordinator"):
+                self.execute_cycle(plan={"writer": "require-direction"})
+        self.assertEqual(self.execute_cycle(plan={"writer": "require-direction"}), 0)
+        self.assertEqual(self.result()["outcome"], "approved")
+        self.assertEqual(self.counts()["writer"], 1)
+
+    def test_only_delivered_stories_reach_the_next_meeting_as_coverage(self):
+        self.execute_cycle("cycle-1", plan={"editor-meeting": "coverage-0", "editor-finish": "spike"})
+        self.assertEqual(self.result("cycle-1")["outcome"], "spike")
+        self.execute_cycle("cycle-2", plan={"editor-meeting": "coverage-0"})
+        self.assertEqual(self.result("cycle-2")["outcome"], "approved")
+        self.execute_cycle("cycle-3", plan={"editor-meeting": "coverage-1", "editor-finish": "spike"})
+        self.assertEqual(self.result("cycle-3")["outcome"], "spike")
+        self.assertEqual([story["story_id"] for story in self.coverage()["stories"]], ["cycle-2"])
+
     def test_writer_note_is_given_to_finishing_editor(self):
         self.execute_cycle(plan={
             "writer": "note",

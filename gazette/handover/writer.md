@@ -1,7 +1,9 @@
 Write `article.json` in your output directory. You may also leave a nonblank,
 readable UTF-8 `note.md` for the finishing editor; use a regular file, not a symlink.
-Your assignment is the selected pitch; reporting is the reporter's account. The
-held source descriptors input lists retained JSON descriptors whose `file` paths
+Your assignment is the selected pitch; meeting account is the editor's direction
+for it; reporting is the reporter's account. Delivered coverage lists published
+stories and versions, with references relative to the newsroom containing
+`coverage.json`, for retrieving earlier articles. The held source descriptors input lists retained JSON descriptors whose `file` paths
 locate captures relative to the newsroom. The optional editor's finishing
 send-back is the requested revision. When `current article` is given, revise that
 document to answer the editor's send-back rather than start over. It is the exact

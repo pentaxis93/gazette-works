@@ -93,6 +93,25 @@ def corrupt_article(value: dict, selected_mode: str) -> None:
         }]
 
 
+MEETING_NOTE = "The meeting compared both pitches."
+
+
+def require_direction() -> None:
+    if MEETING_NOTE not in path("meeting account").read_text():
+        raise RuntimeError(f"{task} lacks the meeting account")
+    coverage = path("delivered coverage")
+    if coverage != NEWSROOM / "coverage.json":
+        raise RuntimeError(f"{task} lacks the delivered coverage")
+    json.loads(coverage.read_text())
+
+
+def require_observation() -> None:
+    if not path("observation").is_file() or not path("observation comparison").is_file():
+        raise RuntimeError(f"{task} lacks the observation")
+    if path("beat notes") != NEWSROOM / "beats":
+        raise RuntimeError(f"{task} lacks the beat notes")
+
+
 if mode == "crash":
     sys.exit(7)
 if mode == "missing":
@@ -104,7 +123,16 @@ if name == "reporter-pitch":
     (out / "pitches" / "pitch-b.md").write_text("# The alternate story\n\nReport the visible detail.\n")
     (out / "recommendation.md").write_text("Recommend pitch-a.md.\n")
 elif name == "editor-meeting":
-    note = "The meeting compared both pitches."
+    if mode == "require-context" or mode.startswith("coverage-"):
+        require_observation()
+        reporting = path("pitch reporting")
+        if not (reporting / "recommendation.md").is_file() or reporting / "pitches" != path("pitches"):
+            raise RuntimeError("meeting lacks the pitch reporting")
+        stories = json.loads(path("delivered coverage").read_text())["stories"]
+        if mode.startswith("coverage-") and len(stories) != int(mode.removeprefix("coverage-")):
+            raise RuntimeError(f"meeting sees {len(stories)} delivered stories")
+        mode = "default"
+    note = MEETING_NOTE
     if task.endswith("-1") and mode == "send_back":
         note += " The reporter must compare the public consequences of both pitches."
     if task.endswith("-2") and mode == "require-prior":
@@ -119,6 +147,8 @@ elif name == "editor-meeting":
     if mode == "decision-array": decision = {"decision": []}
     write_json("decision.json", decision)
 elif name == "reporter-report":
+    if mode == "require-direction":
+        require_direction(); path("observation"); path("beat notes")
     (out / "reporting.md").write_text("The retained source supports the assigned account.\n")
     (out / "beat.md").write_text("The beat remembers the bounded observation and its source.\n")
     (out / "sources").mkdir()
@@ -138,6 +168,8 @@ elif name == "reporter-report":
             "file": "sources/figure.png",
         })
 elif name == "writer":
+    if mode == "require-direction":
+        require_direction()
     current_article = optional_path("current article")
     value = (json.loads(current_article.read_text())
              if current_article is not None else writer_article())
@@ -184,6 +216,11 @@ elif name == "writer":
 elif name == "standards":
     (out / "findings.md").write_text("The page was read first and its source was examined.\n")
 elif name == "editor-finish":
+    if mode.startswith("require-context"):
+        mode = mode.removeprefix("require-context").removeprefix("-") or "default"
+        require_direction()
+        if path("beat notes") != NEWSROOM / "beats" or not (NEWSROOM / "beats" / "beat.md").is_file():
+            raise RuntimeError("finishing editor lacks the beat notes")
     note = "The finished page answers the assignment."
     if task.endswith("-1") and mode in {"send_reporter", "send_writer"}:
         note += " The next version must make the central consequence visible."
@@ -214,6 +251,7 @@ elif name == "readers-editor":
         outcome = json.loads(path("cycle outcome").read_text())
         if outcome.get("outcome") != "approved":
             raise RuntimeError("reader's editor lacks the current outcome")
+        require_observation()
     (out / "critique.md").write_text("The cycle's consequential choices were reviewed.\n")
     learning = {"craft": {}, "corrections": []}
     if mode == "revise":
