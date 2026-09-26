@@ -71,6 +71,11 @@ python3 -m gazette render \
 
 ## Development
 
+Gazette develops with Superpowers through WeForge Method's Superpowers
+integration, which `.weforge/method.toml` selects. Where the integration is
+installed, its instructions load into every Claude Code and Codex session in
+this repository alongside `AGENTS.md`, whose instructions take precedence.
+
 Run the tests with:
 
 ```sh
