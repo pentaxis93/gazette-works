@@ -69,6 +69,15 @@ class PublishTests(unittest.TestCase):
             result = publish_selected(self.config)
         return result, calls
 
+    def publish_story(self, story_id, title, key, day, current):
+        record = read_record(self.newsroom)
+        replace_record(self.newsroom, record | {"publication": None}, record["revision"])
+        self.select(title, key, story_id=story_id)
+        with patch("gazette.publish._today", return_value=day):
+            result, _calls = self.deliver(current)
+        self.assertEqual(result["status"], "delivered")
+        return result
+
     def test_prepares_immutable_release_before_target_access(self):
         prepared = prepare_publication(self.config)
         self.assertTrue((prepared["release_path"] / "release.json").is_file())
@@ -101,7 +110,8 @@ class PublishTests(unittest.TestCase):
         self.assertNotIn("2026-10-02", page)
 
     def test_undated_delivered_story_is_backfilled_with_its_first_delivery(self):
-        with patch("gazette.publish._date_stories", side_effect=lambda _n, _a, _p, _prev, files: files):
+        with patch("gazette.publish._date_stories", side_effect=lambda _n, _a, _p, _prev, files: files), \
+             patch("gazette.publish._stories", return_value=[]):
             first, _ = self.deliver()
         record = read_record(self.newsroom)
         replace_record(self.newsroom, record | {"publication": None}, record["revision"])
@@ -112,6 +122,33 @@ class PublishTests(unittest.TestCase):
         later = (prepared["release_path"] / "stories/story-2/index.html").read_text()
         self.assertIn('<time datetime="2026-09-23">23 September 2026</time>', earlier)
         self.assertIn('<time datetime="2026-09-26">', later)
+
+    def test_release_writes_a_feed_of_its_stories(self):
+        with patch("gazette.publish._today", return_value="2026-09-26"):
+            prepared = prepare_publication(self.config)
+        feed = json.loads((prepared["release_path"] / "feed.json").read_text())
+        self.assertEqual(feed, {"stories": [{
+            "title": "Original title", "standfirst": "A useful summary.",
+            "url": "https://gazette.invalid/stories/story-1/", "published": "2026-09-26"}]})
+        self.assertIn("feed.json", prepared["manifest"]["files"])
+
+    def test_feed_and_homepage_list_newest_first(self):
+        with patch("gazette.publish._today", return_value="2026-09-26"):
+            first, _ = self.deliver()
+        second = self.publish_story("story-2", "Later title", "candidate-two", "2026-09-27", first["release_id"])
+        feed = json.loads((second["release_path"] / "feed.json").read_text())
+        self.assertEqual([story["url"] for story in feed["stories"]], [
+            "https://gazette.invalid/stories/story-2/", "https://gazette.invalid/stories/story-1/"])
+        home = (second["release_path"] / "index.html").read_text()
+        self.assertLess(home.index("Later title"), home.index("Original title"))
+
+    def test_stories_published_the_same_day_keep_path_order(self):
+        with patch("gazette.publish._today", return_value="2026-09-26"):
+            first, _ = self.deliver()
+        second = self.publish_story("story-0", "Earlier path", "candidate-two", "2026-09-26", first["release_id"])
+        feed = json.loads((second["release_path"] / "feed.json").read_text())
+        self.assertEqual([story["url"] for story in feed["stories"]], [
+            "https://gazette.invalid/stories/story-0/", "https://gazette.invalid/stories/story-1/"])
 
     def test_initial_delivery_requires_empty_initialized_target(self):
         with patch("gazette.publish._remote", return_value=(0, {"initialized": True, "current": "release-other", "releases": ["release-other"]})):

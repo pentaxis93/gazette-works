@@ -175,7 +175,10 @@ class _Excerpt(HTMLParser):
         self.title = []
         self.standfirst = []
         self.inside = None
+        self.published = None
     def handle_starttag(self, tag, attrs):
+        if tag == "time" and self.published is None:
+            self.published = dict(attrs).get("datetime")
         classes = (dict(attrs).get("class") or "").split()
         if tag == "h1":
             self.inside = "title"
@@ -199,10 +202,10 @@ class _Links(HTMLParser):
             self.urls.append(values["href"])
 
 
-def _home(files: dict[str, bytes], stylesheet: str) -> bytes:
+def _stories(files: dict[str, bytes]) -> list[dict]:
     stories = []
     for path, payload in sorted(files.items()):
-        if not re.fullmatch(r"stories/[^/]+/index\.html", path):
+        if not _STORY_PAGE.fullmatch(path):
             continue
         parser = _Excerpt()
         try:
@@ -213,14 +216,30 @@ def _home(files: dict[str, bytes], stylesheet: str) -> bytes:
         standfirst = "".join(parser.standfirst).strip()
         if not title or not standfirst:
             raise PublicationError("story has no homepage excerpt")
-        stories.append((path, title, standfirst))
-    entries = "".join(f'<article><h2>{escape(title)}</h2><p>{escape(standfirst)}</p>'
-                      f'<p><a href="/{escape(path, quote=True)}">Read full story</a></p></article>'
-                      for path, title, standfirst in stories)
+        if not parser.published:
+            raise PublicationError("story has no publication date")
+        stories.append({"path": path, "title": title, "standfirst": standfirst,
+                        "published": parser.published})
+    return sorted(stories, key=lambda story: story["published"], reverse=True)
+
+
+def _home(stories: list[dict], stylesheet: str) -> bytes:
+    entries = "".join(f'<article><h2>{escape(story["title"])}</h2><p>{escape(story["standfirst"])}</p>'
+                      f'<p><a href="/{escape(story["path"], quote=True)}">Read full story</a></p></article>'
+                      for story in stories)
     return (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
             f'content="width=device-width, initial-scale=1"><title>Gazette</title><link rel="stylesheet" '
             f'href="/{escape(stylesheet, quote=True)}"></head><body><main><h1>Gazette</h1>{entries}'
             f'</main></body></html>\n').encode()
+
+
+def _feed(stories: list[dict], public_base_url: str) -> bytes:
+    base = public_base_url.rstrip("/") + "/"
+    return canonical_json_bytes({"stories": [
+        {"title": story["title"], "standfirst": story["standfirst"],
+         "url": urljoin(base, story["path"].removesuffix("index.html")),
+         "published": story["published"]}
+        for story in stories]})
 
 
 def _today() -> str:
@@ -315,7 +334,7 @@ def prepare_publication(config) -> dict:
     predecessor = _receipt_delivery(newsroom, selected["record"])
     previous = {} if predecessor is None else predecessor["files"]
     carried = {name: payload for name, payload in previous.items()
-               if name not in {"index.html", "release.json"}}
+               if name not in {"index.html", "feed.json", "release.json"}}
     article_path = selected["selection"]["article_path"]
     for name, payload in selected["files"].items():
         if name in carried and name != article_path and carried[name] != payload:
@@ -330,7 +349,9 @@ def prepare_publication(config) -> dict:
             "release_root": str(publication.release_root)},
         "predecessor": predecessor["release_id"] if predecessor else None}))
     carried = _date_stories(newsroom, action_id, article_path, previous, carried)
-    content = carried | {"index.html": _home(carried, stylesheets[0])}
+    stories = _stories(carried)
+    content = carried | {"index.html": _home(stories, stylesheets[0]),
+                         "feed.json": _feed(stories, publication.public_base_url)}
     hashes = {name: _sha256(payload) for name, payload in sorted(content.items())}
     release_id = "release-" + _sha256(canonical_json_bytes({"selection": selected["selection_sha256"], "files": hashes}))
     manifest = {"release_id": release_id, "article": article_path, "files": hashes}

@@ -166,6 +166,12 @@ The target must be initialized. The first activation expects no current release
 and an empty release inventory;
 later activation names the last verified predecessor. Release directories are
 immutable, activation is conditional, and a successful command exit is never a
-substitute for HTTPS readback of the manifest, article, homepage, stylesheet and
-assets. Corrections carry forward every unrelated page and
+substitute for HTTPS readback of the manifest, article, homepage, feed,
+stylesheet and assets. Each story page carries its publication date, set in
+UTC when the story's release is first prepared and kept through corrections;
+stories delivered before dating existed take the date of their first verified
+delivery. The homepage and `feed.json` list stories newest first, with path
+order breaking same-day ties. `feed.json` gives each story's title,
+standfirst, absolute URL and `published` date; later fields are added, never
+renamed or removed. Corrections carry forward every unrelated page and
 replace only their named story.
