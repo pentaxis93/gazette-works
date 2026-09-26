@@ -15,6 +15,7 @@ from gazette.cycle import CycleError, abandon_cycle, run_editorial_cycle
 from gazette.observe import _write_baseline
 from gazette.publish import ReadbackMismatch
 from gazette.records import RecordConflict, read_record, replace_record, write_immutable_json
+from tests.support.bindings import use_bindings
 from tests.support.newsroom import (baseline, configured, cycle_patches,
                                     delivered_side_effect, delivery_boundary_patches,
                                     fake_harness)
@@ -477,14 +478,14 @@ class CycleTests(unittest.TestCase):
         self.assertFalse((self.config.newsroom / "work/cycle-retained").exists())
         self.assertIsNone(read_record(self.config.newsroom)["active_cycle"])
 
-    def test_cycle_without_role_assignments_fails_before_claiming_id(self):
-        config = replace(self.config, agents=None)
-        before = read_record(config.newsroom)
-        with self.assertRaisesRegex(CycleError, "cycle requires assignments"):
-            run_editorial_cycle(config, "agentless")
-        self.assertEqual(read_record(config.newsroom), before)
-        self.assertFalse((config.newsroom / "cycles/agentless.json").exists())
-        self.assertFalse((config.newsroom / "work/agentless").exists())
+    def test_unreadable_bindings_fail_before_claiming_id(self):
+        before = read_record(self.config.newsroom)
+        with use_bindings(self.root / "missing.toml"), self.assertRaisesRegex(
+                CycleError, "agent bindings .* cannot be read"):
+            run_editorial_cycle(self.config, "unbound")
+        self.assertEqual(read_record(self.config.newsroom), before)
+        self.assertFalse((self.config.newsroom / "cycles/unbound.json").exists())
+        self.assertFalse((self.config.newsroom / "work/unbound").exists())
 
     def test_blocked_delivery_cannot_be_abandoned_and_resumes_without_activation(self):
         reference = baseline(self.config)

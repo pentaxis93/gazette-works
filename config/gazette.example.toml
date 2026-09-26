@@ -11,18 +11,6 @@ alias = "Gazette"
 [newsroom]
 path = "/srv/gazette/newsroom"
 
-# Required for `gazette cycle`: assign all five newsroom roles.
-[agents]
-catalog = "/var/lib/orca/.config/weforge/agent-types.toml"
-effort = "high" # low, medium, high or xhigh when the tier fixes no effort
-
-[agents.roles]
-reporter = "advanced"
-editor = "advanced"
-writer = "advanced"
-standards = "general"
-readers-editor = "advanced"
-
 [publication]
 public_base_url = "https://gazette.example.invalid"
 ssh_destination = "gazette-delivery@example.invalid"

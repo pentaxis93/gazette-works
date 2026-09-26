@@ -278,7 +278,7 @@ def _invoke(config, snapshot, record: dict, task: str, paths: dict[str, str],
         record = _save(newsroom, current, task=task, invocation=invocation)
         try:
             agents.launch(snapshot.for_role(role), newsroom, directory, prompt,
-                          facts=launch_facts(snapshot, role, note), env=env)
+                          facts=launch_facts(role, note), env=env)
         except agents.Interrupted as exc:
             raise CycleError(str(exc)) from exc
         except (agents.LaunchError, agents.ProcessGroupStillRunning) as exc:
@@ -988,13 +988,8 @@ def _run_stage(config, snapshot, record: dict, *, env=None) -> dict | int:
 
 def run_editorial_cycle(config, cycle_id: str, *, snapshot=None, env=None) -> int:
     validate_cycle_id(cycle_id)
-    if config.agents is None:
-        raise CycleError(
-            "cycle requires assignments for reporter, editor, writer, standards "
-            "and readers-editor"
-        )
     try:
-        snapshot = snapshot or load_snapshot(config.agents)
+        snapshot = snapshot or load_snapshot()
         verify_executables(snapshot, (env or os.environ).get("PATH"))
     except RoutingError as exc:
         raise CycleError(str(exc)) from exc

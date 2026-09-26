@@ -231,9 +231,9 @@ def launch(agent, newsroom: Path, directory: Path, prompt: str, *, env: dict[str
     """Run one stage agent to completion and return its saved exit facts.
 
     ``agent`` supplies the effective harness, model and effort.  ``facts`` (the
-    stage's semantic type and catalog snapshot) are saved with the exact argv in
-    launch.json before the harness is released; they are requested settings, not
-    evidence of the model a provider served.
+    stage's role and task) are saved with the exact argv in launch.json before the
+    harness is released; they are requested settings, not evidence of the model a
+    provider served.
 
     Raises LaunchError when the harness is unavailable or the wrapper never
     published itself, and Interrupted after terminating the agent's group on

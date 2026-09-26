@@ -32,8 +32,8 @@ wrapper and immutable release directories intact.
 ## Configure and run
 
 Copy [the example configuration](../config/gazette.example.toml) to an absolute
-path. Supply the full Gazette DID and absolute newsroom, profile, catalog,
-release-root and publication-command paths. TOML paths do not expand `~`.
+path. Supply the full Gazette DID and absolute newsroom, profile, release-root
+and publication-command paths. TOML paths do not expand `~`.
 Gazette verifies the configured DID and the alias `Gazette` without reading
 private-key bytes. An existing directory that is not a Gazette newsroom is
 refused; configure a new path to create a newsroom.
@@ -41,17 +41,13 @@ refused; configure a new path to create a newsroom.
 The publication table names the public HTTPS base URL, SSH destination, release
 root and target-side publication command. These settings are not editorial inputs.
 
-Configure exactly these `[agents.roles]` keys:
-
-- `reporter`, `editor`, `writer`, and `readers-editor` normally use the
-  `advanced` semantic tier;
-- `standards` normally uses `general`.
-
-Before starting a cycle, Gazette resolves all role assignments from the configured
-catalog and checks their harnesses before claiming the cycle ID. Missing
-assignments or unavailable harnesses leave no newly active cycle. A fixed tier
-effort overrides `[agents].effort`. Invalid roles, types, harnesses or effort fail
-explicitly.
+[`gazette/agents.toml`](../gazette/agents.toml) binds each newsroom role to a
+harness, model and effort, and ships with the package. Model choice belongs to
+that file, not to the operator configuration, which refuses an `[agents]`
+section; a model change is a patch to the bindings. Before starting a cycle,
+Gazette reads the bindings and checks that each bound harness is on PATH. An
+unreadable or invalid binding, or a missing harness, fails before the cycle ID
+is claimed and leaves no newly active cycle.
 
 Run a cycle:
 

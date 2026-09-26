@@ -1,0 +1,24 @@
+[reporter]
+harness = "codex"
+model = "gpt-6-astra"
+effort = "high"
+
+[editor]
+harness = "codex"
+model = "gpt-6-astra"
+effort = "high"
+
+[writer]
+harness = "codex"
+model = "gpt-6-astra"
+effort = "high"
+
+[standards]
+harness = "claude"
+model = "claude-opus-5-5"
+effort = "high"
+
+[readers-editor]
+harness = "codex"
+model = "gpt-6-astra"
+effort = "high"

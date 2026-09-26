@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 
 [tool.setuptools.package-data]
-gazette = ["charter.md", "craft/*.md", "handover/*.md", "site.css"]
+gazette = ["agents.toml", "charter.md", "craft/*.md", "handover/*.md", "site.css"]
 
 [tool.setuptools.packages.find]
 include = ["gazette*"]

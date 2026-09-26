@@ -53,7 +53,7 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assertIn("Problem: meeting decision names an unknown pitch", prompt)
 
     def test_codex_launch_argv_carries_model_and_effort(self):
-        resolution = Resolution("writer", "advanced", "codex", "gpt-fixture", "high", "agents-default")
+        resolution = Resolution("writer", "codex", "gpt-fixture", "high")
         argv = build_argv(resolution, Path("/tmp/invocation"))
         self.assertIn("gpt-fixture", argv); self.assertIn('model_reasoning_effort="high"', argv)
 

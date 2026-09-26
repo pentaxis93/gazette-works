@@ -10,15 +10,13 @@ from unittest.mock import patch
 from gazette.config import Config, PublicationConfig
 from gazette.observe import _write_baseline
 from gazette.records import create_newsroom, read_record, write_immutable_json
-from tests.support.catalog import agents_config, write_catalog
+from tests.support.bindings import use_bindings, write_bindings
 
 
 def configured(root: Path) -> Config:
     newsroom = root / "newsroom"; create_newsroom(newsroom)
-    catalog = write_catalog(root / "catalog.toml")
     return Config("http://seed.invalid", "node", root, "key", "Gazette", newsroom,
-                  PublicationConfig("https://gazette.invalid", "host", Path("/srv/gazette"), Path("/op")),
-                  agents_config(catalog))
+                  PublicationConfig("https://gazette.invalid", "host", Path("/srv/gazette"), Path("/op")))
 
 
 def baseline(config: Config) -> str:
@@ -43,9 +41,10 @@ def fake_harness(root: Path, plan: dict | None = None):
     os.environ["PATH"] = str(binary) + os.pathsep + environment.get("PATH", "")
     os.environ["GAZETTE_FAKE_SOURCE_URL"] = "https://source.invalid/item"
     os.environ["GAZETTE_FAKE_PLAN"] = json.dumps(plan or {})
-    try: yield
-    finally:
-        os.environ.clear(); os.environ.update(environment)
+    with use_bindings(write_bindings(root / "agents.toml")):
+        try: yield
+        finally:
+            os.environ.clear(); os.environ.update(environment)
 
 
 def delivered_side_effect(config: Config):

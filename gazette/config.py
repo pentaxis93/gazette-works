@@ -7,11 +7,7 @@ from pathlib import Path
 import os
 import subprocess
 import tomllib
-from types import MappingProxyType
-from typing import Mapping
 from urllib.parse import urlsplit
-
-from .routing import AGENT_EFFORTS, AGENT_ROLES
 
 
 class ConfigError(ValueError):
@@ -27,13 +23,6 @@ class PublicationConfig:
 
 
 @dataclass(frozen=True)
-class AgentsConfig:
-    catalog: Path
-    effort: str
-    roles: Mapping[str, str]
-
-
-@dataclass(frozen=True)
 class Config:
     seed_url: str
     node_id: str
@@ -42,19 +31,14 @@ class Config:
     alias: str
     newsroom: Path
     publication: PublicationConfig | None = None
-    agents: AgentsConfig | None = None
 
 
 _SHAPE = {
     "seed": {"base_url", "node_id"},
     "identity": {"rad_home", "public_key", "alias"},
     "newsroom": {"path"},
-    "agents": {"catalog", "effort", "roles"},
     "publication": {"public_base_url", "ssh_destination", "release_root", "publish_operation"},
 }
-_OPTIONAL = {"agents"}
-_OPTIONAL_KEYS = {"agents": {"effort"}}
-DEFAULT_EFFORT = "high"
 
 
 def _reject_unknown(values: dict, accepted: set[str], prefix: str = "") -> None:
@@ -93,37 +77,16 @@ def _ssh_destination(value: object) -> str:
     return value
 
 
-def _agents(value: dict) -> AgentsConfig:
-    catalog = _absolute(value["catalog"], "agents.catalog")
-    effort = value.get("effort", DEFAULT_EFFORT)
-    if effort not in AGENT_EFFORTS:
-        raise ConfigError(f"agents.effort must be one of {', '.join(AGENT_EFFORTS)}")
-    roles = value["roles"]
-    if not isinstance(roles, dict):
-        raise ConfigError("agents.roles must be a table")
-    _reject_unknown(roles, set(AGENT_ROLES), "agents.roles")
-    missing = [key for key in AGENT_ROLES if key not in roles]
-    if missing:
-        raise ConfigError(f"missing configuration key agents.roles.{missing[0]}: assign all of "
-                          f"{', '.join(AGENT_ROLES)}")
-    for key in AGENT_ROLES:
-        if not isinstance(roles[key], str) or not roles[key].strip():
-            raise ConfigError(f"agents.roles.{key} must name an agent type")
-    return AgentsConfig(catalog=catalog, effort=effort, roles=MappingProxyType(dict(roles)))
-
-
 def load_config(path: str | Path) -> Config:
     with Path(path).open("rb") as handle:
         raw = tomllib.load(handle)
     _reject_unknown(raw, set(_SHAPE))
     for section, keys in _SHAPE.items():
         value = raw.get(section)
-        if value is None and section in _OPTIONAL:
-            continue
         if not isinstance(value, dict):
             raise ConfigError(f"missing [{section}] section")
         _reject_unknown(value, keys, section)
-        missing = keys - set(value) - _OPTIONAL_KEYS.get(section, set())
+        missing = keys - set(value)
         if missing:
             raise ConfigError(f"missing configuration key {section}.{sorted(missing)[0]}")
     seed, identity, newsroom, publication = (raw[name] for name in
@@ -142,8 +105,7 @@ def load_config(path: str | Path) -> Config:
             public_base_url=_public_https(publication["public_base_url"], "publication.public_base_url"),
             ssh_destination=_ssh_destination(publication["ssh_destination"]),
             release_root=_absolute(publication["release_root"], "publication.release_root"),
-            publish_operation=_absolute(publication["publish_operation"], "publication.publish_operation")),
-        agents=_agents(raw["agents"]) if "agents" in raw else None)
+            publish_operation=_absolute(publication["publish_operation"], "publication.publish_operation")))
 
 
 def verify_operational_config(config: Config) -> None:
