@@ -34,15 +34,15 @@ class PublishTests(unittest.TestCase):
 
     def tearDown(self): self.temporary.cleanup()
 
-    def select(self, title: str, key: str, *, correction=False):
+    def select(self, title: str, key: str, *, correction=False, story_id="story-1"):
         article = {"title": title, "standfirst": "A useful summary.",
                    "body": [{"type": "paragraph", "text": "Supported.", "citations": [self.source]}],
                    "uncertainty": "Bounded.", "disclosure": "Gazette covers its forge."}
         source = self.root / f"{key}.json"; source.write_text(json.dumps(article))
         rendered = self.root / f"rendered-{key}"
-        render_to_directory(self.newsroom, source, "story-1", rendered, "https://gazette.invalid",
+        render_to_directory(self.newsroom, source, story_id, rendered, "https://gazette.invalid",
                             correction_notice="Changed." if correction else None)
-        reference = stage_candidate(self.newsroom, key, "story-1", source, rendered, [self.source],
+        reference = stage_candidate(self.newsroom, key, story_id, source, rendered, [self.source],
                                     correction=correction, notice="Changed." if correction else None)
         record = read_record(self.newsroom)
         replace_record(self.newsroom, record | {"selection_ref": reference, "publication": None}, record["revision"])
@@ -54,14 +54,14 @@ class PublishTests(unittest.TestCase):
                 "manifest_sha256": prepared["manifest_sha256"], "target": target,
                 "verified_at": "2026-09-23T00:00:00Z", "public": {}}
 
-    def deliver(self):
+    def deliver(self, current=None):
         activated = {"value": False}; calls = []
         def remote(_config, arguments, payload=None):
             calls.append((list(arguments), payload))
             if arguments[0] == "inspect":
-                current = prepare_publication(self.config)["release_id"] if activated["value"] else None
-                releases = [current] if current else []
-                return 0, {"initialized": True, "current": current, "releases": releases}
+                release = prepare_publication(self.config)["release_id"] if activated["value"] else current
+                releases = [release] if release else []
+                return 0, {"initialized": True, "current": release, "releases": releases}
             self.assertTrue((self.newsroom / "publications" / prepare_publication(self.config)["action_id"] / "intent.json").exists())
             activated["value"] = True; return 0, {"activated": True}
         with patch("gazette.publish._remote", side_effect=remote), \
@@ -74,6 +74,44 @@ class PublishTests(unittest.TestCase):
         self.assertTrue((prepared["release_path"] / "release.json").is_file())
         self.assertTrue((prepared["release_path"] / "stories/story-1/index.html").is_file())
         self.assertIsNone(read_record(self.newsroom).get("publication"))
+
+    def test_new_story_is_dated_when_its_release_is_first_prepared(self):
+        with patch("gazette.publish._today", return_value="2026-09-26"):
+            prepared = prepare_publication(self.config)
+        page = (prepared["release_path"] / "stories/story-1/index.html").read_text()
+        self.assertIn('<p>By Gazette · <time datetime="2026-09-26">26 September 2026</time></p>', page)
+
+    def test_prepared_release_keeps_its_date_on_a_later_day(self):
+        with patch("gazette.publish._today", return_value="2026-09-26"):
+            first = prepare_publication(self.config)
+        with patch("gazette.publish._today", return_value="2026-09-27"):
+            again = prepare_publication(self.config)
+        self.assertEqual(again["release_id"], first["release_id"])
+
+    def test_correction_keeps_the_original_publication_date(self):
+        with patch("gazette.publish._today", return_value="2026-09-26"):
+            self.deliver()
+        record = read_record(self.newsroom)
+        replace_record(self.newsroom, record | {"publication": None}, record["revision"])
+        self.select("Corrected title", "candidate-two", correction=True)
+        with patch("gazette.publish._today", return_value="2026-10-02"):
+            prepared = prepare_publication(self.config)
+        page = (prepared["release_path"] / "stories/story-1/index.html").read_text()
+        self.assertIn('<time datetime="2026-09-26">', page)
+        self.assertNotIn("2026-10-02", page)
+
+    def test_undated_delivered_story_is_backfilled_with_its_first_delivery(self):
+        with patch("gazette.publish._date_stories", side_effect=lambda _n, _a, _p, _prev, files: files):
+            first, _ = self.deliver()
+        record = read_record(self.newsroom)
+        replace_record(self.newsroom, record | {"publication": None}, record["revision"])
+        self.select("Second title", "candidate-two", story_id="story-2")
+        with patch("gazette.publish._today", return_value="2026-09-26"):
+            prepared = prepare_publication(self.config)
+        earlier = (prepared["release_path"] / "stories/story-1/index.html").read_text()
+        later = (prepared["release_path"] / "stories/story-2/index.html").read_text()
+        self.assertIn('<time datetime="2026-09-23">23 September 2026</time>', earlier)
+        self.assertIn('<time datetime="2026-09-26">', later)
 
     def test_initial_delivery_requires_empty_initialized_target(self):
         with patch("gazette.publish._remote", return_value=(0, {"initialized": True, "current": "release-other", "releases": ["release-other"]})):

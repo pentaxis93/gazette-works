@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from html import escape
 from html.parser import HTMLParser
 import io
@@ -34,6 +34,9 @@ class ReadbackMismatch(PublicationError):
 
 _IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9-]{0,127}\Z")
 _STORY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+_STORY_PAGE = re.compile(r"stories/[^/]+/index\.html")
+_BYLINE = "<p>By Gazette</p>"
+_PUBLISHED = re.compile(r'<time datetime="(\d{4}-\d{2}-\d{2})">')
 
 
 def _sha256(value: bytes) -> str:
@@ -220,6 +223,66 @@ def _home(files: dict[str, bytes], stylesheet: str) -> bytes:
             f'</main></body></html>\n').encode()
 
 
+def _today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _published_in(page: bytes | None) -> str | None:
+    if page is None:
+        return None
+    match = _PUBLISHED.search(page.decode("utf-8", "replace"))
+    return match.group(1) if match else None
+
+
+def _dated(page: bytes, published: str) -> bytes:
+    if _published_in(page) is not None:
+        return page
+    text = page.decode()
+    if text.count(_BYLINE) != 1:
+        raise PublicationError("story page has no byline to date")
+    day = date.fromisoformat(published)
+    stamp = f'<time datetime="{published}">{day.day} {day:%B %Y}</time>'
+    return text.replace(_BYLINE, f"<p>By Gazette · {stamp}</p>").encode()
+
+
+def _first_deliveries(newsroom: Path) -> dict[str, str]:
+    first: dict[str, str] = {}
+    for receipt_path in sorted((newsroom / "publications").glob("*/receipt.json")):
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            manifest = json.loads((receipt_path.parent / "release" / "release.json").read_text(encoding="utf-8"))
+            verified = datetime.fromisoformat(receipt["verified_at"]).astimezone(timezone.utc).date().isoformat()
+            names = list(manifest["files"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise PublicationError(f"delivery receipt {receipt_path.parent.name} cannot date its stories") from exc
+        for name in names:
+            if _STORY_PAGE.fullmatch(name) and (name not in first or verified < first[name]):
+                first[name] = verified
+    return first
+
+
+def _date_stories(newsroom: Path, action_id: str, article_path: str,
+                  previous: dict[str, bytes], files: dict[str, bytes]) -> dict[str, bytes]:
+    prepared_before = _release_tree(newsroom / "publications" / action_id / "release")
+    first_deliveries = None
+    dated = dict(files)
+    for name, page in files.items():
+        if not _STORY_PAGE.fullmatch(name):
+            continue
+        published = (_published_in(page) or _published_in(previous.get(name))
+                     or _published_in(prepared_before.get(name)))
+        if published is None:
+            if first_deliveries is None:
+                first_deliveries = _first_deliveries(newsroom)
+            published = first_deliveries.get(name)
+        if published is None:
+            if name != article_path:
+                raise PublicationError(f"delivered story {name} has no known first delivery")
+            published = _today()
+        dated[name] = _dated(page, published)
+    return dated
+
+
 def _receipt_delivery(newsroom: Path, record: dict) -> dict | None:
     reference = record.get("delivery_ref")
     if not isinstance(reference, str):
@@ -250,8 +313,9 @@ def prepare_publication(config) -> dict:
     publication = _publication_config(config)
     selected = _selection(newsroom)
     predecessor = _receipt_delivery(newsroom, selected["record"])
-    carried = {} if predecessor is None else {name: payload for name, payload in predecessor["files"].items()
-                                               if name not in {"index.html", "release.json"}}
+    previous = {} if predecessor is None else predecessor["files"]
+    carried = {name: payload for name, payload in previous.items()
+               if name not in {"index.html", "release.json"}}
     article_path = selected["selection"]["article_path"]
     for name, payload in selected["files"].items():
         if name in carried and name != article_path and carried[name] != payload:
@@ -260,6 +324,12 @@ def prepare_publication(config) -> dict:
     stylesheets = [name for name in selected["files"] if re.fullmatch(r"site-[0-9a-f]{64}\.css", name)]
     if len(stylesheets) != 1:
         raise PublicationError("selected page lacks exactly one stylesheet")
+    action_id = "action-" + _sha256(canonical_json_bytes({
+        "selection": selected["selection_sha256"], "target": {
+            "public_base_url": publication.public_base_url, "ssh_destination": publication.ssh_destination,
+            "release_root": str(publication.release_root)},
+        "predecessor": predecessor["release_id"] if predecessor else None}))
+    carried = _date_stories(newsroom, action_id, article_path, previous, carried)
     content = carried | {"index.html": _home(carried, stylesheets[0])}
     hashes = {name: _sha256(payload) for name, payload in sorted(content.items())}
     release_id = "release-" + _sha256(canonical_json_bytes({"selection": selected["selection_sha256"], "files": hashes}))
@@ -267,11 +337,6 @@ def prepare_publication(config) -> dict:
     if predecessor:
         manifest["previous_release"] = predecessor["release_id"]
     manifest_bytes = canonical_json_bytes(manifest)
-    action_id = "action-" + _sha256(canonical_json_bytes({
-        "selection": selected["selection_sha256"], "target": {
-            "public_base_url": publication.public_base_url, "ssh_destination": publication.ssh_destination,
-            "release_root": str(publication.release_root)},
-        "predecessor": predecessor["release_id"] if predecessor else None}))
     release = _write_release(newsroom, action_id, content | {"release.json": manifest_bytes})
     parser = _Links()
     parser.feed(content[article_path].decode())
