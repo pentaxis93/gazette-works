@@ -21,6 +21,7 @@ pub mod record;
 pub mod render;
 pub mod roles;
 pub mod store;
+pub mod tasks;
 
 #[cfg(test)]
 pub(crate) mod test_support;

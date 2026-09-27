@@ -11,6 +11,7 @@ name = "gazette"
 path = "src/main.rs"
 
 [dependencies]
+agent-launch.workspace = true
 clap.workspace = true
 maud.workspace = true
 time.workspace = true

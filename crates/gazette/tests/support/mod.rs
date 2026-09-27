@@ -237,6 +237,25 @@ impl World {
             .expect("an HTTPS client")
     }
 
+    /// The day's edges for library tests: this build's `gazette` as the gate,
+    /// the fakes on `PATH` and the test certificate trusted.
+    pub fn edges(&self) -> gazette::tasks::Edges {
+        let config = self.config();
+        gazette::tasks::Edges {
+            gazette: PathBuf::from(GAZETTE),
+            env: self.fake_env(),
+            client: gazette::http::client().expect("an HTTP client"),
+            publisher: gazette::publish::Publisher {
+                host: gazette::publish::host::Host::with_program(
+                    self.bin.join("ssh"),
+                    &config.ssh_destination,
+                    self.fake_env(),
+                ),
+                client: self.https_client(),
+            },
+        }
+    }
+
     pub fn public(&self, path: &str) -> (u16, Vec<u8>) {
         let response = self
             .https_client()
