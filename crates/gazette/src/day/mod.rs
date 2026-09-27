@@ -1,0 +1,236 @@
+//! The newspaper day. Each stage is one function that owns its hand-over
+//! paths, its acceptance and its successor; the loop saves each successor
+//! before running it.
+
+mod delivering;
+mod finishing;
+mod meeting;
+mod observing;
+mod pitching;
+mod reporting;
+mod review;
+mod standards;
+mod writing;
+
+use crate::bindings::Bindings;
+use crate::config::Config;
+use crate::error::{Error, Result};
+use crate::ids::{CycleId, StoryId};
+use crate::newsroom::Newsroom;
+use crate::preflight;
+use crate::record::{ActiveCycle, CycleResult, Observed, Outcome, Stage};
+use crate::store::{Ref, Store};
+use crate::tasks::{Day, Edges};
+use agent_launch::Interrupt;
+use std::fs;
+use std::io::ErrorKind;
+
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a step is consumed as soon as it is returned"
+)]
+pub enum Step {
+    Next(Stage),
+    Stop(u8),
+}
+
+/// Runs or resumes the newspaper day `id`.
+pub fn run_cycle(config: Config, id: CycleId) -> Result<u8> {
+    let bindings = Bindings::compiled()?;
+    preflight::check(&config, &bindings)?;
+    let mut newsroom = Newsroom::open_or_found(&config)?;
+    if settle_completed(&mut newsroom, &id)? {
+        return Ok(0);
+    }
+    claim(&mut newsroom, &id)?;
+    let edges = Edges::production(&config)?;
+    let mut day = Day {
+        newsroom,
+        config,
+        bindings,
+        edges,
+        interrupt: Interrupt::register()
+            .map_err(|error| Error::new(format!("cannot register cycle signals: {error}")))?,
+    };
+    run(&mut day)
+}
+
+pub fn run(day: &mut Day) -> Result<u8> {
+    loop {
+        if let Some(signal) = day.interrupt.received() {
+            eprintln!("gazette: received signal {signal}; the cycle remains unfinished");
+            return Ok(1);
+        }
+        let stage = day.newsroom.active()?.stage.clone();
+        match advance(day, stage)? {
+            Step::Next(next) => day.newsroom.update(|record| {
+                if let Some(cycle) = record.cycle.as_mut() {
+                    cycle.stage = next;
+                }
+            })?,
+            Step::Stop(code) => return Ok(code),
+        }
+    }
+}
+
+fn advance(day: &mut Day, stage: Stage) -> Result<Step> {
+    match stage {
+        Stage::Observing {} => observing::run(day),
+        Stage::Pitching {
+            observed,
+            round,
+            challenge,
+        } => pitching::run(day, observed, round, challenge),
+        Stage::Meeting {
+            observed,
+            round,
+            pitches,
+            first_note,
+        } => meeting::run(day, observed, round, pitches, first_note),
+        Stage::Reporting {
+            assigned,
+            round,
+            send_back,
+        } => reporting::run(day, assigned, round, send_back),
+        Stage::Writing {
+            reported,
+            round,
+            send_back,
+        } => writing::run(day, reported, round, send_back),
+        Stage::Standards {
+            written,
+            round,
+            first_note,
+        } => standards::run(day, written, round, first_note),
+        Stage::Finishing {
+            checked,
+            round,
+            first_note,
+        } => finishing::run(day, checked, round, first_note),
+        Stage::Delivering {
+            checked, selection, ..
+        } => delivering::run(day, checked, &selection),
+        Stage::Review {
+            outcome,
+            observed,
+            failure,
+        } => review::run(day, outcome, observed, failure),
+    }
+}
+
+fn claim(newsroom: &mut Newsroom, id: &CycleId) -> Result<()> {
+    match &newsroom.record().cycle {
+        Some(active) if active.id == *id => Ok(()),
+        Some(active) => Err(Error::new(format!(
+            "cycle {} is unfinished; finish or abandon it first",
+            active.id
+        ))),
+        None => {
+            if let Some(delivery) = newsroom.record().unresolved_delivery() {
+                return Err(Error::new(format!(
+                    "delivery {} is {}; resolve it before a new cycle",
+                    delivery.action, delivery.status
+                )));
+            }
+            newsroom.update(|record| record.cycle = Some(ActiveCycle::new(id.clone())))
+        }
+    }
+}
+
+fn result_ref(id: &CycleId) -> Result<Ref> {
+    Ref::new(format!("cycles/{id}.json"))
+}
+
+/// Settles a cycle whose result already exists: removes a leftover working
+/// folder and clears the cycle.
+fn settle_completed(newsroom: &mut Newsroom, id: &CycleId) -> Result<bool> {
+    if !newsroom.store().exists(&result_ref(id)?)? {
+        return Ok(false);
+    }
+    remove_work(newsroom.store(), id)?;
+    if newsroom
+        .record()
+        .cycle
+        .as_ref()
+        .is_some_and(|cycle| cycle.id == *id)
+    {
+        newsroom.update(|record| record.cycle = None)?;
+    }
+    Ok(true)
+}
+
+pub(crate) fn remove_work(store: &Store, id: &CycleId) -> Result<()> {
+    let path = store.path(&Ref::new(format!("work/{id}"))?);
+    match fs::remove_dir_all(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Error::new(format!(
+            "cannot remove {}: {error}",
+            path.display()
+        ))),
+    }
+}
+
+/// Writes the cycle's result, removes its working folder and clears it.
+pub(crate) fn close(newsroom: &mut Newsroom, result: &CycleResult) -> Result<()> {
+    newsroom
+        .store()
+        .write_json_once(&result_ref(&result.cycle)?, result)?;
+    remove_work(newsroom.store(), &result.cycle)?;
+    newsroom.update(|record| record.cycle = None)
+}
+
+/// A second unusable return holds the cycle for review.
+pub(crate) fn hold(observed: Option<Observed>, problem: String) -> Step {
+    Step::Next(Stage::Review {
+        outcome: Outcome::Hold,
+        observed,
+        failure: Some(problem),
+    })
+}
+
+pub(crate) fn render_command(day: &Day, story: &StoryId, output: &std::path::Path) -> String {
+    format!(
+        "{} render --newsroom {} --article {} --story {story} --output {} --base-url {}",
+        quote(&day.edges.gazette.display().to_string()),
+        quote(&day.root().display().to_string()),
+        quote(&output.join("article.json").display().to_string()),
+        quote(&output.join("preview").display().to_string()),
+        day.config.public_base_url
+    )
+}
+
+/// A word as a POSIX shell reads it back.
+pub(crate) fn quote(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-+:=@,".contains(c));
+    if plain {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
+/// The JSON array of absolute descriptor paths given as `held source descriptors`.
+pub(crate) fn held_sources(day: &Day, sources: &[Ref]) -> String {
+    let paths: Vec<String> = sources
+        .iter()
+        .map(|source| day.at(source).display().to_string())
+        .collect();
+    serde_json::to_string(&paths).expect("paths serialize")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quote;
+
+    #[test]
+    fn words_are_quoted_only_when_a_shell_needs_it() {
+        assert_eq!(quote("/srv/gazette/newsroom"), "/srv/gazette/newsroom");
+        assert_eq!(quote("/srv/news room"), "'/srv/news room'");
+        assert_eq!(quote("it's"), "'it'\\''s'");
+        assert_eq!(quote(""), "''");
+    }
+}

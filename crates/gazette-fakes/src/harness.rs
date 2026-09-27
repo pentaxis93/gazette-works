@@ -388,7 +388,7 @@ fn review(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
         out.write("craft/reporter.md", LEARNED_REPORTER)?;
         learning["craft"] = json!({"reporter": "craft/reporter.md"});
     }
-    if mode == "correct" || mode == "revise-and-correct" {
+    if mode == "correct" || mode == "revise-and-correct" || mode == "duplicate-correct" {
         let coverage = read_json(Path::new(
             value(prompt, "delivered coverage").ok_or("no delivered coverage")?,
         ))?;
@@ -398,6 +398,13 @@ fn review(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
             .to_string();
         out.write("corrections/notice.md", CORRECTION_NOTICE)?;
         learning["corrections"] = json!([{"story_id": story, "notice": "corrections/notice.md"}]);
+        if mode == "duplicate-correct" {
+            out.write("corrections/again.md", CORRECTION_NOTICE)?;
+            learning["corrections"] = json!([
+                {"story_id": story, "notice": "corrections/notice.md"},
+                {"story_id": story, "notice": "corrections/again.md"}
+            ]);
+        }
     }
     if mode == "malformed" {
         learning["corrections"] = json!([{"story_id": [], "notice": null}]);

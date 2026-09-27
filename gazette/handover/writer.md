@@ -44,7 +44,8 @@ provides a figure directly: copy that newsroom-relative `file` value into the
 figure's `asset`, for example `evidence/assets/<sha256>.png`. Citations use the
 descriptor path. The example references are placeholders.
 
-Run the listed render command, replacing `<output>` with your output directory.
-Read `preview/stories/<story>/index.html`, using the command's story value.
+Run the listed render command as it is given, then read
+`preview/stories/<story>/index.html` in your output directory, using the
+command's story value.
 The cycle must render your article successfully before accepting the hand-over.
 Keep all your writes inside the output directory.

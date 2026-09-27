@@ -27,8 +27,9 @@ the descriptor's newsroom-relative path. A retained descriptor whose `file` ends
 in `.png` can supply a figure directly: use that value as the figure's `asset`,
 for example `evidence/assets/<sha256>.png`.
 
-Run the listed render command, replacing `<output>` with your output directory.
-Read `preview/stories/<story>/index.html`, using the command's story value.
+Run the listed render command as it is given, then read
+`preview/stories/<story>/index.html` in your output directory, using the
+command's story value.
 The cycle must render your article successfully before accepting any finishing
 decision, including a send-back or spike. Keep all your writes inside the output
 directory.

@@ -2,10 +2,11 @@
 
 use crate::config;
 use crate::error::{Error, Result};
-use crate::ids::StoryId;
+use crate::ids::{CycleId, StoryId};
 use crate::json;
+use crate::record::CycleResult;
 use crate::render;
-use crate::store::Store;
+use crate::store::{Ref, Store};
 use clap::{Parser, Subcommand};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -19,6 +20,20 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Run or resume a newspaper day.
+    Cycle {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        cycle: CycleId,
+    },
+    /// Print the newsroom record, or a finished cycle's result.
+    Inspect {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        cycle: Option<CycleId>,
+    },
     /// Render one article into a preview directory and print its file hashes.
     Render {
         #[arg(long)]
@@ -37,6 +52,8 @@ pub enum Command {
 /// Runs one command and returns its exit status.
 pub fn run(cli: Cli) -> Result<u8> {
     match cli.command {
+        Command::Cycle { config, cycle } => crate::day::run_cycle(config::load(&config)?, cycle),
+        Command::Inspect { config, cycle } => inspect(&config::load(&config)?, cycle.as_ref()),
         Command::Render {
             newsroom,
             article,
@@ -66,4 +83,30 @@ pub fn run(cli: Cli) -> Result<u8> {
             Ok(0)
         }
     }
+}
+
+fn inspect(config: &crate::config::Config, cycle: Option<&CycleId>) -> Result<u8> {
+    if !config.newsroom.exists() {
+        return Err(Error::new(format!(
+            "no newsroom exists at {}; gazette cycle founds one",
+            config.newsroom.display()
+        )));
+    }
+    let record = crate::newsroom::read_record(&config.newsroom)?;
+    let bytes = match cycle {
+        None => json::to_bytes(&record),
+        Some(cycle) => {
+            let reference = Ref::new(format!("cycles/{cycle}.json"))?;
+            let bytes = Store::new(&config.newsroom)
+                .read_if_present(&reference)?
+                .ok_or_else(|| Error::new(format!("no result exists for cycle {cycle}")))?;
+            let _: CycleResult = json::parse(&bytes, reference.as_str()).map_err(Error::new)?;
+            bytes
+        }
+    };
+    print!(
+        "{}",
+        String::from_utf8(bytes).expect("validated JSON is UTF-8")
+    );
+    Ok(0)
 }

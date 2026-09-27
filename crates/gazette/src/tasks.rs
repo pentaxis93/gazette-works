@@ -258,10 +258,31 @@ fn launch_attempt(
     }
     let output = dir.join("output");
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
+    let mut prompt_inputs = inputs.clone();
+    if attempt > 1 {
+        let first = store.path(&task_dir.join("attempt-1/output")?);
+        if let Some(command) = prompt_inputs
+            .0
+            .iter_mut()
+            .find(|input| input.label == "render command")
+        {
+            for (flag, name) in [("--article", "article.json"), ("--output", "preview")] {
+                let previous = format!(
+                    "{flag} {}",
+                    crate::day::quote(&first.join(name).display().to_string())
+                );
+                let current = format!(
+                    "{flag} {}",
+                    crate::day::quote(&output.join(name).display().to_string())
+                );
+                command.value = command.value.replacen(&previous, &current, 1);
+            }
+        }
+    }
     let craft = craft::text(store.root(), kind.role())?;
     fs::write(
         dir.join("prompt.txt"),
-        prompt(&craft, kind, inputs, &output, repair),
+        prompt(&craft, kind, &prompt_inputs, &output, repair),
     )
     .context(|| format!("cannot write the prompt for {task}"))?;
     day.newsroom.update(|record| {
