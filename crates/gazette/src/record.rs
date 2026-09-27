@@ -40,7 +40,7 @@ impl ActiveCycle {
     pub fn new(id: CycleId) -> Self {
         Self {
             id,
-            stage: Stage::Observing {},
+            stage: Stage::Corrections {},
             invocation: None,
             tasks: BTreeMap::new(),
         }
@@ -69,6 +69,11 @@ pub enum TaskResult {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "stage", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Stage {
+    Corrections {},
+    CorrectionDelivery {
+        correction: String,
+        selection: Ref,
+    },
     Observing {},
     Pitching {
         observed: Observed,

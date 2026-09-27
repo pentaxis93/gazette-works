@@ -4,6 +4,7 @@
 use crate::error::Result;
 use crate::ids::{CycleId, StoryId};
 use crate::json;
+use crate::publish::Receipted;
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -45,4 +46,46 @@ pub fn queue(
     };
     store.write_json_once(&Ref::new(format!("corrections/{id}.json"))?, &pending)?;
     Ok(id)
+}
+
+/// Pending corrections, oldest first.
+pub fn pending(store: &Store) -> Result<Vec<(String, PendingCorrection)>> {
+    let mut found = Vec::new();
+    for name in store.list(&Ref::new("corrections")?)? {
+        let Some(id) = name.strip_suffix(".json") else {
+            continue;
+        };
+        if store.exists(&Ref::new(format!("corrections/resolved/{id}.json"))?)? {
+            continue;
+        }
+        let pending: PendingCorrection =
+            store.read_json(&Ref::new(format!("corrections/{name}"))?)?;
+        found.push((id.to_string(), pending));
+    }
+    found.sort_by(|(left_id, left), (right_id, right)| {
+        left.queued_at
+            .cmp(&right.queued_at)
+            .then(left.position.cmp(&right.position))
+            .then_with(|| left_id.cmp(right_id))
+    });
+    Ok(found)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resolution {
+    pub receipt: Ref,
+    pub release: String,
+}
+
+/// Records the notice resolved by a verified delivery.
+pub fn resolve(store: &Store, id: &str, receipted: &Receipted) -> Result<()> {
+    let resolution = Resolution {
+        receipt: receipted.receipt.clone(),
+        release: receipted.release.clone(),
+    };
+    store.write_json_once(
+        &Ref::new(format!("corrections/resolved/{id}.json"))?,
+        &resolution,
+    )
 }

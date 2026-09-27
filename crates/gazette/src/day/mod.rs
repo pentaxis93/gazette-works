@@ -2,6 +2,7 @@
 //! paths, its acceptance and its successor; the loop saves each successor
 //! before running it.
 
+mod corrections;
 mod delivering;
 mod finishing;
 mod meeting;
@@ -75,6 +76,11 @@ pub fn run(day: &mut Day) -> Result<u8> {
 
 fn advance(day: &mut Day, stage: Stage) -> Result<Step> {
     match stage {
+        Stage::Corrections {} => corrections::run(day),
+        Stage::CorrectionDelivery {
+            correction,
+            selection,
+        } => corrections::deliver(day, &correction, &selection),
         Stage::Observing {} => observing::run(day),
         Stage::Pitching {
             observed,
