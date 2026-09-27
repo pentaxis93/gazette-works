@@ -1,0 +1,333 @@
+use gazette_fakes::seed::{NODE_ID, RID, Seed};
+use gazette_fakes::target::{Fault, Target};
+use gazette_fakes::tls::Authority;
+use serde_json::{Value, json};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const FAKES: &str = env!("CARGO_BIN_EXE_gazette-fakes");
+
+fn as_program(dir: &Path, name: &str) -> PathBuf {
+    let link = dir.join(name);
+    if !link.exists() {
+        std::os::unix::fs::symlink(FAKES, &link).unwrap();
+    }
+    link
+}
+
+fn run(program: &Path, args: &[&str], env: &[(&str, &Path)], stdin: &[u8]) -> (i32, String) {
+    let (code, stdout, _) = run_detailed(program, args, env, stdin);
+    (code, stdout)
+}
+
+fn run_detailed(
+    program: &Path,
+    args: &[&str],
+    env: &[(&str, &Path)],
+    stdin: &[u8],
+) -> (i32, String, String) {
+    let mut child = Command::new(program)
+        .args(args)
+        .envs(env.iter().map(|(key, value)| (*key, *value)))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(stdin).unwrap();
+    let output = child.wait_with_output().unwrap();
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+fn release(id: &str) -> Vec<u8> {
+    let page = b"<p>home</p>\n".to_vec();
+    let digest = {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(&page))
+    };
+    let manifest =
+        json!({"release_id": id, "article": "index.html", "files": {"index.html": digest}});
+    let mut builder = tar::Builder::new(Vec::new());
+    for (name, bytes) in [
+        ("index.html", page),
+        ("release.json", manifest.to_string().into_bytes()),
+    ] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_entry_type(tar::EntryType::Regular);
+        builder
+            .append_data(&mut header, name, bytes.as_slice())
+            .unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+#[test]
+fn the_fake_host_inspects_and_activates_a_release_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, root) = (dir.path().join("state"), dir.path().join("root"));
+    fs::create_dir_all(&state).unwrap();
+    fs::create_dir_all(&root).unwrap();
+    let ssh = as_program(dir.path(), "ssh");
+    let env = [
+        ("GAZETTE_FAKE_STATE", state.as_path()),
+        ("GAZETTE_FAKE_TARGET", root.as_path()),
+    ];
+    let (code, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
+    assert_eq!(code, 0);
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        report,
+        json!({"initialized": true, "current": null, "releases": [], "staging_in_progress": false})
+    );
+    let (code, _) = run(
+        &ssh,
+        &[
+            "host",
+            "gazette-publish",
+            "activate",
+            "--release-id",
+            "release-a",
+            "--expect-none",
+        ],
+        &env,
+        &release("release-a"),
+    );
+    assert_eq!(code, 0);
+    let (_, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["current"],
+        "release-a"
+    );
+    let (code, _) = run(
+        &ssh,
+        &[
+            "host",
+            "gazette-publish",
+            "inspect",
+            "--root",
+            "/var/www/gazette",
+        ],
+        &env,
+        b"",
+    );
+    assert_eq!(code, 64);
+    fs::write(
+        state.join("ssh-faults.json"),
+        json!({"in_flight": true}).to_string(),
+    )
+    .unwrap();
+    let (code, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
+    assert_eq!(code, 1);
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["in_flight"],
+        true
+    );
+    fs::write(
+        state.join("ssh-faults.json"),
+        json!({"lose_activation_reply": true}).to_string(),
+    )
+    .unwrap();
+    let args = [
+        "host",
+        "gazette-publish",
+        "activate",
+        "--release-id",
+        "release-b",
+        "--expect-current",
+        "release-a",
+    ];
+    let (code, out) = run(&ssh, &args, &env, &release("release-b"));
+    assert_eq!((code, out.as_str()), (255, ""));
+    let (_, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["current"],
+        "release-b"
+    );
+    assert_eq!(
+        fs::read_to_string(state.join("ssh.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        7
+    );
+}
+
+#[test]
+fn the_fake_rad_reports_the_profile_in_rad_home() {
+    let dir = tempfile::tempdir().unwrap();
+    gazette_fakes::rad::write_profile(dir.path(), "did:key:z6MkFixture", "Gazette");
+    let rad = as_program(dir.path(), "rad");
+    assert_eq!(
+        run(&rad, &["self", "--did"], &[("RAD_HOME", dir.path())], b""),
+        (0, "did:key:z6MkFixture\n".into())
+    );
+    assert_eq!(
+        run(&rad, &["self", "--alias"], &[("RAD_HOME", dir.path())], b""),
+        (0, "Gazette\n".into())
+    );
+}
+
+#[test]
+fn the_fake_harness_follows_its_plan_and_journals_each_launch() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    fs::create_dir_all(&state).unwrap();
+    let output = dir
+        .path()
+        .join("work/c/tasks/reporter-pitch-1/attempt-1/output");
+    let prompt = format!(
+        "# Charter\n\nx\n\n# Concrete paths\n\n- output directory: {}\n",
+        output.display()
+    );
+    let codex = as_program(dir.path(), "codex");
+    let last = dir.path().join("last-message.txt");
+    let args = ["exec", "--output-last-message", last.to_str().unwrap()];
+    let (code, _) = run(
+        &codex,
+        &args,
+        &[("GAZETTE_FAKE_STATE", state.as_path())],
+        prompt.as_bytes(),
+    );
+    assert_eq!(code, 0);
+    assert!(output.join("pitches/pitch-a.md").is_file());
+    assert!(output.join("recommendation.md").is_file());
+    assert!(
+        fs::read_to_string(&last)
+            .unwrap()
+            .contains("reporter-pitch-1")
+    );
+    let journal: Value = serde_json::from_str(
+        fs::read_to_string(state.join("journal.jsonl"))
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(journal["task"], "reporter-pitch-1");
+    assert_eq!(journal["program"], "codex");
+    fs::write(
+        state.join("plan.json"),
+        json!({"reporter-pitch": ["crash", "default"]}).to_string(),
+    )
+    .unwrap();
+    let claude = as_program(dir.path(), "claude");
+    let (code, _) = run(
+        &claude,
+        &[],
+        &[("GAZETTE_FAKE_STATE", state.as_path())],
+        prompt.as_bytes(),
+    );
+    assert_eq!(
+        code, 0,
+        "the plan's list is consumed in launch order after the first default launch"
+    );
+    let (code, out) = run(
+        &claude,
+        &[],
+        &[("GAZETTE_FAKE_STATE", state.as_path())],
+        prompt.as_bytes(),
+    );
+    assert_eq!(code, 0);
+    assert!(out.lines().last().unwrap().contains("\"type\":\"result\""));
+}
+
+#[test]
+fn the_fake_seed_serves_its_api_and_a_repository_over_dumb_http() {
+    let dir = tempfile::tempdir().unwrap();
+    let seed = Seed::start(dir.path().join("seed"));
+    let get_json = |url: String| -> Value {
+        serde_json::from_slice(&reqwest::blocking::get(url).unwrap().bytes().unwrap()).unwrap()
+    };
+    let node = get_json(format!("{}/api/v1/node", seed.url()));
+    assert_eq!(node["id"], NODE_ID);
+    let head = seed.publish_repository(RID);
+    let clone = dir.path().join("clone");
+    let status = Command::new("git")
+        .args(["clone", "-q", &format!("{}/{RID}.git", seed.url())])
+        .arg(&clone)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let cloned = Command::new("git")
+        .arg("-C")
+        .arg(&clone)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&cloned.stdout).trim(), head);
+    let listing = get_json(format!(
+        "{}/api/v1/repos?show=all&perPage=100&page=0",
+        seed.url()
+    ));
+    assert_eq!(listing[0]["refs"]["refs"]["refs/heads/main"], head.as_str());
+}
+
+#[test]
+fn the_fake_site_serves_the_current_release_over_https_with_faults() {
+    let dir = tempfile::tempdir().unwrap();
+    let authority = Authority::create(dir.path());
+    let root = dir.path().join("target");
+    fs::create_dir_all(root.join("releases/r1")).unwrap();
+    fs::write(root.join("releases/r1/index.html"), "home\n").unwrap();
+    std::os::unix::fs::symlink("releases/r1", root.join("current")).unwrap();
+    let target = Target::start(root, &authority);
+    let certificate =
+        reqwest::Certificate::from_pem(&fs::read(&authority.certificate).unwrap()).unwrap();
+    let client = reqwest::blocking::Client::builder()
+        .add_root_certificate(certificate)
+        .build()
+        .unwrap();
+    let get = |path: &str| {
+        let response = client
+            .get(format!("{}/{path}", target.url()))
+            .send()
+            .unwrap();
+        (response.status().as_u16(), response.text().unwrap())
+    };
+    assert_eq!(get("index.html"), (200, "home\n".into()));
+    assert_eq!(get("absent.html").0, 404);
+    target.fault("index.html", Fault::Bytes(b"tampered".to_vec()));
+    assert_eq!(get("index.html"), (200, "tampered".into()));
+    target.fault("index.html", Fault::Failure);
+    assert_eq!(get("index.html").0, 500);
+    target.clear();
+    assert_eq!(get("index.html").0, 200);
+}
+
+#[test]
+fn the_fake_harness_reports_journal_and_counter_write_failures() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    fs::create_dir_all(state.join("journal.jsonl")).unwrap();
+    let output = dir
+        .path()
+        .join("work/c/tasks/reporter-pitch-1/attempt-1/output");
+    let prompt = format!(
+        "# Charter\n\n# Concrete paths\n\n- output directory: {}\n",
+        output.display()
+    );
+    let codex = as_program(dir.path(), "codex");
+    let env = [("GAZETTE_FAKE_STATE", state.as_path())];
+
+    let (code, _, stderr) = run_detailed(&codex, &[], &env, prompt.as_bytes());
+    assert_ne!(code, 0, "a launch without a journal must fail");
+    assert!(stderr.contains("journal.jsonl"), "{stderr}");
+
+    fs::remove_dir(state.join("journal.jsonl")).unwrap();
+    fs::create_dir(state.join("counts.json")).unwrap();
+    let (code, _, stderr) = run_detailed(&codex, &[], &env, prompt.as_bytes());
+    assert_ne!(
+        code, 0,
+        "a launch without an updated plan counter must fail"
+    );
+    assert!(stderr.contains("counts.json"), "{stderr}");
+}

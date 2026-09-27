@@ -1,0 +1,27 @@
+[package]
+name = "gazette-fakes"
+version = "0.1.0"
+description = "Test doubles for Gazette's edges: agent harnesses, rad, ssh with its publication host, the seed and the public site"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "gazette-fakes"
+path = "src/main.rs"
+
+[dependencies]
+rcgen.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

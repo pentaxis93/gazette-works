@@ -1,0 +1,330 @@
+//! The guarantee suite's world: the `gazette` binary run on a private `PATH`
+//! with a fake at every edge, each test in its own temporary directory.
+
+#![allow(dead_code)]
+
+use gazette_fakes::seed::{NODE_ID, Seed};
+use gazette_fakes::target::Target;
+use gazette_fakes::tls::Authority;
+use serde_json::Value;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+pub const GAZETTE: &str = env!("CARGO_BIN_EXE_gazette");
+pub const DID: &str = "did:key:z6MkGazetteFixtureIdentity";
+
+pub struct World {
+    pub dir: tempfile::TempDir,
+    pub bin: PathBuf,
+    pub state: PathBuf,
+    pub rad_home: PathBuf,
+    pub newsroom: PathBuf,
+    pub config: PathBuf,
+    pub seed: Seed,
+    pub target: Target,
+    pub authority: Authority,
+}
+
+impl World {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let root = dir.path().to_path_buf();
+        let bin = root.join("bin");
+        fs::create_dir(&bin).expect("the private bin");
+        let fakes = fakes();
+        for name in ["codex", "claude", "rad", "ssh"] {
+            std::os::unix::fs::symlink(&fakes, bin.join(name)).expect("a fake on PATH");
+        }
+        let git = gazette::bindings::find_on_path("git", std::env::var_os("PATH").as_deref())
+            .expect("git is installed");
+        std::os::unix::fs::symlink(git, bin.join("git")).expect("git on PATH");
+        let state = root.join("state");
+        fs::create_dir(&state).expect("the fake state");
+        fs::create_dir(root.join("home")).expect("a home");
+        let rad_home = root.join("radicle");
+        gazette_fakes::rad::write_profile(&rad_home, DID, "Gazette");
+        let authority = Authority::create(&root);
+        let seed = Seed::start(root.join("seed"));
+        let target = Target::start(root.join("target"), &authority);
+        let world = Self {
+            newsroom: root.join("newsroom"),
+            config: root.join("gazette.toml"),
+            dir,
+            bin,
+            state,
+            rad_home,
+            seed,
+            target,
+            authority,
+        };
+        world.write_config(&world.config_text());
+        world
+    }
+
+    pub fn root(&self) -> &Path {
+        self.dir.path()
+    }
+
+    pub fn config_text(&self) -> String {
+        format!(
+            "[seed]\nbase_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\nssh_destination = \"gazette-publication\"\n",
+            self.seed.url(),
+            self.rad_home.display(),
+            self.newsroom.display(),
+            self.target.url(),
+        )
+    }
+
+    pub fn write_config(&self, text: &str) {
+        fs::write(&self.config, text).expect("the configuration is written");
+    }
+
+    pub fn config(&self) -> gazette::config::Config {
+        gazette::config::load(&self.config).expect("the world's configuration parses")
+    }
+
+    /// The variables a fake needs, for a launch made by library code.
+    pub fn fake_env(&self) -> Vec<(OsString, OsString)> {
+        vec![
+            ("PATH".into(), self.bin.clone().into_os_string()),
+            (
+                gazette_fakes::STATE.into(),
+                self.state.clone().into_os_string(),
+            ),
+            (
+                gazette_fakes::TARGET.into(),
+                self.target.root.clone().into_os_string(),
+            ),
+        ]
+    }
+
+    pub fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(GAZETTE);
+        command
+            .args(args)
+            .env_clear()
+            .env("PATH", &self.bin)
+            .env("HOME", self.root().join("home"))
+            .env("SSL_CERT_FILE", &self.authority.certificate)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(gazette_fakes::STATE, &self.state)
+            .env(gazette_fakes::TARGET, &self.target.root);
+        command
+    }
+
+    pub fn gazette(&self, args: &[&str]) -> Output {
+        self.command(args).output().expect("gazette runs")
+    }
+
+    fn config_arg(&self) -> &str {
+        self.config.to_str().expect("a UTF-8 path")
+    }
+
+    pub fn cycle(&self, id: &str) -> Output {
+        self.gazette(&["cycle", "--config", self.config_arg(), "--cycle", id])
+    }
+
+    pub fn spawn_cycle(&self, id: &str) -> Child {
+        self.command(&["cycle", "--config", self.config_arg(), "--cycle", id])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("gazette starts")
+    }
+
+    /// Replaces the fake harness's plan and restarts its launch counts.
+    pub fn plan(&self, plan: Value) {
+        fs::write(
+            self.state.join(gazette_fakes::harness::PLAN),
+            plan.to_string(),
+        )
+        .expect("the plan is written");
+        let _ = fs::remove_file(self.state.join("counts.json"));
+    }
+
+    pub fn faults(&self, faults: Value) {
+        fs::write(
+            self.state.join(gazette_fakes::host::FAULTS),
+            faults.to_string(),
+        )
+        .expect("faults are written");
+    }
+
+    fn lines(&self, name: &str) -> Vec<Value> {
+        fs::read_to_string(self.state.join(name))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a journal line is JSON"))
+            .collect()
+    }
+
+    pub fn launches(&self) -> Vec<Value> {
+        self.lines(gazette_fakes::harness::JOURNAL)
+    }
+
+    pub fn tasks(&self) -> Vec<String> {
+        self.launches()
+            .iter()
+            .map(|launch| launch["task"].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    pub fn prompts(&self, task: &str) -> Vec<String> {
+        self.launches()
+            .iter()
+            .filter(|launch| launch["task"] == task)
+            .map(|launch| launch["prompt"].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    pub fn prompt(&self, task: &str) -> String {
+        self.prompts(task)
+            .pop()
+            .unwrap_or_else(|| panic!("{task} was never launched"))
+    }
+
+    pub fn activations(&self) -> usize {
+        self.lines("ssh.jsonl")
+            .iter()
+            .filter(|call| call["words"][1] == "activate")
+            .count()
+    }
+
+    pub fn read(&self, relative: &str) -> Vec<u8> {
+        fs::read(self.newsroom.join(relative)).unwrap_or_else(|error| panic!("{relative}: {error}"))
+    }
+
+    pub fn record(&self) -> Value {
+        serde_json::from_slice(&self.read("record.json")).expect("the record is JSON")
+    }
+
+    pub fn result(&self, cycle: &str) -> Value {
+        serde_json::from_slice(&self.read(&format!("cycles/{cycle}.json")))
+            .expect("a cycle result is JSON")
+    }
+
+    /// Lets every fake agent waiting in `wait` mode continue.
+    pub fn release_agents(&self) {
+        fs::write(self.state.join(gazette_fakes::harness::RELEASE), "")
+            .expect("agents are released");
+    }
+
+    pub fn wait_for_state(&self, name: &str) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !self.state.join(name).exists() {
+            assert!(Instant::now() < deadline, "{name} never appeared");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    pub fn agent_pid(&self, task: &str) -> i32 {
+        fs::read_to_string(self.state.join(format!("{task}.pid")))
+            .expect("the waiting agent saved its pid")
+            .trim()
+            .parse()
+            .expect("a pid")
+    }
+
+    pub fn https_client(&self) -> reqwest::blocking::Client {
+        let pem = fs::read(&self.authority.certificate).expect("the test certificate");
+        reqwest::blocking::Client::builder()
+            .add_root_certificate(reqwest::Certificate::from_pem(&pem).expect("a PEM certificate"))
+            .build()
+            .expect("an HTTPS client")
+    }
+
+    pub fn public(&self, path: &str) -> (u16, Vec<u8>) {
+        let response = self
+            .https_client()
+            .get(format!("{}/{path}", self.target.url()))
+            .send()
+            .expect("the site answers");
+        let status = response.status().as_u16();
+        (status, response.bytes().expect("a body").to_vec())
+    }
+
+    pub fn craft_log(&self) -> Vec<String> {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(self.newsroom.join("craft"))
+            .args(["log", "--format=%s"])
+            .output()
+            .expect("git runs");
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+}
+
+pub fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+pub fn succeeded(output: &Output) -> &Output {
+    assert!(
+        output.status.success(),
+        "gazette failed: {}",
+        stderr(output)
+    );
+    output
+}
+
+pub fn kill(pid: i32, signal: &str) {
+    Command::new("kill")
+        .args([signal, "--", &pid.to_string()])
+        .status()
+        .expect("kill runs");
+}
+
+pub fn wait_exit(child: &mut Child, limit: Duration) -> ExitStatus {
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait().expect("the child can be waited for") {
+            return status;
+        }
+        assert!(Instant::now() < deadline, "gazette did not exit in time");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Builds the `gazette-fakes` binary once per test binary and returns its path.
+fn fakes() -> PathBuf {
+    static FAKES: OnceLock<PathBuf> = OnceLock::new();
+    FAKES
+        .get_or_init(|| {
+            let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let output = Command::new(env!("CARGO"))
+                .args([
+                    "build",
+                    "--quiet",
+                    "-p",
+                    "gazette-fakes",
+                    "--bin",
+                    "gazette-fakes",
+                    "--message-format=json",
+                ])
+                .current_dir(&workspace)
+                .output()
+                .expect("cargo runs");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(|message| {
+                    message["reason"] == "compiler-artifact"
+                        && message["target"]["name"] == "gazette-fakes"
+                })
+                .find_map(|message| message["executable"].as_str().map(PathBuf::from))
+                .expect("cargo reports the fakes executable")
+        })
+        .clone()
+}
