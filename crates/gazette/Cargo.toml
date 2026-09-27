@@ -1,0 +1,16 @@
+[package]
+name = "gazette"
+version = "0.1.0"
+description = "Gazette's newsroom runtime"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

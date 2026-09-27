@@ -1,0 +1,66 @@
+//! The newsroom's doctrine, compiled into the binary from `gazette/`.
+
+use crate::roles::{Role, TaskKind};
+
+pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
+pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
+pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
+pub const REPAIR: &str = include_str!("../../../gazette/handover/repair.md");
+
+/// A role's founding craft, copied into each new newsroom.
+pub fn craft(role: Role) -> &'static str {
+    match role {
+        Role::Reporter => include_str!("../../../gazette/craft/reporter.md"),
+        Role::Editor => include_str!("../../../gazette/craft/editor.md"),
+        Role::Writer => include_str!("../../../gazette/craft/writer.md"),
+        Role::Standards => include_str!("../../../gazette/craft/standards.md"),
+        Role::ReadersEditor => include_str!("../../../gazette/craft/readers-editor.md"),
+    }
+}
+
+/// The hand-over note for a kind of task.
+pub fn handover(kind: TaskKind) -> &'static str {
+    match kind {
+        TaskKind::ReporterPitch => include_str!("../../../gazette/handover/reporter-pitch.md"),
+        TaskKind::EditorMeeting => include_str!("../../../gazette/handover/editor-meeting.md"),
+        TaskKind::ReporterReport => include_str!("../../../gazette/handover/reporter-report.md"),
+        TaskKind::Writer => include_str!("../../../gazette/handover/writer.md"),
+        TaskKind::Standards => include_str!("../../../gazette/handover/standards.md"),
+        TaskKind::EditorFinish => include_str!("../../../gazette/handover/editor-finish.md"),
+        TaskKind::EditorCorrection => {
+            include_str!("../../../gazette/handover/editor-correction.md")
+        }
+        TaskKind::ReadersEditor => include_str!("../../../gazette/handover/readers-editor.md"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::roles::{Role, TaskKind};
+    use std::path::Path;
+
+    fn source(relative: &str) -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../gazette")
+            .join(relative);
+        std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn the_binary_carries_the_doctrine_unchanged() {
+        assert_eq!(CHARTER, source("charter.md"));
+        assert_eq!(BINDINGS, source("agents.toml"));
+        assert_eq!(REPAIR, source("handover/repair.md"));
+        assert_eq!(STYLESHEET, source("site.css").as_bytes());
+        for role in Role::ALL {
+            assert_eq!(craft(role), source(&format!("craft/{}.md", role.name())));
+        }
+        for kind in TaskKind::ALL {
+            assert_eq!(
+                handover(kind),
+                source(&format!("handover/{}.md", kind.name()))
+            );
+        }
+    }
+}
