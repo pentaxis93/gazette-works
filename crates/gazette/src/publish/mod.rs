@@ -1,0 +1,496 @@
+//! Delivery: an intent before the target changes, conditional activation
+//! against the verified predecessor, and HTTPS readback before a receipt.
+
+pub mod candidate;
+pub mod host;
+pub mod readback;
+pub mod release;
+
+use self::host::{Activation, Host, Inspection};
+use self::readback::Readback;
+use self::release::{Build, Release};
+use crate::config::Config;
+use crate::coverage::{Coverage, Version};
+use crate::error::{Context, Error, Result};
+use crate::http;
+use crate::json;
+use crate::newsroom::Newsroom;
+use crate::record::{Delivery, DeliveryStatus};
+use crate::store::{Ref, Store, sync_directory};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use time::{Date, OffsetDateTime};
+
+pub struct Publisher {
+    pub host: Host,
+    pub client: reqwest::blocking::Client,
+}
+
+impl Publisher {
+    pub fn new(config: &Config) -> Result<Self> {
+        Ok(Self {
+            host: Host::new(&config.ssh_destination),
+            client: http::client()?,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receipted {
+    pub receipt: Ref,
+    pub release: String,
+    pub page: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeliveryResult {
+    Delivered(Receipted),
+    Pending(String),
+    Uncertain(String),
+    Blocked(String),
+    InFlight,
+}
+
+impl DeliveryResult {
+    pub fn describe(&self) -> String {
+        match self {
+            DeliveryResult::Delivered(receipted) => format!("delivered {}", receipted.release),
+            DeliveryResult::Pending(reason) => {
+                format!("delivery is pending: {reason}; run the cycle again to resolve it")
+            }
+            DeliveryResult::Uncertain(reason) => {
+                format!("delivery is uncertain: {reason}; run the cycle again to read it back")
+            }
+            DeliveryResult::Blocked(reason) => format!(
+                "delivery is blocked: {reason}; examine the intent, the local release, the target and the public bytes, then run the cycle again"
+            ),
+            DeliveryResult::InFlight => {
+                "another action holds the publication target; run the cycle again".to_string()
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pair {
+    #[serde(rename = "ref")]
+    pub reference: Ref,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Target {
+    pub public_base_url: String,
+    pub ssh_destination: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Intent {
+    pub action: String,
+    pub release_id: String,
+    pub selection: Pair,
+    pub manifest_sha256: String,
+    pub expected_current: Option<String>,
+    pub target: Target,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receipt {
+    pub action: String,
+    pub release_id: String,
+    pub manifest_sha256: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub verified_at: OffsetDateTime,
+    pub intent: Pair,
+    pub public: Public,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Public {
+    pub article_url: String,
+    pub manifest_url: String,
+    pub source_urls: Vec<String>,
+}
+
+struct Prepared {
+    action: String,
+    selection_sha256: String,
+    release: Release,
+    predecessor: Option<Release>,
+}
+
+impl Prepared {
+    fn expected(&self) -> Option<&str> {
+        self.predecessor.as_ref().map(|release| release.id.as_str())
+    }
+
+    fn intent_ref(&self) -> Result<Ref> {
+        Ref::new(format!("publications/{}/intent.json", self.action))
+    }
+
+    fn receipt_ref(&self) -> Result<Ref> {
+        Ref::new(format!("publications/{}/receipt.json", self.action))
+    }
+}
+
+/// Delivers the candidate at `selection` and returns what the target shows.
+pub fn deliver(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    selection: &Ref,
+    today: Date,
+) -> Result<DeliveryResult> {
+    if let Some(saved) = newsroom.record().publication.clone() {
+        if saved.status == DeliveryStatus::Delivered && saved.selection == *selection {
+            let receipt = saved.receipt.ok_or_else(|| {
+                Error::new(format!(
+                    "delivery {} is recorded delivered without a receipt",
+                    saved.action
+                ))
+            })?;
+            return receipted(newsroom.store(), &receipt).map(DeliveryResult::Delivered);
+        }
+        if saved.status != DeliveryStatus::Delivered {
+            if saved.selection != *selection {
+                return Err(Error::new(format!(
+                    "delivery {} of another selection is {}",
+                    saved.action, saved.status
+                )));
+            }
+            return Err(Error::new(format!(
+                "delivery {} is {}; this runtime does not resume an unresolved delivery",
+                saved.action, saved.status
+            )));
+        }
+    }
+    let prepared = prepare(newsroom, config, selection, today)?;
+    let Inspection::Target {
+        initialized,
+        current,
+        releases,
+    } = publisher.host.inspect()?
+    else {
+        return Ok(DeliveryResult::InFlight);
+    };
+    if !initialized {
+        return Err(Error::new("the publication target is not initialized"));
+    }
+    match prepared.expected() {
+        None if current.is_some() || !releases.is_empty() => {
+            return Err(Error::new(
+                "a newsroom's first delivery needs an empty publication target; empty the target first",
+            ));
+        }
+        Some(expected) if current.as_deref() != Some(expected) => {
+            return Err(Error::new(format!(
+                "the publication target selects {}, not the last verified release {expected}",
+                current.as_deref().unwrap_or("nothing")
+            )));
+        }
+        _ => {}
+    }
+    let intent_ref = prepared.intent_ref()?;
+    let intent = Intent {
+        action: prepared.action.clone(),
+        release_id: prepared.release.id.clone(),
+        selection: Pair {
+            reference: selection.clone(),
+            sha256: prepared.selection_sha256.clone(),
+        },
+        manifest_sha256: prepared.release.manifest_sha256(),
+        expected_current: prepared.expected().map(String::from),
+        target: Target {
+            public_base_url: config.public_base_url.clone(),
+            ssh_destination: config.ssh_destination.clone(),
+        },
+    };
+    newsroom.store().write_json_once(&intent_ref, &intent)?;
+    newsroom.update(|record| {
+        record.publication = Some(Delivery {
+            action: prepared.action.clone(),
+            selection: selection.clone(),
+            status: DeliveryStatus::Pending,
+            intent: intent_ref.clone(),
+            receipt: None,
+            reason: None,
+        });
+    })?;
+    activate_and_verify(
+        newsroom,
+        config,
+        publisher,
+        &prepared,
+        DeliveryStatus::Pending,
+    )
+}
+
+/// Adds the delivered candidate to coverage.
+pub fn record_coverage(store: &Store, selection: &Ref, receipted: &Receipted) -> Result<()> {
+    let (candidate, _) = candidate::load(store, selection)?;
+    let mut coverage = Coverage::load(store)?;
+    coverage.record(
+        &candidate.story,
+        Version {
+            kind: candidate.kind,
+            article: candidate.article,
+            sources: candidate.sources,
+            receipt: receipted.receipt.clone(),
+            release: receipted.release.clone(),
+            page: receipted.page.clone(),
+        },
+    );
+    coverage.save(store)
+}
+
+fn prepare(newsroom: &Newsroom, config: &Config, selection: &Ref, today: Date) -> Result<Prepared> {
+    let store = newsroom.store();
+    let (candidate, selection_sha256) = candidate::load(store, selection)?;
+    let predecessor = match &newsroom.record().last_receipt {
+        Some(receipt) => Some(receipted_release(store, receipt)?),
+        None => None,
+    };
+    let action = release::action_id(
+        &selection_sha256,
+        &config.public_base_url,
+        &config.ssh_destination,
+        predecessor.as_ref().map(|release| release.id.as_str()),
+    );
+    let release = match load_release(store, &action)? {
+        Some(release) => release,
+        None => {
+            let built = release::build(&Build {
+                store,
+                candidate: &candidate,
+                selection_sha256: &selection_sha256,
+                previous: predecessor.as_ref(),
+                base_url: &config.public_base_url,
+                today,
+            })?;
+            write_release(store, &action, &built)?;
+            built
+        }
+    };
+    Ok(Prepared {
+        action,
+        selection_sha256,
+        release,
+        predecessor,
+    })
+}
+
+fn activate_and_verify(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    prepared: &Prepared,
+    prior: DeliveryStatus,
+) -> Result<DeliveryResult> {
+    let archive = release::archive(&prepared.release);
+    let note = match publisher
+        .host
+        .activate(&prepared.release.id, prepared.expected(), &archive)?
+    {
+        Activation::InFlight => return Ok(DeliveryResult::InFlight),
+        Activation::Reported => None,
+        Activation::Refused(error) => Some(format!("the target refused activation: {error}")),
+        Activation::Unanswered(problem) => Some(problem),
+    };
+    match publisher.host.inspect()? {
+        Inspection::InFlight => Ok(DeliveryResult::InFlight),
+        Inspection::Target { current, .. }
+            if current.as_deref() == Some(prepared.release.id.as_str()) =>
+        {
+            verify(newsroom, config, publisher, prepared, prior)
+        }
+        Inspection::Target { current, .. } if current.as_deref() == prepared.expected() => {
+            Ok(DeliveryResult::Pending(note.unwrap_or_else(|| {
+                "the target still selects the previous release".to_string()
+            })))
+        }
+        Inspection::Target { current, .. } => block(
+            newsroom,
+            format!(
+                "the target selects {}, neither {} nor the previous release",
+                current.as_deref().unwrap_or("nothing"),
+                prepared.release.id
+            ),
+        ),
+    }
+}
+
+fn verify(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    prepared: &Prepared,
+    prior: DeliveryStatus,
+) -> Result<DeliveryResult> {
+    match readback::readback(
+        &publisher.client,
+        &config.public_base_url,
+        &prepared.release,
+    ) {
+        Readback::Verified(verified_at) => {
+            let receipt_ref = prepared.receipt_ref()?;
+            if !newsroom.store().exists(&receipt_ref)? {
+                let intent_ref = prepared.intent_ref()?;
+                let intent_sha256 = json::sha256_hex(&newsroom.store().read(&intent_ref)?);
+                let receipt = Receipt {
+                    action: prepared.action.clone(),
+                    release_id: prepared.release.id.clone(),
+                    manifest_sha256: prepared.release.manifest_sha256(),
+                    verified_at,
+                    intent: Pair {
+                        reference: intent_ref,
+                        sha256: intent_sha256,
+                    },
+                    public: Public {
+                        article_url: format!(
+                            "{}/{}",
+                            config.public_base_url,
+                            prepared.release.page()
+                        ),
+                        manifest_url: format!("{}/release.json", config.public_base_url),
+                        source_urls: prepared.release.source_urls(),
+                    },
+                };
+                newsroom.store().write_json_once(&receipt_ref, &receipt)?;
+            }
+            newsroom.update(|record| {
+                if let Some(delivery) = record.publication.as_mut() {
+                    delivery.status = DeliveryStatus::Delivered;
+                    delivery.receipt = Some(receipt_ref.clone());
+                    delivery.reason = None;
+                }
+                record.last_receipt = Some(receipt_ref.clone());
+            })?;
+            Ok(DeliveryResult::Delivered(Receipted {
+                receipt: receipt_ref,
+                release: prepared.release.id.clone(),
+                page: prepared.release.page().to_string(),
+            }))
+        }
+        Readback::Mismatch(reason) => block(newsroom, reason),
+        Readback::Unverifiable(reason)
+            if matches!(prior, DeliveryStatus::Uncertain | DeliveryStatus::Blocked) =>
+        {
+            block(
+                newsroom,
+                format!("the target remains unverifiable: {reason}"),
+            )
+        }
+        Readback::Unverifiable(reason) => {
+            mark(newsroom, DeliveryStatus::Uncertain, &reason)?;
+            Ok(DeliveryResult::Uncertain(reason))
+        }
+    }
+}
+
+fn block(newsroom: &mut Newsroom, reason: String) -> Result<DeliveryResult> {
+    mark(newsroom, DeliveryStatus::Blocked, &reason)?;
+    Ok(DeliveryResult::Blocked(reason))
+}
+
+fn mark(newsroom: &mut Newsroom, status: DeliveryStatus, reason: &str) -> Result<()> {
+    newsroom.update(|record| {
+        if let Some(delivery) = record.publication.as_mut() {
+            delivery.status = status;
+            delivery.reason = Some(reason.to_string());
+        }
+    })
+}
+
+fn receipted(store: &Store, receipt_ref: &Ref) -> Result<Receipted> {
+    let release = receipted_release(store, receipt_ref)?;
+    Ok(Receipted {
+        receipt: receipt_ref.clone(),
+        release: release.id.clone(),
+        page: release.page().to_string(),
+    })
+}
+
+/// The release a receipt verified, checked against the receipt.
+fn receipted_release(store: &Store, receipt_ref: &Ref) -> Result<Release> {
+    let receipt: Receipt = store.read_json(receipt_ref)?;
+    let release = load_release(store, &receipt.action)?
+        .ok_or_else(|| Error::new(format!("the release of {receipt_ref} is missing")))?;
+    if release.id != receipt.release_id || release.manifest_sha256() != receipt.manifest_sha256 {
+        return Err(Error::new(format!(
+            "{receipt_ref} disagrees with its local release"
+        )));
+    }
+    Ok(release)
+}
+
+fn release_dir(store: &Store, action: &str) -> Result<PathBuf> {
+    Ok(store.path(&Ref::new(format!("publications/{action}/release"))?))
+}
+
+fn load_release(store: &Store, action: &str) -> Result<Option<Release>> {
+    let dir = release_dir(store, action)?;
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    let mut files = BTreeMap::new();
+    collect(&dir, &dir, &mut files)?;
+    Release::from_files(files).map(Some)
+}
+
+fn collect(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>) -> Result<()> {
+    for entry in fs::read_dir(dir).context(|| format!("cannot read {}", dir.display()))? {
+        let entry = entry.context(|| format!("cannot read {}", dir.display()))?;
+        let kind = entry
+            .file_type()
+            .context(|| "cannot inspect a release file".to_string())?;
+        let path = entry.path();
+        if kind.is_symlink() {
+            return Err(Error::new(format!("{} is a symlink", path.display())));
+        }
+        if kind.is_dir() {
+            collect(root, &path, files)?;
+        } else {
+            let relative = path
+                .strip_prefix(root)
+                .expect("inside the release")
+                .to_string_lossy()
+                .into_owned();
+            files.insert(
+                relative,
+                fs::read(&path).context(|| format!("cannot read {}", path.display()))?,
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Writes the release once: into a staging directory, then renamed into place.
+fn write_release(store: &Store, action: &str, release: &Release) -> Result<()> {
+    let dir = release_dir(store, action)?;
+    let parent = dir.parent().expect("a release directory has a parent");
+    fs::create_dir_all(parent).context(|| format!("cannot create {}", parent.display()))?;
+    let staging = tempfile::Builder::new()
+        .prefix(".release-")
+        .tempdir_in(parent)
+        .context(|| format!("cannot stage a release in {}", parent.display()))?;
+    for (path, bytes) in &release.files {
+        let target = staging.path().join(path);
+        fs::create_dir_all(target.parent().expect("inside staging"))
+            .context(|| format!("cannot stage {path}"))?;
+        let mut file = File::create(&target).context(|| format!("cannot stage {path}"))?;
+        file.write_all(bytes)
+            .and_then(|()| file.sync_all())
+            .context(|| format!("cannot stage {path}"))?;
+    }
+    fs::rename(staging.keep(), &dir)
+        .context(|| format!("cannot place the release at {}", dir.display()))?;
+    sync_directory(parent)
+}
