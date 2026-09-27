@@ -7,5 +7,6 @@ pub mod error;
 pub mod ids;
 pub mod json;
 pub mod roles;
+pub mod store;
 
 pub use error::{Context, Error, Result};
