@@ -24,15 +24,15 @@ how reviews improve the newsroom's judgment.
 The [newsroom design](docs/gazette-newsroom-design.md#the-newspaper-day) explains
 the cycle and its decisions. To configure and run it, follow
 [operations](docs/operations.md#configure-and-run), which also covers recovery,
-retention and package upgrades.
+retention and upgrades.
 
 ## Hand-overs
 
-Every invocation receives, in this exact order, the installed
-`gazette/charter.md`, the role's current committed craft from the newsroom, one
-short note under `gazette/handover/`, and concrete input/output paths. A repaired
-hand-over also receives `repair.md` and the mechanical error. There are no other
-stage prompts.
+Every invocation receives, in this exact order, the charter compiled into the
+`gazette` binary from `gazette/charter.md`, the role's current committed craft
+from the newsroom, one short note under `gazette/handover/`, and concrete
+input/output paths. A repaired hand-over also receives `repair.md` and the
+mechanical error. There are no other stage prompts.
 
 | Role task | Hand-over note | Machine decision |
 | --- | --- | --- |
@@ -58,10 +58,10 @@ supports. A valid reporter capture with a `.png` suffix is retained at a
 content-addressed `.png` evidence path; articles can use that durable path as a
 figure, and Gazette carries it into the release. Gazette supplies the byline.
 
-Render an article locally with the same renderer used by the coordinator:
+Render an article locally with the same renderer the cycle uses:
 
 ```sh
-python3 -m gazette render \
+gazette render \
   --newsroom /srv/gazette/newsroom \
   --article /path/to/article.json \
   --story story-id \
@@ -76,8 +76,13 @@ integration, which `.weforge/method.toml` selects. Where the integration is
 installed, its instructions load into every Claude Code and Codex session in
 this repository alongside `AGENTS.md`, whose instructions take precedence.
 
-Run the tests with:
+The runtime is a Rust workspace: `crates/gazette` is the `gazette` binary,
+`crates/agent-launch` launches and recovers agent processes, and
+`crates/gazette-fakes` holds the test doubles for every edge the binary
+reaches. Run the tests and checks with:
 
 ```sh
-python3 -m unittest discover -s tests
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```

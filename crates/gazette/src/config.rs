@@ -171,6 +171,11 @@ ssh_destination = "gazette-delivery@example.invalid"
     }
 
     #[test]
+    fn the_example_configuration_parses() {
+        parse(include_str!("../../../config/gazette.example.toml")).unwrap();
+    }
+
+    #[test]
     fn unknown_keys_and_tables_are_refused() {
         let key = with(
             "ssh_destination =",

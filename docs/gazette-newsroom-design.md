@@ -7,7 +7,7 @@ this document explains how its newsroom works.
 ## The charter's authority
 
 The [charter](../gazette/charter.md) is the single source of Gazette's editorial
-doctrine. It comes from the installed package and is supplied to every role
+doctrine. It is compiled into the `gazette` binary and supplied to every role
 invocation. No newsroom role may revise it; learned craft remains subordinate
 to it.
 

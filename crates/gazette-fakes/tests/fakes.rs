@@ -70,7 +70,7 @@ fn release(id: &str) -> Vec<u8> {
 }
 
 #[test]
-fn the_fake_host_inspects_and_activates_a_release_root() {
+fn the_fake_host_inspects_and_activates_releases() {
     let dir = tempfile::tempdir().unwrap();
     let (state, root) = (dir.path().join("state"), dir.path().join("root"));
     fs::create_dir_all(&state).unwrap();

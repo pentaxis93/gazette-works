@@ -1,9 +1,9 @@
 # Running the Gazette newsroom
 
-Gazette runs one newspaper day at a time. The installed service observes its
-configured Radicle seed, launches five newsroom roles and conditionally delivers
-static releases to the public site. Editorial choices belong entirely to those
-roles.
+Gazette runs one newspaper day at a time. The `gazette` binary observes its
+configured Radicle seed, launches five newsroom roles and conditionally
+delivers static releases to the public site. Editorial choices belong entirely
+to those roles.
 
 ## Installed services
 
@@ -16,51 +16,85 @@ runtime reads the public projection at
 key or node-control authority.
 
 WeForge Ops owns the public VPS account, Caddy declaration, SELinux rules and
-target-side publication command. The reporting runtime's restricted SSH alias can
-inspect or conditionally activate releases under `/var/www/gazette`; it cannot
-run arbitrary commands or forward connections.
+target-side publication command. The reporting runtime's restricted SSH alias
+can inspect or conditionally activate releases in the one publication root its
+shell fixes; it cannot choose another root, run arbitrary commands or forward
+connections.
 
 Inspect the target without changing it:
 
 ```sh
-ssh gazette-publication /usr/local/libexec/weforge-seed/gazette-publish inspect --root /var/www/gazette
+ssh gazette-publication gazette-publish inspect
 ```
 
-Caddy serves the atomically selected `current` release. Keep the fixed-root
-wrapper and immutable release directories intact.
+Caddy serves the atomically selected `current` release. Keep the immutable
+release directories intact.
+
+## Install
+
+Build and install the binary from a checkout:
+
+```sh
+cargo install --locked --path crates/gazette
+```
+
+The binary carries the charter, the founding craft, the hand-over notes, the
+role bindings and the stylesheet; a cycle reads none of them from a checkout.
+It needs `git`, `rad`, `ssh` and each bound harness on `PATH`.
 
 ## Configure and run
 
 Copy [the example configuration](../config/gazette.example.toml) to an absolute
-path. Supply the full Gazette DID and absolute newsroom, profile, release-root
-and publication-command paths. TOML paths do not expand `~`.
-Gazette verifies the configured DID and the alias `Gazette` without reading
-private-key bytes. An existing directory that is not a Gazette newsroom is
-refused; configure a new path to create a newsroom.
-
-The publication table names the public HTTPS base URL, SSH destination, release
-root and target-side publication command. These settings are not editorial inputs.
+path. Supply the seed's URL and node ID, the full Gazette DID, absolute
+`RAD_HOME` and newsroom paths, the public HTTPS origin and the SSH destination.
+TOML paths do not expand `~`, and unknown tables or keys are refused. Gazette
+verifies the configured DID and the alias `Gazette` through `rad self --did`
+and `rad self --alias`, without reading private-key bytes.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds each newsroom role to a
-harness, model and effort, and ships with the package. Model choice belongs to
-that file, not to the operator configuration, which refuses an `[agents]`
-section; a model change is a patch to the bindings. Before starting a cycle,
-Gazette reads the bindings and checks that each bound harness is on PATH. An
-unreadable or invalid binding, or a missing harness, fails before the cycle ID
-is claimed and leaves no newly active cycle.
+harness, model and effort, and is compiled into the binary. Model choice
+belongs to that file, not to the configuration; a model change is a patch to
+the bindings and a new build. Before starting a cycle, Gazette checks the
+identity and that each bound harness is on `PATH`. A failed check leaves no
+newly active cycle.
 
 Run a cycle:
 
 ```sh
-python3 -m gazette cycle --config /absolute/path/gazette.toml --cycle 2026-10-01
+gazette cycle --config /absolute/path/gazette.toml --cycle 2026-10-01
 ```
+
+A cycle ID uses letters, digits, `.`, `_` and `-`, and begins with a letter or
+digit. `gazette cycle` exits 0 when the cycle completes or was already
+complete, and 1 when its delivery is pending, uncertain, blocked or in flight.
+A refused input or failed step prints `gazette:` and the reason, and exits 2.
+Running the same cycle again resumes it. When a step fails after activation was
+sent, such as when the target cannot be inspected, delivery stays recorded as
+pending and the cycle exits 2; running it again reconciles the delivery.
 
 Inspect current or completed state:
 
 ```sh
-python3 -m gazette inspect --config /absolute/path/gazette.toml
-python3 -m gazette inspect --config /absolute/path/gazette.toml --cycle 2026-10-01
+gazette inspect --config /absolute/path/gazette.toml
+gazette inspect --config /absolute/path/gazette.toml --cycle 2026-10-01
 ```
+
+## The newsroom
+
+A newsroom is a directory marked by `newsroom.json`, which names its format,
+`gazette-newsroom/1`. The first `gazette cycle` founds a newsroom at a
+configured path that does not exist or is an empty directory, after checking
+that the seed reports the configured node ID. Founding builds the newsroom
+beside its path and renames it into place, so a newsroom is complete or absent.
+Any other directory without the marker, or with another format, is refused;
+configure a new newsroom path instead.
+
+A newsroom's first delivery requires an empty publication target. Before a
+fresh newsroom's first cycle, empty the target's `current` link and its
+releases with the account that owns the target.
+
+Every command that changes the newsroom holds `.gazette.lock`. A second command
+fails at once while the lock is held.
 
 ## Corrections and the next day
 
@@ -77,14 +111,16 @@ article and source captures remain available in the newsroom.
 
 ## Interruption and recovery
 
-The owning `record.json` is replaced atomically under one newsroom lock. Before
-launch, Gazette saves a role's concrete inputs, prompt, invocation directory,
-argv and process facts. A restart behaves as follows:
+`record.json` is replaced atomically under the newsroom lock. Before launch,
+Gazette saves a role's concrete inputs, prompt, invocation directory and argv;
+the harness runs only after its process ID, process group and start token are
+saved. A restart behaves as follows:
 
 - a live saved process prevents a duplicate launch;
 - a settled, successful process with a usable hand-over is accepted once;
-- a dead invocation without a complete return is discarded and rerun from the
-  same saved inputs in a fresh attempt directory;
+- an invocation that died without exit facts, or that Gazette itself stopped,
+  is rerun from the same saved inputs in a fresh attempt directory, and an
+  attempt that was a repair stays the repair;
 - a mechanically unusable return receives one repair attempt;
 - a second unusable return, including a render failure, holds the cycle for
   reader's-editor review;
@@ -93,6 +129,9 @@ argv and process facts. A restart behaves as follows:
 - a reader's-editor failure is retained as a diagnostic, while the cycle outcome
   stands and craft remains at its earlier committed `HEAD`.
 
+SIGTERM or SIGINT to `gazette cycle` terminates the running role's process
+group, records its exit facts and exits 2. Run the cycle again to resume it.
+
 Delivery recovery is separate from agent recovery. A local candidate, release
 and intent all exist before activation. If activation's reply is lost, rerun the
 same cycle. Gazette inspects the target and, if the intended release is current,
@@ -100,18 +139,20 @@ performs HTTPS readback and writes the receipt without uploading again. Do not
 delete an unresolved candidate, release, intent or working folder.
 
 An unexpected target `current`, a readback mismatch or a second unverifiable
-reconciliation blocks delivery. The cycle cannot be abandoned while that status
-is recorded. After the public bytes are repaired, rerunning the same cycle
+readback blocks delivery. The cycle cannot be abandoned while that status is
+recorded. After the public bytes are repaired, rerunning the same cycle
 re-inspects and reads back the selected release without another activation.
 Examine the retained intent, local release, target inspection and public bytes
 before changing external state.
 
 ## Abandonment
 
-Abandon an active cycle only when it has no live role and no unresolved delivery:
+Abandon an active cycle only when it has no live role, no unresolved delivery
+and no delivery still waiting to be recorded in the cycle. Run the cycle again
+to finish recording a verified delivery before trying to abandon it:
 
 ```sh
-python3 -m gazette abandon \
+gazette abandon \
   --config /absolute/path/gazette.toml \
   --cycle 2026-10-01 \
   --reason "The observation is incomplete."
@@ -120,11 +161,13 @@ python3 -m gazette abandon \
 Gazette records the abandoned cycle with its reason under `cycles/`, removes the
 working folder and leaves the newsroom idle. No role runs: nothing reached a
 reader, and there is no page or decision for the reader's editor to review.
+Abandonment is refused once the reader's editor has started.
 
 ## Retention
 
 Retain:
 
+- `newsroom.json`, the format marker;
 - `craft/`, the Git repository containing the five role files;
 - current beat prose in `beats/`;
 - bare repositories in `sources/`, observation manifests in `baselines/`, and
@@ -144,34 +187,33 @@ cycle.
 The [learning model](gazette-newsroom-design.md#how-the-paper-learns) explains
 how the reader's editor revises craft.
 
-Source growth is intentionally not garbage-collected yet. Measure it before
-introducing an index or retention policy.
+Source growth is not garbage-collected. Measure it before introducing an index
+or retention policy.
 
-## Package upgrades
+## Upgrades
 
-The fixed charter and hand-over notes come from the installed Gazette package;
-the charter is read on every launch and never copied into the newsroom.
-The five craft files are copied only when a new newsroom is created. Upgrading
-Gazette therefore changes the charter and coordinator but preserves the
-newsroom's craft repository. An existing newsroom keeps its learned craft when
-the packaged founding craft changes; adopting the changed guidance there takes a
-deliberate reconciliation committed to its craft repository, never a reset or
-silent overwrite. Assess changed founding craft on a fresh newsroom.
+The charter, hand-over notes and role bindings come from the installed binary;
+the charter is supplied on every launch and never copied into the newsroom.
+The five craft files are copied only when a newsroom is founded. Upgrading
+Gazette therefore changes the charter and runtime but preserves the newsroom's
+craft repository. An existing newsroom keeps its learned craft when the founding
+craft changes; adopting the changed guidance there takes a deliberate
+reconciliation committed to its craft repository, never a reset or silent
+overwrite. Assess changed founding craft on a fresh newsroom.
 
 Finish or abandon active work before upgrading.
 
 ## Delivery invariants
 
 The target must be initialized. The first activation expects no current release
-and an empty release inventory;
-later activation names the last verified predecessor. Release directories are
-immutable, activation is conditional, and a successful command exit is never a
-substitute for HTTPS readback of the manifest, article, homepage, feed,
-stylesheet and assets. Each story page carries its publication date, set in
-UTC when the story's release is first prepared and kept through corrections;
-stories delivered before dating existed take the date of their first verified
-delivery. The homepage and `feed.json` list stories newest first, with path
-order breaking same-day ties. `feed.json` gives each story's title,
-standfirst, absolute URL and `published` date; later fields are added, never
-renamed or removed. Corrections carry forward every unrelated page and
-replace only their named story.
+and an empty release inventory; later activation names the last verified
+predecessor. Release directories are immutable, activation is conditional, and
+a successful command exit is never a substitute for HTTPS readback of the
+manifest, article, homepage, feed, stylesheet and assets. Each story page
+carries its publication date, set in UTC when the story's release is first
+prepared and kept through corrections. The homepage and `feed.json` list
+stories newest first, with URL order breaking same-day ties. `feed.json` gives
+each story's title, standfirst, absolute URL and `published` date; later fields
+are added, never renamed or removed. Each release carries the previous release's
+`feed.json` forward as its story index. Corrections carry forward every
+unrelated page and replace only their named story.

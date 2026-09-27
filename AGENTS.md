@@ -41,7 +41,7 @@ Carry these rules into every contribution:
   standards and reader's editor.
 - When rigour and interest pull apart, lean toward interest, and invent nothing.
 
-Run `python3 -m unittest` from the repository root. Deliver Radicle patches to
-`main`.
+Run `cargo test`, `cargo clippy --all-targets -- -D warnings` and
+`cargo fmt --check` from the repository root. Deliver Radicle patches to `main`.
 
 Production reporting runs without development tools.
