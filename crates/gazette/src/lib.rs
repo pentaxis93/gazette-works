@@ -2,6 +2,7 @@
 
 pub mod article;
 pub mod bindings;
+pub mod cli;
 pub mod config;
 pub mod doctrine;
 pub mod error;
@@ -9,6 +10,7 @@ pub mod handover;
 pub mod ids;
 pub mod json;
 pub mod png_check;
+pub mod render;
 pub mod roles;
 pub mod store;
 

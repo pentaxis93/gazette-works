@@ -163,11 +163,16 @@ impl Store {
     }
 
     pub fn read(&self, reference: &Ref) -> Result<Vec<u8>> {
-        let parent = self
-            .parent(reference, false)?
-            .ok_or_else(|| Error::new(format!("{reference} is missing")))?;
-        existing_file(&parent.join(reference.file_name()), reference)?
+        self.read_if_present(reference)?
             .ok_or_else(|| Error::new(format!("{reference} is missing")))
+    }
+
+    /// Reads a regular artifact, returning `None` only when its path is absent.
+    pub(crate) fn read_if_present(&self, reference: &Ref) -> Result<Option<Vec<u8>>> {
+        let Some(parent) = self.parent(reference, false)? else {
+            return Ok(None);
+        };
+        existing_file(&parent.join(reference.file_name()), reference)
     }
 
     pub fn read_json<T: DeserializeOwned>(&self, reference: &Ref) -> Result<T> {
