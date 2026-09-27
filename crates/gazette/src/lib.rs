@@ -1,5 +1,7 @@
 //! Gazette's newsroom runtime: the machinery under the charter and craft.
 
+pub mod bindings;
+pub mod config;
 pub mod doctrine;
 pub mod error;
 pub mod ids;
