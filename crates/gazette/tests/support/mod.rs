@@ -311,6 +311,15 @@ pub fn wait_exit(child: &mut Child, limit: Duration) -> ExitStatus {
     }
 }
 
+/// Waits until `pid` has exited; a zombie awaiting its reaper counts as exited.
+pub fn wait_gone(pid: i32) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while agent_launch::start_token(pid).is_some() {
+        assert!(Instant::now() < deadline, "process {pid} did not exit");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Builds the `gazette-fakes` binary once per test binary and returns its path.
 fn fakes() -> PathBuf {
     static FAKES: OnceLock<PathBuf> = OnceLock::new();

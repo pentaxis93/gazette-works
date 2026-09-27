@@ -48,13 +48,14 @@ pub fn run_cycle(config: Config, id: CycleId) -> Result<u8> {
     }
     claim(&mut newsroom, &id)?;
     let edges = Edges::production(&config)?;
+    let interrupt = Interrupt::register()
+        .map_err(|error| Error::new(format!("cannot watch for SIGTERM and SIGINT: {error}")))?;
     let mut day = Day {
         newsroom,
         config,
         bindings,
         edges,
-        interrupt: Interrupt::register()
-            .map_err(|error| Error::new(format!("cannot register cycle signals: {error}")))?,
+        interrupt,
     };
     run(&mut day)
 }
@@ -62,8 +63,9 @@ pub fn run_cycle(config: Config, id: CycleId) -> Result<u8> {
 pub fn run(day: &mut Day) -> Result<u8> {
     loop {
         if let Some(signal) = day.interrupt.received() {
-            eprintln!("gazette: received signal {signal}; the cycle remains unfinished");
-            return Ok(1);
+            return Err(Error::new(format!(
+                "received signal {signal}; run the cycle again to resume it"
+            )));
         }
         let stage = day.newsroom.active()?.stage.clone();
         match advance(day, stage)? {

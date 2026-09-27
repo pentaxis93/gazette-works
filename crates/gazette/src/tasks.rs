@@ -152,20 +152,56 @@ pub fn run_task<T>(
             )));
         }
     }
-    if cycle.tasks.contains_key(task) {
-        return Err(Error::new(format!(
-            "{task} already has a recorded task result; this runtime does not resume an existing task"
-        )));
+    if let Some(result) = cycle.tasks.get(task) {
+        return match result {
+            TaskResult::Accepted { output } => {
+                let output = store.path(output);
+                let value = accept(&output).map_err(|problem| {
+                    Error::new(format!(
+                        "{task} was accepted, but its output no longer passes: {problem}"
+                    ))
+                })?;
+                Ok(Handed::Accepted { output, value })
+            }
+            TaskResult::Failed { problem, .. } => Ok(Handed::Failed(problem.clone())),
+        };
     }
-    if cycle.invocation.is_some() {
-        return Err(Error::new(format!(
-            "{task} has a recorded invocation; this runtime does not resume an interrupted task"
-        )));
+    let (mut attempt, mut repair) = (0, None::<String>);
+    if let Some(invocation) = cycle.invocation.clone() {
+        if invocation.task != task {
+            return Err(Error::new(format!(
+                "{} is unresolved, so {task} cannot start",
+                invocation.task
+            )));
+        }
+        let dir = store.path(&invocation.dir);
+        if let Some(live) = agent_launch::liveness(&dir) {
+            return Err(Error::new(format!(
+                "{task}: {live}; run the cycle again once it has finished"
+            )));
+        }
+        attempt = invocation.attempt;
+        repair = invocation.repair.clone();
+        let settled: Option<ExitFacts> = fs::read(dir.join(agent_launch::EXIT))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        if let Some(facts) = settled.filter(|facts| facts.interrupted_by.is_none()) {
+            if day.bindings.for_role(kind.role()).harness == Harness::Claude {
+                copy_last_result(&dir)?;
+            }
+            let output = dir.join("output");
+            let judged = judge(&facts, &output, &accept);
+            if let Some(handed) = conclude(day, task, attempt, &mut repair, output, judged)? {
+                return Ok(handed);
+            }
+        }
+        // An attempt that died without exit facts, or that the coordinator's
+        // own signal stopped, is rerun from the same inputs in the next
+        // attempt directory; the repair it carried stays with it.
     }
     if !inputs_exist {
         store.replace_json(&inputs_ref, inputs)?;
     }
-    let (mut attempt, mut repair) = (0, None::<String>);
     loop {
         attempt += 1;
         let (output, facts) = launch_attempt(

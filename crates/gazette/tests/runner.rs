@@ -3,8 +3,9 @@ mod support;
 use gazette::bindings::Bindings;
 use gazette::doctrine;
 use gazette::newsroom::Newsroom;
-use gazette::record::{ActiveCycle, TaskResult};
+use gazette::record::{ActiveCycle, Invocation, TaskResult};
 use gazette::roles::TaskKind;
+use gazette::store::Ref;
 use gazette::tasks::{Day, Handed, Inputs, run_task};
 use serde_json::json;
 use std::fs;
@@ -173,6 +174,52 @@ fn a_claude_role_leaves_its_closing_message() {
 }
 
 #[test]
+fn a_settled_claude_return_recovered_without_relaunch_keeps_its_closing_message() {
+    let world = World::new();
+    let mut day = day(&world);
+    let accept =
+        |output: &Path| gazette::handover::prose(&output.join("findings.md"), "findings.md");
+    let first = run_task(
+        &mut day,
+        TaskKind::Standards,
+        "standards-1",
+        &inputs(&world),
+        accept,
+    )
+    .unwrap();
+    assert!(matches!(first, Handed::Accepted { .. }));
+    let dir = world
+        .newsroom
+        .join("work/2026-10-01/tasks/standards-1/attempt-1");
+    fs::remove_file(dir.join("last-message.txt")).unwrap();
+    day.newsroom
+        .update(|record| {
+            let cycle = record.cycle.as_mut().unwrap();
+            cycle.tasks.remove("standards-1");
+            cycle.invocation = Some(Invocation {
+                task: "standards-1".into(),
+                attempt: 1,
+                dir: Ref::new("work/2026-10-01/tasks/standards-1/attempt-1").unwrap(),
+                repair: None,
+            });
+        })
+        .unwrap();
+
+    let recovered = run_task(
+        &mut day,
+        TaskKind::Standards,
+        "standards-1",
+        &inputs(&world),
+        accept,
+    )
+    .unwrap();
+    assert!(matches!(recovered, Handed::Accepted { .. }));
+    assert_eq!(world.prompts("standards-1").len(), 1);
+    let message = fs::read_to_string(dir.join("last-message.txt")).unwrap();
+    assert!(message.contains("Fake standards-1 finished"), "{message}");
+}
+
+#[test]
 fn changed_inputs_are_refused() {
     let world = World::new();
     let mut day = day(&world);
@@ -199,7 +246,7 @@ fn changed_inputs_are_refused() {
 }
 
 #[test]
-fn a_recorded_invocation_is_refused_without_writing_inputs() {
+fn a_recorded_invocation_without_exit_facts_is_rerun() {
     let world = World::new();
     let mut day = day(&world);
     let task = "reporter-pitch-1";
@@ -215,29 +262,24 @@ fn a_recorded_invocation_is_refused_without_writing_inputs() {
         })
         .unwrap();
 
-    let error = run_task(
+    let handed = run_task(
         &mut day,
         TaskKind::ReporterPitch,
         task,
         &inputs(&world),
         pitches,
     )
-    .err()
-    .unwrap()
-    .to_string();
+    .unwrap();
 
-    assert!(error.contains("invocation"), "{error}");
-    assert!(error.contains(task), "{error}");
-    assert!(
-        !world
-            .newsroom
-            .join("work/2026-10-01/tasks/reporter-pitch-1")
-            .exists()
-    );
+    let Handed::Accepted { output, .. } = handed else {
+        panic!("the rerun was not accepted")
+    };
+    assert!(output.ends_with("attempt-2/output"));
+    assert_eq!(world.prompts(task).len(), 1);
 }
 
 #[test]
-fn a_recorded_task_result_is_refused_without_writing_inputs() {
+fn a_recorded_task_failure_is_returned_without_writing_inputs() {
     let world = World::new();
     let mut day = day(&world);
     let task = "reporter-pitch-1";
@@ -253,19 +295,16 @@ fn a_recorded_task_result_is_refused_without_writing_inputs() {
         })
         .unwrap();
 
-    let error = run_task(
+    let handed = run_task(
         &mut day,
         TaskKind::ReporterPitch,
         task,
         &inputs(&world),
         pitches,
     )
-    .err()
-    .unwrap()
-    .to_string();
+    .unwrap();
 
-    assert!(error.contains("task result"), "{error}");
-    assert!(error.contains(task), "{error}");
+    assert!(matches!(handed, Handed::Failed(problem) if problem == "already recorded"));
     assert!(
         !world
             .newsroom

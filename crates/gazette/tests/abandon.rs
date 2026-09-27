@@ -5,8 +5,8 @@ mod support;
 use gazette_fakes::target::Fault;
 use serde_json::json;
 use std::fs;
-use std::time::{Duration, Instant};
-use support::{World, kill, stderr, succeeded, wait_exit};
+use std::time::Duration;
+use support::{World, kill, stderr, succeeded, wait_exit, wait_gone};
 
 const CYCLE: &str = "2026-10-01";
 
@@ -20,15 +20,6 @@ fn abandon(world: &World, cycle: &str, reason: &str) -> std::process::Output {
         "--reason",
         reason,
     ])
-}
-
-/// Waits until `pid` has exited; a zombie awaiting its reaper counts as exited.
-fn wait_gone(pid: i32) {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while agent_launch::start_token(pid).is_some() {
-        assert!(Instant::now() < deadline, "process {pid} did not exit");
-        std::thread::sleep(Duration::from_millis(20));
-    }
 }
 
 #[test]
