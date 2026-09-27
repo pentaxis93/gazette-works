@@ -1,0 +1,169 @@
+mod support;
+
+use gazette::doctrine;
+use gazette::newsroom::Newsroom;
+use gazette::record::{ActiveCycle, Record};
+use gazette::roles::Role;
+use serde_json::{Value, json};
+use std::fs;
+use support::World;
+
+fn json_at(path: &std::path::Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn founding_builds_a_marked_newsroom_with_one_craft_commit() {
+    let world = World::new();
+    let newsroom = Newsroom::open_or_found(&world.config()).unwrap();
+    assert_eq!(
+        json_at(&world.newsroom.join("newsroom.json")),
+        json!({"format": "gazette-newsroom/1"})
+    );
+    assert_eq!(newsroom.record(), &Record::default());
+    assert_eq!(
+        json_at(&world.newsroom.join("coverage.json")),
+        json!({"stories": []})
+    );
+    assert_eq!(world.craft_log(), ["Founding craft"]);
+    for role in Role::ALL {
+        let file = world
+            .newsroom
+            .join("craft")
+            .join(format!("{}.md", role.name()));
+        assert_eq!(fs::read_to_string(file).unwrap(), doctrine::craft(role));
+    }
+    for directory in [
+        "beats",
+        "sources",
+        "baselines",
+        "evidence",
+        "publications",
+        "corrections",
+        "cycles",
+        "work",
+    ] {
+        assert!(world.newsroom.join(directory).is_dir(), "{directory}");
+    }
+    let leftovers: Vec<_> = fs::read_dir(world.root())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".gazette-founding"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[test]
+fn founding_accepts_an_existing_empty_directory() {
+    let world = World::new();
+    fs::create_dir(&world.newsroom).unwrap();
+    Newsroom::open_or_found(&world.config()).unwrap();
+    assert!(world.newsroom.join("newsroom.json").is_file());
+}
+
+#[test]
+fn a_directory_without_the_marker_is_refused() {
+    let world = World::new();
+    fs::create_dir(&world.newsroom).unwrap();
+    fs::write(world.newsroom.join("notes.txt"), "mine").unwrap();
+    let error = Newsroom::open_or_found(&world.config())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("is not a Gazette newsroom"), "{error}");
+    assert!(error.contains("configure a new newsroom path"), "{error}");
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("notes.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn a_newsroom_of_another_format_is_refused() {
+    let world = World::new();
+    drop(Newsroom::open_or_found(&world.config()).unwrap());
+    fs::write(
+        world.newsroom.join("newsroom.json"),
+        r#"{"format": "gazette-newsroom/0"}"#,
+    )
+    .unwrap();
+    assert!(Newsroom::open(&world.newsroom).is_err());
+}
+
+#[test]
+fn founding_is_refused_when_the_seed_reports_another_node() {
+    let world = World::new();
+    world
+        .seed
+        .update(|state| state.node_id = "z6MkSomeOtherNode".into());
+    let error = Newsroom::open_or_found(&world.config())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("z6MkSomeOtherNode"), "{error}");
+    assert!(!world.newsroom.exists());
+}
+
+#[test]
+fn a_second_command_is_refused_while_the_lock_is_held() {
+    let world = World::new();
+    let first = Newsroom::open_or_found(&world.config()).unwrap();
+    let error = Newsroom::open(&world.newsroom).err().unwrap().to_string();
+    assert_eq!(
+        error,
+        "an in-flight Gazette command holds the newsroom lock"
+    );
+    drop(first);
+    Newsroom::open(&world.newsroom).unwrap();
+}
+
+#[test]
+fn a_second_founding_is_refused_while_the_founding_lock_is_held() {
+    let world = World::new();
+    let lock = fs::File::create(world.root().join(".newsroom.gazette-founding.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let error = Newsroom::open_or_found(&world.config())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("founding"), "{error}");
+}
+
+#[test]
+fn the_record_survives_a_save_and_a_reopen() {
+    let world = World::new();
+    let mut newsroom = Newsroom::open_or_found(&world.config()).unwrap();
+    newsroom
+        .update(|record| record.cycle = Some(ActiveCycle::new("2026-10-01".parse().unwrap())))
+        .unwrap();
+    drop(newsroom);
+    let reopened = Newsroom::open(&world.newsroom).unwrap();
+    assert_eq!(reopened.active().unwrap().id.as_str(), "2026-10-01");
+    assert_eq!(
+        gazette::newsroom::read_record(&world.newsroom).unwrap(),
+        *reopened.record()
+    );
+}
+
+#[test]
+fn a_record_that_does_not_parse_is_refused_as_a_whole() {
+    let world = World::new();
+    drop(Newsroom::open_or_found(&world.config()).unwrap());
+    fs::write(
+        world.newsroom.join("record.json"),
+        r#"{"cycle": null, "publication": null, "last_receipt": null, "extra": 1}"#,
+    )
+    .unwrap();
+    let error = Newsroom::open(&world.newsroom).err().unwrap().to_string();
+    assert!(error.contains("extra"), "{error}");
+}
+
+#[test]
+fn craft_text_reads_the_committed_role_file() {
+    let world = World::new();
+    drop(Newsroom::open_or_found(&world.config()).unwrap());
+    assert_eq!(
+        gazette::craft::text(&world.newsroom, Role::Writer).unwrap(),
+        doctrine::craft(Role::Writer)
+    );
+}
