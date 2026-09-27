@@ -13,6 +13,7 @@ pub mod http;
 pub mod ids;
 pub mod json;
 pub mod newsroom;
+pub mod observe;
 pub mod png_check;
 pub mod record;
 pub mod render;
