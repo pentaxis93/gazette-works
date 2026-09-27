@@ -64,7 +64,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .collect::<Result<Vec<_>>>()?;
     let selection = candidate::record(
         &store,
-        &format!("correction-{id}"),
+        &candidate::correction_name(&id, &day.newsroom.active()?.id),
         story,
         VersionKind::Correction,
         &bytes,

@@ -373,6 +373,9 @@ fn correction(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
     let published =
         value(prompt, "published article").ok_or("the prompt names no published article")?;
     let mut article = read_json(Path::new(published))?;
+    if mode == "changed-standfirst" {
+        article["standfirst"] = json!("The correction answers a sharper question.");
+    }
     corrupt(&mut article, mode);
     out.json("article.json", &article)?;
     out.write("notice.md", PUBLIC_NOTICE)

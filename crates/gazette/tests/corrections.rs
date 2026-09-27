@@ -6,7 +6,8 @@ mod support;
 use gazette_fakes::harness::{PUBLIC_NOTICE, value};
 use serde_json::{Value, json};
 use std::fs;
-use support::{World, succeeded};
+use std::os::unix::fs::symlink;
+use support::{World, stderr, succeeded};
 
 #[test]
 fn a_pending_correction_is_delivered_before_observation() {
@@ -81,6 +82,69 @@ fn an_unresolved_correction_blocks_new_reporting() {
     let tasks = world.tasks();
     assert_eq!(tasks[10], tasks[7]);
     assert_eq!(tasks[11], "reporter-pitch-1");
+    assert_eq!(
+        fs::read_dir(world.newsroom.join("corrections/resolved"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn an_abandoned_correction_attempt_can_be_delivered_in_a_later_cycle() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "correct"}));
+    succeeded(&world.cycle("2026-10-01"));
+    let current = world.target.root.join("current");
+    let prior = fs::read_link(&current).unwrap();
+    fs::remove_file(&current).unwrap();
+    fs::create_dir(world.target.root.join("releases/other-release")).unwrap();
+    symlink("releases/other-release", &current).unwrap();
+
+    let stopped = world.cycle("2026-10-02");
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(
+        stderr(&stopped).contains("last verified release"),
+        "{}",
+        stderr(&stopped)
+    );
+    let first_selection = world.record()["cycle"]["stage"]["selection"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        world.record()["cycle"]["stage"]["stage"],
+        "correction_delivery"
+    );
+    assert_ne!(world.record()["publication"]["selection"], first_selection);
+    let abandoned = world.gazette(&[
+        "abandon",
+        "--config",
+        world.config.to_str().unwrap(),
+        "--cycle",
+        "2026-10-02",
+        "--reason",
+        "The target selected an unverified release.",
+    ]);
+    succeeded(&abandoned);
+    fs::remove_file(&current).unwrap();
+    symlink(prior, &current).unwrap();
+    world.plan(json!({"editor-correction": "changed-standfirst"}));
+
+    let delivered = world.cycle("2026-10-03");
+    succeeded(&delivered);
+    let candidates = fs::read_dir(world.newsroom.join("publications/candidates"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("correction-")
+        })
+        .count();
+    assert_eq!(candidates, 2);
+    assert!(world.newsroom.join(first_selection).exists());
     assert_eq!(
         fs::read_dir(world.newsroom.join("corrections/resolved"))
             .unwrap()

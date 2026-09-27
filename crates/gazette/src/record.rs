@@ -118,6 +118,23 @@ pub enum Stage {
     },
 }
 
+impl Stage {
+    /// The observation the day has made, once it has one.
+    pub fn observed(&self) -> Option<&Observed> {
+        match self {
+            Stage::Corrections {} | Stage::CorrectionDelivery { .. } | Stage::Observing {} => None,
+            Stage::Pitching { observed, .. } | Stage::Meeting { observed, .. } => Some(observed),
+            Stage::Reporting { assigned, .. } => Some(&assigned.observed),
+            Stage::Writing { reported, .. } => Some(&reported.assigned.observed),
+            Stage::Standards { written, .. } => Some(&written.reported.assigned.observed),
+            Stage::Finishing { checked, .. } | Stage::Delivering { checked, .. } => {
+                Some(&checked.written.reported.assigned.observed)
+            }
+            Stage::Review { observed, .. } => observed.as_ref(),
+        }
+    }
+}
+
 /// The baseline and its comparison.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

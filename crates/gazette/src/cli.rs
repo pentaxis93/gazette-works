@@ -27,6 +27,15 @@ pub enum Command {
         #[arg(long)]
         cycle: CycleId,
     },
+    /// End an active cycle that has no live role and no unresolved delivery.
+    Abandon {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        cycle: CycleId,
+        #[arg(long)]
+        reason: String,
+    },
     /// Print the newsroom record, or a finished cycle's result.
     Inspect {
         #[arg(long)]
@@ -53,6 +62,11 @@ pub enum Command {
 pub fn run(cli: Cli) -> Result<u8> {
     match cli.command {
         Command::Cycle { config, cycle } => crate::day::run_cycle(config::load(&config)?, cycle),
+        Command::Abandon {
+            config,
+            cycle,
+            reason,
+        } => crate::day::abandon(config::load(&config)?, cycle, &reason),
         Command::Inspect { config, cycle } => inspect(&config::load(&config)?, cycle.as_ref()),
         Command::Render {
             newsroom,

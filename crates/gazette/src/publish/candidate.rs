@@ -29,6 +29,14 @@ pub fn story_name(cycle: &CycleId) -> String {
     )
 }
 
+/// `correction-<id>-<first 20 hex of sha256(cycle)>`.
+pub fn correction_name(id: &str, cycle: &CycleId) -> String {
+    format!(
+        "correction-{id}-{}",
+        &json::sha256_hex(cycle.as_str().as_bytes())[..20]
+    )
+}
+
 /// Writes `publications/candidates/<name>/article.json` and `candidate.json`
 /// and returns the candidate's reference.
 pub fn record(

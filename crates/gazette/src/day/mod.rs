@@ -2,6 +2,7 @@
 //! paths, its acceptance and its successor; the loop saves each successor
 //! before running it.
 
+mod abandon;
 mod corrections;
 mod delivering;
 mod finishing;
@@ -25,6 +26,8 @@ use crate::tasks::{Day, Edges};
 use agent_launch::Interrupt;
 use std::fs;
 use std::io::ErrorKind;
+
+pub use abandon::abandon;
 
 #[allow(
     clippy::large_enum_variant,
