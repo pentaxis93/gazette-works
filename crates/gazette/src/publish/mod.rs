@@ -136,6 +136,23 @@ impl Prepared {
         Ref::new(format!("publications/{}/intent.json", self.action))
     }
 
+    fn intent(&self, selection: &Ref, config: &Config) -> Intent {
+        Intent {
+            action: self.action.clone(),
+            release_id: self.release.id.clone(),
+            selection: Pair {
+                reference: selection.clone(),
+                sha256: self.selection_sha256.clone(),
+            },
+            manifest_sha256: self.release.manifest_sha256(),
+            expected_current: self.expected().map(String::from),
+            target: Target {
+                public_base_url: config.public_base_url.clone(),
+                ssh_destination: config.ssh_destination.clone(),
+            },
+        }
+    }
+
     fn receipt_ref(&self) -> Result<Ref> {
         Ref::new(format!("publications/{}/receipt.json", self.action))
     }
@@ -166,10 +183,7 @@ pub fn deliver(
                     saved.action, saved.status
                 )));
             }
-            return Err(Error::new(format!(
-                "delivery {} is {}; this runtime does not resume an unresolved delivery",
-                saved.action, saved.status
-            )));
+            return reconcile(newsroom, config, publisher, &saved, today);
         }
     }
     let prepared = prepare(newsroom, config, selection, today)?;
@@ -199,20 +213,7 @@ pub fn deliver(
         _ => {}
     }
     let intent_ref = prepared.intent_ref()?;
-    let intent = Intent {
-        action: prepared.action.clone(),
-        release_id: prepared.release.id.clone(),
-        selection: Pair {
-            reference: selection.clone(),
-            sha256: prepared.selection_sha256.clone(),
-        },
-        manifest_sha256: prepared.release.manifest_sha256(),
-        expected_current: prepared.expected().map(String::from),
-        target: Target {
-            public_base_url: config.public_base_url.clone(),
-            ssh_destination: config.ssh_destination.clone(),
-        },
-    };
+    let intent = prepared.intent(selection, config);
     newsroom.store().write_json_once(&intent_ref, &intent)?;
     newsroom.update(|record| {
         record.publication = Some(Delivery {
@@ -231,6 +232,78 @@ pub fn deliver(
         &prepared,
         DeliveryStatus::Pending,
     )
+}
+
+/// Resolves a recorded delivery by inspecting the target: a release already
+/// current is read back without another upload; a target still at the
+/// predecessor is activated again, conditionally; a blocked delivery stays
+/// blocked until its release is current and reads back.
+fn reconcile(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    saved: &Delivery,
+    today: Date,
+) -> Result<DeliveryResult> {
+    let prepared = prepare(newsroom, config, &saved.selection, today)?;
+    if prepared.action != saved.action {
+        return Err(Error::new(format!(
+            "delivery action {} does not match its prepared release; examine publications/{}/",
+            saved.action, saved.action
+        )));
+    }
+    let intent_ref = prepared.intent_ref()?;
+    if saved.intent != intent_ref {
+        return Err(Error::new(format!(
+            "delivery {} intent path {} does not match the canonical path {}; examine publications/{}/",
+            saved.action, saved.intent, intent_ref, saved.action
+        )));
+    }
+    let intent: Intent = newsroom.store().read_json(&intent_ref)?;
+    let expected_intent = prepared.intent(&saved.selection, config);
+    let mismatch = if intent.action != expected_intent.action {
+        Some("action")
+    } else if intent.selection != expected_intent.selection {
+        Some("selection")
+    } else if intent.target != expected_intent.target {
+        Some("target")
+    } else if intent.release_id != expected_intent.release_id {
+        Some("release_id")
+    } else if intent.manifest_sha256 != expected_intent.manifest_sha256 {
+        Some("manifest_sha256")
+    } else if intent.expected_current != expected_intent.expected_current {
+        Some("expected_current")
+    } else {
+        None
+    };
+    if let Some(field) = mismatch {
+        return Err(Error::new(format!(
+            "delivery {} intent field {field} does not match its prepared release; examine publications/{}/",
+            saved.action, saved.action
+        )));
+    }
+    match publisher.host.inspect()? {
+        Inspection::InFlight => Ok(DeliveryResult::InFlight),
+        Inspection::Target { current, .. }
+            if current.as_deref() == Some(prepared.release.id.as_str()) =>
+        {
+            verify(newsroom, config, publisher, &prepared, saved.status)
+        }
+        Inspection::Target { .. } if saved.status == DeliveryStatus::Blocked => Ok(
+            DeliveryResult::Blocked(saved.reason.clone().unwrap_or_default()),
+        ),
+        Inspection::Target { current, .. } if current.as_deref() == prepared.expected() => {
+            activate_and_verify(newsroom, config, publisher, &prepared, saved.status)
+        }
+        Inspection::Target { current, .. } => block(
+            newsroom,
+            format!(
+                "the target selects {}, neither {} nor the previous release",
+                current.as_deref().unwrap_or("nothing"),
+                prepared.release.id
+            ),
+        ),
+    }
 }
 
 /// Adds the delivered candidate to coverage.
