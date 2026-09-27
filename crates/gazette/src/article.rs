@@ -1,0 +1,346 @@
+//! The one article shape every writer, finishing editor and correction returns.
+
+use crate::json;
+use crate::store::Ref;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Article {
+    pub title: String,
+    pub standfirst: String,
+    pub body: Vec<Element>,
+    pub uncertainty: String,
+    pub disclosure: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Element {
+    Paragraph {
+        text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        citations: Vec<String>,
+    },
+    Heading {
+        text: String,
+        level: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        citations: Vec<String>,
+    },
+    List {
+        style: ListStyle,
+        items: Vec<Cell>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        citations: Vec<String>,
+    },
+    Comparison {
+        headers: Vec<Cell>,
+        rows: Vec<Vec<Cell>>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        citations: Vec<String>,
+    },
+    Figure {
+        asset: String,
+        alt: String,
+        caption: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        citations: Vec<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cell {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub citations: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ListStyle {
+    Ordered,
+    Unordered,
+}
+
+impl Article {
+    pub fn parse(bytes: &[u8]) -> Result<Self, String> {
+        let article: Article = json::parse(bytes, "article.json")?;
+        article.validate()?;
+        Ok(article)
+    }
+
+    /// Each cited reference once, in reading order.
+    pub fn citations(&self) -> Vec<&str> {
+        let mut seen: Vec<&str> = Vec::new();
+        self.visit_citations(|reference| {
+            if !seen.contains(&reference) {
+                seen.push(reference);
+            }
+        });
+        seen
+    }
+
+    /// Every citation occurrence, in reading order.
+    pub fn visit_citations<'a>(&'a self, mut each: impl FnMut(&'a str)) {
+        for element in &self.body {
+            match element {
+                Element::Paragraph { citations, .. }
+                | Element::Heading { citations, .. }
+                | Element::Figure { citations, .. } => {
+                    for citation in citations {
+                        each(citation);
+                    }
+                }
+                Element::List {
+                    items, citations, ..
+                } => {
+                    for cell in items {
+                        for citation in &cell.citations {
+                            each(citation);
+                        }
+                    }
+                    for citation in citations {
+                        each(citation);
+                    }
+                }
+                Element::Comparison {
+                    headers,
+                    rows,
+                    citations,
+                } => {
+                    for cell in headers.iter().chain(rows.iter().flatten()) {
+                        for citation in &cell.citations {
+                            each(citation);
+                        }
+                    }
+                    for citation in citations {
+                        each(citation);
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn figures(&self) -> Vec<&str> {
+        self.body
+            .iter()
+            .filter_map(|element| match element {
+                Element::Figure { asset, .. } => Some(asset.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        for (name, text) in [
+            ("title", &self.title),
+            ("standfirst", &self.standfirst),
+            ("uncertainty", &self.uncertainty),
+            ("disclosure", &self.disclosure),
+        ] {
+            nonblank(text, &format!("the article's {name}"))?;
+        }
+        if self.body.is_empty() {
+            return Err("the article's body is empty".into());
+        }
+        for (index, element) in self.body.iter().enumerate() {
+            element.validate(&format!("body element {index}"))?;
+        }
+        Ok(())
+    }
+}
+
+impl Element {
+    fn validate(&self, at: &str) -> Result<(), String> {
+        match self {
+            Element::Paragraph { text, citations } => {
+                nonblank(text, at)?;
+                references(citations, at)
+            }
+            Element::Heading {
+                text,
+                level,
+                citations,
+            } => {
+                nonblank(text, at)?;
+                if !(2..=4).contains(level) {
+                    return Err(format!("{at} is a heading of level {level}; use 2, 3 or 4"));
+                }
+                references(citations, at)
+            }
+            Element::List {
+                items, citations, ..
+            } => {
+                if items.is_empty() {
+                    return Err(format!("{at} is a list with no items"));
+                }
+                for (index, item) in items.iter().enumerate() {
+                    item.validate(&format!("{at} item {index}"))?;
+                }
+                references(citations, at)
+            }
+            Element::Comparison {
+                headers,
+                rows,
+                citations,
+            } => {
+                if headers.is_empty() || rows.is_empty() {
+                    return Err(format!("{at} is a comparison without headers and rows"));
+                }
+                for (index, header) in headers.iter().enumerate() {
+                    header.validate(&format!("{at} header {index}"))?;
+                }
+                for (index, row) in rows.iter().enumerate() {
+                    if row.len() != headers.len() {
+                        return Err(format!(
+                            "{at} row {index} has {} cells for {} headers",
+                            row.len(),
+                            headers.len()
+                        ));
+                    }
+                    for (column, cell) in row.iter().enumerate() {
+                        cell.validate(&format!("{at} row {index} cell {column}"))?;
+                    }
+                }
+                references(citations, at)
+            }
+            Element::Figure {
+                asset,
+                alt,
+                caption,
+                citations,
+            } => {
+                reference(asset, &format!("{at} asset"))?;
+                nonblank(alt, &format!("{at} alt"))?;
+                nonblank(caption, &format!("{at} caption"))?;
+                references(citations, at)
+            }
+        }
+    }
+}
+
+impl Cell {
+    fn validate(&self, at: &str) -> Result<(), String> {
+        nonblank(&self.text, at)?;
+        references(&self.citations, at)
+    }
+}
+
+fn nonblank(text: &str, what: &str) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err(format!("{what} must be nonblank text"));
+    }
+    Ok(())
+}
+
+fn references(citations: &[String], at: &str) -> Result<(), String> {
+    for citation in citations {
+        reference(citation, &format!("{at} citation"))?;
+    }
+    Ok(())
+}
+
+fn reference(value: &str, what: &str) -> Result<(), String> {
+    Ref::new(value)
+        .map(|_| ())
+        .map_err(|_| format!("{what} {value:?} must be a newsroom-relative path without '..'"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn article(body: &str) -> String {
+        format!(
+            r#"{{"title":"T","standfirst":"S","body":{body},"uncertainty":"U","disclosure":"D"}}"#
+        )
+    }
+
+    const EVERY: &str = r#"[
+      {"type":"paragraph","text":"P","citations":["evidence/sources/a.json"]},
+      {"type":"heading","level":2,"text":"H","citations":["evidence/sources/b.json"]},
+      {"type":"list","style":"unordered","items":[{"text":"I","citations":["evidence/sources/c.json"]}],"citations":["evidence/sources/d.json"]},
+      {"type":"comparison","headers":[{"text":"A"}],"rows":[[{"text":"B","citations":["evidence/sources/a.json"]}]]},
+      {"type":"figure","asset":"evidence/assets/x.png","alt":"Alt","caption":"C","citations":["evidence/sources/e.json"]}
+    ]"#;
+
+    #[test]
+    fn every_element_parses_and_citations_follow_reading_order() {
+        let parsed = Article::parse(article(EVERY).as_bytes()).unwrap();
+        assert_eq!(parsed.body.len(), 5);
+        assert_eq!(
+            parsed.citations(),
+            [
+                "evidence/sources/a.json",
+                "evidence/sources/b.json",
+                "evidence/sources/c.json",
+                "evidence/sources/d.json",
+                "evidence/sources/e.json",
+            ]
+        );
+        assert_eq!(parsed.figures(), ["evidence/assets/x.png"]);
+    }
+
+    #[test]
+    fn anything_outside_the_one_shape_is_refused() {
+        let refusals = [
+            ("[]", "empty"),
+            (r#"[{"type":"heading","level":5,"text":"H"}]"#, "level"),
+            (
+                r#"[{"type":"list","style":"ordered","items":[]}]"#,
+                "no items",
+            ),
+            (
+                r#"[{"type":"list","style":"ordered","items":"bad"}]"#,
+                "invalid type",
+            ),
+            (
+                r#"[{"type":"comparison","headers":[{"text":"A"}],"rows":[[]]}]"#,
+                "cells",
+            ),
+            (
+                r#"[{"type":"comparison","headers":[],"rows":[]}]"#,
+                "comparison",
+            ),
+            (
+                r#"[{"type":"figure","asset":"../x.png","alt":"A","caption":"C"}]"#,
+                "asset",
+            ),
+            (
+                r#"[{"type":"figure","asset":"evidence/x.png","alt":" ","caption":"C"}]"#,
+                "alt",
+            ),
+            (
+                r#"[{"type":"paragraph","text":"P","citations":["/abs.json"]}]"#,
+                "citation",
+            ),
+            (r#"[{"type":"paragraph","text":"  "}]"#, "nonblank"),
+            (r#"[{"type":"paragraph"}]"#, "text"),
+            (r#"[{"type":"quote","text":"P"}]"#, "quote"),
+            (r#"[{"type":[]}]"#, "invalid"),
+            (
+                r#"[{"type":"heading","level":2,"text":"H","extra":1}]"#,
+                "extra",
+            ),
+        ];
+        for (body, named) in refusals {
+            let problem = Article::parse(article(body).as_bytes()).unwrap_err();
+            assert!(problem.contains(named), "{body}: {problem}");
+        }
+        let blank_title = article(EVERY).replace(r#""title":"T""#, r#""title":" ""#);
+        assert!(
+            Article::parse(blank_title.as_bytes())
+                .unwrap_err()
+                .contains("title")
+        );
+        let extra =
+            article(EVERY).replace(r#""disclosure":"D""#, r#""disclosure":"D","byline":"x""#);
+        assert!(
+            Article::parse(extra.as_bytes())
+                .unwrap_err()
+                .contains("byline")
+        );
+    }
+}
