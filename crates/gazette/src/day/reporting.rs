@@ -1,9 +1,9 @@
-use super::{Step, hold};
+use super::{Step, Work, hold};
 use crate::error::{Context, Result};
 use crate::handover::{self, SourceDescriptor};
 use crate::json;
 use crate::png_check;
-use crate::record::{Assigned, Reported, SendBack, Stage};
+use crate::record::{Assigned, Done, Reported, SendBack, Stage};
 use crate::roles::{Round, TaskKind};
 use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
@@ -61,11 +61,18 @@ pub fn run(
         assigned,
         reporting: day.reference(&output)?,
     };
-    Ok(Step::Next(Stage::Writing {
-        reported,
-        round,
-        send_back,
-    }))
+    Ok(Step::Done(
+        Work::Report(round),
+        Done::Report {
+            reporting: reported.reporting.clone(),
+            held_sources: reported.assigned.held_sources.clone(),
+        },
+        Stage::Writing {
+            reported,
+            round,
+            send_back,
+        },
+    ))
 }
 
 pub(crate) fn is_png(file: &str) -> bool {

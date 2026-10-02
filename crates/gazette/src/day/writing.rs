@@ -1,7 +1,7 @@
-use super::{Step, held_sources, hold, render_command};
+use super::{Step, Work, held_sources, hold, render_command};
 use crate::error::Result;
 use crate::handover;
-use crate::record::{Reported, SendBack, Stage, Written};
+use crate::record::{Done, Reported, SendBack, Stage, Written};
 use crate::render;
 use crate::roles::{Round, TaskKind};
 use crate::tasks::{Day, Handed, Inputs, run_task};
@@ -72,9 +72,17 @@ pub fn run(
         },
         reported,
     };
-    Ok(Step::Next(Stage::Standards {
-        written,
-        round,
-        first_note: send_back.map(|send_back| send_back.note),
-    }))
+    Ok(Step::Done(
+        Work::Write(round),
+        Done::Write {
+            article: written.article.clone(),
+            page: written.page.clone(),
+            note: written.note.clone(),
+        },
+        Stage::Standards {
+            written,
+            round,
+            first_note: send_back.map(|send_back| send_back.note),
+        },
+    ))
 }

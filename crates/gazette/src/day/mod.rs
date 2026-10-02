@@ -1,6 +1,6 @@
 //! The newspaper day. Each stage is one function that owns its hand-over
 //! paths, its acceptance and its successor; the loop saves each successor
-//! before running it.
+//! before running it, together with the outcome of the work just completed.
 
 mod abandon;
 mod corrections;
@@ -23,7 +23,7 @@ use crate::error::{Error, Result};
 use crate::ids::{CycleId, StoryId};
 use crate::newsroom::Newsroom;
 use crate::preflight;
-use crate::record::{ActiveCycle, CycleResult, Observed, Outcome, Stage};
+use crate::record::{ActiveCycle, CycleResult, Done, Observed, Outcome, Stage};
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Edges};
 use agent_launch::Interrupt;
@@ -40,7 +40,11 @@ pub use work::Work;
     reason = "a step is consumed as soon as it is returned"
 )]
 pub enum Step {
+    /// The day moves on without a piece of work having completed.
     Next(Stage),
+    /// A piece of work completed: its outcome and the next stage are saved
+    /// in one replacement of the record.
+    Done(Work, Done, Stage),
     Stop(u8),
 }
 
@@ -77,6 +81,12 @@ pub fn run(day: &mut Day) -> Result<u8> {
         match advance(day, stage)? {
             Step::Next(next) => day.newsroom.update(|record| {
                 if let Some(cycle) = record.cycle.as_mut() {
+                    cycle.stage = next;
+                }
+            })?,
+            Step::Done(work, done, next) => day.newsroom.update(|record| {
+                if let Some(cycle) = record.cycle.as_mut() {
+                    cycle.done.insert(work.name(), done);
                     cycle.stage = next;
                 }
             })?,

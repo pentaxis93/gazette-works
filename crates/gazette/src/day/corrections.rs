@@ -1,11 +1,11 @@
-use super::{Step, held_sources, hold};
+use super::{Step, Work, held_sources, hold};
 use crate::article::Article;
 use crate::corrections;
 use crate::coverage::{Coverage, VersionKind};
 use crate::error::{Context, Error, Result};
 use crate::handover;
 use crate::publish::{self, DeliveryResult, candidate};
-use crate::record::Stage;
+use crate::record::{Done, Stage};
 use crate::render;
 use crate::roles::TaskKind;
 use crate::store::Ref;
@@ -71,10 +71,16 @@ pub fn run(day: &mut Day) -> Result<Step> {
         sources,
         Some(notice.trim().to_string()),
     )?;
-    Ok(Step::Next(Stage::CorrectionDelivery {
-        correction: id,
-        selection,
-    }))
+    Ok(Step::Done(
+        Work::Correct(id.clone()),
+        Done::Correct {
+            candidate: candidate::sealed(&store, &selection)?,
+        },
+        Stage::CorrectionDelivery {
+            correction: id,
+            selection,
+        },
+    ))
 }
 
 /// Delivers the corrected page and resolves its notice.

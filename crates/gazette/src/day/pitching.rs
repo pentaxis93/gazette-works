@@ -1,7 +1,7 @@
-use super::{Step, hold};
+use super::{Step, Work, hold};
 use crate::error::Result;
 use crate::handover;
-use crate::record::{Observed, Pitches, Stage};
+use crate::record::{Done, Observed, Pitches, Stage};
 use crate::roles::{Round, TaskKind};
 use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
@@ -35,12 +35,19 @@ pub fn run(
                 output: day.reference(&output)?,
                 files,
             };
-            Ok(Step::Next(Stage::Meeting {
-                observed,
-                round,
-                pitches,
-                first_note: challenge,
-            }))
+            Ok(Step::Done(
+                Work::Pitch(round),
+                Done::Pitch {
+                    output: pitches.output.clone(),
+                    files: pitches.files.clone(),
+                },
+                Stage::Meeting {
+                    observed,
+                    round,
+                    pitches,
+                    first_note: challenge,
+                },
+            ))
         }
     }
 }

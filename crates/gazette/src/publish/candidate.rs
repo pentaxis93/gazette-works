@@ -5,6 +5,7 @@ use crate::coverage::VersionKind;
 use crate::error::{Error, Result};
 use crate::ids::{CycleId, StoryId};
 use crate::json;
+use crate::record::Sealed;
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
 
@@ -78,4 +79,14 @@ pub fn load(store: &Store, selection: &Ref) -> Result<(Candidate, String)> {
         store.read(source)?;
     }
     Ok((candidate, json::sha256_hex(&bytes)))
+}
+
+/// The candidate at `selection` with the SHA-256 of its `candidate.json`, as
+/// an outcome records it.
+pub fn sealed(store: &Store, selection: &Ref) -> Result<Sealed> {
+    let (_, sha256) = load(store, selection)?;
+    Ok(Sealed {
+        reference: selection.clone(),
+        sha256,
+    })
 }

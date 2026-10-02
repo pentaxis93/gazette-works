@@ -1,10 +1,10 @@
-use super::{Step, held_sources, hold, render_command};
+use super::{Step, Work, held_sources, hold, render_command};
 use crate::article::Article;
 use crate::coverage::VersionKind;
 use crate::error::{Context, Error, Result};
 use crate::handover::{self, FinishDecision, SendBackTarget};
 use crate::publish::candidate;
-use crate::record::{Checked, Outcome, SendBack, Stage};
+use crate::record::{Checked, Done, FinishOutcome, Outcome, SendBack, Stage};
 use crate::render;
 use crate::roles::{Round, TaskKind};
 use crate::store::Ref;
@@ -72,7 +72,7 @@ pub fn run(day: &mut Day, checked: Checked, round: Round, first_note: Option<Ref
         Handed::Accepted { output, value } => (output, value),
     };
     let finish = day.reference(&output.join("finish.md"))?;
-    match decision {
+    let (outcome, next) = match decision {
         FinishDecision::Approve {} => {
             let bytes = fs::read(output.join("article.json"))
                 .context(|| "cannot read the approved article".to_string())?;
@@ -92,24 +92,37 @@ pub fn run(day: &mut Day, checked: Checked, round: Round, first_note: Option<Ref
                 sources,
                 None,
             )?;
-            Ok(Step::Next(Stage::Delivering {
-                checked,
-                finish,
-                selection,
-            }))
+            (
+                FinishOutcome::Approve {
+                    candidate: candidate::sealed(day.newsroom.store(), &selection)?,
+                },
+                Stage::Delivering {
+                    checked,
+                    finish: finish.clone(),
+                    selection,
+                },
+            )
         }
-        FinishDecision::Spike {} => Ok(Step::Next(Stage::Review {
-            outcome: Outcome::Spike,
-            observed: Some(checked.written.reported.assigned.observed),
-            failure: None,
-        })),
+        FinishDecision::Spike {} => (
+            FinishOutcome::Spike {},
+            Stage::Review {
+                outcome: Outcome::Spike,
+                observed: Some(checked.written.reported.assigned.observed),
+                failure: None,
+            },
+        ),
         FinishDecision::SendBack { target } => {
             let send_back = SendBack {
-                note: finish,
+                note: finish.clone(),
                 article: day.reference(&output.join("article.json"))?,
                 page: day.reference(&output.join("preview").join(render::page_path(&story)))?,
             };
-            Ok(Step::Next(match target {
+            let outcome = FinishOutcome::SendBack {
+                target,
+                article: send_back.article.clone(),
+                page: send_back.page.clone(),
+            };
+            let next = match target {
                 SendBackTarget::Reporter => Stage::Reporting {
                     assigned: checked.written.reported.assigned,
                     round: Round::Second,
@@ -120,7 +133,16 @@ pub fn run(day: &mut Day, checked: Checked, round: Round, first_note: Option<Ref
                     round: Round::Second,
                     send_back: Some(send_back),
                 },
-            }))
+            };
+            (outcome, next)
         }
-    }
+    };
+    Ok(Step::Done(
+        Work::Finish(round),
+        Done::Finish {
+            note: finish,
+            decision: outcome,
+        },
+        next,
+    ))
 }

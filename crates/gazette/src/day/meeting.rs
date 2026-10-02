@@ -1,8 +1,8 @@
-use super::{Step, hold};
+use super::{Step, Work, hold};
 use crate::error::Result;
 use crate::handover::{self, MeetingDecision};
 use crate::ids::StoryId;
-use crate::record::{Assigned, Observed, Outcome, Pitches, Stage};
+use crate::record::{Assigned, Done, MeetingOutcome, Observed, Outcome, Pitches, Stage};
 use crate::roles::{Round, TaskKind};
 use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
@@ -41,27 +41,49 @@ pub fn run(
         Handed::Accepted { output, value } => (output, value),
     };
     let meeting = day.reference(&output.join("meeting.md"))?;
-    Ok(Step::Next(match decision {
-        MeetingDecision::Assign { pitch } => Stage::Reporting {
-            assigned: Assigned {
+    let (outcome, next) = match decision {
+        MeetingDecision::Assign { pitch } => {
+            let assignment = pitches.output.join(&format!("pitches/{pitch}"))?;
+            (
+                MeetingOutcome::Assign {
+                    pitch: assignment.clone(),
+                },
+                Stage::Reporting {
+                    assigned: Assigned {
+                        observed,
+                        meeting: meeting.clone(),
+                        assignment,
+                        story: StoryId::from(&day.newsroom.active()?.id),
+                        held_sources: Vec::new(),
+                    },
+                    round: Round::First,
+                    send_back: None,
+                },
+            )
+        }
+        MeetingDecision::SendBack {} => (
+            MeetingOutcome::SendBack {},
+            Stage::Pitching {
                 observed,
-                meeting,
-                assignment: pitches.output.join(&format!("pitches/{pitch}"))?,
-                story: StoryId::from(&day.newsroom.active()?.id),
-                held_sources: Vec::new(),
+                round: Round::Second,
+                challenge: Some(meeting.clone()),
             },
-            round: Round::First,
-            send_back: None,
+        ),
+        MeetingDecision::Hold {} => (
+            MeetingOutcome::Hold {},
+            Stage::Review {
+                outcome: Outcome::Hold,
+                observed: Some(observed),
+                failure: None,
+            },
+        ),
+    };
+    Ok(Step::Done(
+        Work::Meet(round),
+        Done::Meet {
+            meeting,
+            decision: outcome,
         },
-        MeetingDecision::SendBack {} => Stage::Pitching {
-            observed,
-            round: Round::Second,
-            challenge: Some(meeting),
-        },
-        MeetingDecision::Hold {} => Stage::Review {
-            outcome: Outcome::Hold,
-            observed: Some(observed),
-            failure: None,
-        },
-    }))
+        next,
+    ))
 }

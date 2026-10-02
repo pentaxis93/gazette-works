@@ -1,7 +1,7 @@
-use super::{Step, hold};
+use super::{Step, Work, hold};
 use crate::error::Result;
 use crate::handover;
-use crate::record::{Checked, Stage, Written};
+use crate::record::{Checked, Done, Stage, Written};
 use crate::roles::{Round, TaskKind};
 use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
@@ -25,11 +25,17 @@ pub fn run(day: &mut Day, written: Written, round: Round, first_note: Option<Ref
                 findings: day.reference(&output.join("findings.md"))?,
                 written,
             };
-            Ok(Step::Next(Stage::Finishing {
-                checked,
-                round,
-                first_note,
-            }))
+            Ok(Step::Done(
+                Work::Check(round),
+                Done::Check {
+                    findings: checked.findings.clone(),
+                },
+                Stage::Finishing {
+                    checked,
+                    round,
+                    first_note,
+                },
+            ))
         }
     }
 }

@@ -1,8 +1,8 @@
-use super::Step;
+use super::{Step, Work};
 use crate::error::{Error, Result};
 use crate::json;
 use crate::observe;
-use crate::record::{Observed, Stage};
+use crate::record::{Done, Observed, Stage};
 use crate::roles::Round;
 use crate::store::Ref;
 use crate::tasks::Day;
@@ -73,12 +73,19 @@ pub fn run(day: &mut Day) -> Result<Step> {
         return Err(Error::new("the observation checkpoint did not complete"));
     };
     observe::read_baseline(&store, &baseline)?;
-    Ok(Step::Next(Stage::Pitching {
-        observed: Observed {
-            baseline,
-            comparison,
+    Ok(Step::Done(
+        Work::Observe,
+        Done::Observe {
+            baseline: baseline.clone(),
+            comparison: comparison.clone(),
         },
-        round: Round::First,
-        challenge: None,
-    }))
+        Stage::Pitching {
+            observed: Observed {
+                baseline,
+                comparison,
+            },
+            round: Round::First,
+            challenge: None,
+        },
+    ))
 }
