@@ -5,13 +5,16 @@
 mod abandon;
 mod corrections;
 mod delivering;
+pub mod facts;
 mod finishing;
 mod meeting;
 mod observing;
 mod pitching;
 mod reporting;
 mod review;
+pub mod rules;
 mod standards;
+pub mod work;
 mod writing;
 
 use crate::bindings::Bindings;
@@ -28,6 +31,9 @@ use std::fs;
 use std::io::ErrorKind;
 
 pub use abandon::abandon;
+pub use facts::{Facts, Snapshot};
+pub use rules::Rules;
+pub use work::Work;
 
 #[allow(
     clippy::large_enum_variant,
