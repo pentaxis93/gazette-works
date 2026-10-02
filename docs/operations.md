@@ -54,9 +54,11 @@ and `rad self --alias`, without reading private-key bytes.
 [`gazette/agents.toml`](../gazette/agents.toml) binds each newsroom role to a
 harness, model and effort, and is compiled into the binary. Model choice
 belongs to that file, not to the configuration; a model change is a patch to
-the bindings and a new build. Before starting a cycle, Gazette checks the
-identity and that each bound harness is on `PATH`. A failed check leaves no
-newly active cycle.
+the bindings and a new build. The order of the day is compiled in the same
+way, from [`crates/gazette/rules/day.grl`](../crates/gazette/rules/day.grl).
+Before starting a cycle, Gazette validates those rules and checks the identity
+and that each bound harness is on `PATH`. A failed check leaves no newly
+active cycle.
 
 Run a cycle:
 
@@ -78,6 +80,23 @@ Inspect current or completed state:
 gazette inspect --config /absolute/path/gazette.toml
 gazette inspect --config /absolute/path/gazette.toml --cycle 2026-10-01
 ```
+
+The record's active cycle lists, under `done`, what each completed piece of
+work produced.
+
+See why the day is where it is:
+
+```sh
+gazette decide --config /absolute/path/gazette.toml
+gazette decide --config /absolute/path/gazette.toml --work finish-2
+```
+
+`gazette decide` prints the facts Gazette observes, the work the rules propose
+from them, the rules that fired, the saved role and the recorded delivery. With
+`--work` it adds each rule that proposes that work and what every comparison
+in it read. It takes no lock and changes nothing, so it can run beside a
+cycle. The [controller](gazette-controller.md#inspecting-a-decision) describes
+its output.
 
 ## The newsroom
 
@@ -111,10 +130,16 @@ article and source captures remain available in the newsroom.
 
 ## Interruption and recovery
 
-`record.json` is replaced atomically under the newsroom lock. Before launch,
-Gazette saves a role's concrete inputs, prompt, invocation directory and argv;
-the harness runs only after its process ID, process group and start token are
-saved. A restart behaves as follows:
+`record.json` is replaced atomically under the newsroom lock. It stores what
+each completed piece of work produced. Running a cycle again observes those
+outcomes and proposes the work that is eligible from them, so a restart enters
+the day where every other pass does. Work whose outcome was not recorded is
+proposed again: an accepted hand-over is returned without another launch, and
+its effects are applied again.
+
+Before launch, Gazette saves a role's concrete inputs, prompt, invocation
+directory and argv; the harness runs only after its process ID, process group
+and start token are saved. A restart behaves as follows:
 
 - a live saved process prevents a duplicate launch;
 - a settled, successful process with a usable hand-over is accepted once;
@@ -130,7 +155,17 @@ saved. A restart behaves as follows:
   stands and craft remains at its earlier committed `HEAD`.
 
 SIGTERM or SIGINT to `gazette cycle` terminates the running role's process
-group, records its exit facts and exits 2. Run the cycle again to resume it.
+group, records its exit facts and exits 2. The controller also checks for a
+signal after observing and evaluating, immediately before dispatch; a
+signalled pass dispatches nothing. Run the cycle again to resume it.
+
+A cycle also exits 2, and launches nothing, when a recorded outcome no longer
+holds together: a file it names is missing, an outcome lacks the outcome it
+was made from, or an approved candidate's bytes changed after its approval.
+The message names the outcome. Restore the file and run the cycle again, or
+abandon the cycle. Once the cycle's delivery is recorded, or waiting to be
+recorded, or the reader's editor has started, abandonment is refused and
+restoring the file is the way forward.
 
 Delivery recovery is separate from agent recovery. A local candidate, release
 and intent all exist before activation. If activation's reply is lost, rerun the
@@ -201,7 +236,11 @@ craft changes; adopting the changed guidance there takes a deliberate
 reconciliation committed to its craft repository, never a reset or silent
 overwrite. Assess changed founding craft on a fresh newsroom.
 
-Finish or abandon active work before upgrading.
+Finish or abandon active work before upgrading or rolling back. An idle
+newsroom's record is the same bytes under either version. A record that holds
+an active cycle belongs to the version that saved it: a version that orders the
+day by rules refuses an active cycle that carries a `stage`, and a version that
+keeps a `stage` refuses one that carries `done`.
 
 ## Delivery invariants
 

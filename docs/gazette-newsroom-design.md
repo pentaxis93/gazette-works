@@ -128,9 +128,14 @@ editor; a craft revision alone cannot correct the public page.
 ## What the code does
 
 The runtime observes and retains sources, launches roles, routes decisions,
-renders articles and delivers immutable releases. It checks that cited
-descriptors and captured bytes exist and retains valid PNG captures as figure
-assets. Writer, finishing and correction articles must render before acceptance.
+renders articles and delivers immutable releases. The order of the day is
+stated as rules in one file, `crates/gazette/rules/day.grl`: each rule reads
+what the day's completed work recorded and proposes the next piece of work.
+The [controller](gazette-controller.md) describes the rules, the facts they
+read and `gazette decide`, which shows why the day is where it is. The runtime
+checks that cited descriptors and captured bytes exist and retains valid PNG
+captures as figure assets. Writer, finishing and correction articles must render
+before acceptance.
 These are mechanical checks; they do not judge what a source proves or whether
 prose is interesting.
 

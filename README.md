@@ -26,6 +26,17 @@ the cycle and its decisions. To configure and run it, follow
 [operations](docs/operations.md#configure-and-run), which also covers recovery,
 retention and upgrades.
 
+The order of the day is nineteen rules in
+[`crates/gazette/rules/day.grl`](crates/gazette/rules/day.grl), compiled into
+the binary. `gazette decide` prints the facts the rules read, the work they
+propose and, for a named piece of work, what holds it back:
+
+```sh
+gazette decide --config /absolute/path/gazette.toml --work finish-2
+```
+
+The [controller](docs/gazette-controller.md) explains how to read the rules.
+
 ## Hand-overs
 
 Every invocation receives, in this exact order, the charter compiled into the
