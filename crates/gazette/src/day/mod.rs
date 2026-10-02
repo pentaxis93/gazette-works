@@ -1,9 +1,12 @@
 //! The newspaper day. Each stage is one function that owns its hand-over
 //! paths, its acceptance and its successor; the loop saves each successor
 //! before running it, together with the outcome of the work just completed.
+//! Before a stage runs, the rules are evaluated over the same record and must
+//! propose that stage's work.
 
 mod abandon;
 mod corrections;
+mod decide;
 mod delivering;
 pub mod facts;
 mod finishing;
@@ -31,6 +34,7 @@ use std::fs;
 use std::io::ErrorKind;
 
 pub use abandon::abandon;
+pub use decide::decide;
 pub use facts::{Facts, Snapshot};
 pub use rules::Rules;
 pub use work::Work;
@@ -51,6 +55,7 @@ pub enum Step {
 /// Runs or resumes the newspaper day `id`.
 pub fn run_cycle(config: Config, id: CycleId) -> Result<u8> {
     let bindings = Bindings::compiled()?;
+    let rules = Rules::compiled()?;
     preflight::check(&config, &bindings)?;
     let mut newsroom = Newsroom::open_or_found(&config)?;
     if settle_completed(&mut newsroom, &id)? {
@@ -67,10 +72,10 @@ pub fn run_cycle(config: Config, id: CycleId) -> Result<u8> {
         edges,
         interrupt,
     };
-    run(&mut day)
+    run(&mut day, &rules)
 }
 
-pub fn run(day: &mut Day) -> Result<u8> {
+pub fn run(day: &mut Day, rules: &Rules) -> Result<u8> {
     loop {
         if let Some(signal) = day.interrupt.received() {
             return Err(Error::new(format!(
@@ -78,6 +83,7 @@ pub fn run(day: &mut Day) -> Result<u8> {
             )));
         }
         let stage = day.newsroom.active()?.stage.clone();
+        compare(day, rules, &stage)?;
         match advance(day, stage)? {
             Step::Next(next) => day.newsroom.update(|record| {
                 if let Some(cycle) = record.cycle.as_mut() {
@@ -93,6 +99,54 @@ pub fn run(day: &mut Day) -> Result<u8> {
             Step::Stop(code) => return Ok(code),
         }
     }
+}
+
+/// The work a stage is about to do. Two stages do none: corrections with no
+/// pending notice only moves on to observation, and a correction delivery
+/// whose notice is already resolved only moves back to corrections.
+fn stage_work(store: &Store, stage: &Stage) -> Result<Option<Work>> {
+    Ok(match stage {
+        Stage::Corrections {} => crate::corrections::pending(store)?
+            .into_iter()
+            .next()
+            .map(|(id, _)| Work::Correct(id)),
+        Stage::CorrectionDelivery { correction, .. } => {
+            let resolved = Ref::new(format!("corrections/resolved/{correction}.json"))?;
+            (!store.exists(&resolved)?).then(|| Work::DeliverCorrection(correction.clone()))
+        }
+        Stage::Observing {} => Some(Work::Observe),
+        Stage::Pitching { round, .. } => Some(Work::Pitch(*round)),
+        Stage::Meeting { round, .. } => Some(Work::Meet(*round)),
+        Stage::Reporting { round, .. } => Some(Work::Report(*round)),
+        Stage::Writing { round, .. } => Some(Work::Write(*round)),
+        Stage::Standards { round, .. } => Some(Work::Check(*round)),
+        Stage::Finishing { round, .. } => Some(Work::Finish(*round)),
+        Stage::Delivering { .. } => Some(Work::Deliver),
+        Stage::Review { outcome, .. } => Some(Work::Review(*outcome)),
+    })
+}
+
+/// Requires the rules to propose exactly the work the stage is about to do.
+/// It observes and evaluates, and changes nothing.
+fn compare(day: &Day, rules: &Rules, stage: &Stage) -> Result<()> {
+    let store = day.newsroom.store();
+    let Some(expected) = stage_work(store, stage)? else {
+        return Ok(());
+    };
+    let snapshot = facts::observe(store, day.newsroom.record())?;
+    let decision = rules.evaluate(&snapshot)?;
+    if decision.proposals.keys().ne([&expected]) {
+        let proposed: Vec<String> = decision.proposals.keys().map(Work::name).collect();
+        return Err(Error::new(format!(
+            "the day is at {expected}, but the rules propose {}",
+            if proposed.is_empty() {
+                "nothing".to_string()
+            } else {
+                proposed.join(" and ")
+            }
+        )));
+    }
+    Ok(())
 }
 
 fn advance(day: &mut Day, stage: Stage) -> Result<Step> {

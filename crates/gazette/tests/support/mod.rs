@@ -128,6 +128,14 @@ impl World {
         self.gazette(&["cycle", "--config", self.config_arg(), "--cycle", id])
     }
 
+    pub fn decide(&self, work: Option<&str>) -> Output {
+        let mut args = vec!["decide", "--config", self.config_arg()];
+        if let Some(work) = work {
+            args.extend(["--work", work]);
+        }
+        self.gazette(&args)
+    }
+
     pub fn spawn_cycle(&self, id: &str) -> Child {
         self.command(&["cycle", "--config", self.config_arg(), "--cycle", id])
             .stdout(Stdio::null())

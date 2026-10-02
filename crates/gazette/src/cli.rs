@@ -43,6 +43,14 @@ pub enum Command {
         #[arg(long)]
         cycle: Option<CycleId>,
     },
+    /// Print the facts, the proposed work and why, and change nothing.
+    Decide {
+        #[arg(long)]
+        config: PathBuf,
+        /// A piece of work to explain: `observe`, `finish-2`, `review-hold`.
+        #[arg(long)]
+        work: Option<String>,
+    },
     /// Render one article into a preview directory and print its file hashes.
     Render {
         #[arg(long)]
@@ -68,6 +76,13 @@ pub fn run(cli: Cli) -> Result<u8> {
             reason,
         } => crate::day::abandon(config::load(&config)?, cycle, &reason),
         Command::Inspect { config, cycle } => inspect(&config::load(&config)?, cycle.as_ref()),
+        Command::Decide { config, work } => {
+            print!(
+                "{}",
+                crate::day::decide(&config::load(&config)?, work.as_deref())?
+            );
+            Ok(0)
+        }
         Command::Render {
             newsroom,
             article,
