@@ -5,7 +5,7 @@ use crate::craft;
 use crate::error::{Error, Result};
 use crate::handover::{self, Learning};
 use crate::ids::CycleId;
-use crate::record::{CycleResult, Observed, Outcome};
+use crate::record::{CycleResult, Outcome};
 use crate::roles::TaskKind;
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Handed, Inputs, run_task};
@@ -26,14 +26,15 @@ struct ReviewOutcome {
     started_at: OffsetDateTime,
 }
 
-pub fn run(
-    day: &mut Day,
-    outcome: Outcome,
-    observed: Option<Observed>,
-    failure: Option<String>,
-) -> Result<Step> {
+/// Hands the day's outcome to the reader's editor, applies what the review
+/// returns and closes the cycle. A failed hand-over is carried into the
+/// cycle's result.
+pub fn run(day: &mut Day, outcome: Outcome) -> Result<Step> {
     let store = day.newsroom.store().clone();
-    let id = day.newsroom.active()?.id.clone();
+    let cycle = day.newsroom.active()?.clone();
+    let observed = cycle.observed();
+    let failure = cycle.failure().map(String::from);
+    let id = cycle.id;
     let root = day.root();
     let outcome_ref = Ref::new(format!("work/{id}/review-outcome.json"))?;
     let saved = if store.exists(&outcome_ref)? {
@@ -124,7 +125,7 @@ pub fn run(
         }
     }
     close(&mut day.newsroom, &result)?;
-    Ok(Step::Stop(0))
+    Ok(Step::Completed)
 }
 
 /// `critique.md` is prose; `learning.json` names known roles with prose

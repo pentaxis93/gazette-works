@@ -1,17 +1,20 @@
-use super::{Step, Work, hold};
+use super::{Step, Work, complete, need};
 use crate::error::Result;
 use crate::handover;
-use crate::record::{Checked, Done, Stage, Written};
+use crate::record::Done;
 use crate::roles::{Round, TaskKind};
-use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
 
-pub fn run(day: &mut Day, written: Written, round: Round, first_note: Option<Ref>) -> Result<Step> {
+pub fn run(day: &mut Day, round: Round) -> Result<Step> {
+    let work = Work::Check(round);
+    let cycle = day.newsroom.active()?.clone();
+    let written = need(cycle.written(round), &work, "the draft")?;
+    let reporting = need(cycle.latest_reporting(), &work, "the reporting")?;
     let inputs = Inputs::default()
         .path("page", &day.at(&written.page))
         .path(
             "reporting",
-            &day.at(&written.reported.reporting).join("reporting.md"),
+            &day.at(&reporting.reporting).join("reporting.md"),
         )
         .path("held evidence", &day.root().join("evidence"));
     let task = TaskKind::Standards.round(round);
@@ -19,23 +22,10 @@ pub fn run(day: &mut Day, written: Written, round: Round, first_note: Option<Ref
         handover::prose(&output.join("findings.md"), "findings.md").map(|_| ())
     })?;
     match handed {
-        Handed::Failed(problem) => Ok(hold(Some(written.reported.assigned.observed), problem)),
+        Handed::Failed(_) => Ok(Step::Completed),
         Handed::Accepted { output, .. } => {
-            let checked = Checked {
-                findings: day.reference(&output.join("findings.md"))?,
-                written,
-            };
-            Ok(Step::Done(
-                Work::Check(round),
-                Done::Check {
-                    findings: checked.findings.clone(),
-                },
-                Stage::Finishing {
-                    checked,
-                    round,
-                    first_note,
-                },
-            ))
+            let findings = day.reference(&output.join("findings.md"))?;
+            complete(day, &work, Done::Check { findings })
         }
     }
 }

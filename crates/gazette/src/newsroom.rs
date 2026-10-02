@@ -143,6 +143,14 @@ pub fn check_seed(config: &Config) -> Result<()> {
 
 fn read_record_file(store: &Store) -> Result<Record> {
     let bytes = store.read(&Ref::new("record.json")?)?;
+    let staged = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .is_ok_and(|record| record["cycle"].get("stage").is_some());
+    if staged {
+        return Err(Error::new(format!(
+            "newsroom {}: record.json holds an active cycle with a stage, which another version of gazette saved; finish or abandon the cycle with that version",
+            store.root().display()
+        )));
+    }
     json::parse(&bytes, "record.json")
         .map_err(|problem| Error::new(format!("newsroom {}: {problem}", store.root().display())))
 }

@@ -108,14 +108,10 @@ fn an_abandoned_correction_attempt_can_be_delivered_in_a_later_cycle() {
         "{}",
         stderr(&stopped)
     );
-    let first_selection = world.record()["cycle"]["stage"]["selection"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    assert_eq!(
-        world.record()["cycle"]["stage"]["stage"],
-        "correction_delivery"
-    );
+    let done = world.record()["cycle"]["done"].clone();
+    let (name, corrected) = done.as_object().unwrap().iter().next().unwrap();
+    assert!(name.starts_with("correct-"), "{name}");
+    let first_selection = corrected["candidate"]["ref"].as_str().unwrap().to_string();
     assert_ne!(world.record()["publication"]["selection"], first_selection);
     let abandoned = world.gazette(&[
         "abandon",

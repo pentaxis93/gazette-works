@@ -1,20 +1,16 @@
-use super::{Step, Work, hold};
+use super::{Step, Work, complete, need};
 use crate::error::Result;
 use crate::handover::{self, MeetingDecision};
-use crate::ids::StoryId;
-use crate::record::{Assigned, Done, MeetingOutcome, Observed, Outcome, Pitches, Stage};
+use crate::record::{Done, MeetingOutcome};
 use crate::roles::{Round, TaskKind};
-use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
 use std::fs;
 
-pub fn run(
-    day: &mut Day,
-    observed: Observed,
-    round: Round,
-    pitches: Pitches,
-    first_note: Option<Ref>,
-) -> Result<Step> {
+pub fn run(day: &mut Day, round: Round) -> Result<Step> {
+    let work = Work::Meet(round);
+    let cycle = day.newsroom.active()?.clone();
+    let observed = need(cycle.observed(), &work, "the observation")?;
+    let pitches = need(cycle.pitches(round), &work, "the pitches")?;
     let root = day.root();
     let output = day.at(&pitches.output);
     let mut inputs = Inputs::default()
@@ -25,7 +21,8 @@ pub fn run(
         .path("observation comparison", &day.at(&observed.comparison))
         .path("beat notes", &root.join("beats"))
         .path("delivered coverage", &root.join("coverage.json"));
-    if let (Round::Second, Some(note)) = (round, &first_note) {
+    if round == Round::Second {
+        let (note, _) = need(cycle.meeting(Round::First), &work, "the first meeting")?;
         inputs = inputs.path("first meeting note", &day.at(note));
     }
     let task = TaskKind::EditorMeeting.round(round);
@@ -37,53 +34,16 @@ pub fn run(
         MeetingDecision::parse(&bytes, &files, round)
     })?;
     let (output, decision) = match handed {
-        Handed::Failed(problem) => return Ok(hold(Some(observed), problem)),
+        Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),
     };
     let meeting = day.reference(&output.join("meeting.md"))?;
-    let (outcome, next) = match decision {
-        MeetingDecision::Assign { pitch } => {
-            let assignment = pitches.output.join(&format!("pitches/{pitch}"))?;
-            (
-                MeetingOutcome::Assign {
-                    pitch: assignment.clone(),
-                },
-                Stage::Reporting {
-                    assigned: Assigned {
-                        observed,
-                        meeting: meeting.clone(),
-                        assignment,
-                        story: StoryId::from(&day.newsroom.active()?.id),
-                        held_sources: Vec::new(),
-                    },
-                    round: Round::First,
-                    send_back: None,
-                },
-            )
-        }
-        MeetingDecision::SendBack {} => (
-            MeetingOutcome::SendBack {},
-            Stage::Pitching {
-                observed,
-                round: Round::Second,
-                challenge: Some(meeting.clone()),
-            },
-        ),
-        MeetingDecision::Hold {} => (
-            MeetingOutcome::Hold {},
-            Stage::Review {
-                outcome: Outcome::Hold,
-                observed: Some(observed),
-                failure: None,
-            },
-        ),
-    };
-    Ok(Step::Done(
-        Work::Meet(round),
-        Done::Meet {
-            meeting,
-            decision: outcome,
+    let decision = match decision {
+        MeetingDecision::Assign { pitch } => MeetingOutcome::Assign {
+            pitch: pitches.output.join(&format!("pitches/{pitch}"))?,
         },
-        next,
-    ))
+        MeetingDecision::SendBack {} => MeetingOutcome::SendBack {},
+        MeetingDecision::Hold {} => MeetingOutcome::Hold {},
+    };
+    complete(day, &work, Done::Meet { meeting, decision })
 }

@@ -1,9 +1,9 @@
-use super::close;
+use super::{Work, close};
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::ids::CycleId;
 use crate::newsroom::Newsroom;
-use crate::record::{CycleResult, Outcome, Stage};
+use crate::record::{CycleResult, Done, Outcome};
 use crate::store::Ref;
 
 /// Ends an active cycle before its delivery or review is committed.
@@ -20,16 +20,10 @@ pub fn abandon(config: Config, id: CycleId, reason: &str) -> Result<u8> {
         .filter(|cycle| cycle.id == id)
         .ok_or_else(|| Error::new(format!("cycle {id} is not active")))?;
     let store = newsroom.store().clone();
-    if matches!(
-        active.stage,
-        Stage::Review {
-            outcome: Outcome::Approved,
-            ..
-        }
-    ) {
-        return Err(Error::new(
-            "run the cycle again to finish recording the delivery before abandoning it",
-        ));
+    let waiting =
+        || Error::new("run the cycle again to finish recording the delivery before abandoning it");
+    if active.done.contains_key(&Work::Deliver.name()) {
+        return Err(waiting());
     }
     let reviewing = store.exists(&Ref::new(format!("work/{id}/review-outcome.json"))?)?
         || active.tasks.contains_key("readers-editor")
@@ -55,28 +49,31 @@ pub fn abandon(config: Config, id: CycleId, reason: &str) -> Result<u8> {
             delivery.action, delivery.status
         )));
     }
-    let delivery_selection = match &active.stage {
-        Stage::Delivering { selection, .. } | Stage::CorrectionDelivery { selection, .. } => {
-            Some(selection)
+    // A candidate this cycle sealed whose verified delivery the cycle has not
+    // yet recorded: the approved story, or a correction still unresolved.
+    let mut undelivered: Vec<&Ref> = active
+        .approved()
+        .map(|sealed| &sealed.reference)
+        .into_iter()
+        .collect();
+    for (name, done) in &active.done {
+        if let (Some(Work::Correct(notice)), Done::Correct { candidate }) =
+            (Work::parse(name), done)
+            && !store.exists(&Ref::new(format!("corrections/resolved/{notice}.json"))?)?
+        {
+            undelivered.push(&candidate.reference);
         }
-        _ => None,
-    };
-    if delivery_selection.is_some_and(|selection| {
-        newsroom
-            .record()
-            .publication
-            .as_ref()
-            .is_some_and(|delivery| delivery.selection == *selection)
-    }) {
-        return Err(Error::new(
-            "run the cycle again to finish recording the delivery before abandoning it",
-        ));
+    }
+    if newsroom
+        .record()
+        .publication
+        .as_ref()
+        .is_some_and(|delivery| undelivered.contains(&&delivery.selection))
+    {
+        return Err(waiting());
     }
     let result = CycleResult {
-        baseline: active
-            .stage
-            .observed()
-            .map(|observed| observed.baseline.clone()),
+        baseline: active.observed().map(|observed| observed.baseline),
         cycle: id,
         outcome: Outcome::Abandoned,
         receipt: None,

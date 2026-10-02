@@ -171,23 +171,3 @@ fn a_correction_records_its_sealed_candidate_and_a_delivery_its_receipt() {
     world.release_agents();
     assert!(coordinator.wait().unwrap().success());
 }
-
-#[test]
-fn a_stage_the_rules_do_not_propose_stops_the_cycle() {
-    let world = World::new();
-    stop_before_delivery(&world, CYCLE);
-    let path = world.newsroom.join("record.json");
-    let mut record = world.record();
-    record["cycle"]["stage"] = json!({"stage": "observing"});
-    std::fs::write(&path, gazette::json::to_bytes(&record)).unwrap();
-    let before = std::fs::read(&path).unwrap();
-
-    let output = world.cycle(CYCLE);
-    assert_eq!(output.status.code(), Some(2));
-    assert!(
-        stderr(&output).contains("the day is at observe, but the rules propose deliver"),
-        "{}",
-        stderr(&output)
-    );
-    assert_eq!(std::fs::read(&path).unwrap(), before);
-}

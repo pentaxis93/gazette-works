@@ -1,20 +1,25 @@
-use super::{Step, Work, hold};
+use super::{Step, Work, complete, need};
 use crate::error::Result;
 use crate::handover;
-use crate::record::{Done, Observed, Pitches, Stage};
+use crate::record::Done;
 use crate::roles::{Round, TaskKind};
-use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
 use std::fs;
 use std::io;
 use std::path::Path;
 
-pub fn run(
-    day: &mut Day,
-    observed: Observed,
-    round: Round,
-    challenge: Option<Ref>,
-) -> Result<Step> {
+pub fn run(day: &mut Day, round: Round) -> Result<Step> {
+    let work = Work::Pitch(round);
+    let cycle = day.newsroom.active()?.clone();
+    let observed = need(cycle.observed(), &work, "the observation")?;
+    let challenge = match round {
+        Round::First => None,
+        Round::Second => Some(
+            need(cycle.meeting(Round::First), &work, "the first meeting")?
+                .0
+                .clone(),
+        ),
+    };
     let root = day.root();
     let mut inputs = Inputs::default()
         .path("observation", &day.at(&observed.baseline))
@@ -26,28 +31,13 @@ pub fn run(
     }
     let task = TaskKind::ReporterPitch.round(round);
     match run_task(day, TaskKind::ReporterPitch, &task, &inputs, accept)? {
-        Handed::Failed(problem) => Ok(hold(Some(observed), problem)),
+        Handed::Failed(_) => Ok(Step::Completed),
         Handed::Accepted {
             output,
             value: files,
         } => {
-            let pitches = Pitches {
-                output: day.reference(&output)?,
-                files,
-            };
-            Ok(Step::Done(
-                Work::Pitch(round),
-                Done::Pitch {
-                    output: pitches.output.clone(),
-                    files: pitches.files.clone(),
-                },
-                Stage::Meeting {
-                    observed,
-                    round,
-                    pitches,
-                    first_note: challenge,
-                },
-            ))
+            let output = day.reference(&output)?;
+            complete(day, &work, Done::Pitch { output, files })
         }
     }
 }

@@ -88,7 +88,7 @@ impl TaskKind {
     }
 }
 
-/// A stage's first pass, or its one return after a send-back.
+/// A piece of work's first pass, or its one return after a send-back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Round {

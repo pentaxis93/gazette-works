@@ -1,10 +1,10 @@
-//! The newsroom record and every fact the day stores in it. A stage can only
-//! be constructed with the facts it needs, so a stage never finds one missing.
-//! Each completed piece of work leaves its outcome under the work's name.
+//! The newsroom record. An active cycle stores what each completed piece of
+//! work produced, under the work's name; the work that is eligible next is
+//! derived from those outcomes.
 
 use crate::handover::SendBackTarget;
-use crate::ids::{CycleId, StoryId};
-use crate::roles::Round;
+use crate::ids::CycleId;
+use crate::roles::{Round, TaskKind};
 use crate::store::Ref;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -32,7 +32,6 @@ impl Record {
 #[serde(deny_unknown_fields)]
 pub struct ActiveCycle {
     pub id: CycleId,
-    pub stage: Stage,
     pub invocation: Option<Invocation>,
     /// Each settled task's accepted output or failure.
     pub tasks: BTreeMap<String, TaskResult>,
@@ -44,11 +43,154 @@ impl ActiveCycle {
     pub fn new(id: CycleId) -> Self {
         Self {
             id,
-            stage: Stage::Corrections {},
             invocation: None,
             tasks: BTreeMap::new(),
             done: BTreeMap::new(),
         }
+    }
+
+    fn outcome(&self, name: &str, round: Round) -> Option<&Done> {
+        self.done.get(&format!("{name}-{}", round.number()))
+    }
+
+    /// The baseline and its comparison, once the cycle has observed.
+    pub fn observed(&self) -> Option<Observed> {
+        match self.done.get("observe")? {
+            Done::Observe {
+                baseline,
+                comparison,
+            } => Some(Observed {
+                baseline: baseline.clone(),
+                comparison: comparison.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// A round's pitch output and the pitch files in it.
+    pub fn pitches(&self, round: Round) -> Option<Pitches> {
+        match self.outcome("pitch", round)? {
+            Done::Pitch { output, files } => Some(Pitches {
+                output: output.clone(),
+                files: files.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// A round's meeting account and what the meeting decided.
+    pub fn meeting(&self, round: Round) -> Option<(&Ref, &MeetingOutcome)> {
+        match self.outcome("meet", round)? {
+            Done::Meet { meeting, decision } => Some((meeting, decision)),
+            _ => None,
+        }
+    }
+
+    /// The meeting that assigned the story, and the pitch it assigned.
+    pub fn assignment(&self) -> Option<Assignment> {
+        [Round::First, Round::Second]
+            .into_iter()
+            .find_map(|round| match self.meeting(round)? {
+                (meeting, MeetingOutcome::Assign { pitch }) => Some(Assignment {
+                    meeting: meeting.clone(),
+                    pitch: pitch.clone(),
+                }),
+                _ => None,
+            })
+    }
+
+    /// A round's reporting and every source descriptor held up to it.
+    pub fn reporting(&self, round: Round) -> Option<Reporting> {
+        match self.outcome("report", round)? {
+            Done::Report {
+                reporting,
+                held_sources,
+            } => Some(Reporting {
+                reporting: reporting.clone(),
+                held_sources: held_sources.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// The latest recorded reporting.
+    pub fn latest_reporting(&self) -> Option<Reporting> {
+        self.reporting(Round::Second)
+            .or_else(|| self.reporting(Round::First))
+    }
+
+    /// A round's article, page and writer's note.
+    pub fn written(&self, round: Round) -> Option<Written> {
+        match self.outcome("write", round)? {
+            Done::Write {
+                article,
+                page,
+                note,
+            } => Some(Written {
+                article: article.clone(),
+                page: page.clone(),
+                note: note.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// A round's standards findings.
+    pub fn findings(&self, round: Round) -> Option<&Ref> {
+        match self.outcome("check", round)? {
+            Done::Check { findings } => Some(findings),
+            _ => None,
+        }
+    }
+
+    /// A round's finishing note and what the finish decided.
+    pub fn finish(&self, round: Round) -> Option<(&Ref, &FinishOutcome)> {
+        match self.outcome("finish", round)? {
+            Done::Finish { note, decision } => Some((note, decision)),
+            _ => None,
+        }
+    }
+
+    /// The first finish's send-back: its note and the article and page it
+    /// sent back.
+    pub fn send_back(&self) -> Option<SendBack> {
+        match self.finish(Round::First)? {
+            (note, FinishOutcome::SendBack { article, page, .. }) => Some(SendBack {
+                note: note.clone(),
+                article: article.clone(),
+                page: page.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// The candidate sealed by the finish that approved the story.
+    pub fn approved(&self) -> Option<&Sealed> {
+        [Round::First, Round::Second]
+            .into_iter()
+            .find_map(|round| match self.finish(round)? {
+                (_, FinishOutcome::Approve { candidate }) => Some(candidate),
+                _ => None,
+            })
+    }
+
+    /// The candidate sealed by the correction of a notice.
+    pub fn corrected(&self, notice: &str) -> Option<&Sealed> {
+        match self.done.get(&format!("correct-{notice}"))? {
+            Done::Correct { candidate } => Some(candidate),
+            _ => None,
+        }
+    }
+
+    /// The problem of the hand-over that failed after its repair, when one
+    /// other than the reader's editor's did.
+    pub fn failure(&self) -> Option<&str> {
+        self.tasks.iter().find_map(|(task, result)| match result {
+            TaskResult::Failed { problem, .. } if task != TaskKind::ReadersEditor.name() => {
+                Some(problem.as_str())
+            }
+            _ => None,
+        })
     }
 }
 
@@ -143,132 +285,44 @@ pub enum TaskResult {
     Failed { attempt: u32, problem: String },
 }
 
-#[allow(clippy::large_enum_variant, reason = "a stage is saved once per step")]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "stage", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Stage {
-    Corrections {},
-    CorrectionDelivery {
-        correction: String,
-        selection: Ref,
-    },
-    Observing {},
-    Pitching {
-        observed: Observed,
-        round: Round,
-        challenge: Option<Ref>,
-    },
-    Meeting {
-        observed: Observed,
-        round: Round,
-        pitches: Pitches,
-        first_note: Option<Ref>,
-    },
-    Reporting {
-        assigned: Assigned,
-        round: Round,
-        send_back: Option<SendBack>,
-    },
-    Writing {
-        reported: Reported,
-        round: Round,
-        send_back: Option<SendBack>,
-    },
-    Standards {
-        written: Written,
-        round: Round,
-        first_note: Option<Ref>,
-    },
-    Finishing {
-        checked: Checked,
-        round: Round,
-        first_note: Option<Ref>,
-    },
-    Delivering {
-        checked: Checked,
-        finish: Ref,
-        selection: Ref,
-    },
-    Review {
-        outcome: Outcome,
-        observed: Option<Observed>,
-        failure: Option<String>,
-    },
-}
-
-impl Stage {
-    /// The observation the day has made, once it has one.
-    pub fn observed(&self) -> Option<&Observed> {
-        match self {
-            Stage::Corrections {} | Stage::CorrectionDelivery { .. } | Stage::Observing {} => None,
-            Stage::Pitching { observed, .. } | Stage::Meeting { observed, .. } => Some(observed),
-            Stage::Reporting { assigned, .. } => Some(&assigned.observed),
-            Stage::Writing { reported, .. } => Some(&reported.assigned.observed),
-            Stage::Standards { written, .. } => Some(&written.reported.assigned.observed),
-            Stage::Finishing { checked, .. } | Stage::Delivering { checked, .. } => {
-                Some(&checked.written.reported.assigned.observed)
-            }
-            Stage::Review { observed, .. } => observed.as_ref(),
-        }
-    }
-}
-
 /// The baseline and its comparison.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Observed {
     pub baseline: Ref,
     pub comparison: Ref,
 }
 
 /// The reporter's pitch output and the pitch file names in it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pitches {
     pub output: Ref,
     pub files: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Assigned {
-    pub observed: Observed,
-    /// The editor's meeting account.
+/// The meeting account that assigned the story, and the assigned pitch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Assignment {
     pub meeting: Ref,
-    /// The assigned pitch.
-    pub assignment: Ref,
-    pub story: StoryId,
-    /// Retained source descriptors, in the order they were held.
+    pub pitch: Ref,
+}
+
+/// The reporter's output directory and the source descriptors held so far,
+/// in the order they were held.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reporting {
+    pub reporting: Ref,
     pub held_sources: Vec<Ref>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Reported {
-    pub assigned: Assigned,
-    /// The reporter's output directory.
-    pub reporting: Ref,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Written {
-    pub reported: Reported,
     pub article: Ref,
     pub page: Ref,
     pub note: Option<Ref>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Checked {
-    pub written: Written,
-    pub findings: Ref,
-}
-
 /// A finishing send-back: the editor's note and the article and page it sent back.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SendBack {
     pub note: Ref,
     pub article: Ref,
@@ -352,30 +406,6 @@ mod tests {
 
     fn r(value: &str) -> Ref {
         Ref::new(value).unwrap()
-    }
-
-    #[test]
-    fn a_stage_round_trips_with_the_facts_it_needs() {
-        let observed = Observed {
-            baseline: r("baselines/b.json"),
-            comparison: r("work/c/changes/x.json"),
-        };
-        let stage = Stage::Meeting {
-            observed,
-            round: Round::Second,
-            pitches: Pitches {
-                output: r("work/c/tasks/reporter-pitch-2/attempt-1/output"),
-                files: vec!["a.md".into()],
-            },
-            first_note: Some(r(
-                "work/c/tasks/editor-meeting-1/attempt-1/output/meeting.md",
-            )),
-        };
-        let bytes = crate::json::to_bytes(&stage);
-        assert!(String::from_utf8_lossy(&bytes).contains("\"stage\": \"meeting\""));
-        assert_eq!(serde_json::from_slice::<Stage>(&bytes).unwrap(), stage);
-        assert!(serde_json::from_str::<Stage>(r#"{"stage":"observing","x":1}"#).is_err());
-        assert!(serde_json::from_str::<Stage>(r#"{"stage":"meeting"}"#).is_err());
     }
 
     #[test]

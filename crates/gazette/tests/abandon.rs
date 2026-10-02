@@ -132,7 +132,9 @@ fn a_verified_story_waiting_for_coverage_cannot_be_abandoned() {
         Fault::Bytes(b"tampered".to_vec()),
     );
     assert_eq!(world.cycle(CYCLE).status.code(), Some(1));
-    assert_eq!(world.record()["cycle"]["stage"]["stage"], "delivering");
+    let done = world.record()["cycle"]["done"].clone();
+    assert_eq!(done["finish-1"]["decision"]["decision"], "approve");
+    assert!(done.get("deliver").is_none());
     save_record(&world, |record| {
         record["publication"]["status"] = json!("delivered")
     });
@@ -157,9 +159,13 @@ fn a_verified_correction_waiting_for_resolution_cannot_be_abandoned() {
         Fault::Bytes(b"tampered".to_vec()),
     );
     assert_eq!(world.cycle("2026-10-02").status.code(), Some(1));
-    assert_eq!(
-        world.record()["cycle"]["stage"]["stage"],
-        "correction_delivery"
+    let done = world.record()["cycle"]["done"].clone();
+    assert!(
+        done.as_object()
+            .unwrap()
+            .keys()
+            .all(|name| name.starts_with("correct-")),
+        "{done}"
     );
     save_record(&world, |record| {
         record["publication"]["status"] = json!("delivered")
@@ -180,8 +186,8 @@ fn an_approved_review_waiting_to_be_saved_cannot_be_abandoned() {
     world.faults(json!({"in_flight": true}));
     assert_eq!(world.cycle(CYCLE).status.code(), Some(1));
     save_record(&world, |record| {
-        record["cycle"]["stage"] =
-            json!({"stage": "review", "outcome": "approved", "observed": null, "failure": null});
+        record["cycle"]["done"]["deliver"] =
+            json!({"work": "deliver", "receipt": "publications/action/receipt.json"});
     });
 
     let refused = abandon(&world, CYCLE, "Stop the day.");
@@ -230,4 +236,29 @@ fn a_settled_readers_editor_task_prevents_abandonment() {
         "{}",
         stderr(&refused)
     );
+}
+
+#[test]
+fn a_cycle_that_can_no_longer_be_observed_can_still_be_abandoned() {
+    let world = World::new();
+    world.faults(json!({"in_flight": true}));
+    assert_eq!(world.cycle(CYCLE).status.code(), Some(1));
+    world.faults(json!({}));
+    let record = world.record();
+    let candidate = record["cycle"]["done"]["finish-1"]["decision"]["candidate"]["ref"]
+        .as_str()
+        .unwrap();
+    fs::write(world.newsroom.join(candidate), b"{}\n").unwrap();
+    let stopped = world.cycle(CYCLE);
+    assert_eq!(stopped.status.code(), Some(2));
+    assert!(
+        stderr(&stopped).contains("changed after it was recorded"),
+        "{}",
+        stderr(&stopped)
+    );
+
+    succeeded(&abandon(&world, CYCLE, "The candidate was changed."));
+    assert_eq!(world.result(CYCLE)["outcome"], "abandoned");
+    assert!(world.result(CYCLE)["baseline"].is_string());
+    assert_eq!(world.activations(), 0);
 }

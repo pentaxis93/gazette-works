@@ -1,9 +1,9 @@
-use super::{Step, Work, hold};
+use super::{Step, Work, complete, need};
 use crate::error::{Context, Result};
 use crate::handover::{self, SourceDescriptor};
 use crate::json;
 use crate::png_check;
-use crate::record::{Assigned, Done, Reported, SendBack, Stage};
+use crate::record::Done;
 use crate::roles::{Round, TaskKind};
 use crate::store::Ref;
 use crate::tasks::{Day, Handed, Inputs, run_task};
@@ -11,26 +11,29 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-pub fn run(
-    day: &mut Day,
-    mut assigned: Assigned,
-    round: Round,
-    send_back: Option<SendBack>,
-) -> Result<Step> {
+pub fn run(day: &mut Day, round: Round) -> Result<Step> {
+    let work = Work::Report(round);
+    let cycle = day.newsroom.active()?.clone();
+    let observed = need(cycle.observed(), &work, "the observation")?;
+    let assignment = need(cycle.assignment(), &work, "the assignment")?;
     let root = day.root();
     let mut inputs = Inputs::default()
-        .path("assignment", &day.at(&assigned.assignment))
-        .path("meeting account", &day.at(&assigned.meeting))
-        .path("observation", &day.at(&assigned.observed.baseline))
+        .path("assignment", &day.at(&assignment.pitch))
+        .path("meeting account", &day.at(&assignment.meeting))
+        .path("observation", &day.at(&observed.baseline))
         .path("beat notes", &root.join("beats"))
         .path("delivered coverage", &root.join("coverage.json"))
         .path("held evidence", &root.join("evidence"));
-    if let Some(send_back) = &send_back {
+    let mut held_sources = Vec::new();
+    if round == Round::Second {
+        let send_back = need(cycle.send_back(), &work, "the first finish's send-back")?;
         inputs = inputs.path("editor's finishing send-back", &day.at(&send_back.note));
+        held_sources =
+            need(cycle.reporting(Round::First), &work, "the first reporting")?.held_sources;
     }
     let task = TaskKind::ReporterReport.round(round);
     let (output, sources) = match run_task(day, TaskKind::ReporterReport, &task, &inputs, accept)? {
-        Handed::Failed(problem) => return Ok(hold(Some(assigned.observed), problem)),
+        Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),
     };
     let store = day.newsroom.store().clone();
@@ -51,28 +54,21 @@ pub fn run(
             json::sha256_hex(&durable)
         ))?;
         store.write_once(&reference, &durable)?;
-        if !assigned.held_sources.contains(&reference) {
-            assigned.held_sources.push(reference);
+        if !held_sources.contains(&reference) {
+            held_sources.push(reference);
         }
     }
     let beat = fs::read(output.join("beat.md")).context(|| "cannot read beat.md".to_string())?;
     store.replace(&Ref::new("beats/beat.md")?, &beat)?;
-    let reported = Reported {
-        assigned,
-        reporting: day.reference(&output)?,
-    };
-    Ok(Step::Done(
-        Work::Report(round),
+    let reporting = day.reference(&output)?;
+    complete(
+        day,
+        &work,
         Done::Report {
-            reporting: reported.reporting.clone(),
-            held_sources: reported.assigned.held_sources.clone(),
+            reporting,
+            held_sources,
         },
-        Stage::Writing {
-            reported,
-            round,
-            send_back,
-        },
-    ))
+    )
 }
 
 pub(crate) fn is_png(file: &str) -> bool {

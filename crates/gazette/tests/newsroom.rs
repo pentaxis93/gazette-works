@@ -175,3 +175,43 @@ fn inspect_refuses_invalid_utf8_in_a_stored_result() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn an_active_cycle_saved_with_a_stage_is_refused_by_name() {
+    let world = World::new();
+    world.plan(json!({"editor-meeting": "hold"}));
+    succeeded(&world.cycle("2026-10-01"));
+    let idle = world.read("record.json");
+    fs::write(
+        world.newsroom.join("record.json"),
+        gazette::json::to_bytes(&json!({
+            "cycle": {
+                "id": "2026-10-02",
+                "stage": {"stage": "observing"},
+                "invocation": null,
+                "tasks": {}
+            },
+            "publication": null,
+            "last_receipt": null
+        })),
+    )
+    .unwrap();
+    let config = world.config.to_str().unwrap().to_string();
+    for args in [
+        vec!["cycle", "--config", &config, "--cycle", "2026-10-02"],
+        vec!["inspect", "--config", &config],
+        vec!["decide", "--config", &config],
+    ] {
+        let refused = world.gazette(&args);
+        assert_eq!(refused.status.code(), Some(2), "{args:?}");
+        assert!(
+            stderr(&refused).contains("holds an active cycle with a stage"),
+            "{}",
+            stderr(&refused)
+        );
+    }
+    assert_eq!(
+        String::from_utf8(idle).unwrap(),
+        "{\n  \"cycle\": null,\n  \"publication\": null,\n  \"last_receipt\": null\n}\n"
+    );
+}

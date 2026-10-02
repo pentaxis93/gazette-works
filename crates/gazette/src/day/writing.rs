@@ -1,41 +1,42 @@
-use super::{Step, Work, held_sources, hold, render_command};
+use super::{Step, Work, complete, held_sources, need, render_command};
 use crate::error::Result;
 use crate::handover;
-use crate::record::{Done, Reported, SendBack, Stage, Written};
+use crate::ids::StoryId;
+use crate::record::Done;
 use crate::render;
 use crate::roles::{Round, TaskKind};
 use crate::tasks::{Day, Handed, Inputs, run_task};
 use std::fs;
 
-pub fn run(
-    day: &mut Day,
-    reported: Reported,
-    round: Round,
-    send_back: Option<SendBack>,
-) -> Result<Step> {
-    let story = reported.assigned.story.clone();
+pub fn run(day: &mut Day, round: Round) -> Result<Step> {
+    let work = Work::Write(round);
+    let cycle = day.newsroom.active()?.clone();
+    let assignment = need(cycle.assignment(), &work, "the assignment")?;
+    let reporting = need(cycle.latest_reporting(), &work, "the reporting")?;
+    let story = StoryId::from(&cycle.id);
     let root = day.root();
     let task = TaskKind::Writer.round(round);
     let output = root
         .join("work")
-        .join(day.newsroom.active()?.id.as_str())
+        .join(cycle.id.as_str())
         .join("tasks")
         .join(&task)
         .join("attempt-1/output");
     let mut inputs = Inputs::default()
-        .path("assignment", &day.at(&reported.assigned.assignment))
-        .path("meeting account", &day.at(&reported.assigned.meeting))
+        .path("assignment", &day.at(&assignment.pitch))
+        .path("meeting account", &day.at(&assignment.meeting))
         .path("delivered coverage", &root.join("coverage.json"))
         .path(
             "reporting",
-            &day.at(&reported.reporting).join("reporting.md"),
+            &day.at(&reporting.reporting).join("reporting.md"),
         )
         .text(
             "held source descriptors",
-            held_sources(day, &reported.assigned.held_sources),
+            held_sources(day, &reporting.held_sources),
         )
         .text("render command", render_command(day, &story, &output));
-    if let Some(send_back) = &send_back {
+    if round == Round::Second {
+        let send_back = need(cycle.send_back(), &work, "the first finish's send-back")?;
         inputs = inputs
             .path("editor's finishing send-back", &day.at(&send_back.note))
             .path("current article", &day.at(&send_back.article))
@@ -59,10 +60,10 @@ pub fn run(
         handover::prose(&note, "note.md").map(|_| true)
     })?;
     let (output, has_note) = match handed {
-        Handed::Failed(problem) => return Ok(hold(Some(reported.assigned.observed), problem)),
+        Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),
     };
-    let written = Written {
+    let done = Done::Write {
         article: day.reference(&output.join("article.json"))?,
         page: day.reference(&output.join("preview").join(render::page_path(&story)))?,
         note: if has_note {
@@ -70,19 +71,6 @@ pub fn run(
         } else {
             None
         },
-        reported,
     };
-    Ok(Step::Done(
-        Work::Write(round),
-        Done::Write {
-            article: written.article.clone(),
-            page: written.page.clone(),
-            note: written.note.clone(),
-        },
-        Stage::Standards {
-            written,
-            round,
-            first_note: send_back.map(|send_back| send_back.note),
-        },
-    ))
+    complete(day, &work, done)
 }
