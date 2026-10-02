@@ -71,14 +71,20 @@ pub fn record(
 /// article and sources are intact.
 pub fn load(store: &Store, selection: &Ref) -> Result<(Candidate, String)> {
     let bytes = store.read(selection)?;
-    let candidate: Candidate = json::parse(&bytes, selection.as_str()).map_err(Error::new)?;
+    let candidate = validate(store, selection, &bytes)?;
+    Ok((candidate, json::sha256_hex(&bytes)))
+}
+
+/// Parses a candidate's bytes and checks the article and every held source.
+fn validate(store: &Store, selection: &Ref, bytes: &[u8]) -> Result<Candidate> {
+    let candidate: Candidate = json::parse(bytes, selection.as_str()).map_err(Error::new)?;
     if json::sha256_hex(&store.read(&candidate.article)?) != candidate.article_sha256 {
         return Err(Error::new(format!("the article of {selection} changed")));
     }
     for source in &candidate.sources {
         store.read(source)?;
     }
-    Ok((candidate, json::sha256_hex(&bytes)))
+    Ok(candidate)
 }
 
 /// The candidate at `selection` with the SHA-256 of its `candidate.json`, as
@@ -89,4 +95,17 @@ pub fn sealed(store: &Store, selection: &Ref) -> Result<Sealed> {
         reference: selection.clone(),
         sha256,
     })
+}
+
+/// The candidate an outcome recorded, after checking that `candidate.json`
+/// still has the SHA-256 the outcome holds and that its article is intact.
+pub fn verify(store: &Store, sealed: &Sealed) -> Result<Candidate> {
+    let bytes = store.read(&sealed.reference)?;
+    if json::sha256_hex(&bytes) != sealed.sha256 {
+        return Err(Error::new(format!(
+            "{} changed after it was recorded",
+            sealed.reference
+        )));
+    }
+    validate(store, &sealed.reference, &bytes)
 }

@@ -1,8 +1,20 @@
 //! What the rules may know about a newspaper day: states, decisions, a count
-//! and an identifier. No path, prose or captured byte is a fact.
+//! and an identifier. No path, prose or captured byte is a fact. Observation
+//! projects them from the record, the pending corrections and the files the
+//! recorded outcomes name.
 
+use super::work::Work;
+use crate::corrections;
+use crate::coverage::Coverage;
+use crate::error::{Error, Result};
+use crate::handover::SendBackTarget;
 use crate::ids::CycleId;
-use crate::record::DeliveryStatus;
+use crate::publish::candidate;
+use crate::record::{
+    ActiveCycle, DeliveryStatus, Done, FinishOutcome, MeetingOutcome, Record, TaskResult,
+};
+use crate::roles::{Round, TaskKind};
+use crate::store::{Ref, Store};
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
@@ -174,7 +186,7 @@ impl Facts {
 
 impl Serialize for Facts {
     /// A map from each fact's name to its value, in declared order.
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let values = self.values();
         let mut map = serializer.serialize_map(Some(values.len()))?;
         for (name, value) in &values {
@@ -208,6 +220,248 @@ pub struct SavedRole {
 pub struct RecordedDelivery {
     pub action: String,
     pub status: DeliveryStatus,
+}
+
+/// Reads the newsroom and projects one snapshot. It refuses a pending
+/// correction of an undelivered story, an outcome under a name that is not its
+/// work's, a missing file an outcome names, an outcome without the outcome it
+/// was made from, and a candidate whose bytes changed. A failure to read is an
+/// error, never an absent artifact.
+pub fn observe(store: &Store, record: &Record) -> Result<Snapshot> {
+    let pending = corrections::pending(store)?;
+    let coverage = Coverage::load(store)?;
+    for (id, notice) in &pending {
+        if coverage.current(&notice.story_id).is_none() {
+            return Err(Error::new(format!(
+                "correction {id} names {}, which has no delivered version",
+                notice.story_id
+            )));
+        }
+    }
+    let mut facts = Facts {
+        pending: u32::try_from(pending.len())
+            .map_err(|_| Error::new("more corrections are pending than can be counted"))?,
+        correction: pending
+            .first()
+            .map(|(id, _)| id.clone())
+            .unwrap_or_default(),
+        ..Facts::default()
+    };
+    let mut role = None;
+    if let Some(cycle) = &record.cycle {
+        outcomes(store, cycle, &mut facts)?;
+        facts.edited = !facts.correction.is_empty()
+            && cycle
+                .done
+                .contains_key(&Work::Correct(facts.correction.clone()).name());
+        facts.failed = cycle.tasks.iter().any(|(task, result)| {
+            task != TaskKind::ReadersEditor.name() && matches!(result, TaskResult::Failed { .. })
+        });
+        role = cycle.invocation.as_ref().map(|invocation| SavedRole {
+            task: invocation.task.clone(),
+            live: agent_launch::liveness(&store.path(&invocation.dir)).is_some(),
+        });
+    }
+    Ok(Snapshot {
+        cycle: record.cycle.as_ref().map(|cycle| cycle.id.clone()),
+        facts,
+        role,
+        delivery: record
+            .publication
+            .as_ref()
+            .map(|delivery| RecordedDelivery {
+                action: delivery.action.clone(),
+                status: delivery.status,
+            }),
+    })
+}
+
+fn index(round: Round) -> usize {
+    usize::from(round.number()) - 1
+}
+
+/// Projects the recorded outcomes, checking each against its files and the
+/// outcome it was made from.
+fn outcomes(store: &Store, cycle: &ActiveCycle, facts: &mut Facts) -> Result<()> {
+    for (name, done) in &cycle.done {
+        let present = |reference: &Ref| -> Result<()> {
+            if store.exists(reference)? {
+                Ok(())
+            } else {
+                Err(Error::new(format!(
+                    "{name} names {reference}, which is missing"
+                )))
+            }
+        };
+        match (Work::parse(name), done) {
+            (Some(Work::Correct(_)), Done::Correct { candidate }) => {
+                present(&candidate.reference)?;
+                candidate::verify(store, candidate)?;
+            }
+            (
+                Some(Work::Observe),
+                Done::Observe {
+                    baseline,
+                    comparison,
+                },
+            ) => {
+                present(baseline)?;
+                present(comparison)?;
+                facts.observed = true;
+            }
+            (Some(Work::Pitch(round)), Done::Pitch { output, files }) => {
+                present(&output.join("recommendation.md")?)?;
+                for file in files {
+                    present(&output.join(&format!("pitches/{file}"))?)?;
+                }
+                facts.pitched[index(round)] = true;
+            }
+            (Some(Work::Meet(round)), Done::Meet { meeting, decision }) => {
+                present(meeting)?;
+                facts.meetings[index(round)] = match decision {
+                    MeetingOutcome::Assign { pitch } => {
+                        present(pitch)?;
+                        Meeting::Assign
+                    }
+                    MeetingOutcome::SendBack {} => Meeting::SendBack,
+                    MeetingOutcome::Hold {} => Meeting::Hold,
+                };
+            }
+            (
+                Some(Work::Report(round)),
+                Done::Report {
+                    reporting,
+                    held_sources,
+                },
+            ) => {
+                present(&reporting.join("reporting.md")?)?;
+                for source in held_sources {
+                    present(source)?;
+                }
+                facts.reported[index(round)] = true;
+            }
+            (
+                Some(Work::Write(round)),
+                Done::Write {
+                    article,
+                    page,
+                    note,
+                },
+            ) => {
+                present(article)?;
+                present(page)?;
+                if let Some(note) = note {
+                    present(note)?;
+                }
+                facts.drafted[index(round)] = true;
+            }
+            (Some(Work::Check(round)), Done::Check { findings }) => {
+                present(findings)?;
+                facts.checked[index(round)] = true;
+            }
+            (Some(Work::Finish(round)), Done::Finish { note, decision }) => {
+                present(note)?;
+                facts.finishes[index(round)] = match decision {
+                    FinishOutcome::Approve { candidate } => {
+                        present(&candidate.reference)?;
+                        candidate::verify(store, candidate)?;
+                        Finish::Approve
+                    }
+                    FinishOutcome::SendBack {
+                        target,
+                        article,
+                        page,
+                    } => {
+                        present(article)?;
+                        present(page)?;
+                        match target {
+                            SendBackTarget::Reporter => Finish::SendBackReporter,
+                            SendBackTarget::Writer => Finish::SendBackWriter,
+                        }
+                    }
+                    FinishOutcome::Spike {} => Finish::Spike,
+                };
+            }
+            (Some(Work::Deliver), Done::Deliver { receipt }) => {
+                present(receipt)?;
+                facts.delivered = true;
+            }
+            _ => {
+                return Err(Error::new(format!(
+                    "the record holds an outcome under {name} that is not that work's"
+                )));
+            }
+        }
+    }
+    let [first, second] = facts.finishes;
+    let made_from = [
+        ("pitch-1", facts.pitched[0], facts.observed, "observe"),
+        (
+            "meet-1",
+            facts.meetings[0] != Meeting::None,
+            facts.pitched[0],
+            "pitch-1",
+        ),
+        (
+            "pitch-2",
+            facts.pitched[1],
+            facts.meetings[0] == Meeting::SendBack,
+            "the first meeting's send-back",
+        ),
+        (
+            "meet-2",
+            facts.meetings[1] != Meeting::None,
+            facts.pitched[1],
+            "pitch-2",
+        ),
+        (
+            "report-1",
+            facts.reported[0],
+            facts.meetings.contains(&Meeting::Assign),
+            "a meeting's assignment",
+        ),
+        ("write-1", facts.drafted[0], facts.reported[0], "report-1"),
+        ("check-1", facts.checked[0], facts.drafted[0], "write-1"),
+        (
+            "finish-1",
+            first != Finish::None,
+            facts.checked[0],
+            "check-1",
+        ),
+        (
+            "report-2",
+            facts.reported[1],
+            first == Finish::SendBackReporter,
+            "the first finish's send-back to the reporter",
+        ),
+        (
+            "write-2",
+            facts.drafted[1],
+            facts.reported[1] || first == Finish::SendBackWriter,
+            "the send-back that calls for it",
+        ),
+        ("check-2", facts.checked[1], facts.drafted[1], "write-2"),
+        (
+            "finish-2",
+            second != Finish::None,
+            facts.checked[1],
+            "check-2",
+        ),
+        (
+            "deliver",
+            facts.delivered,
+            facts.finishes.contains(&Finish::Approve),
+            "an approving finish",
+        ),
+    ];
+    for (name, recorded, has_source, source) in made_from {
+        if recorded && !has_source {
+            return Err(Error::new(format!(
+                "the record holds {name} without {source}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
