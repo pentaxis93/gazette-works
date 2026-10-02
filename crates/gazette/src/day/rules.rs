@@ -17,6 +17,9 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
+/// The order of the day, compiled into the binary.
+pub const SOURCE: &str = include_str!("../../rules/day.grl");
+
 /// The engine that evaluates it.
 pub const ENGINE: &str = "rust-rule-engine 1.21.7";
 
@@ -84,7 +87,8 @@ impl Decision {
     }
 }
 
-/// One rule's `when`, with the value each comparison read.
+/// One rule's `when` and any correction notice comparison, with the value
+/// each comparison read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Explanation {
     pub rule: String,
@@ -116,6 +120,11 @@ impl Clause {
 }
 
 impl Rules {
+    /// The compiled `day.grl`.
+    pub fn compiled() -> Result<Self> {
+        Self::parse(SOURCE)
+    }
+
     /// Parses and validates a rule file, accounting for every character of it.
     pub fn parse(source: &str) -> Result<Self> {
         if quoted_whitespace_would_change(source) {
@@ -193,16 +202,38 @@ impl Rules {
     }
 
     /// Each rule that proposes `work`, with every comparison in its `when`,
-    /// the value read and whether it held.
+    /// the value read and whether it held. Correction work also compares
+    /// `Correction.id` with the named notice.
     pub fn explain(&self, snapshot: &Snapshot, work: &Work) -> Vec<Explanation> {
         let facts = engine_facts(&snapshot.facts);
         let values: HashMap<&str, Value> = snapshot.facts.values().into_iter().collect();
         self.rules
             .iter()
             .filter(|compiled| compiled.proposal.proposes(work))
-            .map(|compiled| Explanation {
-                rule: compiled.rule.name.clone(),
-                when: clause(&compiled.rule.conditions, &facts, &values),
+            .map(|compiled| {
+                let mut when = clause(&compiled.rule.conditions, &facts, &values);
+                if let Work::Correct(notice) | Work::DeliverCorrection(notice) = work {
+                    let value = values["Correction.id"].clone();
+                    let literal = Value::Text(notice.clone());
+                    let comparison = Clause::Comparison {
+                        fact: "Correction.id".into(),
+                        operator: "==",
+                        held: value == literal,
+                        literal,
+                        value,
+                    };
+                    when = match when {
+                        Clause::All(mut clauses) => {
+                            clauses.push(comparison);
+                            Clause::All(clauses)
+                        }
+                        other => Clause::All(vec![other, comparison]),
+                    };
+                }
+                Explanation {
+                    rule: compiled.rule.name.clone(),
+                    when,
+                }
             })
             .collect()
     }
@@ -764,6 +795,94 @@ rule "Review" no-loop true {
         );
         let manifest = include_str!("../../../../Cargo.toml");
         assert!(manifest.contains("rust-rule-engine = \"=1.21.7\""));
+    }
+
+    /// The compiled `day.grl` with one piece of its text replaced.
+    fn day_with(from: &str, to: &str) -> String {
+        assert!(SOURCE.contains(from), "day.grl holds {from:?}");
+        SOURCE.replacen(from, to, 1)
+    }
+
+    #[test]
+    fn day_grl_loads_whole() {
+        let rules = Rules::compiled().unwrap();
+        assert_eq!(rules.names().len(), 19);
+        assert_eq!(rules.sha256(), json::sha256_hex(SOURCE.as_bytes()));
+    }
+
+    #[test]
+    fn day_grl_with_a_stray_line_is_refused_wherever_the_line_goes() {
+        let cases = [
+            (
+                "between two rules",
+                day_with(
+                    "}\n\nrule \"DeliverTheCorrection\"",
+                    "}\n\nthis is not GRL\n\nrule \"DeliverTheCorrection\"",
+                ),
+            ),
+            (
+                "straight after a closing brace",
+                day_with(
+                    "Propose(\"observe\");\n}",
+                    "Propose(\"observe\");\n}\nthis is not GRL",
+                ),
+            ),
+            (
+                "in a header",
+                day_with(
+                    "rule \"ObserveTheSeed\" no-loop true",
+                    "rule \"ObserveTheSeed\" stray no-loop true",
+                ),
+            ),
+            (
+                "in a when",
+                day_with(
+                    "Pitch1.done == false\n",
+                    "Pitch1.done == false\n        stray\n",
+                ),
+            ),
+            (
+                "in a then",
+                day_with(
+                    "Propose(\"deliver\");\n",
+                    "Propose(\"deliver\");\n        stray\n",
+                ),
+            ),
+            ("after the last rule", format!("{SOURCE}\njunk {{\n")),
+        ];
+        for (place, source) in cases {
+            let text = refusal(&source);
+            assert!(text.starts_with("day.grl: "), "stray text {place}: {text}");
+        }
+    }
+
+    #[test]
+    fn day_grl_with_a_mistyped_comparison_or_unknown_work_is_refused() {
+        for (from, to, problem) in [
+            (
+                "Story.delivered == false",
+                "Story.delivered == \"false\"",
+                "Story.delivered is compared with \"false\"",
+            ),
+            (
+                "Finish1.decision == \"spike\"",
+                "Finish1.decision == \"spiked\"",
+                "which it never holds",
+            ),
+            (
+                "Propose(\"observe\")",
+                "Propose(\"launch\")",
+                "names no kind of work",
+            ),
+            (
+                "Propose(\"finish\", 2)",
+                "Propose(\"finish\", 3)",
+                "needs the round 1 or 2",
+            ),
+        ] {
+            let text = refusal(&day_with(from, to));
+            assert!(text.contains(problem), "{to}: {text}");
+        }
     }
 
     #[test]

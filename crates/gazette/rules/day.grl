@@ -1,0 +1,178 @@
+// The order of Gazette's newspaper day.
+//
+// Each rule reads facts about the cycle and proposes one piece of work.
+// Rules are separated by blank lines; a comment is a whole line.
+
+// Corrections come first: every pending notice is corrected and delivered
+// before the cycle observes.
+rule "CorrectTheOldestNotice" no-loop true {
+    when
+        Cycle.failed == false &&
+        Observation.done == false &&
+        Corrections.pending > 0 &&
+        Correction.edited == false
+    then
+        Propose("correct", Correction.id);
+}
+
+rule "DeliverTheCorrection" no-loop true {
+    when
+        Cycle.failed == false &&
+        Observation.done == false &&
+        Correction.edited == true
+    then
+        Propose("deliver-correction", Correction.id);
+}
+
+rule "ObserveTheSeed" no-loop true {
+    when
+        Cycle.failed == false &&
+        Corrections.pending == 0 &&
+        Observation.done == false
+    then
+        Propose("observe");
+}
+
+// The reporter pitches and the story meeting decides, with one send-back.
+rule "PitchWhatWasObserved" no-loop true {
+    when
+        Cycle.failed == false &&
+        Observation.done == true &&
+        Pitch1.done == false
+    then
+        Propose("pitch", 1);
+}
+
+rule "MeetOnThePitches" no-loop true {
+    when
+        Cycle.failed == false &&
+        Pitch1.done == true &&
+        Meeting1.decision == "none"
+    then
+        Propose("meet", 1);
+}
+
+rule "PitchAgainAfterTheSendBack" no-loop true {
+    when
+        Cycle.failed == false &&
+        Meeting1.decision == "send_back" &&
+        Pitch2.done == false
+    then
+        Propose("pitch", 2);
+}
+
+rule "MeetOnTheSecondPitches" no-loop true {
+    when
+        Cycle.failed == false &&
+        Pitch2.done == true &&
+        Meeting2.decision == "none"
+    then
+        Propose("meet", 2);
+}
+
+// The assigned story is reported, written, checked and finished.
+rule "ReportTheAssignment" no-loop true {
+    when
+        Cycle.failed == false &&
+        (Meeting1.decision == "assign" || Meeting2.decision == "assign") &&
+        Report1.done == false
+    then
+        Propose("report", 1);
+}
+
+rule "WriteTheReporting" no-loop true {
+    when
+        Cycle.failed == false &&
+        Report1.done == true &&
+        Draft1.done == false
+    then
+        Propose("write", 1);
+}
+
+rule "CheckTheDraft" no-loop true {
+    when
+        Cycle.failed == false &&
+        Draft1.done == true &&
+        Check1.done == false
+    then
+        Propose("check", 1);
+}
+
+rule "FinishTheCheckedDraft" no-loop true {
+    when
+        Cycle.failed == false &&
+        Check1.done == true &&
+        Finish1.decision == "none"
+    then
+        Propose("finish", 1);
+}
+
+// The first finish may send the story back once, to the reporter or the writer.
+rule "ReportAgainAfterTheSendBack" no-loop true {
+    when
+        Cycle.failed == false &&
+        Finish1.decision == "send_back_reporter" &&
+        Report2.done == false
+    then
+        Propose("report", 2);
+}
+
+rule "WriteAgainAfterTheSendBack" no-loop true {
+    when
+        Cycle.failed == false &&
+        (Finish1.decision == "send_back_writer" || Report2.done == true) &&
+        Draft2.done == false
+    then
+        Propose("write", 2);
+}
+
+rule "CheckTheSecondDraft" no-loop true {
+    when
+        Cycle.failed == false &&
+        Draft2.done == true &&
+        Check2.done == false
+    then
+        Propose("check", 2);
+}
+
+rule "FinishTheSecondDraft" no-loop true {
+    when
+        Cycle.failed == false &&
+        Check2.done == true &&
+        Finish2.decision == "none"
+    then
+        Propose("finish", 2);
+}
+
+// An approved story is delivered, and the reader's editor reviews every ending.
+rule "DeliverTheApprovedStory" no-loop true {
+    when
+        Cycle.failed == false &&
+        (Finish1.decision == "approve" || Finish2.decision == "approve") &&
+        Story.delivered == false
+    then
+        Propose("deliver");
+}
+
+rule "ReviewTheDeliveredStory" no-loop true {
+    when
+        Cycle.failed == false &&
+        Story.delivered == true
+    then
+        Propose("review", "approved");
+}
+
+rule "ReviewTheHold" no-loop true {
+    when
+        Cycle.failed == true || Meeting1.decision == "hold" || Meeting2.decision == "hold"
+    then
+        Propose("review", "hold");
+}
+
+rule "ReviewTheSpike" no-loop true {
+    when
+        Cycle.failed == false &&
+        (Finish1.decision == "spike" || Finish2.decision == "spike")
+    then
+        Propose("review", "spike");
+}
