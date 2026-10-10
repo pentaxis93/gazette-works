@@ -45,3 +45,9 @@ Run `cargo test`, `cargo clippy --all-targets -- -D warnings` and
 `cargo fmt --check` from the repository root. Deliver Radicle patches to `main`.
 
 Production reporting runs without development tools.
+
+## WeForge Method
+
+This project works under WeForge Method. Before acting on a request, use the
+`weforge:method` skill (`/weforge:method` in Claude Code, `$weforge:method` in
+Codex) and follow what it gives you.

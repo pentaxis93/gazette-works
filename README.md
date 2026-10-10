@@ -83,9 +83,12 @@ gazette render \
 ## Development
 
 Gazette develops with Superpowers through WeForge Method's Superpowers
-integration, which `.weforge/method.toml` selects. Where the integration is
-installed, its instructions load into every Claude Code and Codex session in
-this repository alongside `AGENTS.md`, whose instructions take precedence.
+integration, which `.weforge/method.toml` selects. Where WeForge Method is
+installed, the WeForge Method section of `AGENTS.md` tells each Claude Code and
+Codex session to use the `weforge:method` skill before acting on a request. The
+skill names the integration's files for the session to read: its working rules
+at once, and a stage's file as the session starts that stage, such as
+brainstorming or shipping. `AGENTS.md` takes precedence over them.
 
 The runtime is a Rust workspace: `crates/gazette` is the `gazette` binary,
 `crates/agent-launch` launches and recovers agent processes, and
