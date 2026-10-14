@@ -149,6 +149,8 @@ impl FinishDecision {
 #[serde(deny_unknown_fields)]
 pub struct Learning {
     pub craft: BTreeMap<Role, String>,
+    #[serde(default)]
+    pub skills: BTreeMap<String, String>,
     pub corrections: Vec<CorrectionRequest>,
 }
 
@@ -168,6 +170,20 @@ impl Learning {
                     "learning.json's {} craft path {path:?} must be relative without '..'",
                     role.name()
                 )
+            })?;
+        }
+        for (name, path) in &learning.skills {
+            if !name.starts_with(|c: char| c.is_ascii_lowercase())
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+            {
+                return Err(format!(
+                    "learning.json's skill name {name:?} must be lowercase letters, digits and hyphens"
+                ));
+            }
+            Ref::new(path.as_str()).map_err(|_| {
+                format!("learning.json's {name} skill path {path:?} must be relative without '..'")
             })?;
         }
         for correction in &learning.corrections {
@@ -315,6 +331,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(learning.craft[&Role::ReadersEditor], "craft/re.md");
+        assert!(learning.skills.is_empty());
         assert_eq!(learning.corrections[0].story_id.as_str(), "2026-10-01");
         for text in [
             r#"{"craft":{"boss":"x.md"},"corrections":[]}"#,
@@ -325,6 +342,40 @@ mod tests {
             r#"{"craft":{},"corrections":[{"story_id":"a","notice":"/n.md"}]}"#,
         ] {
             assert!(Learning::parse(text.as_bytes()).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn learning_accepts_skill_names_and_output_relative_paths() {
+        for name in ["interview", "newsrack", "page-1", "a", "a-"] {
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "craft": {}, "skills": {name: "skills/example/SKILL.md"}, "corrections": []
+            }))
+            .unwrap();
+            let learning = Learning::parse(&bytes).unwrap();
+            assert_eq!(learning.skills[name], "skills/example/SKILL.md");
+        }
+        for name in [
+            "",
+            "Bad Name",
+            "Interview",
+            "inter/view",
+            "1page",
+            "-page",
+            "résumé",
+            "a_b",
+            "a\nb",
+        ] {
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "craft": {}, "skills": {name: "skills/example/SKILL.md"}, "corrections": []
+            }))
+            .unwrap();
+            assert_eq!(
+                Learning::parse(&bytes).unwrap_err(),
+                format!(
+                    "learning.json's skill name {name:?} must be lowercase letters, digits and hyphens"
+                )
+            );
         }
     }
 }

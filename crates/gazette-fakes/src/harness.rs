@@ -25,6 +25,7 @@ pub const MEETING_CHALLENGE: &str =
 pub const FINISH_NOTE: &str = "The finished page answers the assignment.";
 pub const FINISH_CHALLENGE: &str = "The next version must make the central consequence visible.";
 pub const LEARNED_REPORTER: &str = "# Reporter\n\nA learned fixture lesson.\n";
+pub const LEARNED_SKILL: &str = "# Interview\n\nA learned interview lesson.\n";
 pub const CORRECTION_NOTICE: &str = "A material statement needs correction.\n";
 pub const PUBLIC_NOTICE: &str = "Gazette corrected the material statement.\n";
 pub const SOURCE_BYTES: &[u8] = b"retained public source\n";
@@ -387,6 +388,47 @@ fn review(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
         "The cycle's consequential choices were reviewed.\n",
     )?;
     let mut learning = json!({"craft": {}, "corrections": []});
+    let skill = match mode {
+        "revise-skill" => Some(("interview", "skills/interview/SKILL.md", LEARNED_SKILL)),
+        "add-skill" => Some((
+            "newsrack",
+            "skills/newsrack/SKILL.md",
+            "# Newsrack\n\nA learned newsrack lesson.\n",
+        )),
+        "bad-skill-name" => Some(("Bad Name", "skills/interview/SKILL.md", LEARNED_SKILL)),
+        "slash-skill-name" => Some(("inter/view", "skills/interview/SKILL.md", LEARNED_SKILL)),
+        "uppercase-skill-name" => Some(("Interview", "skills/interview/SKILL.md", LEARNED_SKILL)),
+        "outside-skill-path" => Some(("interview", "../SKILL.md", LEARNED_SKILL)),
+        "absolute-skill-path" => Some(("interview", "/SKILL.md", LEARNED_SKILL)),
+        "symlink-skill-path" => Some(("interview", "skills/interview/SKILL.md", LEARNED_SKILL)),
+        "heading-only-skill" => Some((
+            "interview",
+            "skills/interview/SKILL.md",
+            "# Interview\n\n## Technique\n",
+        )),
+        "empty-skill" => Some(("interview", "skills/interview/SKILL.md", "")),
+        _ => None,
+    };
+    if let Some((name, path, text)) = skill {
+        if mode == "symlink-skill-path" {
+            out.write("../skill-source/SKILL.md", text)?;
+            fs::create_dir_all(out.0.join("skills")).map_err(|error| error.to_string())?;
+            std::os::unix::fs::symlink(
+                out.0.parent().unwrap().join("skill-source"),
+                out.0.join("skills/interview"),
+            )
+            .map_err(|error| error.to_string())?;
+        } else if mode == "add-skill" {
+            out.write(path, text)?;
+        } else {
+            out.write("skills/interview/SKILL.md", text)?;
+        }
+        learning["skills"] = json!({name: path});
+        if mode != "revise-skill" && mode != "add-skill" {
+            out.write("craft/reporter.md", LEARNED_REPORTER)?;
+            learning["craft"] = json!({"reporter": "craft/reporter.md"});
+        }
+    }
     if mode == "revise" || mode == "revise-and-correct" {
         out.write("craft/reporter.md", LEARNED_REPORTER)?;
         learning["craft"] = json!({"reporter": "craft/reporter.md"});

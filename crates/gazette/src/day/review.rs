@@ -10,7 +10,7 @@ use crate::roles::TaskKind;
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Handed, Inputs, run_task};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use time::OffsetDateTime;
@@ -103,11 +103,18 @@ pub fn run(day: &mut Day, outcome: Outcome) -> Result<Step> {
             output,
             value: learning,
         } => {
-            let proposals: BTreeMap<_, _> = learning
-                .craft
-                .iter()
-                .map(|(role, path)| (*role, output.join(path)))
-                .collect();
+            let proposals = craft::Proposals {
+                roles: learning
+                    .craft
+                    .iter()
+                    .map(|(role, path)| (*role, output.join(path)))
+                    .collect(),
+                skills: learning
+                    .skills
+                    .iter()
+                    .map(|(name, path)| (name.clone(), output.join(path)))
+                    .collect(),
+            };
             craft::apply(&root, &proposals)?;
             for (position, request) in learning.corrections.iter().enumerate() {
                 let notice =
@@ -128,8 +135,8 @@ pub fn run(day: &mut Day, outcome: Outcome) -> Result<Step> {
     Ok(Step::Completed)
 }
 
-/// `critique.md` is prose; `learning.json` names known roles with prose
-/// replacements, and corrections of delivered stories with prose notices.
+/// `critique.md` is prose; `learning.json` names role and skill replacements,
+/// and corrections of delivered stories with prose notices.
 fn accept(store: &Store, output: &Path) -> std::result::Result<Learning, String> {
     handover::prose(&output.join("critique.md"), "critique.md")?;
     let bytes = fs::read(output.join("learning.json"))
@@ -140,6 +147,21 @@ fn accept(store: &Store, output: &Path) -> std::result::Result<Learning, String>
             &output.join(path),
             &format!("the {} craft replacement {path}", role.name()),
         )?;
+    }
+    for (name, path) in &learning.skills {
+        let reference = Ref::new(path.as_str()).map_err(|error| error.to_string())?;
+        Store::new(output)
+            .exists(&reference)
+            .map_err(|error| error.to_string())?;
+        let text = handover::prose(
+            &output.join(path),
+            &format!("the {name} skill replacement {path}"),
+        )?;
+        if crate::doctrine::skill_description(&text).is_empty() {
+            return Err(format!(
+                "the {name} skill replacement {path} has no description line"
+            ));
+        }
     }
     let coverage = Coverage::load(store).map_err(|error| error.to_string())?;
     let mut corrections = BTreeSet::new();

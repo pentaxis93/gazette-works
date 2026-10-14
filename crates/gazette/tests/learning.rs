@@ -2,10 +2,92 @@
 
 mod support;
 
-use gazette_fakes::harness::{CORRECTION_NOTICE, LEARNED_REPORTER};
+use gazette_fakes::harness::{CORRECTION_NOTICE, LEARNED_REPORTER, LEARNED_SKILL};
 use serde_json::{Value, json};
 use std::fs;
 use support::{World, succeeded};
+
+#[test]
+fn a_skill_revision_is_committed_and_listed_for_the_next_cycle() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["revise-skill", "default"]}));
+    succeeded(&world.cycle("2026-10-01"));
+    assert_eq!(
+        world.craft_log(),
+        ["Revise the interview skill", "Founding craft"]
+    );
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/skills/interview/SKILL.md")).unwrap(),
+        LEARNED_SKILL
+    );
+    succeeded(&world.cycle("2026-10-02"));
+    let prompts = world.prompts("reporter-pitch-1");
+    assert!(!prompts[0].contains("A learned interview lesson."));
+    assert!(prompts[1].contains("- interview: A learned interview lesson."));
+}
+
+#[test]
+fn a_new_skill_is_added_and_a_bad_skill_name_is_repaired() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["add-skill", "default"]}));
+    succeeded(&world.cycle("2026-10-01"));
+    assert_eq!(world.craft_log()[0], "Add the newsrack skill");
+    assert!(
+        world
+            .newsroom
+            .join("craft/skills/newsrack/SKILL.md")
+            .exists()
+    );
+
+    refused_skill("bad-skill-name", "Problem: learning.json's skill name");
+}
+
+fn refused_skill(mode: &str, problem: &str) {
+    let world = World::new();
+    world.plan(json!({"readers-editor": [mode, "default"]}));
+    succeeded(&world.cycle("2026-10-01"));
+    let prompts = world.prompts("readers-editor");
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].contains(problem), "{}", prompts[1]);
+    assert_eq!(world.result("2026-10-01")["reviewed"], true);
+    assert_eq!(world.craft_log(), ["Founding craft"]);
+}
+
+#[test]
+fn a_skill_name_with_a_slash_is_repaired_before_any_craft_is_committed() {
+    refused_skill("slash-skill-name", "Problem: learning.json's skill name");
+}
+
+#[test]
+fn an_uppercase_skill_name_is_repaired_before_any_craft_is_committed() {
+    refused_skill(
+        "uppercase-skill-name",
+        "Problem: learning.json's skill name",
+    );
+}
+
+#[test]
+fn a_skill_path_outside_the_output_is_repaired_before_any_craft_is_committed() {
+    for mode in ["outside-skill-path", "absolute-skill-path"] {
+        refused_skill(mode, "Problem: learning.json's interview skill path");
+    }
+}
+
+#[test]
+fn a_skill_path_through_a_symlink_is_repaired_before_any_craft_is_committed() {
+    refused_skill(
+        "symlink-skill-path",
+        "Problem: skills/interview/SKILL.md passes through a symlink",
+    );
+}
+
+#[test]
+fn an_empty_skill_replacement_is_repaired_before_any_craft_is_committed() {
+    refused_skill(
+        "empty-skill",
+        "Problem: the interview skill replacement skills/interview/SKILL.md is empty",
+    );
+}
 
 #[test]
 fn a_craft_revision_is_committed_and_used_by_the_next_cycle() {
@@ -91,4 +173,9 @@ fn duplicate_correction_notices_get_a_repair_before_any_is_queued() {
                 .is_some_and(|extension| extension == "json")
         });
     assert!(!queued);
+}
+
+#[test]
+fn a_skill_without_a_description_is_repaired_before_any_craft_is_committed() {
+    refused_skill("heading-only-skill", "has no description line");
 }
