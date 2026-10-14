@@ -45,25 +45,31 @@ can run with its limits while eventual success remains a question to pursue.
 
 ## Find the choice that made the difference
 
+The meeting commissions an understanding; the finishing editor may name another
+in finish.md. Did the page give the reader that understanding, or a smaller one?
+An accurate, well-made account that loses its story is a selection failure.
+Trace it to the role that let it happen.
+
 Work backwards through finish, standards, writing, reporting, meeting and pitches
 into observation and comparison. What did each role know, and what alternative
-was available? Use the pitches and meeting to establish what was known at
-selection; beat notes may contain later reporting. Judge the choice with the
-evidence available then.
+was available? Establish what was known at selection from the pitches and meeting;
+beat notes may contain later reporting. Judge the choice with the evidence
+available then.
 
 Printing the reporting packet reveals a selection failure in pitching,
 commissioning or writing. Find where the newsroom needs to name one discovery
 and discard the rest. Moving paragraphs cannot repair an assignment that asks
 the reader to absorb everything the reporter learns.
 
-Suppose, hypothetically, a page describes an elegant retry algorithm while its
-reporting reveals that a widely used service repeatedly loses completed work.
-If the meeting commissions an explanation of the algorithm and the lost work
-and the service’s ambitions, sharpen the editor’s choice. If the pitch offers
-only the algorithm, sharpen the reporter’s question about its consequence.
-If the assignment centres the loss and the draft buries it, teach the writer to
-put that action in the opening. The same algorithm can earn the page when
-reporting shows how it saves someone’s work.
+Suppose, hypothetically, a page explains a retry algorithm while a service
+repeatedly loses completed work. If the meeting commissions an understanding
+of why users lose work, retries alone give them less. Trace where the loss
+disappears: a writer may choose the mechanism, a finishing editor polish it.
+If the meeting asks for the algorithm, the loss and the service’s ambitions
+together, sharpen the editor’s choice. If the pitch offers only the algorithm,
+sharpen the reporter’s question about its consequence. Reporting may instead
+show retries saving users’ work. The finishing editor can lead with that
+stronger happening and name the understanding it gives.
 
 Investigate success as precisely. Which reporting question uncovers the hidden
 cost? Which editorial challenge sharpens the proposition? Which juxtaposition
