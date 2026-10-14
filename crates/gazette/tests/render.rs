@@ -49,7 +49,6 @@ fn article(root: &Path, title: &str) -> PathBuf {
             {"type": "paragraph", "text": "A paragraph.", "citations": ["evidence/sources/one.json"]},
             {"type": "figure", "asset": "evidence/assets/pixel.png", "alt": "A pixel", "caption": "One pixel."}
         ],
-        "uncertainty": "Uncertain.",
         "disclosure": "Disclosed."
     });
     fs::write(&path, value.to_string()).unwrap();
@@ -95,7 +94,17 @@ fn render_writes_a_preview_and_prints_its_file_hashes() {
     assert!(hashes["evidence/assets/pixel.png"].is_string());
     let html = String::from_utf8(page).unwrap();
     assert!(html.contains("A &lt;b&gt;bold&lt;/b&gt; title"));
-    assert!(html.contains(r#"class="source" href="https://example.org/source""#));
+    assert!(!html.contains(r#"class="source""#));
+    let sources = fs::read(output.join("stories/story-1/sources/index.html")).unwrap();
+    assert_eq!(
+        hashes["stories/story-1/sources/index.html"],
+        gazette::json::sha256_hex(&sources)
+    );
+    assert!(
+        String::from_utf8(sources)
+            .unwrap()
+            .contains(r#"class="source" href="https://example.org/source""#)
+    );
     assert!(output.join("article.json").is_file());
     assert_eq!(
         fs::read_to_string(output.join(".gazette-render")).unwrap(),

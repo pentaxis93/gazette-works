@@ -10,7 +10,6 @@ pub struct Article {
     pub title: String,
     pub standfirst: String,
     pub body: Vec<Element>,
-    pub uncertainty: String,
     pub disclosure: String,
 }
 
@@ -69,6 +68,20 @@ impl Article {
         let article: Article = json::parse(bytes, "article.json")?;
         article.validate()?;
         Ok(article)
+    }
+
+    /// Reads a retained article and preserves its optional uncertainty text.
+    pub fn parse_retained(bytes: &[u8]) -> Result<(Self, Option<String>), String> {
+        let mut value: serde_json::Value = json::parse(bytes, "article.json")?;
+        let object = value
+            .as_object_mut()
+            .ok_or("article.json must be an object")?;
+        let uncertainty = match object.remove("uncertainty") {
+            Some(serde_json::Value::String(text)) => Some(text),
+            Some(_) => return Err("the article's uncertainty must be a string".into()),
+            None => None,
+        };
+        Ok((Self::parse(&json::to_bytes(&value))?, uncertainty))
     }
 
     /// Each cited reference once, in reading order.
@@ -137,7 +150,6 @@ impl Article {
         for (name, text) in [
             ("title", &self.title),
             ("standfirst", &self.standfirst),
-            ("uncertainty", &self.uncertainty),
             ("disclosure", &self.disclosure),
         ] {
             nonblank(text, &format!("the article's {name}"))?;
@@ -253,9 +265,7 @@ mod tests {
     use super::*;
 
     fn article(body: &str) -> String {
-        format!(
-            r#"{{"title":"T","standfirst":"S","body":{body},"uncertainty":"U","disclosure":"D"}}"#
-        )
+        format!(r#"{{"title":"T","standfirst":"S","body":{body},"disclosure":"D"}}"#)
     }
 
     const EVERY: &str = r#"[
@@ -265,6 +275,62 @@ mod tests {
       {"type":"comparison","headers":[{"text":"A"}],"rows":[[{"text":"B","citations":["evidence/sources/a.json"]}]]},
       {"type":"figure","asset":"evidence/assets/x.png","alt":"Alt","caption":"C","citations":["evidence/sources/e.json"]}
     ]"#;
+
+    #[test]
+    fn four_fields_parse_and_uncertainty_is_only_accepted_in_retained_articles() {
+        let fresh = article(EVERY);
+        let parsed = Article::parse(fresh.as_bytes()).unwrap();
+        assert_eq!(
+            Article::parse_retained(fresh.as_bytes()).unwrap(),
+            (parsed.clone(), None)
+        );
+        let retained = fresh.replace(
+            r#""disclosure":"D""#,
+            r#""disclosure":"D","uncertainty":"U""#,
+        );
+        assert!(
+            Article::parse(retained.as_bytes())
+                .unwrap_err()
+                .contains("uncertainty")
+        );
+        assert_eq!(
+            Article::parse_retained(retained.as_bytes()).unwrap(),
+            (parsed, Some("U".into()))
+        );
+    }
+
+    #[test]
+    fn retained_articles_validate_the_field_type_and_the_remaining_shape() {
+        for value in ["null", "1", "true", "[]", "{}"] {
+            let text = article(EVERY).replace(
+                r#""disclosure":"D""#,
+                &format!(r#""disclosure":"D","uncertainty":{value}"#),
+            );
+            assert!(
+                Article::parse_retained(text.as_bytes())
+                    .unwrap_err()
+                    .contains("uncertainty")
+            );
+        }
+        for (text, named) in [
+            (article("[]"), "empty"),
+            (
+                article(EVERY).replace(r#""title":"T""#, r#""title":" ""#),
+                "title",
+            ),
+            (
+                article(EVERY).replace(r#""title":"T""#, r#""title":"T","byline":"B""#),
+                "byline",
+            ),
+            ("[]".into(), "object"),
+        ] {
+            assert!(
+                Article::parse_retained(text.as_bytes())
+                    .unwrap_err()
+                    .contains(named)
+            );
+        }
+    }
 
     #[test]
     fn every_element_parses_and_citations_follow_reading_order() {

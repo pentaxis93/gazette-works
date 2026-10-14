@@ -20,12 +20,15 @@ accepted. A mechanical repair keeps the same task's choices. Put any send-back
 instructions in `finish.md`; that file goes to the returning reporter or writer.
 
 Revise the supplied writer article and return the complete result as
-`article.json` in your output directory. Keep its five-field article shape and
-supported body elements. The held source descriptors input lists retained JSON
-descriptors; their `file` values locate captures relative to the newsroom. Cite
-the descriptor's newsroom-relative path. A retained descriptor whose `file` ends
-in `.png` can supply a figure directly: use that value as the figure's `asset`,
-for example `evidence/assets/<sha256>.png`.
+`article.json` in your output directory, with exactly four fields: `title`,
+`standfirst`, `body` and `disclosure`. Give each string nonblank text and the body
+at least one supported element.
+
+The held source descriptors input lists retained JSON descriptors; their `file`
+values locate captures relative to the newsroom. Cite the descriptor's
+newsroom-relative path. A retained descriptor whose `file` ends in `.png` can
+supply a figure directly: use that value as the figure's `asset`, for example
+`evidence/assets/<sha256>.png`.
 
 Run the listed render command as it is given, then read
 `preview/stories/<story>/index.html` in your output directory, using the

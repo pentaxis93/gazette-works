@@ -96,8 +96,19 @@ impl Release {
         &self.manifest.article
     }
 
+    pub fn sources_page(&self) -> String {
+        format!(
+            "{}sources/index.html",
+            self.manifest.article.trim_end_matches("index.html")
+        )
+    }
+
     pub fn source_urls(&self) -> Vec<String> {
-        source_urls(&self.files[&self.manifest.article])
+        let page = self
+            .files
+            .get(&self.sources_page())
+            .unwrap_or_else(|| &self.files[&self.manifest.article]);
+        source_urls(page)
     }
 }
 
@@ -153,8 +164,8 @@ pub fn build(input: &Build) -> Result<Release> {
         })
         .unwrap_or_default();
     for (path, bytes) in rendered.files {
-        let may_replace_page =
-            path == page && candidate.kind == crate::coverage::VersionKind::Correction;
+        let may_replace_page = (path == page || path == rendered.sources_page)
+            && candidate.kind == crate::coverage::VersionKind::Correction;
         if files.get(&path).is_some_and(|kept| *kept != bytes) && !may_replace_page {
             return Err(Error::new(format!(
                 "the new page's {path} would overwrite a different file kept from the previous release"

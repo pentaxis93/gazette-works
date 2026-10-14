@@ -137,6 +137,7 @@ fn each_malformed_article_receives_its_repair() {
         "bad-comparison",
         "bad-figure",
         "unknown-field",
+        "uncertainty-field",
     ] {
         let world = World::new();
         world.plan(json!({"writer": [mode, "default"]}));

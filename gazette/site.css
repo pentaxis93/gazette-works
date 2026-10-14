@@ -41,9 +41,9 @@ h1, h2 { line-height: 1.15; }
 
 .citation { margin: 0.5rem 0; overflow-wrap: anywhere; }
 
-.citation-marker { margin-inline-start: 0.15em; }
+.source-line { font-size: 0.85rem; color: #475569; margin-top: 0.25rem; }
 
-.citation-backlink { margin-inline-start: 0.25rem; }
+.disclosure { font-size: 0.9rem; }
 
 .citation details { margin-block: 0.25rem; }
 
@@ -83,6 +83,4 @@ figure img { block-size: auto; display: block; max-inline-size: 100%; }
   body { padding-inline: 1rem; }
 
   .citations { padding-inline-start: 1.1rem; }
-
-  .citation-backlink { display: inline-block; }
 }

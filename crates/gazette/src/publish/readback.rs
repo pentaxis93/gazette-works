@@ -15,6 +15,12 @@ pub enum Readback {
 
 pub fn readback(client: &reqwest::blocking::Client, base_url: &str, release: &Release) -> Readback {
     let links = release.source_urls();
+    let sources_page = release.sources_page();
+    let sources_page = if release.files.contains_key(&sources_page) {
+        &sources_page
+    } else {
+        &release.manifest.article
+    };
     for (path, bytes) in &release.files {
         let url = format!("{base_url}/{path}");
         match http::get(client, &url) {
@@ -25,14 +31,13 @@ pub fn readback(client: &reqwest::blocking::Client, base_url: &str, release: &Re
             Ok(fetched) if fetched.status != 200 => {
                 return Readback::Unverifiable(format!("{url} returned HTTP {}", fetched.status));
             }
+            Ok(fetched) if path == sources_page && source_urls(&fetched.body) != links => {
+                return Readback::Mismatch(format!("{url} links different sources"));
+            }
             Ok(fetched) if fetched.body != *bytes => {
                 return Readback::Mismatch(format!("{url} serves different bytes"));
             }
-            Ok(fetched) => {
-                if *path == release.manifest.article && source_urls(&fetched.body) != links {
-                    return Readback::Mismatch(format!("{url} links different sources"));
-                }
-            }
+            Ok(_) => {}
         }
     }
     Readback::Verified(OffsetDateTime::now_utc())

@@ -1,7 +1,7 @@
 //! Renders the one article shape into a page, escaping every text by
 //! construction with `maud`.
 
-use crate::article::{Article, Cell, Element, ListStyle};
+use crate::article::{Article, Element, ListStyle};
 use crate::doctrine;
 use crate::handover::SourceDescriptor;
 use crate::ids::StoryId;
@@ -20,11 +20,12 @@ const MARKER_BYTES: &[u8] = b"gazette.render/1\n";
 
 #[derive(Clone, Debug)]
 pub struct Rendered {
-    /// The stylesheet, the page and every figure, keyed by release path.
+    /// The stylesheet, the story and sources pages, and every figure, keyed by release path.
     pub files: BTreeMap<String, Vec<u8>>,
     pub page: String,
+    pub sources_page: String,
     pub stylesheet: String,
-    /// The page's source links, in numbered order.
+    /// The sources page's links, in numbered order.
     pub source_urls: Vec<String>,
 }
 
@@ -34,6 +35,10 @@ pub fn stylesheet_name() -> String {
 
 pub fn page_path(story: &StoryId) -> String {
     format!("stories/{story}/index.html")
+}
+
+pub fn sources_path(story: &StoryId) -> String {
+    format!("stories/{story}/sources/index.html")
 }
 
 /// `1 October 2026`.
@@ -52,24 +57,29 @@ pub fn render(
     let order = article.citations();
     let sources = resolve_sources(store, &order)?;
     let figures = resolve_figures(store, article)?;
-    let mut numbers = Numbers {
-        order: &order,
-        seen: HashSet::new(),
-    };
-    let mut blocks = Vec::new();
-    for element in &article.body {
-        blocks.push(block(element, &mut numbers));
-    }
+    let descriptions: BTreeMap<&str, &str> = order
+        .iter()
+        .copied()
+        .zip(sources.iter().map(|source| source.description.as_str()))
+        .collect();
+    let blocks: Vec<Markup> = article
+        .body
+        .iter()
+        .map(|element| block(element, &descriptions))
+        .collect();
     let stylesheet = stylesheet_name();
+    let head = html! {
+        head {
+            meta charset="utf-8";
+            meta name="viewport" content="width=device-width, initial-scale=1";
+            title { (article.title) " — Gazette" }
+            link rel="stylesheet" href={ "/" (stylesheet) };
+        }
+    };
     let page = html! {
         (DOCTYPE)
         html lang="en" {
-            head {
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                title { (article.title) " — Gazette" }
-                link rel="stylesheet" href={ "/" (stylesheet) };
-            }
+            (head)
             body {
                 header { p { a href="/" { "Gazette" } " · " (base_url) } }
                 main {
@@ -86,39 +96,53 @@ pub fn render(
                             aside class="correction" { h2 { "Correction" } p { (notice.trim()) } }
                         }
                         @for block in &blocks { (block) }
-                        section {
-                            h2 { "Sources" }
-                            ol class="citations" {
-                                @for (index, source) in sources.iter().enumerate() {
-                                    li id={ "citation-" (index + 1) } {
-                                        a class="source" href=(source.public_url) {
-                                            "[" (index + 1) "] " (source.description)
-                                        }
-                                        " Captured " (source.captured_at)
-                                        @if let Some(revision) = &source.revision { " · revision " (revision) }
-                                        " "
-                                        a href={ "#citation-ref-" (index + 1) } { "↩" }
-                                    }
-                                }
-                            }
-                        }
-                        section { h2 { "Uncertainty" } p { (article.uncertainty) } }
-                        section { h2 { "Affiliation and disclosure" } p { (article.disclosure) } }
                     }
                 }
-                footer { p { "Published by Gazette." } }
+                footer {
+                    p class="disclosure" { (article.disclosure) }
+                    p { a href={ "/stories/" (story) "/sources/" } { "Sources" } }
+                    p { "Published by Gazette." }
+                }
+            }
+        }
+    };
+    let sources_page = html! {
+        (DOCTYPE)
+        html lang="en" {
+            (head)
+            body {
+                main {
+                    h1 { "Sources for " (article.title) }
+                    p { a href={ "/stories/" (story) "/" } { "Back to the story" } }
+                    ol class="citations" {
+                        @for (index, source) in sources.iter().enumerate() {
+                            li id={ "citation-" (index + 1) } {
+                                a class="source" href=(source.public_url) {
+                                    "[" (index + 1) "] " (source.description)
+                                }
+                                " Captured " (source.captured_at)
+                                @if let Some(revision) = &source.revision { " · revision " (revision) }
+                            }
+                        }
+                    }
+                }
             }
         }
     };
     let page_path = page_path(story);
+    let sources_path = sources_path(story);
     let mut files = figures;
     files.insert(stylesheet.clone(), doctrine::STYLESHEET.to_vec());
     let mut bytes = page.into_string().into_bytes();
     bytes.push(b'\n');
     files.insert(page_path.clone(), bytes);
+    let mut bytes = sources_page.into_string().into_bytes();
+    bytes.push(b'\n');
+    files.insert(sources_path.clone(), bytes);
     Ok(Rendered {
         files,
         page: page_path,
+        sources_page: sources_path,
         stylesheet,
         source_urls: sources
             .into_iter()
@@ -145,88 +169,35 @@ pub fn render_to_directory(
     Ok(rendered)
 }
 
-struct Numbers<'a> {
-    order: &'a [&'a str],
-    seen: HashSet<usize>,
-}
-
-impl Numbers<'_> {
-    /// The source's number and whether this is its first citation.
-    fn mark(&mut self, reference: &str) -> (usize, bool) {
-        let number = self
-            .order
-            .iter()
-            .position(|known| *known == reference)
-            .expect("every cited reference is in the reading order")
-            + 1;
-        (number, self.seen.insert(number))
-    }
-}
-
-fn markers(citations: &[String], numbers: &mut Numbers<'_>) -> Markup {
-    let marks: Vec<(usize, bool)> = citations
-        .iter()
-        .map(|citation| numbers.mark(citation))
+fn source_line<'a>(
+    citations: impl Iterator<Item = &'a String>,
+    descriptions: &BTreeMap<&str, &str>,
+) -> Markup {
+    let mut seen = HashSet::new();
+    let names: Vec<&str> = citations
+        .filter(|citation| seen.insert(citation.as_str()))
+        .map(|citation| descriptions[citation.as_str()])
         .collect();
     html! {
-        @for (number, first) in marks {
-            sup class="citation-marker" {
-                a href={ "#citation-" (number) } id=[first.then(|| format!("citation-ref-{number}"))] {
-                    "[" (number) "]"
-                }
-            }
+        @if !names.is_empty() {
+            p class="source-line" { "Source: " (names.join("; ")) }
         }
     }
 }
 
-fn cell(cell: &Cell, numbers: &mut Numbers<'_>) -> Markup {
-    let marks = markers(&cell.citations, numbers);
-    html! { (cell.text) (marks) }
-}
-
-fn container(citations: &[String], numbers: &mut Numbers<'_>) -> Markup {
-    if citations.is_empty() {
-        return html! {};
-    }
-    let marks = markers(citations, numbers);
-    html! { p class="citation-markers" { (marks) } }
-}
-
-fn block(element: &Element, numbers: &mut Numbers<'_>) -> Markup {
+fn block(element: &Element, descriptions: &BTreeMap<&str, &str>) -> Markup {
     match element {
-        Element::Paragraph { text, citations } => {
-            let marks = markers(citations, numbers);
-            html! { p { (text) (marks) } }
-        }
-        Element::Heading {
-            text,
-            level,
-            citations,
-        } => {
-            let marks = markers(citations, numbers);
-            match level {
-                2 => html! { h2 { (text) (marks) } },
-                3 => html! { h3 { (text) (marks) } },
-                _ => html! { h4 { (text) (marks) } },
-            }
-        }
-        Element::List {
-            style,
-            items,
-            citations,
-        } => {
-            let mut rendered = Vec::new();
-            for item in items {
-                rendered.push(cell(item, numbers));
-            }
-            let trailing = container(citations, numbers);
+        Element::Paragraph { text, .. } => html! { p { (text) } },
+        Element::Heading { text, level, .. } => match level {
+            2 => html! { h2 { (text) } },
+            3 => html! { h3 { (text) } },
+            _ => html! { h4 { (text) } },
+        },
+        Element::List { style, items, .. } => {
+            let items = html! { @for item in items { li { (item.text) } } };
             match style {
-                ListStyle::Ordered => {
-                    html! { ol { @for item in &rendered { li { (item) } } } (trailing) }
-                }
-                ListStyle::Unordered => {
-                    html! { ul { @for item in &rendered { li { (item) } } } (trailing) }
-                }
+                ListStyle::Ordered => html! { ol { (items) } },
+                ListStyle::Unordered => html! { ul { (items) } },
             }
         }
         Element::Comparison {
@@ -234,24 +205,19 @@ fn block(element: &Element, numbers: &mut Numbers<'_>) -> Markup {
             rows,
             citations,
         } => {
-            let mut head = Vec::new();
-            for header in headers {
-                head.push(cell(header, numbers));
-            }
-            let mut body = Vec::new();
-            for row in rows {
-                let mut cells = Vec::new();
-                for item in row {
-                    cells.push(cell(item, numbers));
-                }
-                body.push(cells);
-            }
-            let trailing = container(citations, numbers);
+            let trailing = source_line(
+                headers
+                    .iter()
+                    .chain(rows.iter().flatten())
+                    .flat_map(|cell| &cell.citations)
+                    .chain(citations),
+                descriptions,
+            );
             html! {
                 div class="comparison" {
                     table {
-                        thead { tr { @for header in &head { th { (header) } } } }
-                        tbody { @for row in &body { tr { @for item in row { td { (item) } } } } }
+                        thead { tr { @for header in headers { th { (header.text) } } } }
+                        tbody { @for row in rows { tr { @for item in row { td { (item.text) } } } } }
                     }
                 }
                 (trailing)
@@ -263,8 +229,11 @@ fn block(element: &Element, numbers: &mut Numbers<'_>) -> Markup {
             caption,
             citations,
         } => {
-            let marks = markers(citations, numbers);
-            html! { figure { img src={ "/" (asset) } alt=(alt); figcaption { (caption) (marks) } } }
+            let trailing = source_line(citations.iter(), descriptions);
+            html! {
+                figure { img src={ "/" (asset) } alt=(alt); figcaption { (caption) } }
+                (trailing)
+            }
         }
     }
 }
@@ -435,7 +404,7 @@ mod tests {
 
     fn article(body: &str) -> Article {
         let text = format!(
-            r#"{{"title":"The code moves <house>","standfirst":"S","body":{body},"uncertainty":"U","disclosure":"D"}}"#
+            r#"{{"title":"The code moves <house>","standfirst":"S","body":{body},"disclosure":"D"}}"#
         );
         Article::parse(text.as_bytes()).unwrap()
     }
@@ -477,9 +446,9 @@ mod tests {
         let order = [
             "standfirst",
             "First.",
+            "disclosure",
             "Sources",
-            "Uncertainty",
-            "Affiliation and disclosure",
+            "Published by Gazette.",
         ];
         let positions: Vec<usize> = order.iter().map(|part| html.find(part).unwrap()).collect();
         assert!(
@@ -491,13 +460,14 @@ mod tests {
             [
                 "evidence/assets/pixel.png".to_string(),
                 stylesheet_name(),
-                rendered.page.clone()
+                rendered.page.clone(),
+                rendered.sources_page.clone()
             ]
         );
     }
 
     #[test]
-    fn a_repeated_source_keeps_its_number_and_container_citations_follow_items() {
+    fn the_story_page_carries_attribution_only_in_its_sentences() {
         let (_dir, store) = newsroom();
         let rendered = render(
             &store,
@@ -509,15 +479,76 @@ mod tests {
         )
         .unwrap();
         let html = page(&rendered);
-        assert_eq!(html.matches(r##"href="#citation-1""##).count(), 2);
-        assert_eq!(html.matches(r#"id="citation-ref-1""#).count(), 1);
-        assert_eq!(html.matches("<li id=\"citation-").count(), 2);
-        assert!(html.find("</ul>").unwrap() < html.find(r##"href="#citation-2""##).unwrap());
+        assert!(!html.contains("citation-marker"));
+        assert!(!html.contains("<h2>Sources</h2>"));
+        assert!(!html.contains("Uncertainty"));
+        assert!(html.contains(r#"<footer><p class="disclosure">D</p><p><a href="/stories/story-1/sources/">Sources</a></p><p>Published by Gazette.</p></footer>"#), "{html}");
+        assert_eq!(html.matches(">Sources</a>").count(), 1);
+        assert_eq!(rendered.sources_page, "stories/story-1/sources/index.html");
+        let sources = String::from_utf8(rendered.files[&rendered.sources_page].clone()).unwrap();
+        assert!(sources.contains(r#"<a class="source" href="https://example.org/one">"#));
+        assert!(sources.contains("revision abc123"));
+        assert!(sources.contains("Captured 2026-09-27T00:00:00Z"));
+        assert!(sources.contains("<h1>Sources for The code moves &lt;house&gt;</h1>"));
+        assert!(sources.contains(r#"<a href="/stories/story-1/">Back to the story</a>"#));
+        assert_eq!(sources.matches("<li id=\"citation-").count(), 2);
+        assert!(sources.find("Source one").unwrap() < sources.find("Source two").unwrap());
         assert_eq!(
             rendered.source_urls,
             ["https://example.org/one", "https://example.org/two"]
         );
-        assert!(html.contains("revision abc123"));
+    }
+
+    #[test]
+    fn a_table_or_figure_names_its_sources_beneath_it_once_each() {
+        let (_dir, store) = newsroom();
+        let body = r#"[
+            {"type":"comparison","headers":[{"text":"Header","citations":["evidence/sources/one.json"]}],
+             "rows":[[{"text":"Cell","citations":["evidence/sources/one.json","evidence/sources/two.json"]}]]},
+            {"type":"figure","asset":"evidence/assets/pixel.png","alt":"A pixel","caption":"One pixel.",
+             "citations":["evidence/sources/two.json","evidence/sources/two.json"]}
+        ]"#;
+        let rendered = render(
+            &store,
+            &article(body),
+            &story(),
+            "https://g.invalid",
+            None,
+            None,
+        )
+        .unwrap();
+        let html = page(&rendered);
+        let table_line = r#"<p class="source-line">Source: Source one; Source two</p>"#;
+        let figure_line = r#"<p class="source-line">Source: Source two</p>"#;
+        assert_eq!(html.matches(table_line).count(), 1, "{html}");
+        assert_eq!(html.matches(figure_line).count(), 1, "{html}");
+        assert!(html.contains(&format!("</table></div>{table_line}")));
+        assert!(html.contains(&format!("</figure>{figure_line}")));
+        let paragraphs =
+            r#"[{"type":"paragraph","text":"P","citations":["evidence/sources/one.json"]}]"#;
+        let rendered = render(
+            &store,
+            &article(paragraphs),
+            &story(),
+            "https://g.invalid",
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(!page(&rendered).contains("source-line"));
+    }
+
+    #[test]
+    fn a_retained_article_renders_without_an_uncertainty_section() {
+        let (_dir, store) = newsroom();
+        let mut value = serde_json::to_value(article(BODY)).unwrap();
+        value["uncertainty"] = "A retained qualification.".into();
+        let (article, uncertainty) =
+            Article::parse_retained(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(uncertainty.as_deref(), Some("A retained qualification."));
+        let rendered = render(&store, &article, &story(), "https://g.invalid", None, None).unwrap();
+        assert!(!page(&rendered).contains("Uncertainty"));
+        assert!(!page(&rendered).contains("A retained qualification."));
     }
 
     #[test]

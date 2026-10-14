@@ -10,7 +10,7 @@ document to answer the editor's send-back rather than start over. It is the exac
 validated article from the first finish; `current page`, when given, is its rendered
 page.
 
-Use exactly these five top-level fields, with nonblank strings and a nonempty
+Use exactly these four top-level fields, with nonblank strings and a nonempty
 body. This example shows every supported element; replace its text and references:
 
 ```json
@@ -24,7 +24,6 @@ body. This example shows every supported element; replace its text and reference
     {"type": "comparison", "headers": [{"text": "Before"}, {"text": "After"}], "rows": [[{"text": "One"}, {"text": "Two"}]]},
     {"type": "figure", "asset": "evidence/assets/example.png", "alt": "Example image description.", "caption": "Example caption."}
   ],
-  "uncertainty": "Example uncertainty.",
   "disclosure": "Example disclosure."
 }
 ```

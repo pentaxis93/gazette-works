@@ -326,7 +326,6 @@ fn base_article() -> Value {
         "title": TITLE,
         "standfirst": "A trial export leaves the reasons for code changes on the old host.",
         "body": [{"type": "paragraph", "text": "In this hypothetical move between software hosts, every code file arrives, but the review discussions stay behind."}],
-        "uncertainty": "The trial covers one export; whether the discussions can travel separately is still unknown.",
         "disclosure": "Gazette reports on the forge of which it is a part."
     })
 }
@@ -348,6 +347,7 @@ fn corrupt(article: &mut Value, mode: &str) {
         "bad-figure" => {
             article["body"] = json!([{"type": "figure", "asset": "evidence/assets/missing.png", "alt": "Missing", "caption": "Missing."}]);
         }
+        "uncertainty-field" => article["uncertainty"] = json!("U"),
         "unknown-field" => article["byline"] = json!("Someone"),
         _ => {}
     }
