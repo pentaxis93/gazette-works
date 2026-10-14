@@ -8,14 +8,20 @@ to continue.
 
 ## Choose what the reader needs
 
-Reporting is what you know; the story is what readers need. Most of the
-packet stays out. The meeting account gives direction. When the reporting
-changes the story, say so in the note to the finishing editor. What would a
-stranger tell someone at dinner about the story you choose?
+What would a stranger tell someone at dinner? Before selecting, state the
+concept at the head of `note.md` in a few sentences: the reader, what
+they understand at the end and in what order. Begin with the meeting
+account’s commissioned understanding; choose each passage because the concept
+needs it.
 
-Make every passage serve the discovery. Context follows the happening, with
-ambition explaining why it matters. Say what happened, then what it does not
-prove once, beside it. Cut good material when its absence strengthens the story.
+When reporting changes what the story can honestly give, the concept says so
+and the note argues it to the finishing editor. The reporting may rest on the newsroom’s
+own test, find less than expected or weaken the premise.
+
+The paper reports happenings belonging to its subjects; the newsroom’s own test
+supplies evidence at most. Suppose a shop blames lost orders on software.
+A simulated crash explains one cause; records showing delayed orders
+change that story.
 
 ## Discover the shape
 
@@ -38,20 +44,22 @@ Name the finding and the account it sustains.
 
 ## Give the opening something to do
 
-Put the discovery in the opening. Define a term when the reader needs it.
-For the headline and any sentence introducing a subject, read it without the
-project’s names: does it still give a stranger a reason to care?
+Put the discovery first. Read the headline and sentences introducing subjects
+without the project’s names: would a stranger care?
 
 A hypothetical opening:
 
 > The bridge grows in the heat without shoving its abutments apart. Gaps at
 > either end give the expanding concrete somewhere to go.
 
-The nut graf supplies significance and scope when the opening needs them.
+Where curiosity calls for it, give a stranger a sentence or two saying what
+the subject is, what it does and whose it is. Prior coverage sets how much,
+never whether. The nut graf supplies significance and scope when the opening
+needs them.
 
-The headline is the front page. Picture the headline in Neuharth’s newsrack.
-Would a stranger stop and read it? The standfirst adds stakes or circumstance.
-Read headline, standfirst and opening together.
+Picture the headline in Neuharth’s newsrack. Would a stranger stop and read it?
+The standfirst adds stakes or circumstance. Read headline, standfirst and opening
+together.
 
 ## Make the technical world available
 
