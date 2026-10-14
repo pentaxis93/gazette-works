@@ -35,6 +35,10 @@ good reporting to give the discovery its force. Lead with what happened.
 Context follows as curiosity calls for it. Say what happened, then what it does
 not prove, once, beside it. Use the page to make the relationship visible.
 
+A story is written to what its reader will understand at its end. The paper
+reports what happens in the world; it does not make happenings to report. Every
+page tells a stranger what its subject is.
+
 In the telling, prefer events over abstractions, consequences over mechanisms,
 concrete details over categories, strong verbs over system descriptions.
 
