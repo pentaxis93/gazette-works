@@ -38,9 +38,11 @@ Build and install the binary from a checkout:
 cargo install --locked --path crates/gazette
 ```
 
-The binary carries the charter, the founding craft, the hand-over notes, the
-role bindings and the stylesheet; a cycle reads none of them from a checkout.
-It needs `git`, `rad`, `ssh` and each bound harness on `PATH`.
+The binary carries the charter, founding craft and skills, hand-over notes,
+role and interview bindings, and stylesheet. Founding copies role craft and
+skills into the newsroom's craft repository; a cycle uses its committed files
+and needs no development checkout. It needs `git`, `rad`, `ssh` and each bound
+harness on `PATH`.
 
 ## Configure and run
 
@@ -51,14 +53,15 @@ TOML paths do not expand `~`, and unknown tables or keys are refused. Gazette
 verifies the configured DID and the alias `Gazette` through `rad self --did`
 and `rad self --alias`, without reading private-key bytes.
 
-[`gazette/agents.toml`](../gazette/agents.toml) binds each newsroom role to a
-harness, model and effort, and is compiled into the binary. Model choice
-belongs to that file, not to the configuration; a model change is a patch to
-the bindings and a new build. The order of the day is compiled in the same
-way, from [`crates/gazette/rules/day.grl`](../crates/gazette/rules/day.grl).
-Before starting a cycle, Gazette validates those rules and checks the identity
-and that each bound harness is on `PATH`. A failed check leaves no newly
-active cycle.
+[`gazette/agents.toml`](../gazette/agents.toml) binds each newsroom role and the
+interview's answering agent to a harness, model and effort, and is compiled into
+the binary. Its `[interview]` binding selects `codex`, `gpt-6-astra` and `high`.
+Model choice belongs to that file, not to the configuration; changing a binding
+requires a build. The order of the day is compiled in the same way, from
+[`crates/gazette/rules/day.grl`](../crates/gazette/rules/day.grl). Before starting
+a cycle, Gazette validates those rules and checks the identity and that every
+bound harness, including the interview's, is on `PATH`. A failed check prevents
+a cycle from starting.
 
 Run a cycle:
 
@@ -97,6 +100,25 @@ from them, the rules that fired, the saved role and the recorded delivery. With
 in it read. It takes no lock and changes nothing, so it can run beside a
 cycle. The [controller](gazette-controller.md#inspecting-a-decision) describes
 its output.
+
+## Exercises
+
+`gazette exercise` runs a story meeting on a directory containing `pitches/*.md`
+and `recommendation.md`. The [desk exercise](../gazette/exercises/desk/README.md)
+offers three hypothetical stories: a library release, missing builds and a
+transfer of control. From a development checkout's root, choose a fresh output
+directory:
+
+```sh
+gazette exercise --exercise gazette/exercises/desk --output /tmp/gazette-desk-exercise
+```
+
+The command uses the editor binding, founding editor craft and skills compiled
+into the installed binary. Rebuild it to assess changes to that guidance. The
+bound harness must be installed and ready to run. The output keeps `meeting.md`
+and `decision.json` beside the invocation files. Command success establishes a
+usable hand-over; read the meeting's front page and reasoning to judge the
+journalism. Exercises run in development, outside production reporting.
 
 ## The newsroom
 
@@ -203,7 +225,7 @@ Abandonment is refused once the reader's editor has started.
 Retain:
 
 - `newsroom.json`, the format marker;
-- `craft/`, the Git repository containing the five role files;
+- `craft/`, the Git repository containing the five role files and `skills/<name>/SKILL.md`;
 - current beat prose in `beats/`;
 - bare repositories in `sources/`, observation manifests in `baselines/`, and
   captured source bytes in `evidence/`;
@@ -213,28 +235,44 @@ Retain:
 - completed `cycles/<id>.json` results.
 
 The active `work/<cycle>/` directory contains pitches, reporting, drafts,
-findings, notes, role logs, previews and the reader's editor's `critique.md`.
+findings, notes, interview transcripts, role logs, previews and the reader's
+editor's `critique.md`.
 The folder is removed after learning and corrections have been applied, or a
 review failure diagnostic has been retained, and the completed cycle record is
 durable. A restart may remove a leftover working folder for an already completed
 cycle.
 
 The [learning model](gazette-newsroom-design.md#how-the-paper-learns) explains
-how the reader's editor revises craft.
+how the reader's editor revises craft and skills.
 
 Source growth is not garbage-collected. Measure it before introducing an index
 or retention policy.
 
 ## Upgrades
 
-The charter, hand-over notes and role bindings come from the installed binary;
-the charter is supplied on every launch and never copied into the newsroom.
-The five craft files are copied only when a newsroom is founded. Upgrading
-Gazette therefore changes the charter and runtime but preserves the newsroom's
-craft repository. An existing newsroom keeps its learned craft when the founding
-craft changes; adopting the changed guidance there takes a deliberate
-reconciliation committed to its craft repository, never a reset or silent
-overwrite. Assess changed founding craft on a fresh newsroom.
+The charter, hand-over notes and role and interview bindings come from the
+installed binary; the charter is supplied on every role launch and stays in
+the binary. Founding copies the five craft files and founding skills into the
+newsroom's craft repository. Upgrading Gazette preserves that repository and
+its learned guidance. Reconcile changes to founding guidance deliberately in
+a commit to the craft repository. Assess founding craft on a fresh newsroom.
+
+For a newsroom founded without skills, copy the founding `gazette/skills/`
+directory from the checkout used to build the installed binary into the
+newsroom's `craft/skills/`. Commit those skill files in one reconciliation
+commit, preserving the learned role files. Role prompts list skills from the
+craft repository's committed `HEAD`; upgrading the binary alone leaves a
+repository without skills with an empty listing.
+
+Delivered story pages keep their addresses and rendered bytes as releases carry
+them forward. Retained article JSON accepts an `uncertainty` string and keeps
+its text for corrections. The correction editor receives the published article
+and that text as `earlier uncertainty`. The hand-over directs it to put a
+qualification that changes a claim's meaning beside the claim, once, in plain
+words, whether or not the notice concerns it, and drop the rest. The corrected
+article uses exactly `title`, `standfirst`, `body` and `disclosure`, as do
+writer and finishing hand-overs. A writing return with an `uncertainty` field
+receives mechanical repair.
 
 Finish or abandon active work before upgrading or rolling back. An idle
 newsroom's record is the same bytes under either version. A record that holds
@@ -248,10 +286,10 @@ The target must be initialized. The first activation expects no current release
 and an empty release inventory; later activation names the last verified
 predecessor. Release directories are immutable, activation is conditional, and
 a successful command exit is never a substitute for HTTPS readback of the
-manifest, article, homepage, feed, stylesheet and assets. Each story page
-carries its publication date, set in UTC when the story's release is first
-prepared and kept through corrections. The homepage and `feed.json` list
-stories newest first, with URL order breaking same-day ties. `feed.json` gives
+manifest, article, story and sources pages, homepage, feed, stylesheet and
+assets. Each story page carries its publication date, set in UTC when the
+story's release is first prepared and kept through corrections. The homepage
+and `feed.json` list stories newest first, with URL order breaking same-day ties. `feed.json` gives
 each story's title, standfirst, absolute URL and `published` date; later fields
 are added, never renamed or removed. Each release carries the previous release's
 `feed.json` forward as its story index. Corrections carry forward every
