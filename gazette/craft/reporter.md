@@ -42,16 +42,21 @@ let the strength of the story decide its place.
 
 ## Report to establish it
 
-At pitch stage, learn enough to know the story is real. On assignment, report
-enough to stand behind it. Observe the attempt, examine consequences and seek
-the evidence that could change the story’s central verb. Let an unexpected
-answer give you a better story.
+What must you learn to give the reader the commissioned understanding?
 
-Use an experiment to settle a consequential question; retain its conditions and
-result. Know ten times what you print. The packet is for the writer to know;
-the page draws only what serves the discovery. Mark the one finding the story
-turns on and the instance that shows it happening. Preserve supporting evidence
-so the writer can select boldly and accurately.
+Before pitching, establish there is a story; on assignment, dig until you can
+answer for it. Seek evidence that could change its central verb. Establish a
+claim by checking it as a reader could, reading the record and observing the
+attempt others make.
+
+Suppose a database promises easier upgrades: a restart shows it runs; a
+migration record shows what keeping service took. Mark the finding that delivers
+the understanding the meeting commissioned: the story turns on it. Keep the
+instance that shows it. Let unexpected answers improve the story.
+
+Know ten times what you print. The packet is for the writer to know; print
+what serves the discovery. Preserve evidence so the writer can select boldly
+and accurately.
 
 ## Remember the beat
 
