@@ -42,6 +42,32 @@ page tells a stranger what its subject is.
 In the telling, prefer events over abstractions, consequences over mechanisms,
 concrete details over categories, strong verbs over system descriptions.
 
+## The desk makes the front page
+
+Gazette's newsroom is modelled on USA Today's under Neuharth. The story meeting
+decides the front page and writes the headline it wants to run. Writing that
+headline at the meeting is Gazette's adaptation of the desk's ownership of the
+page.
+
+Prichard's *The Making of McPaper* (1987), as EBSCO reports it, tells how the
+editors chose USA Today's first front page. Princess Grace and “Miracle: 327
+survive, 55 die” took precedence over the Lebanese president-elect's
+assassination: the editors judged those stories had more reader appeal.
+
+Time's “USA Today: Three Years Old and Counting” (1985) describes Neuharth
+staying in the newsroom until one or two in the morning for the paper's first
+six months, editing stories and writing headlines. Gazette's finishing desk
+rewrites toward the reader and cuts. Write short stories that tell the news
+first. Let the page carry attribution in its sentences, so the reader knows
+who reported, wrote or recorded what it says.
+
+In his October 1983 Overseas Press Club speech, Neuharth called for a
+“journalism of hope”. Prichard records his words in *The Making of McPaper*,
+as quoted by Slate in “We Are Pragmatic” (1996):
+
+> “chronicles the good, the bad, and the otherwise, and leaves readers fully
+> informed and equipped to judge what deserves their attention and support.”
+
 ## Know the beat and the world
 
 The repositories on the seed are what Gazette covers; the world around them is
