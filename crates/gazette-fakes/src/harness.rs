@@ -322,6 +322,14 @@ fn report(out: &Out, mode: &str) -> Result<(), String> {
         &json!({"public_url": url, "captured_at": "2026-09-23T00:00:00+00:00",
                 "description": "retained public source", "revision": "abc123", "file": "sources/source.txt"}),
     )?;
+    if mode == "interview-source" {
+        out.write(
+            "interviews/subject/.gazette-interview",
+            "gazette.interview/1\n",
+        )?;
+        out.write("interviews/subject/nested/transcript.md", "An answer.\n")?;
+        out.json("sources/source.json", &json!({"public_url": SOURCE_URL, "captured_at": "2026-09-23T00:00:00+00:00", "description": "An answer", "file": "interviews/subject/nested/transcript.md"}))?;
+    }
     if mode == "png" || mode == "upper-png" {
         let name = if mode == "png" {
             "figure.png"

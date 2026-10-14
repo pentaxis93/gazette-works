@@ -108,6 +108,17 @@ fn accept(output: &Path) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>
                 descriptor.file
             ));
         }
+        let resolved =
+            fs::canonicalize(&file).map_err(|error| format!("{}: {error}", descriptor.file))?;
+        if resolved
+            .ancestors()
+            .skip(1)
+            .any(|directory| directory.join(crate::interview::MARKER).is_file())
+        {
+            return Err(format!(
+                "sources/{name}: interview material cannot be a source descriptor; capture the underlying record instead"
+            ));
+        }
         let captured = fs::read(&file).map_err(|error| format!("{}: {error}", descriptor.file))?;
         if is_png(&descriptor.file) {
             png_check::check(&captured)

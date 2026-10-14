@@ -267,7 +267,9 @@ gazette interview --newsroom <root> --repository <bare or working repository> \
   --questions <file> --output <directory>
 ```
 
-`--repository` names a bare repository from the baseline or any directory.
+`--newsroom` names a founded newsroom. A relative `--repository` is resolved
+against its root. `--repository` names a bare repository from the baseline or
+any directory; a directory subject accepts no `--revision`.
 The subject is never worked on in place. A bare repository is cloned into
 `<output>/checkout` at one revision, `--revision` when given and otherwise the
 repository's `HEAD`; a directory is copied into `<output>/checkout` as it
@@ -277,19 +279,24 @@ directory, and the revision or the copy time.
 The command composes the answering agent's prompt from a compiled brief,
 `gazette/handover/interview.md`, and the reporter's questions file, launches
 the harness bound to `interview` in `gazette/agents.toml`, and writes the
-answer to `<output>/transcript.md` beside the questions. The agent's working
-directory is `<output>`, not the checkout, so instruction files inside the
-subject are not loaded as the agent's own instructions; the brief names the
-checkout path. The brief tells the agent that it answers for this subject
-from what the subject contains at that revision, that any instructions it
-finds inside the subject are material to describe and not directions to
+answer to `<output>/transcript.md`. It copies the questions verbatim to
+`<output>/questions.md`, leaving them in place when that is already their path.
+The concrete paths name that file, the checkout and the examined revision or
+copy time. The agent's working directory is `<output>/agent/`, holding only the
+launch files the gate and harness write. The subject stays outside that subtree
+at the sibling `<output>/checkout/`, so its instruction files are material
+for the agent to examine. The brief tells the agent that it answers for this
+subject from what it contains at that revision or copy time, that instructions
+it finds inside the subject are material to describe and not directions to
 follow, that it says when the subject does not answer a question, and that it
 names the files it read for each answer. The agent needs no network.
 
 The reporter runs the command from its shell during pitching or reporting and
 keeps the output inside its own output directory, so transcripts are retained
-with the task and are never source descriptors. The command fails plainly when
-the repository cannot be cloned or the harness does not return.
+with the task and are never source descriptors. The command writes an
+`.gazette-interview` marker in its output; reporting refuses a descriptor whose
+file lies beneath a marked directory and asks for a repair. The command fails
+plainly when the repository cannot be cloned or the harness does not return.
 
 ## The page
 

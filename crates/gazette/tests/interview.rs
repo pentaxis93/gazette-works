@@ -2,10 +2,13 @@ mod support;
 
 use gazette_fakes::harness::value;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use support::{GAZETTE, World, stderr, succeeded};
 
 fn interview(world: &World, repository: &str, name: &str, extra: &[&str]) -> std::process::Output {
+    if !world.newsroom.exists() {
+        drop(gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap());
+    }
     let questions = world.root().join("q.md");
     fs::write(&questions, "What is this?\n").unwrap();
     let output = world.root().join(name);
@@ -49,9 +52,27 @@ fn an_interview_clones_the_subject_and_keeps_the_transcript() {
     assert!(prompt.contains("# Questions\n\nWhat is this?"));
     assert!(!prompt.contains("# Charter"));
     assert!(value(prompt, "checkout").unwrap().ends_with("/checkout"));
-    assert_eq!(launch["cwd"], out.to_string_lossy().as_ref());
-    assert!(out.join(agent_launch::EXIT).is_file());
-    assert!(out.join(agent_launch::STDOUT).is_file());
+    assert_eq!(launch["cwd"], out.join("agent").to_string_lossy().as_ref());
+    assert_eq!(
+        fs::read(out.join("questions.md")).unwrap(),
+        b"What is this?\n"
+    );
+    assert_eq!(
+        value(prompt, "questions").unwrap(),
+        out.join("questions.md").to_str().unwrap()
+    );
+    assert_eq!(
+        value(prompt, "examined").unwrap(),
+        transcript
+            .lines()
+            .next()
+            .unwrap()
+            .strip_prefix("Examined: ")
+            .unwrap()
+    );
+    assert!(out.join(".gazette-interview").is_file());
+    assert!(out.join("agent").join(agent_launch::EXIT).is_file());
+    assert!(out.join("agent").join(agent_launch::STDOUT).is_file());
 }
 
 #[test]
@@ -71,6 +92,16 @@ fn a_directory_subject_is_copied_and_a_missing_revision_fails_plainly() {
         .strip_prefix(&prefix)
         .unwrap();
     time::OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339).unwrap();
+    let prompt = world.prompt("interview");
+    assert_eq!(
+        value(&prompt, "examined").unwrap(),
+        transcript
+            .lines()
+            .next()
+            .unwrap()
+            .strip_prefix("Examined: ")
+            .unwrap()
+    );
     assert!(transcript.contains("notes.txt"));
     assert_eq!(
         fs::read_to_string(out.join("checkout/notes.txt")).unwrap(),
@@ -101,9 +132,14 @@ fn an_interview_directory_that_cannot_be_copied_fails_without_a_transcript() {
     let subject = world.root().join("unreadable");
     fs::create_dir(&subject).unwrap();
     fs::write(subject.join("notes.txt"), "captured\n").unwrap();
-    fs::set_permissions(&subject, fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(subject.join("pipe"))
+            .status()
+            .unwrap()
+            .success()
+    );
     let output = interview(&world, subject.to_str().unwrap(), "copy", &[]);
-    fs::set_permissions(&subject, fs::Permissions::from_mode(0o700)).unwrap();
     assert!(!output.status.success());
     assert!(
         stderr(&output).contains("cannot copy"),
@@ -186,4 +222,102 @@ fn an_interview_refuses_output_inside_the_subject() {
         stderr(&output)
     );
     assert_eq!(fs::read_dir(&subject).unwrap().count(), 0);
+}
+
+#[test]
+fn an_interview_resolves_a_subject_relative_to_a_locked_newsroom() {
+    let world = World::new();
+    let _newsroom = gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap();
+    fs::create_dir(world.newsroom.join("subject")).unwrap();
+    fs::write(world.newsroom.join("subject/README.md"), "A tool.\n").unwrap();
+    succeeded(&interview(&world, "subject", "copy", &[]));
+    assert_eq!(
+        fs::read(world.root().join("copy/checkout/README.md")).unwrap(),
+        b"A tool.\n"
+    );
+}
+
+#[test]
+fn an_interview_refuses_a_directory_that_is_not_a_newsroom() {
+    let world = World::new();
+    fs::create_dir(&world.newsroom).unwrap();
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    let output = interview(&world, subject.to_str().unwrap(), "copy", &[]);
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("newsroom"), "{}", stderr(&output));
+    assert!(world.launches().is_empty());
+}
+
+#[test]
+fn an_interview_refuses_a_revision_for_a_directory_subject() {
+    let world = World::new();
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    let output = interview(
+        &world,
+        subject.to_str().unwrap(),
+        "copy",
+        &["--revision", "HEAD"],
+    );
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("--revision requires a bare repository"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(world.launches().is_empty());
+}
+
+#[test]
+fn an_interview_keeps_a_dangling_internal_symlink_as_written() {
+    let world = World::new();
+    let subject = world.root().join("artifact");
+    fs::create_dir_all(subject.join("nested")).unwrap();
+    symlink("../missing.txt", subject.join("nested/link")).unwrap();
+    succeeded(&interview(&world, subject.to_str().unwrap(), "copy", &[]));
+    assert_eq!(
+        fs::read_link(world.root().join("copy/checkout/nested/link")).unwrap(),
+        std::path::Path::new("../missing.txt")
+    );
+}
+
+#[test]
+fn an_interview_refuses_a_dangling_symlink_outside_the_subject() {
+    let world = World::new();
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    symlink("../missing.txt", subject.join("link")).unwrap();
+    let output = interview(&world, subject.to_str().unwrap(), "copy", &[]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("outside the subject"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(world.launches().is_empty());
+}
+
+#[test]
+fn questions_already_beside_the_transcript_are_preserved() {
+    let world = World::new();
+    let _newsroom = gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap();
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    let out = world.root().join("copy");
+    fs::create_dir(&out).unwrap();
+    let questions = out.join("questions.md");
+    fs::write(&questions, "  What is this?\n\n").unwrap();
+    succeeded(&world.gazette(&[
+        "interview",
+        "--newsroom",
+        &world.newsroom_str(),
+        "--repository",
+        subject.to_str().unwrap(),
+        "--questions",
+        questions.to_str().unwrap(),
+        "--output",
+        out.to_str().unwrap(),
+    ]));
+    assert_eq!(fs::read(questions).unwrap(), b"  What is this?\n\n");
 }

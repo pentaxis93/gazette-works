@@ -104,14 +104,20 @@ gazette interview \
   --output /path/to/reporter-output/interviews/subject
 ```
 
+The newsroom must be founded; relative `--repository` paths start at its root.
 A bare repository is cloned into the interview output's `checkout/` at
 `--revision`, or `HEAD` when omitted. A working repository or other directory
-is copied as it stands. The answering agent runs from the output directory,
+is copied as it stands and accepts no `--revision`. The answering agent runs
+from `<output>/agent/`, beside the subject in `<output>/checkout/`,
 receives the compiled interview brief, questions and concrete paths, and
 returns `transcript.md` identifying the subject and revision or copy time.
+The command keeps the questions verbatim in `<output>/questions.md` and names
+that file and the examined revision or copy time in the prompt.
 Its `[interview]` binding lives in `gazette/agents.toml`. The reporter keeps
 transcripts in its output directory as understanding to check against the
-record; they supply leads rather than quotations or source descriptors.
+record; they supply leads rather than quotations or source descriptors. The
+output carries a `.gazette-interview` marker; reporting refuses source files
+beneath a directory with that marker.
 
 ## Development
 

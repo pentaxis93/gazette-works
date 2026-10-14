@@ -236,3 +236,21 @@ fn a_repaired_render_command_names_the_current_output() {
         "{command}"
     );
 }
+
+#[test]
+fn a_source_beneath_an_interview_directory_receives_a_repair() {
+    let world = World::new();
+    world.plan(json!({"reporter-report": ["interview-source", "default"]}));
+    succeeded(&world.cycle(CYCLE));
+    let prompts = world.prompts("reporter-report-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("interview material cannot be a source descriptor"),
+        "{}",
+        prompts[1]
+    );
+    assert_eq!(world.result(CYCLE)["outcome"], "approved");
+    for entry in fs::read_dir(world.newsroom.join("evidence/held")).unwrap() {
+        assert_ne!(fs::read(entry.unwrap().path()).unwrap(), b"An answer.\n");
+    }
+}

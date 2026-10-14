@@ -3,10 +3,12 @@
 use crate::bindings::Bindings;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
-use crate::{git, tasks};
+use crate::{git, newsroom, tasks};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+pub const MARKER: &str = ".gazette-interview";
 
 pub struct Request {
     pub newsroom: PathBuf,
@@ -17,8 +19,10 @@ pub struct Request {
 }
 
 pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8> {
-    let repository = fs::canonicalize(&request.repository)
-        .context(|| format!("cannot read subject {}", request.repository.display()))?;
+    newsroom::read_record(&request.newsroom)?;
+    let subject = request.newsroom.join(&request.repository);
+    let repository = fs::canonicalize(&subject)
+        .context(|| format!("cannot read subject {}", subject.display()))?;
     let output = output_path(
         &std::path::absolute(&request.output)
             .context(|| "cannot resolve the interview output directory".to_string())?,
@@ -51,9 +55,23 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         })?;
         Some(String::from_utf8_lossy(&sha).trim().to_string())
     } else {
+        if request.revision.is_some() {
+            return Err(Error::new(
+                "--revision requires a bare repository; a directory is copied as it stands",
+            ));
+        }
         None
     };
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
+    fs::write(output.join(MARKER), "gazette.interview/1\n")
+        .context(|| "cannot mark the interview output".to_string())?;
+    let retained_questions = output.join("questions.md");
+    let questions_path = fs::canonicalize(&request.questions)
+        .context(|| format!("cannot resolve questions {}", request.questions.display()))?;
+    if questions_path != retained_questions {
+        fs::copy(&questions_path, &retained_questions)
+            .context(|| "cannot keep the interview questions".to_string())?;
+    }
     let checkout = output.join("checkout");
     let examined = if let Some(sha) = revision {
         git::git(
@@ -81,19 +99,22 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         )
     };
     let prompt = format!(
-        "# Interview brief\n\n{}\n\n# Questions\n\n{}\n\n# Concrete paths\n\n- checkout: {}\n- output directory: {}\n",
+        "# Interview brief\n\n{}\n\n# Questions\n\n{}\n\n# Concrete paths\n\n- checkout: {}\n- questions: {}\n- examined: {}\n- output directory: {}\n",
         doctrine::INTERVIEW_BRIEF.trim(),
         questions.trim(),
         checkout.display(),
+        retained_questions.display(),
+        examined.trim().strip_prefix("Examined: ").unwrap(),
         output.display(),
     );
+    let agent = output.join("agent");
     let binding = bindings.interview();
     let facts = tasks::launch_standalone(
         gazette,
         binding,
         &prompt,
-        &output,
-        &output,
+        &agent,
+        &agent,
         serde_json::json!({"task": "interview", "harness": binding.harness}),
     )?;
     match (facts.code, facts.signal) {
@@ -110,7 +131,7 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         }
         (None, None) => return Err(Error::new("the interview agent's exit status is unknown")),
     }
-    let message = tasks::last_message(&output, binding.harness)?
+    let message = tasks::last_message(&agent, binding.harness)?
         .filter(|message| !message.trim().is_empty())
         .ok_or_else(|| Error::new("the interview agent returned no closing message"))?;
     fs::write(output.join("transcript.md"), format!("{examined}{message}"))
@@ -148,15 +169,26 @@ fn copy_directory(source: &Path, destination: &Path, root: &Path, checkout: &Pat
             .file_type()
             .context(|| format!("cannot inspect {}", source.display()))?;
         if kind.is_symlink() {
-            let target = fs::canonicalize(&source)
-                .context(|| format!("cannot resolve symlink {}", source.display()))?;
-            let relative = target.strip_prefix(root).map_err(|_| {
+            let link = fs::read_link(&source)
+                .context(|| format!("cannot read symlink {}", source.display()))?;
+            let target = lexical_path(&source.parent().unwrap().join(&link));
+            let outside = || {
                 Error::new(format!(
                     "symlink {} points outside the subject",
                     source.display()
                 ))
-            })?;
-            std::os::unix::fs::symlink(checkout.join(relative), &destination)
+            };
+            let relative = target.strip_prefix(root).map_err(|_| outside())?;
+            let resolved = output_path(&target)?;
+            let resolved_relative = resolved.strip_prefix(root).map_err(|_| outside())?;
+            let copied_target = if target.exists() {
+                checkout.join(resolved_relative)
+            } else if link.is_absolute() {
+                checkout.join(relative)
+            } else {
+                link
+            };
+            std::os::unix::fs::symlink(copied_target, &destination)
                 .context(|| format!("cannot copy symlink {}", source.display()))?;
         } else if kind.is_dir() {
             copy_directory(&source, &destination, root, checkout)?;
@@ -171,4 +203,18 @@ fn copy_directory(source: &Path, destination: &Path, root: &Path, checkout: &Pat
         }
     }
     Ok(())
+}
+
+fn lexical_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            Component::CurDir => {}
+            _ => normalized.push(component.as_os_str()),
+        }
+    }
+    normalized
 }

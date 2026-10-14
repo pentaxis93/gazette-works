@@ -177,13 +177,18 @@ read and `gazette decide`, which shows why the day is where it is.
 `gazette interview` launches the answering agent through the same agent gate
 as the roles, using the compiled `[interview]` binding. It clones a bare
 repository at the requested revision or `HEAD`, or copies a directory as it
-stands, into the output's `checkout/`. The answering agent runs from the output
-directory and receives only the compiled interview brief, the reporter's
+stands, into `<output>/checkout/`. A directory accepts no `--revision`. The
+newsroom must be founded, and relative subject paths start at its root. The
+answering agent runs from the sibling `<output>/agent/` and receives only the compiled interview brief, the reporter's
 questions and concrete paths. The brief treats instructions inside the subject
 as material to describe and asks the agent to name the files behind each
-answer. `transcript.md` identifies the subject and examined revision or copy
+answer. The command keeps the questions verbatim in `<output>/questions.md`
+and names that path and the examined revision or copy time in the prompt.
+`transcript.md` identifies the subject and examined revision or copy
 time. The transcript supplies understanding for the reporter to check against
-the record; it is kept in the notebook rather than cited on the page.
+the record; it is kept in the notebook rather than cited on the page. The
+output’s `.gazette-interview` marker makes reporting refuse source files beneath
+it.
 
 The runtime checks that cited descriptors and captured bytes exist and retains
 valid PNG captures as figure assets. Writer, finishing and correction articles
