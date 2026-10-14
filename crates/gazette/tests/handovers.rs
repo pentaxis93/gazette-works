@@ -4,11 +4,43 @@ mod support;
 
 use gazette::doctrine;
 use gazette::roles::{Role, TaskKind};
-use gazette_fakes::harness::value;
+use gazette_fakes::harness::{TITLE, value};
 use serde_json::json;
+use std::fs;
 use support::{GAZETTE, World, succeeded};
 
 const CYCLE: &str = "2026-10-01";
+
+#[test]
+fn standards_receives_the_top_of_the_page_before_anything_else() {
+    let world = World::new();
+    world.plan(json!({"standards": "wait"}));
+    let mut coordinator = world.spawn_cycle(CYCLE);
+    world.wait_for_state("standards-1.started");
+    let prompt = world.prompt("standards-1");
+    let paths = prompt.split("# Concrete paths").nth(1).unwrap();
+    assert!(
+        paths.trim_start().starts_with("- top of the page: "),
+        "{paths}"
+    );
+    let path = value(&prompt, "top of the page").unwrap();
+    assert_eq!(
+        std::path::Path::new(path),
+        world
+            .newsroom
+            .join(format!("work/{CYCLE}/tasks/standards-1/top.md"))
+    );
+    let top = fs::read_to_string(path).unwrap();
+    assert!(top.starts_with(&format!("# {TITLE}\n\n")));
+    assert_eq!(
+        top,
+        format!(
+            "# {TITLE}\n\nA trial export leaves the reasons for code changes on the old host.\n\nIn this hypothetical move between software hosts, every code file arrives, but the review discussions stay behind.\n"
+        )
+    );
+    world.release_agents();
+    assert!(coordinator.wait().unwrap().success());
+}
 
 #[test]
 fn a_prompt_without_skills_says_none() {

@@ -84,6 +84,19 @@ impl Article {
         Ok((Self::parse(&json::to_bytes(&value))?, uncertainty))
     }
 
+    pub fn top(&self) -> String {
+        let mut top = format!("# {}\n\n{}\n", self.title, self.standfirst);
+        if let Some(text) = self.body.iter().find_map(|element| match element {
+            Element::Paragraph { text, .. } => Some(text),
+            _ => None,
+        }) {
+            top.push('\n');
+            top.push_str(text);
+            top.push('\n');
+        }
+        top
+    }
+
     /// Each cited reference once, in reading order.
     pub fn citations(&self) -> Vec<&str> {
         let mut seen: Vec<&str> = Vec::new();
@@ -275,6 +288,30 @@ mod tests {
       {"type":"comparison","headers":[{"text":"A"}],"rows":[[{"text":"B","citations":["evidence/sources/a.json"]}]]},
       {"type":"figure","asset":"evidence/assets/x.png","alt":"Alt","caption":"C","citations":["evidence/sources/e.json"]}
     ]"#;
+
+    #[test]
+    fn top_is_the_headline_standfirst_and_first_paragraph() {
+        let parsed = Article::parse(article(EVERY).as_bytes()).unwrap();
+        assert_eq!(parsed.top(), "# T\n\nS\n\nP\n");
+    }
+
+    #[test]
+    fn top_uses_the_first_paragraph_and_stops_there() {
+        let body = r#"[
+          {"type":"heading","level":2,"text":"H"},
+          {"type":"paragraph","text":"First"},
+          {"type":"paragraph","text":"Second"}
+        ]"#;
+        let parsed = Article::parse(article(body).as_bytes()).unwrap();
+        assert_eq!(parsed.top(), "# T\n\nS\n\nFirst\n");
+    }
+
+    #[test]
+    fn top_ends_with_the_standfirst_when_there_is_no_paragraph() {
+        let body = r#"[{"type":"heading","level":2,"text":"H"}]"#;
+        let parsed = Article::parse(article(body).as_bytes()).unwrap();
+        assert_eq!(parsed.top(), "# T\n\nS\n");
+    }
 
     #[test]
     fn four_fields_parse_and_uncertainty_is_only_accepted_in_retained_articles() {
