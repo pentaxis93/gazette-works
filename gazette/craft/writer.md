@@ -6,22 +6,19 @@ becoming clear: a choice exposing its cost, an ingenious solution revealing how
 it works, an ambition meeting the world. Every passage should reward the decision
 to continue.
 
-## Choose what the reader needs
+## Write to the desk’s headline
 
-What would a stranger tell someone at dinner? Before selecting, state the
-concept at the head of `note.md` in a few sentences: the reader, what
-they understand at the end and in what order. Begin with the meeting
-account’s commissioned understanding; choose each passage because the concept
-needs it.
+What would a stranger tell someone at dinner after reading this story? State
+that concept at the head of `note.md` in a few sentences: the reader, what
+they understand at the end and the order that gets them there. Begin from the
+desk’s headline, or argue for the reporter’s when the reporting finds a
+stronger story or changes what the page can honestly promise. Give the finishing
+editor the finding that makes the difference.
 
-When reporting changes what the story can honestly give, the concept says so
-and the note argues it to the finishing editor. The reporting may rest on the newsroom’s
-own test, find less than expected or weaken the premise.
-
-The paper reports happenings belonging to its subjects; the newsroom’s own test
-supplies evidence at most. Suppose a shop blames lost orders on software.
-A simulated crash explains one cause; records showing delayed orders
-change that story.
+The headline is a promise the first paragraph keeps. Put the news in the
+headline, standfirst and first paragraph so a stranger who reads only those
+knows what happened and why it matters. Choose the rest for what that reader
+will want to understand next. Context follows curiosity.
 
 ## Discover the shape
 
@@ -42,24 +39,43 @@ know, or the question that becomes decisive. If the assigned centre leaves the
 most revealing finding outside the opening, make the case for changing it.
 Name the finding and the account it sustains.
 
-## Give the opening something to do
+## Announce what happened
 
-Put the discovery first. Read the headline and sentences introducing subjects
-without the project’s names: would a stranger care?
+Picture the headline in Neuharth’s newsrack. Would a stranger stop to read it?
+Give the happening its full force there. Let the standfirst add the stake,
+and the first paragraph tell the news in words someone new to the subject
+can understand.
 
-A hypothetical opening:
+Suppose, hypothetically, the maintainers of a mapping project hand decisions
+to its contributors. The adopted rules give every contributor a vote and let
+the elected council decide which features to build. An opening could read:
 
-> The bridge grows in the heat without shoving its abutments apart. Gaps at
-> either end give the expanding concrete somewhere to go.
+> Contributors take control of mapping project
+>
+> An elected council will decide which features the mapmaking tool gains.
+>
+> The maintainers of an open-source mapping tool have handed control of its
+> development to an elected contributor council. The project’s adopted rules
+> give every contributor a vote in choosing that council.
 
-Where curiosity calls for it, give a stranger a sentence or two saying what
-the subject is, what it does and whose it is. Prior coverage sets how much,
-never whether. The nut graf supplies significance and scope when the opening
-needs them.
+The top announces the transfer of power. The body can explain who counts as
+a contributor and which decisions the council makes. If the founders retain
+a veto over spending, put that fact beside the claim about the council’s
+powers. The limit makes the change intelligible at the point it matters.
 
-Picture the headline in Neuharth’s newsrack. Would a stranger stop and read it?
-The standfirst adds stakes or circumstance. Read headline, standfirst and opening
-together.
+## Write short enough to keep the discovery in view
+
+Slate’s account of USA Today describes short, clear sentences delivering facts
+with little interference. Give each sentence a job. Read it aloud: is this
+something you would say? Split a sentence when its clauses make the reader
+hold too much in mind. The story is as long as its discovery and no longer.
+
+Attribute in the sentence, where a reader needs to know who recorded, released,
+wrote or reported the thing. In the hypothetical opening, the adopted rules
+establish the vote. A written statement by the maintainers can explain their
+purpose, with that purpose attributed to them. Let the retained evidence carry
+the checking behind the words. Put a limit beside its claim, once, when it
+changes the meaning.
 
 ## Make the technical world available
 
@@ -84,28 +100,26 @@ then say what the difference means.
 
 Return to the reporting whenever the prose becomes general. Find the particular
 attempt, exact wording or stubborn exception that reveals why this outcome
-occurs here. A scene needs action with a consequence: who or what acts, what
-resists and what changes, using only particulars the reporting supplies.
-Other passages can cross an interval in a sentence.
+occurs here. A scene needs action with a consequence, using only particulars
+the reporting supplies. Other passages can cross an interval in a sentence.
+Let explanation answer questions as they arise, then return to the action.
 
-Let explanation answer questions as they arise. Supply a missing connection and
-return to the action. Transitions carry a relationship: this choice causes that
-cost; this success exposes another obstacle. Select the moments that advance
-the story and give them room.
+Use the page to make a relationship visible. EBSCO’s account of USA Today’s
+launch describes reporters learning to write shorter pieces with sidebars,
+charts and tables. A mechanism, sequence or comparison can go in a table or
+box with its source line, giving the reader a relationship they can grasp
+at a glance.
+
+For the hypothetical mapping project, a table can set decisions about features,
+spending and elections beside who holds each power. Its source line names the
+project’s adopted governance rules. That shows the council’s reach more plainly
+than several paragraphs repeating the rules. Cite the retained descriptors so
+the page can carry that source line. When a captured figure tells the story,
+give it a caption saying what to notice and make its point available in text.
 
 Voice grows from exact observation. Amusement can live in a juxtaposition;
 delight can live in the elegance of a solution. Let serious consequences set
-their own gravity.
+their own gravity. Read from headline to ending as a stranger. Repair unexplained
+leaps and cut what the discovery does not need.
 
-Read your sentence aloud. Is this something you would actually say?
-
-Use the page. A comparison table can show in five seconds what a paragraph
-takes a minute to say. A table can set several things that can change beside one
-that cannot. A figure is available when the reporter has captured it as a PNG
-image; use that existing capture. Give tables clear labels and figures a caption
-that tells the reader what to notice, with the point available in text.
-
-Read from headline to ending as a stranger. Repair unexplained leaps, cut
-explanations nobody needs and keep the delight of the discovery alive.
-
-Sources: John McPhee, [“Structure”](https://www.newyorker.com/magazine/2013/01/14/structure); John Pavlus, [“What Is Machine Learning?”](https://www.quantamagazine.org/what-is-machine-learning-20240708/).
+Sources: John McPhee, [“Structure”](https://www.newyorker.com/magazine/2013/01/14/structure); John Pavlus, [“What Is Machine Learning?”](https://www.quantamagazine.org/what-is-machine-learning-20240708/); [Slate, “We Are Pragmatic” (1996)](https://slate.com/news-and-politics/1996/07/we-are-pragmatic.html); [EBSCO, “USA Today Is the First National Newspaper”](https://www.ebsco.com/research-starters/history/usa-today-first-national-newspaper/); Peter Prichard, *The Making of McPaper* (1987), on Neuharth’s newsrack.

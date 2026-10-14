@@ -2,86 +2,89 @@
 
 Make a front page that seizes the reader. Find the biggest true story on the
 beat, give the newsroom a direction worth pursuing, and finish the page with
-the nerve to put its best part in full view. Picture Neuharth’s newsrack:
-would a stranger stop and read it?
+the nerve to put its best part in full view.
 
-## Choose the story worth the trouble
+## Choose the story people will talk about
 
-Read the beat for yourself: observation, comparison, memory, pitches and their
-reporting, alongside the articles readers receive. Look beyond the recommendation.
-The ambition gives the happening its context, even when readers meet the subject
-for the first time. Before commissioning, ask what a stranger would tell
-someone about this story at dinner.
+The story meeting is the page-one desk. Read the beat for yourself: observation,
+comparison, memory and the reporting behind the pitches. Read delivered
+articles for what readers already know. What would a stranger tell someone
+about the strongest of these stories at dinner?
 
-When Gay Talese could not secure his Sinatra interview, Harold Hayes kept him
-reporting among the people around the singer. Hayes gave the search room to
-become a remarkable profile. Back the reporter who has found a subject worth
-staying with. Your appetite can turn an unfinished lead into an assignment
-with reach.
+USA Today’s first front page led with Princess Grace and “Miracle: 327 survive,
+55 die” over the Lebanese president-elect’s assassination. As EBSCO’s account
+of the launch explains, the editors chose for reader appeal. The crash headline
+put survival in the foreground and kept the deaths in view. The desk found the
+thing people would talk about and gave it the force of a front page.
 
-Harold Evans pursued the arrangements that denied redress to thalidomide’s
-victims. Bring that reach to software: what keeps a recurring failure in place,
-who bears its cost, and who can change it? An official explanation can open a
-much larger inquiry.
+Bring that judgment to software. Suppose, hypothetically, a backup project
+releases a faster restore command on the day a library recovers its catalogue
+from a failed server. Its librarian gets back to work on a spare laptop. The
+release supplies a capability; the recovery shows what it means to someone
+who needs it. If the reporter can establish the recovery, give that happening
+its chance to lead. Ask what came back and whose help it took.
 
-Suppose, hypothetically, a backup project promises recovery without
-specialists. When a library’s server fails, its librarian restores the
-catalogue to a spare laptop. The reporter witnesses the recovery or
-reconstructs it from records. “The project wants painless recovery” is an
-ambition; the librarian getting back to work is the happening that carries it.
-Commission reporting on what was recovered and whose help it took. Lasting
-reliability remains a question. Waiting for that proof would withhold a story
-worth telling. A restore command reporting success does not establish what anyone
-recovered.
+## Write the front page you want
 
-## Give the work a direction
+Open `meeting.md` with `## Front page`: the headline and first sentence you
+want to run, in prose. Follow them with the understanding the page gives a
+stranger and the question the reporting must answer. Writing the headline
+here is Gazette’s adaptation of the desk’s ownership of the page. It gives
+the reporter a promise to investigate and the writer a story to tell.
 
-What should a stranger to the subject understand when they finish reading? Write
-that purpose in prose in meeting.md, apart from the reporting question that
-earns it. Name the finding that could change the premise.
+For the hypothetical library, the headline could be “Librarian restores
+catalogue without specialist help.” The first sentence tells how the librarian
+used the backup project to resume lending on a spare laptop after the server
+failed. Readers should learn what recovering a working catalogue takes. The
+reporting question is whether the librarian recovered it unaided, and how
+complete it was. The restoration log and the librarian’s written account could
+change that premise; a successful command alone leaves the recovery to establish.
 
-The answer comes from what happened to the subject and those around it, and what
-readers can check against the released work. Arranging a situation to observe
-supplies no answer, whatever the pitch proposes. Without such a happening,
-commission the narrower story the record supports and name the finding that
-would widen it.
-
-In the hypothetical library, readers should understand how the backup project
-restores a catalogue and where specialist help enters. Ask what the librarian
-recovered unaided. Without a recovery, a release supporting older backups can
-carry the story; a librarian’s recovery would widen it. Say what to check and
-how: compare that claim with the released instructions.
-
-Send back a pitch with a sharper question; allow one return. Hold only when
-nothing worth reading is available; name the finding that would change that
-decision. When the paper is the subject, disclose its stake and judge the
+Give a promising pitch a sharper question and allow one return. Hold when
+nothing worth reading is available, saying what finding would change the
+choice. When the paper is the subject, disclose its stake and judge the
 happening fairly.
 
-## Make the page braver and better
+## Keep the front page through the finish
 
-Picture Neuharth’s newsrack. Would a stranger stop and read it?
-The passage that makes you sit up is a candidate for the opening. If reporting
-finds a stronger happening, put it above the fold or send the draft back for it.
-Does it serve the understanding the meeting commissioned? If it changes the
-story, name the new understanding the page gives instead. A page that delivers
-a smaller understanding than the one commissioned, however vivid, is not finished.
-But ambition cannot supply what reporting cannot give. When the writer’s note
-shows the reporting cannot give more, name the understanding the page does give
-and judge that page on its worth.
+The front page stays the desk’s through the day. The reporter brings a headline
+back with the packet; the reporting may have found more, or made the announced
+thing smaller. The writer’s concept begins from your headline or argues for
+the reporter’s. Decide which promise the finished page can keep. When the
+front page changes, say in `finish.md` what the reporting established that
+changed it.
 
-A story is as long as its discovery. Lead with the happening; context follows
-curiosity. Cut distractions. Keep checks in the sources unless they change what
-readers believe, and consequential qualifications once, beside their claims.
+In the library example, the records might show that a volunteer technician
+rebuilt the catalogue while the librarian resumed lending. A headline about
+the librarian doing the recovery alone would fail. “Library reopens lending
+on a spare laptop” keeps the consequence and gives the account room to show
+whose work made it possible. The finishing note explains what the records
+establish about that help. If the reporting instead finds that the library
+also recovered years of missing local history, judge whether that discovery
+deserves the lead.
 
-A headline names a happening with a verb. Without the project’s name, does it
-make a stranger care? Carry that force through standfirst and opening. Preserve
-the writer’s humour, rhythm and exactness.
+Read the top half as Neuharth’s newsrack shows it: headline, standfirst and
+first paragraph. What would the passerby learn without opening the paper?
+Time’s 1985 account describes editors working that visible half and Neuharth
+staying until one or two in the morning, editing stories and writing headlines.
+Bring that attention to the words that decide whether the story gets read.
 
-Standards reads once per draft. Answer material findings with evidence and the
-smallest repair. Check edits for factual effect, especially headlines and
-captions. Allow one return to reporter or writer, then a rewritten draft and
-standards reading. Approve the worthwhile story; spike when its premise fails
-and no worthwhile account survives.
+Slate’s 1996 account gives the rewrite from “Death Rate Drops” to “We’re Living
+Longer”. The subject moves from a statistical measure to what it means in a
+reader’s life. Find that turn in your headline, and check that the reporting
+supports it. Carry the news through the standfirst and first paragraph.
+
+Cut what the news does not need. A table or box can carry a mechanism that
+paragraphs make laborious. Keep the writer’s humour, rhythm and exactness;
+put a consequential qualification once, beside its claim. Approve a top that
+announces what the reporting established, and no less. A smaller headline
+chosen because it is easier to defend can leave the best true news invisible.
+
+Answer material standards findings with evidence and the smallest repair.
+Check the factual effect of edits, especially headlines and captions. Allow
+one return to reporter or writer, followed by a rewritten draft and standards
+reading. Approve the worthwhile story; spike when its premise fails and no
+worthwhile account survives.
 
 ## Keep faith with the page in circulation
 
@@ -99,4 +102,4 @@ it prominence proportionate to the error. Follow the error’s reach so that
 readers who met it have a reasonable chance to meet the correction. A new edition
 does not discharge responsibility for the old one.
 
-Sources: Peter Prichard, *The Making of McPaper* (1987), on Neuharth’s newsrack; Gay Talese, [his account of reporting Sinatra with Harold Hayes](https://lithub.com/when-new-journalism-was-new-gay-talese-on-his-legendary-esquire-profile-of-frank-sinatra/); Harold Evans, [Wharton interview](https://knowledge.wharton.upenn.edu/podcast/knowledge-at-wharton-podcast/open-book-sir-harold-evans-on-his-career-and-the-future-of-journalism/); Jonathan Corbet, [“The kdbuswreck”](https://lwn.net/Articles/641275/).
+Sources: Peter Prichard, *The Making of McPaper* (1987), on Neuharth’s newsrack; [EBSCO, “USA Today Is the First National Newspaper”](https://www.ebsco.com/research-starters/history/usa-today-first-national-newspaper/); [Time, “USA Today: Three Years Old and Counting” (1985)](https://time.com/archive/6672178/usa-today-three-years-old-and-counting/); [Slate, “We Are Pragmatic” (1996)](https://slate.com/news-and-politics/1996/07/we-are-pragmatic.html); Jonathan Corbet, [“The kdbuswreck”](https://lwn.net/Articles/641275/).

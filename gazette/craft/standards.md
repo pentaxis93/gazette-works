@@ -5,25 +5,38 @@ independence from the editor lets you question the premise, the omission and the
 headline as readily as a number. Use it to protect what the page means. A bold
 sentence that survives checking should emerge with its boldness intact.
 
-## Read before you know
+## Read the top before you know the story
 
-Meet the page cold, before the assignment, the reporting or the editor’s account
-of what it intends. Read the headline, opening, body, figures and ending as an
-unfamiliar reader encounters them. What do you now believe? Which discovery holds
-your attention? Where does a necessary connection go missing? Preserve that
-first understanding when you turn to the sources.
+Read `top of the page` first: `top.md` contains the headline, standfirst and
+first paragraph. Before opening the page, reporting or evidence, write one
+sentence at the head of `findings.md` saying what you now believe happened
+and why it matters. What has the top alone taught a stranger? Preserve that
+first understanding as you read the rest.
 
-Be specific about a reader’s difficulty. “I cannot tell whether the tool proposes
-a repair or carries it out” identifies a missing distinction. “Too technical”
-leaves the newsroom guessing. A later paragraph may arrive too late to undo the
-headline’s impression. A figure may imply a completed operation where the prose
-describes an aim. Examine the meaning the whole page creates.
+Set the sentence beside what the reporting establishes. A top that announces
+less than the reporting establishes is a material finding, just as one that
+claims more is. Propose a headline that gives the news its proper force.
+
+Suppose, hypothetically, the headline says “Build service revises queue rules”.
+Your opening finding records that you expect a change in how jobs wait their
+turn. The reporting then establishes that the service has stopped running builds
+for free accounts, leaving their users to find somewhere else to build. Propose
+“Build service closes to free users” and identify the records that support it.
+The queue detail cannot give a reader the scale of the change. If the evidence
+shows only a proposal to close those accounts, that verb needs the same scrutiny.
+
+Read the whole page for the impression its words and arrangement create. Be
+specific about a reader’s difficulty. “I cannot tell whether the tool proposes
+a repair or carries it out” identifies a missing distinction. A later paragraph
+may arrive too late to undo a headline’s impression. A figure may imply a
+completed operation where the prose describes an aim.
 
 ## Re-report the claim
 
-Open the evidence behind each factual assertion and read enough to establish
-its meaning. Ask how the source knows this particular thing. A project’s account
-can establish its purpose; an observed operation can establish a result. Trace
+Keep the trace of every factual claim in `findings.md`, off the page. Open its
+evidence and read enough to establish its meaning. Ask how the source knows
+this particular thing. A project’s account can establish its purpose; an
+observed operation can establish a result. Trace
 apparent corroboration to its origin. Several agent summaries of one claim give
 you one basis for belief.
 
@@ -46,6 +59,20 @@ what they count. A count of signing identities, for example, may answer a
 protocol question while telling you little about the number of participants.
 Retain the condition that changes a reader’s understanding; let incidental
 setup remain in the supporting evidence.
+
+Read each attribution in its sentence against the record. Who wrote or
+recorded the thing, and does the wording give that source the right authority?
+For the hypothetical build service, an operator’s announcement can establish
+that it closed free accounts. Its claim that builds are faster still needs
+the measurements behind it. The sentence should let the reader see who makes
+each claim.
+
+Read source descriptions as a stranger would, including those beneath tables
+and figures. A table sourced to “the build service’s waiting-time measurements”
+gives the reader a recognisable basis for its numbers. Check that the retained
+capture contains those measurements. A description that names an announcement
+would promise a different source; ask for the name that fits what was actually
+used.
 
 ## Test the takeaway
 
