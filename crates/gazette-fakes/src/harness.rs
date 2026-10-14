@@ -185,7 +185,7 @@ fn run(
             )?;
             out.write("recommendation.md", "Recommend pitch-a.md.\n")?;
         }
-        "editor-meeting" => meeting(&out, mode)?,
+        "editor-meeting" => meeting(&out, prompt, mode)?,
         "reporter-report" => report(&out, mode)?,
         "writer" => writer(&out, &newsroom, prompt, mode)?,
         "standards" => out.write(
@@ -268,7 +268,7 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|error| error.to_string())
 }
 
-fn meeting(out: &Out, mode: &str) -> Result<(), String> {
+fn meeting(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
     let mut note = MEETING_NOTE.to_string();
     let decision = match mode {
         "send_back" => {
@@ -279,7 +279,24 @@ fn meeting(out: &Out, mode: &str) -> Result<(), String> {
         "alternate" => json!({"decision": "assign", "pitch": "pitch-b.md"}),
         "unknown-pitch" => json!({"decision": "assign", "pitch": "absent.md"}),
         "decision-array" => json!({"decision": []}),
-        _ => json!({"decision": "assign", "pitch": "pitch-a.md"}),
+        _ => {
+            let pitches = Path::new(value(prompt, "pitches").ok_or("no pitches")?);
+            let pitch = if pitches.join("pitch-a.md").is_file() {
+                "pitch-a.md".to_string()
+            } else {
+                let mut names = Vec::new();
+                for entry in fs::read_dir(pitches).map_err(|error| error.to_string())? {
+                    let entry = entry.map_err(|error| error.to_string())?;
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if name.ends_with(".md") && entry.path().is_file() {
+                        names.push(name);
+                    }
+                }
+                names.sort();
+                names.into_iter().next().ok_or("no .md pitch")?
+            };
+            json!({"decision": "assign", "pitch": pitch})
+        }
     };
     out.write("meeting.md", format!("{note}\n"))?;
     out.json("decision.json", &decision)

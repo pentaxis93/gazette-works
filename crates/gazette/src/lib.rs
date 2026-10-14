@@ -10,6 +10,7 @@ pub mod craft;
 pub mod day;
 pub mod doctrine;
 pub mod error;
+pub mod exercise;
 pub mod git;
 pub mod handover;
 pub mod http;

@@ -64,6 +64,13 @@ pub enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Run the page-one meeting on prepared pitches.
+    Exercise {
+        #[arg(long)]
+        exercise: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Render one article into a preview directory and print its file hashes.
     Render {
         #[arg(long)]
@@ -110,6 +117,13 @@ pub fn run(cli: Cli) -> Result<u8> {
                 questions,
                 output,
             },
+            &crate::bindings::Bindings::compiled()?,
+            &std::env::current_exe()
+                .context(|| "cannot find the running gazette binary".to_string())?,
+        ),
+        Command::Exercise { exercise, output } => crate::exercise::run(
+            &exercise,
+            &output,
             &crate::bindings::Bindings::compiled()?,
             &std::env::current_exe()
                 .context(|| "cannot find the running gazette binary".to_string())?,
