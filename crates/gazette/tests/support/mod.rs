@@ -249,6 +249,51 @@ impl World {
             .unwrap_or_else(|| panic!("{task} was never launched"))
     }
 
+    pub fn correction_prompt(&self) -> String {
+        let task = self
+            .tasks()
+            .into_iter()
+            .find(|task| task.starts_with("editor-correction-"))
+            .expect("a correction was launched");
+        self.prompt(&task)
+    }
+
+    pub fn retain_legacy_article(&self, story: &str, text: &str) {
+        let mut article = self.delivered_article(story);
+        article["uncertainty"] = Value::String(text.to_string());
+        let relative = format!("publications/legacy/{story}.json");
+        let path = self.newsroom.join(&relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, serde_json::to_vec(&article).unwrap()).unwrap();
+        let mut coverage: Value = serde_json::from_slice(&self.read("coverage.json")).unwrap();
+        let entry = coverage["stories"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["story_id"] == story)
+            .unwrap();
+        let current = entry["current"].as_u64().unwrap() as usize;
+        entry["versions"][current]["article"] = Value::String(relative);
+        fs::write(
+            self.newsroom.join("coverage.json"),
+            serde_json::to_vec(&coverage).unwrap(),
+        )
+        .unwrap();
+    }
+
+    pub fn delivered_article(&self, story: &str) -> Value {
+        let coverage: Value = serde_json::from_slice(&self.read("coverage.json")).unwrap();
+        let entry = coverage["stories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["story_id"] == story)
+            .unwrap();
+        let current = entry["current"].as_u64().unwrap() as usize;
+        let article = entry["versions"][current]["article"].as_str().unwrap();
+        serde_json::from_slice(&self.read(article)).unwrap()
+    }
+
     pub fn activations(&self) -> usize {
         self.lines("ssh.jsonl")
             .iter()

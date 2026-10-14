@@ -30,13 +30,19 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
                 pending.story_id
             ))
         })?;
-    let inputs = Inputs::default()
+    let bytes = fs::read(day.at(&version.article))
+        .context(|| "cannot read the published article".to_string())?;
+    let (_, uncertainty) = Article::parse_retained(&bytes).map_err(Error::new)?;
+    let mut inputs = Inputs::default()
         .path("correction notice", &day.at(&pending.notice))
         .path("published article", &day.at(&version.article))
         .text(
             "held source descriptors",
             held_sources(day, &version.sources),
         );
+    if let Some(text) = uncertainty {
+        inputs = inputs.text("earlier uncertainty", text);
+    }
     let task = format!("{}-{notice}", TaskKind::EditorCorrection.name());
     let story = pending.story_id.clone();
     let base_url = day.config.public_base_url.clone();
