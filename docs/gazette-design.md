@@ -63,7 +63,7 @@ After publication, a hold or a spike, the reader's editor examines the result
 and the choices that produced it. The [learning model](gazette-newsroom-design.md#how-the-paper-learns)
 explains how that review improves newsroom judgment and addresses published errors.
 
-## Sources, participation and experiments
+## Sources and participation
 
 Evidence identifies its public URL, capture time, description, optional revision
 and retained bytes. Repository captures remain readable at the observed commit
@@ -72,12 +72,8 @@ when the changing source would erase the basis of a published claim.
 
 Future reporting can initiate public conversations through Gazette's identity.
 Replies are evidence, not control over the newsroom. An unanswered question can
-lead to another source, a narrower account or a later inquiry.
-
-Planned experiment workspaces will record the question, method, versions and
-conditions, observations, result and limits. A controlled experiment establishes
-a result only under its stated conditions. Gazette discloses when its questions
-or work influence what it reports.
+lead to another source, a narrower account or a later inquiry. Gazette discloses
+when its questions or work influence what it reports.
 
 ## Architecture
 

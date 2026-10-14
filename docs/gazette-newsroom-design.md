@@ -45,8 +45,9 @@ once or hold. A second meeting receives the first meeting note along with the
 new pitches.
 
 An assignment carries two files: the selected pitch and the meeting account,
-which states what readers should discover, what existing coverage supplies,
-what this story must establish and what reporting could change its premise.
+which states the understanding the page exists to give its reader, what
+existing coverage supplies, the question the reporting must answer to earn that
+understanding and what reporting could change the premise.
 Both reach the reporter, writer and finishing editor. The reporter reports the
 assignment with the observation, beat memory and coverage, retains sources and
 replaces the beat note. The writer receives the reporting and delivered coverage
@@ -81,9 +82,10 @@ beside it. Eventual success remains a reporting question rather than a condition
 for publishing an established event.
 
 Published articles establish what readers know. Read them to find what needs
-explaining. An unfamiliar project earns its introduction through action, with
-context arriving as curiosity calls for it. On a familiar beat, pursue the
-happening that changes the picture.
+explaining. Every page tells a stranger what its subject is, what it does and
+whose it is; prior coverage sets how much, never whether. An unfamiliar project
+earns its introduction through action, with context arriving as curiosity calls
+for it. On a familiar beat, pursue the happening that changes the picture.
 
 | Coverage situation | Editorial opportunity |
 | --- | --- |

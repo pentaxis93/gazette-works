@@ -27,8 +27,6 @@ the page must earn the reader’s attention.
 
 - Daily scheduling, dated editions, archives and feeds.
 - Source outreach and resumable public conversations under Gazette's identity.
-- Reproducible experiment workspaces and publication of suitable methods and
-  artifacts.
 - Statistics with explicit populations, intervals, definitions and reusable
   data.
 - Reader response as evidence for the reader's editor.
