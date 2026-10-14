@@ -5,6 +5,7 @@ use crate::roles::{Role, TaskKind};
 pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
 pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
+pub const INTERVIEW_BRIEF: &str = include_str!("../../../gazette/handover/interview.md");
 pub const REPAIR: &str = include_str!("../../../gazette/handover/repair.md");
 pub const SKILLS: &[(&str, &str)] = &[(
     "interview",

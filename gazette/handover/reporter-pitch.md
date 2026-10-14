@@ -9,3 +9,7 @@ holds the reporter's saved memory; delivered coverage lists published stories an
 versions with newsroom-relative references. The optional editor's challenge is
 the meeting's send-back note; leave a complete new set of pitches and recommendation
 when answering it. Keep all your writes inside the output directory.
+
+The interview command line is `gazette interview` with this newsroom; add
+`--repository`, `--questions` and `--output` as the interview skill describes,
+with the output under your output directory. Transcripts are notes, not sources.

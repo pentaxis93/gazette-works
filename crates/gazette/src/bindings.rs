@@ -1,5 +1,5 @@
-//! The role bindings compiled from `gazette/agents.toml`: each of the five
-//! roles is bound to a harness, a model and an effort.
+//! The harness, model and effort for each role and the interview agent,
+//! compiled from `gazette/agents.toml`.
 
 use crate::doctrine;
 use crate::error::{Error, Result};
@@ -61,21 +61,22 @@ pub struct Bindings {
     writer: Binding,
     standards: Binding,
     readers_editor: Binding,
+    interview: Binding,
 }
 
 impl Bindings {
     pub fn parse(text: &str) -> Result<Self> {
         let bindings: Bindings =
             toml::from_str(text).map_err(|error| Error::new(error.message().to_string()))?;
-        for role in Role::ALL {
-            let model = &bindings.for_role(role).model;
+        for (name, binding) in bindings.all() {
+            let model = &binding.model;
             if model.is_empty()
                 || model.starts_with('-')
                 || model.chars().any(|c| c.is_whitespace() || c.is_control())
             {
                 return Err(Error::new(format!(
                     "the {} binding's model must be one safe model name",
-                    role.name()
+                    name
                 )));
             }
         }
@@ -98,14 +99,25 @@ impl Bindings {
         }
     }
 
+    pub fn interview(&self) -> &Binding {
+        &self.interview
+    }
+
+    fn all(&self) -> impl Iterator<Item = (&'static str, &Binding)> {
+        Role::ALL
+            .into_iter()
+            .map(|role| (role.name(), self.for_role(role)))
+            .chain(std::iter::once(("interview", self.interview())))
+    }
+
     /// Fails unless every bound harness is an executable on `path`.
     pub fn require_harnesses(&self, path: Option<&OsStr>) -> Result<()> {
-        for role in Role::ALL {
-            let program = self.for_role(role).harness.program();
+        for (name, binding) in self.all() {
+            let program = binding.harness.program();
             if find_on_path(program, path).is_none() {
                 return Err(Error::new(format!(
                     "{program}, bound to the {}, is not an executable on PATH",
-                    role.name()
+                    name
                 )));
             }
         }
@@ -183,11 +195,16 @@ effort = "xhigh"
 harness = "codex"
 model = "gpt-6-astra"
 effort = "low"
+[interview]
+harness = "codex"
+model = "gpt-6-astra"
+effort = "high"
 "#;
 
     #[test]
     fn the_compiled_bindings_bind_all_five_roles() {
         let bindings = Bindings::compiled().unwrap();
+        assert!(!bindings.interview().model.is_empty());
         for role in Role::ALL {
             assert!(!bindings.for_role(role).model.is_empty());
         }
@@ -217,6 +234,14 @@ effort = "low"
             let error = Bindings::parse(&text).unwrap_err().to_string();
             assert!(error.contains(named), "{named}: {error}");
         }
+    }
+
+    #[test]
+    fn an_interview_binding_is_required() {
+        Bindings::parse(FIVE).unwrap();
+        let missing = FIVE.split("[interview]").next().unwrap();
+        let error = Bindings::parse(missing).unwrap_err();
+        assert!(error.to_string().contains("interview"), "{error}");
     }
 
     #[test]

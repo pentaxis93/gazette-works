@@ -1,4 +1,4 @@
-use super::{Step, Work, complete, need};
+use super::{Step, Work, complete, interview_command, need};
 use crate::error::{Context, Result};
 use crate::handover::{self, SourceDescriptor};
 use crate::json;
@@ -18,6 +18,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let assignment = need(cycle.assignment(), &work, "the assignment")?;
     let root = day.root();
     let mut inputs = Inputs::default()
+        .text("interview command", interview_command(day))
         .path("assignment", &day.at(&assignment.pitch))
         .path("meeting account", &day.at(&assignment.meeting))
         .path("observation", &day.at(&observed.baseline))

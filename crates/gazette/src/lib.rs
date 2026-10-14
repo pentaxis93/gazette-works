@@ -14,6 +14,7 @@ pub mod git;
 pub mod handover;
 pub mod http;
 pub mod ids;
+pub mod interview;
 pub mod json;
 pub mod newsroom;
 pub mod observe;

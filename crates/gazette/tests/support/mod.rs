@@ -69,6 +69,60 @@ impl World {
         self.dir.path()
     }
 
+    pub fn newsroom_str(&self) -> String {
+        self.newsroom.to_string_lossy().into_owned()
+    }
+
+    pub fn bare_repository(&self, name: &str, files: &[(&str, &str)]) -> String {
+        let bare = self.root().join(format!("{name}.git"));
+        let checkout = self.root().join(format!("{name}-work"));
+        let git = |args: &[&str], cwd: &Path| {
+            let output = Command::new("git")
+                .args(args)
+                .current_dir(cwd)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{}", stderr(&output));
+        };
+        git(
+            &[
+                "init",
+                "--bare",
+                "--initial-branch=main",
+                bare.to_str().unwrap(),
+            ],
+            self.root(),
+        );
+        git(
+            &["clone", bare.to_str().unwrap(), checkout.to_str().unwrap()],
+            self.root(),
+        );
+        for (name, text) in files {
+            let path = checkout.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        git(&["add", "."], &checkout);
+        git(
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.org",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-m",
+                "Record the subject",
+            ],
+            &checkout,
+        );
+        git(&["push", "origin", "main"], &checkout);
+        bare.to_string_lossy().into_owned()
+    }
+
     pub fn config_text(&self) -> String {
         format!(
             "[seed]\nbase_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\nssh_destination = \"gazette-publication\"\n",

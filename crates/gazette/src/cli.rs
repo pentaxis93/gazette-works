@@ -1,7 +1,7 @@
 //! The `gazette` commands.
 
 use crate::config;
-use crate::error::{Error, Result};
+use crate::error::{Context, Error, Result};
 use crate::ids::{CycleId, StoryId};
 use crate::json;
 use crate::record::CycleResult;
@@ -51,6 +51,19 @@ pub enum Command {
         #[arg(long)]
         work: Option<String>,
     },
+    /// Ask questions of a repository or artifact and keep the transcript.
+    Interview {
+        #[arg(long)]
+        newsroom: PathBuf,
+        #[arg(long)]
+        repository: PathBuf,
+        #[arg(long)]
+        revision: Option<String>,
+        #[arg(long)]
+        questions: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Render one article into a preview directory and print its file hashes.
     Render {
         #[arg(long)]
@@ -83,6 +96,24 @@ pub fn run(cli: Cli) -> Result<u8> {
             );
             Ok(0)
         }
+        Command::Interview {
+            newsroom,
+            repository,
+            revision,
+            questions,
+            output,
+        } => crate::interview::run(
+            &crate::interview::Request {
+                newsroom,
+                repository,
+                revision,
+                questions,
+                output,
+            },
+            &crate::bindings::Bindings::compiled()?,
+            &std::env::current_exe()
+                .context(|| "cannot find the running gazette binary".to_string())?,
+        ),
         Command::Render {
             newsroom,
             article,

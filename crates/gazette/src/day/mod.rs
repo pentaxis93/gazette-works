@@ -226,6 +226,14 @@ pub(crate) fn close(newsroom: &mut Newsroom, result: &CycleResult) -> Result<()>
     newsroom.update(|record| record.cycle = None)
 }
 
+pub fn interview_command(day: &Day) -> String {
+    format!(
+        "{} interview --newsroom {}",
+        quote(&day.edges.gazette.display().to_string()),
+        quote(&day.root().display().to_string()),
+    )
+}
+
 pub(crate) fn render_command(day: &Day, story: &StoryId, output: &std::path::Path) -> String {
     format!(
         "{} render --newsroom {} --article {} --story {story} --output {} --base-url {}",

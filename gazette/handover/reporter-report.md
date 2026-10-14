@@ -29,3 +29,7 @@ to that newsroom-relative path and retains the descriptor under `evidence/source
 The writer and finishing editor receive those retained descriptor paths and can
 use a descriptor's `.png` `file` value directly as a figure's `asset`. Keep all
 your writes inside the output directory.
+
+The interview command line is `gazette interview` with this newsroom; add
+`--repository`, `--questions` and `--output` as the interview skill describes,
+with the output under your output directory. Transcripts are notes, not sources.

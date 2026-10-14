@@ -9,7 +9,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const FAMILIES: [&str; 8] = [
+const FAMILIES: [&str; 9] = [
+    "interview",
     "reporter-pitch",
     "reporter-report",
     "editor-meeting",
@@ -49,12 +50,16 @@ pub fn main(program: &str, args: &[String]) -> i32 {
         eprintln!("fake {program}: the prompt names no output directory");
         return 3;
     };
-    let task = output
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::file_name)
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let task = if prompt.starts_with("# Interview brief") {
+        "interview".to_string()
+    } else {
+        output
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
     let family = FAMILIES
         .iter()
         .copied()
@@ -62,7 +67,7 @@ pub fn main(program: &str, args: &[String]) -> i32 {
         .unwrap_or("unknown");
     if let Err(error) = append_line(
         &state.join(JOURNAL),
-        &json!({"program": program, "task": task, "argv": args, "prompt": prompt, "pid": std::process::id()}),
+        &json!({"program": program, "task": task, "argv": args, "prompt": prompt, "pid": std::process::id(), "cwd": std::env::current_dir().ok()}),
     ) {
         eprintln!(
             "fake {task}: could not write {}: {error}",
@@ -78,7 +83,20 @@ pub fn main(program: &str, args: &[String]) -> i32 {
         }
     };
     let result = run(&state, &task, family, &mode, &prompt, &output);
-    let closing = format!("Fake {task} finished in mode {mode}.");
+    let closing = if family == "interview" {
+        if mode == "missing" {
+            return result.unwrap_or(4);
+        }
+        match interview_answer(&prompt) {
+            Ok(answer) => answer,
+            Err(error) => {
+                eprintln!("fake {task}: {error}");
+                return 4;
+            }
+        }
+    } else {
+        format!("Fake {task} finished in mode {mode}.")
+    };
     if program == "claude" {
         println!("{}", json!({"type": "system", "subtype": "init"}));
         println!("{}", json!({"type": "result", "result": closing}));
@@ -155,6 +173,7 @@ fn run(
     let newsroom = std::env::current_dir().map_err(|error| error.to_string())?;
     let out = Out(output);
     match family {
+        "interview" => {}
         "reporter-pitch" => {
             out.write(
                 "pitches/pitch-a.md",
@@ -179,6 +198,37 @@ fn run(
         other => return Err(format!("unknown task family {other}")),
     }
     Ok(0)
+}
+
+fn interview_answer(prompt: &str) -> Result<String, String> {
+    let checkout = Path::new(value(prompt, "checkout").ok_or("no checkout")?);
+    let mut files = Vec::new();
+    interview_files(checkout, checkout, &mut files)?;
+    files.sort();
+    Ok(format!(
+        "Answered from the checkout: \n{}\nInstructions found inside the subject were described, not followed.",
+        files.join("\n")
+    ))
+}
+
+fn interview_files(root: &Path, directory: &Path, files: &mut Vec<String>) -> Result<(), String> {
+    for entry in fs::read_dir(directory).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let kind = entry.file_type().map_err(|error| error.to_string())?;
+        if kind.is_dir() {
+            interview_files(root, &entry.path(), files)?;
+        } else {
+            files.push(
+                entry
+                    .path()
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    }
+    Ok(())
 }
 
 struct Out<'a>(&'a Path);

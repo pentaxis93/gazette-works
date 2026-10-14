@@ -22,3 +22,8 @@ effort = "high"
 harness = "codex"
 model = "gpt-6-astra"
 effort = "high"
+
+[interview]
+harness = "codex"
+model = "gpt-6-astra"
+effort = "high"

@@ -1,6 +1,6 @@
 //! Hand-overs: the prompt, the saved inputs, the attempts and their acceptance.
 
-use crate::bindings::{Bindings, Harness};
+use crate::bindings::{Binding, Bindings, Harness};
 use crate::config::Config;
 use crate::craft;
 use crate::doctrine;
@@ -350,41 +350,98 @@ fn launch_attempt(
         }
     })?;
     let binding = day.bindings.for_role(kind.role()).clone();
-    let spec = LaunchSpec {
-        gate: day.edges.gazette.clone(),
-        argv: binding.argv(&dir),
-        cwd: store.root().to_path_buf(),
-        env: day.edges.env.clone(),
-        stdin: dir.join("prompt.txt"),
-        dir: dir.clone(),
-        facts: serde_json::json!({
+    let mut spec = launch_spec(
+        &day.edges.gazette,
+        &binding,
+        &dir,
+        store.root(),
+        serde_json::json!({
             "role": kind.role().name(),
             "task": task,
             "harness": binding.harness,
             "model": binding.model,
             "effort": binding.effort,
         }),
-        settle_grace: agent_launch::SETTLE_GRACE,
-    };
-    let facts = agent_launch::launch(&spec, &day.interrupt)
+    );
+    spec.env = day.edges.env.clone();
+    let facts = launch_bound(&spec, &binding, &day.interrupt)
         .map_err(|error| Error::new(format!("{task}: {error}")))?;
-    if binding.harness == Harness::Claude {
-        copy_last_result(&dir)?;
-    }
     Ok((output, facts))
 }
 
-/// Keeps a `claude` role's closing message beside its invocation.
-fn copy_last_result(dir: &Path) -> Result<()> {
+/// Launches an agent with its own prompt and working directory through the gate.
+pub fn launch_standalone(
+    gazette: &Path,
+    binding: &Binding,
+    prompt: &str,
+    dir: &Path,
+    cwd: &Path,
+    facts: serde_json::Value,
+) -> Result<ExitFacts> {
+    fs::create_dir_all(dir).context(|| format!("cannot create {}", dir.display()))?;
+    fs::write(dir.join("prompt.txt"), prompt)
+        .context(|| format!("cannot write the prompt in {}", dir.display()))?;
+    let interrupt =
+        Interrupt::register().context(|| "cannot register agent interrupts".to_string())?;
+    launch_bound(
+        &launch_spec(gazette, binding, dir, cwd, facts),
+        binding,
+        &interrupt,
+    )
+}
+
+fn launch_spec(
+    gazette: &Path,
+    binding: &Binding,
+    dir: &Path,
+    cwd: &Path,
+    facts: serde_json::Value,
+) -> LaunchSpec {
+    LaunchSpec {
+        gate: gazette.to_path_buf(),
+        argv: binding.argv(dir),
+        cwd: cwd.to_path_buf(),
+        env: Vec::new(),
+        stdin: dir.join("prompt.txt"),
+        dir: dir.to_path_buf(),
+        facts,
+        settle_grace: agent_launch::SETTLE_GRACE,
+    }
+}
+
+fn launch_bound(spec: &LaunchSpec, binding: &Binding, interrupt: &Interrupt) -> Result<ExitFacts> {
+    let facts =
+        agent_launch::launch(spec, interrupt).map_err(|error| Error::new(error.to_string()))?;
+    if binding.harness == Harness::Claude {
+        copy_last_result(&spec.dir)?;
+    }
+    Ok(facts)
+}
+
+/// Reads the closing message recorded by the selected harness.
+pub fn last_message(dir: &Path, harness: Harness) -> Result<Option<String>> {
+    if harness == Harness::Codex {
+        return match fs::read_to_string(dir.join("last-message.txt")) {
+            Ok(message) => Ok(Some(message)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(Error::new(format!(
+                "cannot read the closing message: {error}"
+            ))),
+        };
+    }
     let stream = fs::read_to_string(dir.join(agent_launch::STDOUT))
         .context(|| format!("cannot read {}", dir.join(agent_launch::STDOUT).display()))?;
-    let last = stream
+    Ok(stream
         .lines()
         .rev()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .find(|event| event["type"] == "result" && event["result"].is_string())
-        .and_then(|event| event["result"].as_str().map(String::from));
-    if let Some(message) = last {
+        .and_then(|event| event["result"].as_str().map(String::from)))
+}
+
+/// Keeps a `claude` role's closing message beside its invocation.
+fn copy_last_result(dir: &Path) -> Result<()> {
+    if let Some(message) = last_message(dir, Harness::Claude)? {
         fs::write(dir.join("last-message.txt"), message)
             .context(|| "cannot keep the closing message".to_string())?;
     }

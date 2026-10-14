@@ -1,4 +1,4 @@
-use super::{Step, Work, complete, need};
+use super::{Step, Work, complete, interview_command, need};
 use crate::error::Result;
 use crate::handover;
 use crate::record::Done;
@@ -22,6 +22,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     };
     let root = day.root();
     let mut inputs = Inputs::default()
+        .text("interview command", interview_command(day))
         .path("observation", &day.at(&observed.baseline))
         .path("observation comparison", &day.at(&observed.comparison))
         .path("beat notes", &root.join("beats"))
