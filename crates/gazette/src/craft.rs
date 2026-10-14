@@ -1,4 +1,4 @@
-//! The newsroom-owned craft repository: five role files in Git.
+//! The newsroom-owned craft repository: role files and skills in Git.
 
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Creates the repository with one founding commit of the five role files.
+/// Creates the repository with one founding commit of role files and skills.
 pub fn seed(craft: &Path) -> Result<()> {
     git(craft, &["init", "--quiet", "-b", "main"])?;
     for role in Role::ALL {
@@ -19,10 +19,17 @@ pub fn seed(craft: &Path) -> Result<()> {
         )
         .context(|| format!("cannot write the {} craft", role.name()))?;
     }
-    let files: Vec<String> = Role::ALL
+    let mut files: Vec<String> = Role::ALL
         .iter()
         .map(|role| format!("{}.md", role.name()))
         .collect();
+    for (name, text) in doctrine::SKILLS {
+        let file = format!("skills/{name}/SKILL.md");
+        fs::create_dir_all(craft.join(format!("skills/{name}")))
+            .context(|| format!("cannot create the {name} skill directory"))?;
+        fs::write(craft.join(&file), text).context(|| format!("cannot write the {name} skill"))?;
+        files.push(file);
+    }
     let mut add = vec!["add", "--"];
     add.extend(files.iter().map(String::as_str));
     git(craft, &add)?;
@@ -38,6 +45,37 @@ pub fn text(root: &Path, role: Role) -> Result<String> {
     )?;
     String::from_utf8(bytes)
         .map_err(|_| Error::new(format!("the {} craft is not UTF-8", role.name())))
+}
+
+#[derive(Debug)]
+pub struct Skill {
+    pub name: String,
+    pub description: String,
+    pub path: PathBuf,
+}
+
+/// The skills at the craft repository's `HEAD`, ordered by name.
+pub fn skills(root: &Path) -> Result<Vec<Skill>> {
+    let craft = root.join("craft");
+    let directories = String::from_utf8(git(
+        &craft,
+        &["ls-tree", "-d", "-z", "--name-only", "HEAD", "skills/"],
+    )?)
+    .map_err(|_| Error::new("the skill names are not UTF-8"))?;
+    let mut skills = Vec::new();
+    for directory in directories.split_terminator('\0') {
+        let name = directory.trim_start_matches("skills/");
+        let file = format!("{directory}/SKILL.md");
+        let text = String::from_utf8(git(&craft, &["show", &format!("HEAD:{file}")])?)
+            .map_err(|_| Error::new(format!("the {name} skill is not UTF-8")))?;
+        skills.push(Skill {
+            name: name.to_string(),
+            description: doctrine::skill_description(&text).to_string(),
+            path: craft.join(file),
+        });
+    }
+    skills.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(skills)
 }
 
 /// Commits the proposed role files at `HEAD` as one commit, or rematerializes
@@ -60,7 +98,10 @@ pub fn apply(root: &Path, proposals: &BTreeMap<Role, PathBuf>) -> Result<bool> {
         at_head &= git(&craft, &["show", &format!("HEAD:{}.md", role.name())])? == *bytes;
     }
     if at_head {
-        materialize(&craft, contents.keys())?;
+        materialize(
+            &craft,
+            contents.keys().map(|role| format!("{}.md", role.name())),
+        )?;
         return Ok(false);
     }
     if !git(&craft, &["status", "--porcelain"])?.is_empty() {
@@ -101,7 +142,10 @@ pub fn apply(root: &Path, proposals: &BTreeMap<Role, PathBuf>) -> Result<bool> {
         ],
     )?);
     git(&craft, &["update-ref", "refs/heads/main", &commit, &parent])?;
-    materialize(&craft, contents.keys())?;
+    materialize(
+        &craft,
+        contents.keys().map(|role| format!("{}.md", role.name())),
+    )?;
     Ok(true)
 }
 
@@ -118,15 +162,12 @@ fn message<'a>(roles: impl Iterator<Item = &'a Role>) -> String {
     }
 }
 
-/// Writes each role file from `HEAD` into the worktree and refreshes the index.
-fn materialize<'a>(craft: &Path, roles: impl Iterator<Item = &'a Role>) -> Result<()> {
-    for role in roles {
-        let bytes = git(craft, &["show", &format!("HEAD:{}.md", role.name())])?;
+/// Writes each craft or skill file from `HEAD` and refreshes the index.
+fn materialize(craft: &Path, files: impl Iterator<Item = String>) -> Result<()> {
+    for file in files {
+        let bytes = git(craft, &["show", &format!("HEAD:{file}")])?;
         let store = crate::store::Store::new(craft);
-        store.replace(
-            &crate::store::Ref::new(format!("{}.md", role.name()))?,
-            &bytes,
-        )?;
+        store.replace(&crate::store::Ref::new(file)?, &bytes)?;
     }
     git(craft, &["read-tree", "HEAD"])?;
     Ok(())
@@ -158,6 +199,118 @@ mod tests {
         let path = dir.join(name);
         fs::write(&path, text).unwrap();
         path
+    }
+
+    #[test]
+    fn founding_skills_are_committed_beside_the_roles() {
+        let dir = newsroom();
+        let skills = skills(dir.path()).unwrap();
+        assert_eq!(skills.len(), doctrine::SKILLS.len());
+        assert_eq!(skills[0].name, "interview");
+        assert!(!skills[0].description.is_empty());
+        assert!(!skills[0].description.starts_with('#'));
+        assert!(skills[0].path.ends_with("craft/skills/interview/SKILL.md"));
+        assert_eq!(log(dir.path()), ["Founding craft"]);
+    }
+
+    #[test]
+    fn skills_are_listed_by_name_from_committed_head() {
+        let root = newsroom();
+        let craft = root.path().join("craft");
+        fs::create_dir_all(craft.join("skills/archive")).unwrap();
+        fs::write(
+            craft.join("skills/archive/SKILL.md"),
+            "# Archive\n\n  Follow the record.  \n\nRead the history.\n",
+        )
+        .unwrap();
+        git(&craft, &["add", "skills/archive/SKILL.md"]).unwrap();
+        git(
+            &craft,
+            &["commit", "--quiet", "-m", "Keep the archive technique"],
+        )
+        .unwrap();
+        fs::write(craft.join("skills/archive/SKILL.md"), "Uncommitted text.").unwrap();
+        fs::create_dir_all(craft.join("skills/uncommitted")).unwrap();
+        fs::write(
+            craft.join("skills/uncommitted/SKILL.md"),
+            "Uncommitted skill.",
+        )
+        .unwrap();
+
+        let found = skills(root.path()).unwrap();
+        assert_eq!(
+            found
+                .iter()
+                .map(|skill| skill.name.as_str())
+                .collect::<Vec<_>>(),
+            ["archive", "interview"]
+        );
+        assert_eq!(found[0].description, "Follow the record.");
+        assert_eq!(found[0].path, craft.join("skills/archive/SKILL.md"));
+    }
+
+    #[test]
+    fn skill_names_preserve_characters_git_quotes() {
+        let root = newsroom();
+        let craft = root.path().join("craft");
+        git(&craft, &["config", "core.quotePath", "true"]).unwrap();
+        for name in ["résumé", "line\nbreak"] {
+            let directory = craft.join("skills").join(name);
+            fs::create_dir_all(&directory).unwrap();
+            fs::write(
+                directory.join("SKILL.md"),
+                "# Technique\n\nRead the record.\n",
+            )
+            .unwrap();
+        }
+        git(&craft, &["add", "skills"]).unwrap();
+        git(
+            &craft,
+            &["commit", "--quiet", "-m", "Keep reporting techniques"],
+        )
+        .unwrap();
+
+        let found = skills(root.path()).unwrap();
+        assert_eq!(
+            found
+                .iter()
+                .map(|skill| skill.name.as_str())
+                .collect::<Vec<_>>(),
+            ["interview", "line\nbreak", "résumé"]
+        );
+        for skill in &found[1..] {
+            assert_eq!(skill.description, "Read the record.");
+            assert_eq!(
+                skill.path,
+                craft.join("skills").join(&skill.name).join("SKILL.md")
+            );
+        }
+    }
+
+    #[test]
+    fn a_craft_repository_without_skills_has_an_empty_listing() {
+        let root = newsroom();
+        let craft = root.path().join("craft");
+        git(&craft, &["rm", "-r", "skills"]).unwrap();
+        git(&craft, &["commit", "--quiet", "-m", "Keep only role craft"]).unwrap();
+        assert!(skills(root.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn materialize_restores_skill_files_from_head() {
+        let root = newsroom();
+        let craft = root.path().join("craft");
+        fs::remove_dir_all(craft.join("skills")).unwrap();
+        materialize(
+            &craft,
+            ["skills/interview/SKILL.md".to_string()].into_iter(),
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(craft.join("skills/interview/SKILL.md")).unwrap(),
+            doctrine::SKILLS[0].1
+        );
+        assert!(git(&craft, &["status", "--porcelain"]).unwrap().is_empty());
     }
 
     #[test]

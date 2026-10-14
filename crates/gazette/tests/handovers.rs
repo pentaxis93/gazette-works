@@ -1,4 +1,4 @@
-//! Every role receives the charter, its craft, its hand-over and concrete paths.
+//! Every role receives the charter, its craft, skills, its hand-over and concrete paths.
 
 mod support;
 
@@ -11,6 +11,19 @@ use support::{GAZETTE, World, succeeded};
 const CYCLE: &str = "2026-10-01";
 
 #[test]
+fn a_prompt_without_skills_says_none() {
+    let prompt = gazette::tasks::prompt(
+        "# Reporter\n\nFind the story.",
+        &[],
+        TaskKind::ReporterPitch,
+        &gazette::tasks::Inputs::default(),
+        std::path::Path::new("output"),
+        None,
+    );
+    assert!(prompt.contains("# Skills\n\nNone.\n\n# Hand-over"));
+}
+
+#[test]
 fn a_prompt_carries_charter_craft_hand_over_and_paths_in_order() {
     let world = World::new();
     succeeded(&world.cycle(CYCLE));
@@ -19,6 +32,8 @@ fn a_prompt_carries_charter_craft_hand_over_and_paths_in_order() {
     let parts = [
         "# Current reporter craft",
         doctrine::craft(Role::Reporter).trim(),
+        "# Skills",
+        "- interview: ",
         "# Hand-over",
         doctrine::handover(TaskKind::ReporterPitch).trim(),
         "# Concrete paths",
@@ -35,6 +50,13 @@ fn a_prompt_carries_charter_craft_hand_over_and_paths_in_order() {
     assert!(
         positions.windows(2).all(|pair| pair[0] < pair[1]),
         "{positions:?}"
+    );
+    assert!(
+        prompt
+            .lines()
+            .find(|line| line.starts_with("- interview: "))
+            .unwrap()
+            .ends_with("craft/skills/interview/SKILL.md")
     );
     assert!(
         prompt

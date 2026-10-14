@@ -104,11 +104,28 @@ pub enum Handed<T> {
 
 pub fn prompt(
     craft: &str,
+    skills: &[craft::Skill],
     kind: TaskKind,
     inputs: &Inputs,
     output: &Path,
     repair: Option<&str>,
 ) -> String {
+    let skills = if skills.is_empty() {
+        "None.".to_string()
+    } else {
+        skills
+            .iter()
+            .map(|skill| {
+                format!(
+                    "- {}: {} Read {}",
+                    skill.name,
+                    skill.description,
+                    skill.path.display()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     let mut handover = doctrine::handover(kind).trim().to_string();
     if let Some(problem) = repair {
         handover = format!(
@@ -123,7 +140,7 @@ pub fn prompt(
         .collect();
     paths.push(format!("- output directory: {}", output.display()));
     format!(
-        "# Charter\n\n{}\n\n# Current {} craft\n\n{}\n\n# Hand-over\n\n{handover}\n\n# Concrete paths\n\n{}\n",
+        "# Charter\n\n{}\n\n# Current {} craft\n\n{}\n\n# Skills\n\n{skills}\n\n# Hand-over\n\n{handover}\n\n# Concrete paths\n\n{}\n",
         doctrine::CHARTER.trim(),
         kind.role().name(),
         craft.trim(),
@@ -316,9 +333,10 @@ fn launch_attempt(
         }
     }
     let craft = craft::text(store.root(), kind.role())?;
+    let skills = craft::skills(store.root())?;
     fs::write(
         dir.join("prompt.txt"),
-        prompt(&craft, kind, &prompt_inputs, &output, repair),
+        prompt(&craft, &skills, kind, &prompt_inputs, &output, repair),
     )
     .context(|| format!("cannot write the prompt for {task}"))?;
     day.newsroom.update(|record| {

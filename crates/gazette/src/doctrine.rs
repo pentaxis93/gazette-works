@@ -6,6 +6,18 @@ pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
 pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
 pub const REPAIR: &str = include_str!("../../../gazette/handover/repair.md");
+pub const SKILLS: &[(&str, &str)] = &[(
+    "interview",
+    include_str!("../../../gazette/skills/interview/SKILL.md"),
+)];
+
+/// The first nonblank line beneath a skill's headings.
+pub fn skill_description(text: &str) -> &str {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .unwrap_or("")
+}
 
 /// A role's founding craft, copied into each new newsroom.
 pub fn craft(role: Role) -> &'static str {
@@ -56,11 +68,26 @@ mod tests {
         for role in Role::ALL {
             assert_eq!(craft(role), source(&format!("craft/{}.md", role.name())));
         }
+        for (name, text) in SKILLS {
+            assert_eq!(*text, source(&format!("skills/{name}/SKILL.md")));
+        }
         for kind in TaskKind::ALL {
             assert_eq!(
                 handover(kind),
                 source(&format!("handover/{}.md", kind.name()))
             );
         }
+    }
+
+    #[test]
+    fn skill_descriptions_skip_headings_and_blank_lines() {
+        assert_eq!(
+            skill_description(
+                "\n # Interview\n\n## Technique\n\n  Ask the subject.  \nMore prose.\n"
+            ),
+            "Ask the subject."
+        );
+        assert_eq!(skill_description("# Interview\n\n"), "");
+        assert_eq!(skill_description(""), "");
     }
 }
