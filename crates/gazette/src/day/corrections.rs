@@ -48,6 +48,9 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     let base_url = day.config.public_base_url.clone();
     let handed = run_task(day, TaskKind::EditorCorrection, &task, &inputs, |output| {
         let notice = handover::prose(&output.join("notice.md"), "notice.md")?;
+        let article = fs::read(output.join("article.json"))
+            .map_err(|error| format!("article.json cannot be read: {error}"))?;
+        Article::parse(&article)?;
         render::render_to_directory(
             &store,
             &output.join("article.json"),

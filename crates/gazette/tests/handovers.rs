@@ -254,3 +254,14 @@ fn a_source_beneath_an_interview_directory_receives_a_repair() {
         assert_ne!(fs::read(entry.unwrap().path()).unwrap(), b"An answer.\n");
     }
 }
+
+#[test]
+fn a_finishing_article_with_uncertainty_receives_a_repair() {
+    let world = World::new();
+    world.plan(json!({"editor-finish": ["uncertainty-field", "default"]}));
+    succeeded(&world.cycle(CYCLE));
+    let prompts = world.prompts("editor-finish-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].contains("unknown field `uncertainty`"));
+    assert_eq!(world.result(CYCLE)["outcome"], "approved");
+}

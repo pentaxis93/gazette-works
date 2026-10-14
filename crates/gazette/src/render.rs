@@ -163,7 +163,7 @@ pub fn render_to_directory(
 ) -> Result<Rendered, String> {
     let bytes = fs::read(article)
         .map_err(|error| format!("{} cannot be read: {error}", article.display()))?;
-    let parsed = Article::parse(&bytes)?;
+    let (parsed, _) = Article::parse_retained(&bytes)?;
     let rendered = render(store, &parsed, story, base_url, notice, None)?;
     install(output, &rendered.files, &bytes)?;
     Ok(rendered)

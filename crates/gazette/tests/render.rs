@@ -186,3 +186,21 @@ fn render_refuses_a_story_id_outside_the_pattern() {
         stderr(&result)
     );
 }
+
+#[test]
+fn render_accepts_retained_uncertainty_without_printing_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let newsroom = newsroom(dir.path());
+    let article = article(dir.path(), "Retained story");
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&fs::read(&article).unwrap()).unwrap();
+    value["uncertainty"] = serde_json::json!("A qualification for the correction desk.");
+    fs::write(&article, value.to_string()).unwrap();
+    let output = dir.path().join("preview");
+    let result = render(&newsroom, &article, "story-1", &output);
+    assert!(result.status.success(), "{}", stderr(&result));
+    let html = fs::read_to_string(output.join("stories/story-1/index.html")).unwrap();
+    assert!(html.contains("Retained story"));
+    assert!(!html.contains("Uncertainty"));
+    assert!(!html.contains("A qualification for the correction desk."));
+}

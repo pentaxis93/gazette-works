@@ -258,10 +258,10 @@ impl World {
         self.prompt(&task)
     }
 
-    pub fn retain_legacy_article(&self, story: &str, text: &str) {
+    pub fn retain_article_with_uncertainty(&self, story: &str, text: &str) {
         let mut article = self.delivered_article(story);
         article["uncertainty"] = Value::String(text.to_string());
-        let relative = format!("publications/legacy/{story}.json");
+        let relative = format!("publications/retained/{story}.json");
         let path = self.newsroom.join(&relative);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, serde_json::to_vec(&article).unwrap()).unwrap();

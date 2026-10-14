@@ -1,4 +1,5 @@
 use super::{Step, Work, complete, held_sources, need, render_command};
+use crate::article::Article;
 use crate::error::Result;
 use crate::handover;
 use crate::ids::StoryId;
@@ -45,6 +46,9 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let store = day.newsroom.store().clone();
     let base_url = day.config.public_base_url.clone();
     let handed = run_task(day, TaskKind::Writer, &task, &inputs, |output| {
+        let article = fs::read(output.join("article.json"))
+            .map_err(|error| format!("article.json cannot be read: {error}"))?;
+        Article::parse(&article)?;
         render::render_to_directory(
             &store,
             &output.join("article.json"),

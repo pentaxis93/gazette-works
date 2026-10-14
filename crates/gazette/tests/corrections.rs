@@ -14,7 +14,7 @@ fn a_correction_to_an_earlier_five_field_story_receives_its_uncertainty_text() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["correct", "default"]}));
     succeeded(&world.cycle("2026-10-01"));
-    world.retain_legacy_article("2026-10-01", "Only one export was tried.");
+    world.retain_article_with_uncertainty("2026-10-01", "Only one export was tried.");
     succeeded(&world.cycle("2026-10-02"));
     let prompt = world.correction_prompt();
     assert_eq!(
@@ -164,5 +164,21 @@ fn an_abandoned_correction_attempt_can_be_delivered_in_a_later_cycle() {
             .unwrap()
             .count(),
         1
+    );
+}
+
+#[test]
+fn a_corrected_article_with_uncertainty_receives_a_repair() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["correct", "default"], "editor-correction": ["uncertainty-field", "default"]}));
+    succeeded(&world.cycle("2026-10-01"));
+    succeeded(&world.cycle("2026-10-02"));
+    let prompt = world.correction_prompt();
+    assert!(prompt.contains("unknown field `uncertainty`"), "{prompt}");
+    assert!(
+        world
+            .delivered_article("2026-10-01")
+            .get("uncertainty")
+            .is_none()
     );
 }

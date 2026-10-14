@@ -409,7 +409,7 @@ fn a_correction_to_an_earlier_five_field_story_receives_its_uncertainty_text() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["correct", "default"]}));
     succeeded(&world.cycle("2026-10-01"));
-    world.retain_legacy_article("2026-10-01", "Only one export was tried.");
+    world.retain_article_with_uncertainty("2026-10-01", "Only one export was tried.");
     succeeded(&world.cycle("2026-10-02"));
     let prompt = world.correction_prompt();
     assert_eq!(value(&prompt, "earlier uncertainty").unwrap(), "Only one export was tried.");
@@ -419,7 +419,7 @@ fn a_correction_to_an_earlier_five_field_story_receives_its_uncertainty_text() {
 }
 ```
 
-`tests/support/mod.rs` helpers: `retain_legacy_article(story, text)` reads the article that `coverage.json`'s current version of `story` names, adds `"uncertainty": text`, writes it to `publications/legacy/<story>.json` and points that version's `article` at the new path (the retained release's own files stay untouched, so their manifest hashes hold); `correction_prompt()` returns the one prompt whose task starts with `editor-correction-`, as `tests/corrections.rs` already finds it; `delivered_article(story)` parses the article that `coverage.json`'s current version names after the correction.
+`tests/support/mod.rs` helpers: `retain_article_with_uncertainty(story, text)` reads the article that `coverage.json`'s current version of `story` names, adds `"uncertainty": text`, writes it to `publications/retained/<story>.json` and points that version's `article` at the new path (the retained release's own files stay untouched, so their manifest hashes hold); `correction_prompt()` returns the one prompt whose task starts with `editor-correction-`, as `tests/corrections.rs` already finds it; `delivered_article(story)` parses the article that `coverage.json`'s current version names after the correction.
 
 - [ ] **Step 2: Run it to verify it fails**
 
