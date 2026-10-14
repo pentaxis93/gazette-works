@@ -21,14 +21,15 @@ and the skills mechanism.
 A newspaper page announces what happened. Its headline names the news, its
 first sentences tell it, and the reader who sees only the top half of the page
 in a newsrack learns the thing worth telling someone. USA Today's editors
-worked that top half because that is what the newsrack showed; on its first
-night they led with what people in the hotel bar were talking about, and the
-crash became "Miracle: 327 survive, 55 die." The desk owned the headline.
+worked that top half because that is what the newsrack showed. EBSCO describes
+their first front page as a choice for reader appeal, featuring Princess Grace
+and an optimistic account of an airline crash.
+Slate gives the crash headline: "Miracle: 327 survive, 55 die." The desk owned
+the headline.
 Neuharth sat in the newsroom until two in the morning writing headlines and
 retyping stories he found long-winded. Reporters learned to write short,
-informative, unopinionated stories, with charts and boxes carrying what
-paragraphs once did, and the staff guide told them readers wanted new
-information and less background.
+informative, unopinionated stories. EBSCO describes shorter articles with
+graphs, charts and boxes.
 
 An agent newsroom drifts from that page toward an audit. Its record is a seed
 of repositories, so the events it can cite are commits, patches and captured
@@ -125,11 +126,13 @@ on USA Today's: the story meeting decides the front page and writes the
 headline it wants to run; the finishing desk rewrites toward the reader and
 cuts; stories are short and tell the news first; the page carries attribution
 in its sentences. It cites Prichard's *The Making of McPaper* (1987) for the
-newsrack and the first front page, and Time's 1985 account of Neuharth editing
-stories and writing headlines in the newsroom's first months. It records
+newsrack, EBSCO for the first front page's choice and reader-appeal rationale,
+and Slate for the crash headline. Time describes Neuharth editing stories
+and writing headlines in the newsroom's first months. It records
 Neuharth's "journalism of hope" from his October 1983 Overseas Press Club
-speech as Prichard reports it: reporting that "chronicles the good, the bad,
-and the otherwise, and leaves readers fully informed and equipped to judge
+speech as Slate quotes it, drawing on Prichard: reporting that "chronicles
+the good, the bad, and the otherwise, and leaves readers fully informed and
+equipped to judge
 what deserves their attention and support."
 
 The charter's instruction to say what happened and then what it does not
@@ -393,8 +396,8 @@ when the craft changes. It judges the craft, not a day.
 
 ## References for the charter and craft
 
-These are read and verified; the builder carries them as given and adds no
-other.
+These sources support the charter and craft; each attribution names the account
+that carries it.
 
 - Peter Prichard, *The Making of McPaper* (1987): the 1983 newsrack meeting,
   already cited in the charter, as quoted by
@@ -404,9 +407,9 @@ other.
   and the otherwise, and leaves readers fully informed and equipped to judge
   what deserves their attention and support", as quoted by
   [Slate, "We Are Pragmatic", 1996](https://slate.com/news-and-politics/1996/07/we-are-pragmatic.html).
-- The first front page of 15 September 1982, leading with Princess Grace and
-  "Miracle: 327 survive, 55 die" over the Lebanese president-elect's
-  assassination, because the editors judged it had more reader appeal:
+- The first front page of 15 September 1982, featuring Princess Grace and
+  an optimistic account of an airline crash over the death of Bashir Gemayel,
+  because the editors judged those stories had more reader appeal:
   [EBSCO, "USA Today Is the First National Newspaper"](https://www.ebsco.com/research-starters/history/usa-today-first-national-newspaper/).
 - Neuharth in the newsroom until one or two in the morning for the first six
   months, editing stories and writing headlines, retyping a story he found
@@ -414,13 +417,14 @@ other.
   grabs the reader, a jump story and a cover story; editors working the top
   half because of the newsrack:
   [Time, "USA Today: Three Years Old and Counting", 1985](https://time.com/archive/6672178/usa-today-three-years-old-and-counting/).
-- The headline rewrite from "Death Rate Drops" to "We're Living Longer", and
+- The crash headline "Miracle: 327 survive, 55 die", the proposed
+  headline rewrite from "Death Rate Drops" to "We're Living Longer", and
   short, clear, compressed sentences delivering facts with minimal
   interference: Slate, 1996, as above. The craft cites Slate for it, not
   Prichard.
 - Reporters learning, before launch, to write "short, upbeat, informative,
-  and unopinionated stories", shorter pieces with sidebars, charts and
-  tables: EBSCO, as above.
+  and unopinionated stories", shorter articles with graphs, charts and
+  boxes: EBSCO, as above.
 
 ## Left to the builder
 

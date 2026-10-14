@@ -49,10 +49,10 @@ decides the front page and writes the headline it wants to run. Writing that
 headline at the meeting is Gazette's adaptation of the desk's ownership of the
 page.
 
-Prichard's *The Making of McPaper* (1987), as EBSCO reports it, tells how the
-editors chose USA Today's first front page. Princess Grace and “Miracle: 327
-survive, 55 die” took precedence over the Lebanese president-elect's
-assassination: the editors judged those stories had more reader appeal.
+EBSCO's account of USA Today's launch says the editors chose Princess Grace
+and an optimistic account of an airline crash over the death of Bashir Gemayel:
+they judged those stories had more reader appeal. Slate's “We Are Pragmatic”
+(1996) gives the crash headline: “Miracle: 327 survive, 55 die”.
 
 Time's “USA Today: Three Years Old and Counting” (1985) describes Neuharth
 staying in the newsroom until one or two in the morning for the paper's first
@@ -61,12 +61,11 @@ rewrites toward the reader and cuts. Write short stories that tell the news
 first. Let the page carry attribution in its sentences, so the reader knows
 who reported, wrote or recorded what it says.
 
-In his October 1983 Overseas Press Club speech, Neuharth called for a
-“journalism of hope”. Prichard records his words in *The Making of McPaper*,
-as quoted by Slate in “We Are Pragmatic” (1996):
-
-> “chronicles the good, the bad, and the otherwise, and leaves readers fully
-> informed and equipped to judge what deserves their attention and support.”
+Slate's “We Are Pragmatic” (1996), drawing on Prichard's *The Making of McPaper*,
+recalls Neuharth's October 1983 Overseas Press Club speech. His “journalism of
+hope” offered reporting that “chronicles the good, the bad, and the otherwise,
+and leaves readers fully informed and equipped to judge what deserves their
+attention and support.”
 
 ## Know the beat and the world
 

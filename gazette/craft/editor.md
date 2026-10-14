@@ -11,11 +11,12 @@ comparison, memory and the reporting behind the pitches. Read delivered
 articles for what readers already know. What would a stranger tell someone
 about the strongest of these stories at dinner?
 
-USA Today’s first front page led with Princess Grace and “Miracle: 327 survive,
-55 die” over the Lebanese president-elect’s assassination. As EBSCO’s account
-of the launch explains, the editors chose for reader appeal. The crash headline
-put survival in the foreground and kept the deaths in view. The desk found the
-thing people would talk about and gave it the force of a front page.
+EBSCO’s account of USA Today’s launch says the editors chose Princess Grace
+and an optimistic account of an airline crash over the death of Bashir Gemayel
+for reader appeal. Slate gives the crash headline: “Miracle: 327 survive,
+55 die”. It put survival in the foreground and kept the deaths in view.
+The desk chose what it believed would interest readers and gave it the force
+of a front page.
 
 Bring that judgment to software. Suppose, hypothetically, a backup project
 releases a faster restore command on the day a library recovers its catalogue

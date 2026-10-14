@@ -105,8 +105,8 @@ the reporting supplies. Other passages can cross an interval in a sentence.
 Let explanation answer questions as they arise, then return to the action.
 
 Use the page to make a relationship visible. EBSCO’s account of USA Today’s
-launch describes reporters learning to write shorter pieces with sidebars,
-charts and tables. A mechanism, sequence or comparison can go in a table or
+launch describes shorter articles with graphs, charts and boxes. A mechanism,
+sequence or comparison can go in a table or
 box with its source line, giving the reader a relationship they can grasp
 at a glance.
 
