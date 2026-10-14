@@ -1,5 +1,9 @@
-Write nonblank `meeting.md` and `decision.json` in your output directory. The
-pitches directory contains the available assignment files; recommendation is the
+Write nonblank `meeting.md` and `decision.json` in your output directory. Open
+`meeting.md` with `## Front page`: the headline and first sentence the desk wants
+to run, written as prose. Follow them with the understanding the page gives a
+stranger and the question the reporting must answer.
+
+The pitches directory contains the available assignment files; recommendation is the
 reporter's accompanying note. Pitch reporting is the reporter's whole pitch output,
 including any preliminary reporting left beside the pitches. Observation is a
 baseline manifest: its `source_ref` paths lead to bare Git repositories and its

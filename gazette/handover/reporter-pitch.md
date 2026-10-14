@@ -1,5 +1,6 @@
 Write one or more nonblank `pitches/*.md` files and a nonblank `recommendation.md`
 in your output directory. Use filenames the editor can name in a decision.
+End each pitch with `## Headline` and the headline you propose.
 
 Your observation is a baseline manifest: follow its `source_ref` paths to bare Git
 repositories and its `evidence_ref` paths to captured responses, relative to the

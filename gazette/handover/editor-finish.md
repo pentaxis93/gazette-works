@@ -8,6 +8,9 @@ lists published stories and versions with newsroom-relative references, for
 judging what this page adds to what readers have already been given.
 A second finish also receives your first `finish.md` as first finishing note.
 
+When you change the front page from the meeting account, say in `finish.md`
+what the reporting established that changed it.
+
 Write exactly one of these decision objects, without extra fields:
 
 - `{"decision":"approve"}`
