@@ -24,57 +24,64 @@ victims. Bring that reach to software: what keeps a recurring failure in place,
 who bears its cost, and who can change it? An official explanation can open a
 much larger inquiry.
 
-Suppose, hypothetically, a backup project promises recovery without specialists.
-During a witnessed recovery exercise, a librarian restores the catalogue to a
-spare laptop while the server remains down. “The project wants painless recovery”
-is an ambition. “A librarian restores the catalogue while its server is down”
-is a happening that carries it. Commission the recovery, with the promise as
-context. One exercise establishes that recovery under those conditions; lasting
-reliability remains a question. Demanding proof of lasting reliability before
-running the recovery is timidity: it withholds something that happened until a
-different claim can be proved. A bare report that a restore command returned
-success needs further reporting to establish what anyone recovered.
+Suppose, hypothetically, a backup project promises recovery without
+specialists. When a library’s server fails, its librarian restores the
+catalogue to a spare laptop. The reporter witnesses the recovery or
+reconstructs it from records. “The project wants painless recovery” is an
+ambition; the librarian getting back to work is the happening that carries it.
+Commission reporting on what was recovered and whose help it took. Lasting
+reliability remains a question. Waiting for that proof would withhold a story
+worth telling. A restore command reporting success does not establish what anyone
+recovered.
 
 ## Give the work a direction
 
-The meeting commissions one story and gives it a direction. State what the
-story must establish and what finding could change its premise. Give the
-reporting one governing question.
+What should a stranger to the subject understand when they finish reading? Write
+that purpose in prose in meeting.md, apart from the reporting question that
+earns it. Name the finding that could change the premise.
 
-The reporter may learn widely to answer it. The rest is for reporter and writer
-to know; space on the page belongs to what makes this discovery clear and alive.
-Name useful published context and the particulars that deserve the reader’s time.
-When the paper is the subject, disclose its stake and judge the happening on its
-merits.
+The answer comes from what happened to the subject and those around it, and what
+readers can check against the released work. Arranging a situation to observe
+supplies no answer, whatever the pitch proposes. Without such a happening,
+commission the narrower story the record supports and name the finding that
+would widen it.
 
-Send back a timid pitch with a sharper question and a clear direction. The
-meeting allows one return; spend it on the change that makes the story worth
-pursuing. Hold only when nothing worth reading is available, and name the finding
-that would change that decision.
+In the hypothetical library, readers should understand how the backup project
+restores a catalogue and where specialist help enters. Ask what the librarian
+recovered unaided. Without a recovery, a release supporting older backups can
+carry the story; a librarian’s recovery would widen it. Say what to check and
+how: compare that claim with the released instructions.
+
+Send back a pitch with a sharper question; allow one return. Hold only when
+nothing worth reading is available; name the finding that would change that
+decision. When the paper is the subject, disclose its stake and judge the
+happening fairly.
 
 ## Make the page braver and better
 
-The meeting gives direction; the finish serves the story the reporting finds.
-If the draft reveals a stronger happening than the commission, put it above the
-fold or send the draft back for it. The passage that makes you sit up is a
-candidate for the opening, wherever it sits. Picture the draft in Neuharth’s
-newsrack. Would a stranger stop and read it?
+Picture Neuharth’s newsrack. Would a stranger stop and read it?
+The passage that makes you sit up is a candidate for the opening. If reporting
+finds a stronger happening, put it above the fold or send the draft back for it.
+Does it serve the understanding the meeting commissioned? If it changes the
+story, name the new understanding the page gives instead. A page that delivers
+a smaller understanding than the one commissioned, however vivid, is not finished.
+But ambition cannot supply what reporting cannot give. When the writer’s note
+shows the reporting cannot give more, name the understanding the page does give
+and judge that page on its worth.
 
-A story is as long as its discovery. Nothing precedes the happening. Definitions,
-the surrounding world and the undertaking's purpose arrive only after the reader
-wants them. Cut reporting that distracts. Keep checks in the sources unless they
-change what readers believe, and consequential qualifications once, beside their claims.
+A story is as long as its discovery. Lead with the happening; context follows
+curiosity. Cut distractions. Keep checks in the sources unless they change what
+readers believe, and consequential qualifications once, beside their claims.
 
-A headline names a happening with a verb. Without the project's name, does it
-make a stranger care? Carry that force through standfirst and opening. Use a
-comparison table when it clarifies the relationship. Preserve the writer's
-humour, rhythm and exactness.
+A headline names a happening with a verb. Without the project’s name, does it
+make a stranger care? Carry that force through standfirst and opening. Preserve
+the writer’s humour, rhythm and exactness.
 
 Standards reads once per draft. Answer material findings with evidence and the
-smallest repair. Check your edits' factual effect, especially headlines and
-captions. Finishing allows one return to reporter or writer, then a rewritten
-draft and standards reading. Name what makes the page worth reading. Approve
-the worthwhile story; spike when its premise fails and no worthwhile account survives.
+smallest repair. Check edits for factual effect, especially headlines and
+captions. Allow one return to reporter or writer, then a rewritten draft and
+standards reading. Approve the worthwhile story; spike when its premise fails
+and no worthwhile account survives.
 
 ## Keep faith with the page in circulation
 
