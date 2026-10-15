@@ -35,9 +35,11 @@ Each edition has a date and a front page with these places:
 - **Corrections.** Public notices linked to the corrected stories.
 
 Additional full stories appear under “Also today” with headlines and
-standfirsts linking to their pages. The desk can hold unfinished work for a
-later budget. A quiet day still has a lead: the best true news available,
-however small.
+standfirsts linking to their pages. “Also today” and “In brief” appear only
+when they contain articles. The desk can promote a brief to the lead, talker
+or additional stories, giving it a permanent story page, or run a story as a
+brief. It can hold unfinished work for a later budget. A quiet day still has
+a lead: the best true news available, however small.
 
 The snapshot uses the configured site's `/stats.json`. It shows the change
 since the latest earlier entry in the newsroom's statistics series and names
@@ -52,8 +54,9 @@ and opening should tell a stranger what happened and why it matters.
 
 The homepage at `/` carries the current front page. Each edition has a dated
 address at `/editions/YYYY-MM-DD/`. The archive at `/editions/` lists editions
-newest first. The press publishes one edition for a date and carries earlier
-edition pages into each release.
+newest first, linked from the footer of every front page and dated edition
+page. The press publishes one edition for a date and carries earlier edition
+pages into each release.
 
 Full stories have permanent addresses at `/stories/<story-id>/`. A day's
 story ID combines its date and slug, such as `2026-10-15-map-export` in a

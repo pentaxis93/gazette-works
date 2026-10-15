@@ -14,10 +14,11 @@ in identities establishes a rise in identities; learning who arrived and what
 they intend takes reporting. A quiet total can also hide a consequential
 release. Read the entries behind it.
 
-File one line saying what moved in `snapshot.md`, with a source line naming
-WeForge’s published statistics and their date. Retain the relevant captures
-in `sources/` and record comparisons and promising leads in `notebook.md`.
-Put a discovery that deserves its own account into `budget.md`.
+Begin `snapshot.md` with one line saying what moved. The page supplies the
+source line naming WeForge’s published statistics and their `generated_at`.
+Retain the relevant captures in `sources/` and record comparisons and
+promising leads in `notebook.md`. Put a discovery that deserves its own
+account into `budget.md`.
 
 Suppose, hypothetically, the release total rises from twelve to thirteen while
 the repository total stays at eight. The release records show a translation

@@ -17,7 +17,7 @@
 
 ## Global Constraints
 
-- `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass from the repository root after every task. Tasks 4 and 5 add beside the old types so the old day keeps running until Task 6 replaces it in one commit. Build with `CARGO_TARGET_DIR=/tmp/cargo-target-gazette` (the worktree disk fails cargo with SIGBUS/ENOSPC; that directory already holds a warm build).
+- `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass from the repository root after every task. Tasks 4 and 5 add beside the old types so the old day keeps running until Task 6 replaces it in one commit.
 - Everything in the repository is public copy that describes the current work; no authored text refers to the trial, cycle, page or date that prompted it.
 - Charter, reader page, skill, shape and exercise text is journalism: the questions of the tradition, how to do it, what to file, one worked example, never a checklist. Examples are from the spec's reference list or plainly hypothetical software situations outside Gazette's undertaking. Where this plan's executor delegates that text, it goes to the `advanced` (astra) tier.
 - The charter stays fixed and outside every role's authority; the reader page and skills are the newsroom's, in its craft repository.
@@ -635,11 +635,11 @@ git commit -m "Describe the edition, the six roles, the day and the runtime"
 ### Task 12: Judging the result
 
 **Files:**
-- Read: the spec's "Judging the result"; `/var/lib/orca/.local/state/gazette-trials/20261014-3/newsroom` (the retained capture of the seed as it stood when the client arrived: baseline `82cb9bd0…`, its evidence and three mirrors)
+- Read: the spec's "Judging the result"; `/absolute/path/retained-newsroom` (the retained capture of the seed as it stood when the client arrived: baseline `82cb9bd0…`, its evidence and three mirrors)
 
 - [ ] **Step 1: The decisive proof from the retained capture**
 
-Run `gazette capture --newsroom /var/lib/orca/.local/state/gazette-trials/20261014-3/newsroom --baseline 82cb9bd020efaf051406b256b164fd7333afd94cd263398a6145719bc80ee8c3 --output <scratch>/client-capture` (no site in that capture; the day's snapshot is omitted and the observer reads the repositories and activity). Found a fresh newsroom under `/var/lib/orca/.local/state/gazette-trials/<new>/`, configure the trial site (`publication.trial = true`, the trial target emptied), run `gazette day --config … --date <today> --capture <scratch>/client-capture` with the real harnesses. Read `index.html` as a stranger: does the reader learn what appeared, what it enables and why it matters? Does the registration delay get the treatment its size deserves, in the body or as a brief? Record the lead's headline and first sentence, the talker and the briefs in the patch description, and the memo's first paragraph.
+Run `gazette capture --newsroom /absolute/path/retained-newsroom --baseline 82cb9bd020efaf051406b256b164fd7333afd94cd263398a6145719bc80ee8c3 --output <scratch>/client-capture` (no site in that capture; the day's snapshot is omitted and the observer reads the repositories and activity). Found a fresh newsroom under `/absolute/path/trials/<new>/`, configure the trial site (`publication.trial = true`, the trial target emptied), run `gazette day --config … --date <today> --capture <scratch>/client-capture` with the real harnesses. Read `index.html` as a stranger: does the reader learn what appeared, what it enables and why it matters? Does the registration delay get the treatment its size deserves, in the body or as a brief? Record the lead's headline and first sentence, the talker and the briefs in the patch description, and the memo's first paragraph.
 
 - [ ] **Step 2: The two prepared days**
 

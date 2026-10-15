@@ -22,8 +22,8 @@
 - Every regenerated section is regenerated whole; sentences are not patched into existing text.
 - All craft prose is authored by the advanced tier: harness codex, model `gpt-6-astra`, effort `high` for authoring and `low` for repair rounds, launched as `weforge:codex-worker` describes. The implementer writes the charter passage and the documents.
 - Everything in the repository is public copy. Commit messages describe what the change does, for a reader who knows nothing of its history.
-- Before any commit: `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass, run with `CARGO_TARGET_DIR=/tmp/cargo-target-gazette` (cargo fails on the scratch disk otherwise).
-- The retained cycle used by the check is `/var/lib/orca/.local/state/gazette-trials/20261014-1/`; its `work-copy/20261014-1/tasks/` holds every saved prompt and output. Nothing is written under its `newsroom/` or `work-copy/`; rerun material goes under its `rerun/`.
+- Before any commit: `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass.
+- The retained cycle used by the check is `/absolute/path/retained-cycle/`; its `work-copy/20261014-1/tasks/` holds every saved prompt and output. Nothing is written under its `newsroom/` or `work-copy/`; rerun material goes under its `rerun/`.
 
 ## Review Focus
 
@@ -82,7 +82,7 @@ Expected: no output (nothing removed).
 
 - [ ] **Step 3: Run the workspace checks.**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test 2>&1 | tail -3`
+Run: `cargo test 2>&1 | tail -3`
 Expected: `test result: ok` for every crate; the doctrine test that compares `CHARTER` with the file passes because both read the same file.
 
 - [ ] **Step 4: Commit.**
@@ -145,7 +145,7 @@ Then read the three regenerated passages as the editor would: does the commissio
 
 - [ ] **Step 3: Copy into the worktree and run the workspace checks.**
 
-Run: `cp OUT gazette/craft/editor.md && CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test 2>&1 | tail -3`
+Run: `cp OUT gazette/craft/editor.md && cargo test 2>&1 | tail -3`
 Expected: `test result: ok` for every crate.
 
 - [ ] **Step 4: Commit.**
@@ -206,7 +206,7 @@ Then read the two sections as the writer would: is the concept the first act, st
 
 - [ ] **Step 3: Copy into the worktree and run the workspace checks.**
 
-Run: `cp OUT gazette/craft/writer.md && CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test 2>&1 | tail -3`
+Run: `cp OUT gazette/craft/writer.md && cargo test 2>&1 | tail -3`
 Expected: `test result: ok` for every crate.
 
 - [ ] **Step 4: Commit.**
@@ -251,7 +251,7 @@ Then read the section as the reporter would: does it say what establishing a cla
 
 - [ ] **Step 3: Copy into the worktree and run the workspace checks.**
 
-Run: `cp OUT gazette/craft/reporter.md && CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test 2>&1 | tail -3`
+Run: `cp OUT gazette/craft/reporter.md && cargo test 2>&1 | tail -3`
 Expected: `test result: ok` for every crate.
 
 - [ ] **Step 4: Commit.**
@@ -300,7 +300,7 @@ Then read the section: is the new question open, placed where the backward walk 
 
 - [ ] **Step 3: Copy into the worktree and run the workspace checks.**
 
-Run: `cp OUT gazette/craft/readers-editor.md && CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test 2>&1 | tail -3`
+Run: `cp OUT gazette/craft/readers-editor.md && cargo test 2>&1 | tail -3`
 Expected: `test result: ok` for every crate.
 
 - [ ] **Step 4: Commit.**
@@ -338,7 +338,7 @@ Expected: both paragraphs show the new sentences.
 
 - [ ] **Step 4: Run the workspace checks and commit.**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test 2>&1 | tail -3`
+Run: `cargo test 2>&1 | tail -3`
 Expected: `test result: ok` for every crate.
 
 ```bash
@@ -349,13 +349,13 @@ git commit -m "Describe the commission's understanding and drop experiment works
 ### Task 7: Rerun the meeting and the writer on the retained cycle
 
 **Files:**
-- Create (outside the repository): `/var/lib/orca/.local/state/gazette-trials/20261014-1/rerun/rerun.sh`, plus `meeting/`, `writer/` and, when needed, `writer-chained/` beside it. Nothing from this task is committed.
+- Create (outside the repository): `/absolute/path/retained-cycle/rerun/rerun.sh`, plus `meeting/`, `writer/` and, when needed, `writer-chained/` beside it. Nothing from this task is committed.
 
 **Interfaces:**
 - Consumes: `gazette/charter.md` and `gazette/craft/{editor,writer}.md` from Tasks 1 to 3; the saved prompts `work-copy/20261014-1/tasks/editor-meeting-1/attempt-1/prompt.txt` and `.../writer-1/attempt-1/prompt.txt`, whose sections are `# Charter`, `# Current <role> craft`, `# Hand-over`, `# Concrete paths`.
 - Produces: `rerun/<task>/output/` (the role's files), `rerun/<task>/last-message.md`, `rerun/<task>/events.jsonl`, and `rerun/<task>/verdict.md`.
 
-- [ ] **Step 1: Write `rerun.sh`** taking a task name (`meeting`, `writer` or `writer-chained`). Let `T=/var/lib/orca/.local/state/gazette-trials/20261014-1` and `W` the worktree. It builds `$T/rerun/<task>/prompt.txt` from the saved prompt (`editor-meeting-1` for `meeting`, `writer-1` for the other two):
+- [ ] **Step 1: Write `rerun.sh`** taking a task name (`meeting`, `writer` or `writer-chained`). Let `T=/absolute/path/retained-cycle` and `W` the worktree. It builds `$T/rerun/<task>/prompt.txt` from the saved prompt (`editor-meeting-1` for `meeting`, `writer-1` for the other two):
 
 1. Replace everything before the line `# Hand-over` with `# Charter`, a blank line, `$W/gazette/charter.md`, a blank line, `# Current editor craft` (or `# Current writer craft`), a blank line, the new craft file, a blank line.
 2. Replace every `$T/newsroom/work/20261014-1/` with `$T/work-copy/20261014-1/` (the cycle's working folder was removed after delivery; the copy holds the inputs).
@@ -399,7 +399,7 @@ Expected: no output.
 
 - [ ] **Step 2: Run the three workspace checks.**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test 2>&1 | tail -3 && CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo clippy --all-targets -- -D warnings 2>&1 | tail -2 && cargo fmt --check && echo FMT-OK`
+Run: `cargo test 2>&1 | tail -3 && cargo clippy --all-targets -- -D warnings 2>&1 | tail -2 && cargo fmt --check && echo FMT-OK`
 Expected: every `test result: ok`, clippy finishes without warnings, `FMT-OK`.
 
 - [ ] **Step 3: Read each role file in one sitting**, charter first, as the role would. The question for each: does it give the editor a sharper choice, the writer something worth putting on the front page, the reporter a better question, the reader's editor a judgment it can make? Any sentence that fails reading aloud goes back to its task as a `low` repair round.

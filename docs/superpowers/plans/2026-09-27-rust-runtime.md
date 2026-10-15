@@ -11850,11 +11850,10 @@ to those roles.
 
 Gazette's Radicle identity lives in the rootless `gazette-node.service` Quadlet
 on Babbie. Babbie Ops owns `recipes/gazette/`; use that recipe and its README for
-preparation, startup and public-profile export. The node's persistent mount is
-`/var/mnt/stores/gazette/radicle`, its alias is `Gazette`, and the reporting
-runtime reads the public projection at
-`/var/home/core/src/.gazette-radicle-public`. That projection contains no signing
-key or node-control authority.
+preparation, startup and public-profile export. The recipe configures the
+node’s persistent mount and its alias, `Gazette`. The reporting runtime reads
+the public projection named by `identity.rad_home`. That projection contains
+no signing key or node-control authority.
 
 WeForge Ops owns the public VPS account, Caddy declaration, SELinux rules and
 target-side publication command. The reporting runtime's restricted SSH alias
@@ -12108,7 +12107,7 @@ BIN="$PWD/target/release/gazette"
 
 ```bash
 CYCLE="$(date -u +%Y%m%d)-1"
-TRIAL="/var/lib/orca/.local/state/gazette-trials/$CYCLE"
+TRIAL="/absolute/path/trials/$CYCLE"
 mkdir -p "$TRIAL"
 cat > "$TRIAL/gazette.toml" <<EOF
 [seed]
@@ -12116,7 +12115,7 @@ base_url = "https://seed.weforge.build"
 node_id = "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2"
 
 [identity]
-rad_home = "/var/home/core/src/.gazette-radicle-public"
+rad_home = "/absolute/path/radicle-public"
 public_key = "did:key:z6MkwJbwfkGRArQzVQEVdfYdAGRc7fg3DYqPMuSb76hTxux9"
 alias = "Gazette"
 
@@ -12129,7 +12128,7 @@ ssh_destination = "gazette-publication"
 EOF
 ```
 
-Remove earlier trial newsrooms under `/var/lib/orca/.local/state/gazette-trials/`
+Remove earlier trial newsrooms under `/absolute/path/trials/`
 so no older newsroom's history is mistaken for this one's; keep retained
 archives (`*.tar.gz`) and directories that are not newsrooms.
 

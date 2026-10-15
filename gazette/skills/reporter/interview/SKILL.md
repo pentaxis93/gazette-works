@@ -2,10 +2,9 @@
 
 Put questions to a repository or artifact through an agent working inside it, and link the transcript from `reporting.md`.
 
-What must you learn to tell a stranger why this matters? Before pitching, on
-assignment, or whenever something on the beat needs explaining, ask the
-repository as a reporter rings a maintainer. Let the answers sharpen the
-question you take to the record.
+As you prepare the reporting, ask the repository as a reporter rings a
+maintainer. Seek what a stranger needs to understand why the news matters.
+Let the answers sharpen the question you take to the record.
 
 What is this, and whose is it? Who is it for? What can someone do now that they
 could not before? What changed lately, and why? What went wrong? What is next?

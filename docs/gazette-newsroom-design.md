@@ -71,14 +71,19 @@ to that output unless a newsroom path is given.
 6. **Writing.** Each assigned story gets a writer's shift, followed by each
    budget story. Each group runs in slug order. A writer files `article.json`;
    the runtime renders it into `preview/`. One further shift writes the
-   commissioned briefs as `briefs/<slug>/article.json`.
+   commissioned briefs as `briefs/<slug>/article.json`. A returned briefs shift
+   writes every brief of the day, including those the first finish commissioned.
+   Each arrives as `brief (<slug>)` with its commission and, when available,
+   `current brief (<slug>)` with the desk’s revision or the first writer’s version.
 7. **Standards.** Standards files `findings.md` on the edition. Its input index
    is `days/<date>/tasks/standards-<n>/edition.json`. The index names stories,
    briefs, sources, snapshot and corrections. The runtime also writes each
    full story's `top.md` beside that index under `stories/<slug>/`.
 8. **Finish.** The desk answers the findings in `finish.md` and can revise
    articles at `articles/<slug>/article.json`. It files `makeup.json`, or
-   uses its one round of returns as described below. On makeup, the runtime
+   uses its one round of returns as described below. The first finish can
+   commission new work in `assignments/<slug>.md`, `budget-stories/<slug>.md`
+   or `briefs/<slug>.md` beside `returns.json`. On makeup, the runtime
    seals `publications/candidates/edition-<date>/edition.json` and its articles.
 9. **Press.** The press renders the sealed edition into a release, activates
    it conditionally and reads it back over HTTPS. It records its receipt under `publications/<action>/receipt.json`.
@@ -89,10 +94,11 @@ to that output unless a newsroom path is given.
     to the craft repository and retains `days/<date>/result.json`.
 
 The [article, makeup and returns shapes](../gazette/handover/) are the
-runtime's three filing references. The makeup assigns every full story to
-`lead`, `talker`, `stories` or `held`, and every brief to `briefs` or `held`.
-The lead is required; the talker may be `null`. The snapshot and corrections
-take their standing places.
+runtime's three filing references. The makeup places every story and brief
+written today once in `lead`, `talker`, `stories`, `briefs` or `held`. A brief
+in a story place gets a permanent story page; a story in `briefs` runs as a
+brief on the front page, with no story page. The lead is required; the talker
+may be `null`. The snapshot and corrections take their standing places.
 
 ## One round of returns
 
@@ -102,18 +108,25 @@ return). The sharper question belongs in `finish.md`.
 
 A reporting return can name an existing assignment or a new
 `assignments/<slug>.md` filed by the finish. A writing return can name a
-commissioned full story, a new `budget-stories/<slug>.md`, or the day's briefs.
-Each new commission must have a corresponding return.
+commissioned full story, a new `budget-stories/<slug>.md`, or `briefs`. This
+last return sends all the day’s briefs together, including new commissions
+in `briefs/<slug>.md` beside `returns.json`. A brief returns only through
+`briefs`. Each new assignment needs a reporting return, each new budget story
+a writing return, and any new brief a `briefs` writing return. New commission
+slugs must be unused today and unique across the three folders.
 
 The clock runs returned reporting first, then writing for every returned
-story. Standards reads the edition again with the changed work identified
-and its first findings available. The second finish receives the first
-finishing note and must file makeup. The desk can move full stories between
-places and hold work that is not ready.
+story; a reporting return needs no separate writing return. Standards reads
+the edition again with the changed work identified and its first findings
+available. The second finish receives the first
+finishing note and must file makeup. The desk can move any article between
+places, briefs included, and hold work that is not ready.
 
 Held commissions, reporting and articles are retained under
-`days/<date>/held/<slug>/`. The observer and desk receive the latest earlier
-day's held directory when it exists, so the next budget can take up that work.
+`days/<date>/held/<slug>/`. The observer and desk receive the held folder of
+the latest earlier day that held work. When an intervening day has no held
+folder, a failed or abandoned day passes the work on; a day that published
+without holding anything ends the carry.
 
 ## Craft and learning
 
@@ -140,8 +153,11 @@ The **collector** retains the seed and public site and records differences.
 It captures the site's root page and up to fifty distinct same-origin links
 found there. An unusable seed observation stops collection. Site problems are
 retained in `site/site.json`; unavailable statistics leave the snapshot absent.
-A day can import a retained capture when the configuration enables trial
-publication.
+When a previous capture’s commit is missing from a mirror, the day’s changes
+read that head as newly observed, with its latest 50 commits. A day can import
+a retained capture when the configuration enables trial publication. The
+import brings each mirror’s objects, refs, packed-refs and HEAD, and initializes
+the mirror’s own config. Hooks, config and other files stay behind.
 
 The **clock** runs the fixed sequence in `day/clock.rs`. One active day owns
 the locked newsroom. Recorded outcomes determine the next shift after an

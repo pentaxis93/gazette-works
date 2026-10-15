@@ -145,8 +145,8 @@ The Rust workspace contains `crates/gazette`, the runtime;
 Run the checks from the repository root:
 
 ```sh
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo clippy --all-targets -- -D warnings
+cargo test
+cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 

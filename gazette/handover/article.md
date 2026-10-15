@@ -1,4 +1,5 @@
-Write `article.json` in your output directory.
+An article has a title, standfirst, body and disclosure. Write it where the
+filing line in your concrete paths says.
 
 Use exactly these four top-level fields, with nonblank strings and a nonempty
 body. This example shows every supported element; replace its text and references:
@@ -33,6 +34,6 @@ provides a figure directly: copy that newsroom-relative `file` value into the
 figure's `asset`, for example `evidence/assets/<sha256>.png`. Citations use the
 descriptor path. The example references are placeholders.
 
-Run the listed render command as it is given, then read
-`preview/stories/<story>/index.html` in your output directory, using the
-command's story value.
+When your concrete paths list a render command for the article, run it as
+given. Read `stories/<story>/index.html` beneath the command's output path,
+using its story value.

@@ -19,9 +19,12 @@ When reporting finds more or less than the morning’s page promised, explain
 what changed in `finish.md`. The desk may return a story to the reporter or
 writer with a sharper question, change an assignment, commission a new story
 or brief from the budget, or move a story between places. When the lead
-changes, commission the writing the new lead needs. File the requested shifts
-in `returns.json` using the supplied shape. One round of returns is available;
-standards reads the changed work before the second finish makes up.
+changes, commission the writing the new lead needs. File new commissions in
+`assignments/<slug>.md`, `budget-stories/<slug>.md` or `briefs/<slug>.md` beside
+`returns.json`, and name their shifts in that file using the supplied shape.
+New briefs join the day’s other briefs in the second writing round. One round
+of returns is available; standards reads the changed work before the second
+finish makes up. The makeup can promote a brief or run a story as a brief.
 
 File articles you change at `articles/<slug>/article.json`, keeping their
 source references intact. A story not ready to run returns to tomorrow’s

@@ -1,6 +1,7 @@
 # Gazette roadmap
 
 Gazette has a six-role newsroom, dated editions, an archive and a feed.
+The archive at `/editions/` is linked from the front page’s footer.
 Its newsroom retains evidence, learns craft, corrects stories and verifies
 publication. The [newsroom design](gazette-newsroom-design.md) describes how
 these serve the journalism; [operations](operations.md) covers running the
@@ -25,7 +26,6 @@ software behavior; the page must earn the reader's attention.
 
 ## Extend the publication
 
-- Archives and feeds.
 - Source outreach and resumable public conversations under Gazette's identity.
 - Statistics with explicit populations, intervals, definitions and reusable
   data.

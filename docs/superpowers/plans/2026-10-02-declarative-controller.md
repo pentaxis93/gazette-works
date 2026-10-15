@@ -28,7 +28,6 @@ it.
 ## Global Constraints
 
 - Checks that pass at the end of every task, run from the repository root: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. The whole suite takes about four minutes.
-- Build with little disk: `export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/var/mnt/scratch/work/gazette-declarative-controller/target` before every `cargo` command. The root disk has little room; the target directory lives under the workspace's scratch directory. Add `--offline` when the registry cannot be reached; `rust-rule-engine` 1.21.7 and its dependencies are in the local registry cache.
 - `rust-rule-engine` is pinned as `"=1.21.7"`. Only `crates/gazette/src/day/rules.rs` names `rust_rule_engine`. The engine's workflow, agenda-group, streaming, backward-chaining, plugin and RETE features are unused.
 - One commit per task, in task order. The spec's order of work is the commit order: Task 1 is step 1, Task 2 is step 2, Tasks 3 to 5 are step 3, Task 6 is step 4 and Task 7 is step 5.
 - A code block headed by a path is a whole file: create or replace the file with exactly that content. A `diff` block is a unified diff against the state the preceding task leaves: apply it by saving it under the scratch directory and running `git apply <file>`, or by editing the file to match. Every block is in rustfmt's layout.

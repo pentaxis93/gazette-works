@@ -9,7 +9,7 @@ The newsroom keeps its sources, notebook and craft between days.
 Build and install from a checkout:
 
 ```sh
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo install --locked --path crates/gazette
+cargo install --locked --path crates/gazette
 ```
 
 The binary carries the charter, founding reader page and skills, three
@@ -143,9 +143,12 @@ refused.
 | `publications/candidates/edition-<date>/` | Sealed edition and article JSON. |
 | `publications/<action>/` | Release files, delivery intent and receipt. |
 
-`craft/` is a Git repository. Prompts read its committed `HEAD`. A role's
-attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its filing in
-`output/`. The day retains `held/<slug>/` for work the desk carries forward.
+`craft/` is a Git repository. Prompts read its committed `HEAD`. Before the
+reader’s editor runs, the memo shift restores `craft/` to that commit,
+discarding uncommitted changes and untracked files. An attempt that edits
+`craft/` in place gets one repair and must file in its output directory.
+A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
+filing in `output/`. The day retains `held/<slug>/` for work the desk carries forward.
 Completed and abandoned day folders stay in the newsroom.
 
 ## Corrections with the edition

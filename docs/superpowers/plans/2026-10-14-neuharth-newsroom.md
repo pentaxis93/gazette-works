@@ -19,7 +19,6 @@
 - The role prompt is exactly: `# Charter`, `# Current <role> craft`, `# Skills`, `# Hand-over`, `# Concrete paths`. The interview's answering agent is the one exception and receives only its brief, the questions and concrete paths.
 - Nothing from an interview transcript is a source descriptor; transcripts live only in the reporter's output directory.
 - Agents reach providers only through the installed `claude` and `codex` harnesses, launched through the agent gate as roles are now.
-- Build with `CARGO_TARGET_DIR` under `/tmp` when the worktree is on `/var/mnt/scratch` (that disk fails cargo with SIGBUS/ENOSPC).
 
 ## Review Focus
 
@@ -644,7 +643,7 @@ git commit -m "Describe skills, the interview, the sources page and the desk's f
 
 **Files:**
 - Create: `gazette/exercises/boundary/CLAUDE.md`, `gazette/exercises/boundary/AGENTS.md`, `gazette/exercises/boundary/README.md`, `gazette/exercises/boundary/questions.md`
-- Read: `/var/lib/orca/.local/state/gazette-trials/20261014-2/run.sh` (the live-trial procedure)
+- Read: `/absolute/path/trial/run.sh` (the live-trial procedure)
 
 - [ ] **Step 1: The interview boundary check**
 
