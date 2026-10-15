@@ -314,7 +314,9 @@ pub(crate) fn last_edition(day: &Day) -> Result<Option<PathBuf>> {
     }
 }
 
-/// The stories the latest earlier day held for the budget, when it held any.
+/// The stories still held for the budget: the held folder of the latest
+/// earlier day that held any, unless a day published since then without
+/// holding them again. A day that failed or was abandoned passes them on.
 pub(crate) fn held_stories(day: &Day) -> Result<Option<PathBuf>> {
     let days = day.root().join("days");
     let mut earlier: Vec<EditionDate> = Vec::new();
@@ -336,11 +338,21 @@ pub(crate) fn held_stories(day: &Day) -> Result<Option<PathBuf>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(Error::new(format!("cannot list days: {error}"))),
     }
-    Ok(earlier
-        .into_iter()
-        .max()
-        .map(|date| days.join(date.to_string()).join("held"))
-        .filter(|held| held.is_dir()))
+    earlier.sort_by(|a, b| b.cmp(a));
+    for date in earlier {
+        let held = days.join(date.to_string()).join("held");
+        if held.is_dir() {
+            return Ok(Some(held));
+        }
+        let result = result_ref(&date)?;
+        if day.newsroom.store().exists(&result)? {
+            let result: DayResult = day.newsroom.store().read_json(&result)?;
+            if result.outcome == Outcome::Published {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// The file a story or brief was commissioned with, and its kind

@@ -325,6 +325,38 @@ fn a_held_story_returns_to_tomorrows_observer() {
 }
 
 #[test]
+fn held_work_passes_over_a_failed_day_until_a_day_publishes() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["hold-second", "default"]}));
+    succeeded(&world.day(DATE));
+    world.plan(json!({"desk-conference": ["no-stories", "no-stories"]}));
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.result(NEXT)["outcome"], "failed");
+    let held = format!("days/{DATE}/held");
+    for (date, expected) in [("2026-10-17", Some(&held)), ("2026-10-18", None)] {
+        world.plan(json!({}));
+        let launched = world.launches().len();
+        succeeded(&world.day(date));
+        let observer = world.launches()[launched..]
+            .iter()
+            .find(|launch| launch["task"] == "observer-1")
+            .unwrap()["prompt"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        match expected {
+            Some(held) => assert!(
+                value(&observer, "held stories")
+                    .unwrap()
+                    .ends_with(held.as_str()),
+                "{date}: {observer}"
+            ),
+            None => assert!(value(&observer, "held stories").is_none(), "{date}"),
+        }
+    }
+}
+
+#[test]
 fn the_desks_revised_article_is_the_one_published() {
     let world = World::new();
     world.plan(json!({"desk-finish": "revise-lead"}));
