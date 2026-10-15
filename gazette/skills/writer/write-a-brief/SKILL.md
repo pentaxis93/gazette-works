@@ -14,15 +14,42 @@ aim. Put attribution in the sentence where the reader needs it. Carry the
 source references into the article’s body so the desk and standards can
 check a brief as readily as the lead.
 
-Suppose, hypothetically, a translation tool releases its first offline
-dictionary. Its release record and user guide establish availability and
-that searches work without a connection. A brief could read: “A translation
-tool now offers a downloadable dictionary that travellers can search without
-an internet connection. Its release record announces the first offline
-version, and its user guide explains how to install the word list before
-leaving coverage.” That paragraph gives the reader the new thing and what
-using it takes.
+Wikinews reported “Torvalds codes temporary replacement for Bitkeeper” on 13
+April 2005 (Creative Commons Attribution 2.5). Its first paragraph is a whole
+brief:
+
+> In the wake of Bitmover CEO Larry McVoy’s decision to end the free
+> distribution of the Linux version of the source code management system
+> Bitkeeper, Linux founder Linus Torvalds has written a program called “git”
+> to access the Linux source code repositories, Torvalds wrote in a post to
+> the Linux kernel mailing list. The program, resting at version 0.04 as of
+> April 13, is, according to Torvalds’s README file: “a stupid (but extremely
+> fast) directory content manager. It doesn’t do a whole lot, but what it
+> _does_ do is track directory contents efficiently.”
+
+The New York Times printed “Telegraph Line to Dawson” on 1 August 1901
+(public domain). This is the whole item:
+
+> OTTAWA, Ontario, July 31.—There will be direct communication by telegraph
+> between Ottawa and Dawson City to-morrow. The several sections of the line
+> which will in the near future be finished into a complete system are from
+> Ashcroft to Quesnel, 220 miles; from Quesnel to Hazelton, 400 miles;
+> Hazelton to Telegraph Creek, 350 miles, and 570 miles from Atlin to Dawson,
+> making in all 1,754 miles of line. The south terminus of the line is
+> Ashcroft, and Vancouver messages will be accepted from there.
+
+The git brief puts Bitmover’s licensing decision in its opening clause and
+the new program in its main one, with the attribution beside it, then names
+the program by its version and by its author’s own description. A stranger
+learns what Torvalds made, what prompted it and how little it yet did. The
+Dawson item gives its news in one sentence, then four sections of the line
+with their miles, the length of the whole line as the item states it, and
+where a message enters it. From the first sentence alone a stranger learns
+that Dawson City is about to have a direct telegraph to Ottawa. Suppose,
+hypothetically, a package mirror network opens in three more regions: one
+sentence says what a user there gets, and the regions follow with their
+servers and the new total.
 
 File the brief at `briefs/<slug>/article.json` in the supplied article shape,
 with its headline, standfirst, paragraph and disclosure. Retain the links to
-the release record and guide as the evidence behind its sentences.
+the records behind its sentences as their evidence.
