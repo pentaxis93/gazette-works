@@ -463,6 +463,31 @@ fn copy_site_files(source: &Path, target: &Store, destination: &Ref) -> Result<(
     Ok(())
 }
 
+/// What a bare mirror needs from a capture: its objects, refs and `HEAD`.
+/// Hooks, config and every other file stay behind; the import initializes
+/// the mirror's own config.
+const MIRROR_PARTS: [&str; 4] = ["objects", "refs", "packed-refs", "HEAD"];
+
+/// Copies a captured mirror's objects, refs and `HEAD`, without alternates
+/// that would point outside it.
+fn copy_mirror(source: &Path, target: &Store, destination: &Ref) -> Result<()> {
+    check_path(source)?;
+    for part in MIRROR_PARTS {
+        let path = source.join(part);
+        if fs::symlink_metadata(&path).is_err() && part == "packed-refs" {
+            continue;
+        }
+        copy_tree(&path, target, &destination.join(part)?)?;
+    }
+    for alternates in ["objects/info/alternates", "objects/info/http-alternates"] {
+        let path = target.path(&destination.join(alternates)?);
+        if fs::symlink_metadata(&path).is_ok() {
+            fs::remove_file(&path).context(|| format!("cannot drop {}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug)]
 pub struct Imported {
     pub baseline: Ref,
@@ -492,7 +517,7 @@ pub fn import(dir: &Path, store: &Store, day_dir: &Ref) -> Result<Imported> {
             if source != &expected {
                 return Err(Error::new(format!("{source} does not name {rid}'s mirror")));
             }
-            copy_tree(&input.path(source), &staging, source)?;
+            copy_mirror(&input.path(source), &staging, source)?;
         }
     }
     let site = if input.exists(&Ref::new("site/site.json")?)? {
@@ -521,6 +546,17 @@ pub fn import(dir: &Path, store: &Store, day_dir: &Ref) -> Result<Imported> {
                 fs::remove_dir_all(&target).context(|| format!("cannot replace {source}"))?;
             }
             copy_tree(&staging.path(source), store, source)?;
+            git(
+                &target,
+                &[
+                    "init",
+                    "--quiet",
+                    "--bare",
+                    "--template=",
+                    "--end-of-options",
+                    ".",
+                ],
+            )?;
         }
     }
     if site.is_some() {

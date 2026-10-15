@@ -487,6 +487,21 @@ fn a_capture_exports_from_a_newsroom_and_imports_into_another() {
     let exported: SiteCapture =
         serde_json::from_slice(&fs::read(output.join("site/site.json")).unwrap()).unwrap();
     assert_eq!(exported.pages[0].file.as_str(), "pages/index.html");
+    let captured = output.join("sources").join(RID);
+    fs::create_dir_all(captured.join("hooks")).unwrap();
+    fs::write(
+        captured.join("hooks/reference-transaction"),
+        "#!/bin/sh\ntouch hooked\n",
+    )
+    .unwrap();
+    fs::set_permissions(
+        captured.join("hooks/reference-transaction"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let mut config = fs::read_to_string(captured.join("config")).unwrap();
+    config.push_str("[gazette]\n\tcaptured = true\n");
+    fs::write(captured.join("config"), config).unwrap();
     let other = world.root().join("other");
     fs::create_dir(&other).unwrap();
     let store = Store::new(&other);
@@ -509,6 +524,14 @@ fn a_capture_exports_from_a_newsroom_and_imports_into_another() {
             gazette::git::git(&mirror, &["rev-parse", "--is-bare-repository"]).unwrap(),
             b"true\n"
         );
+        assert!(!mirror.join("hooks/reference-transaction").exists());
+        assert!(
+            !fs::read_to_string(mirror.join("config"))
+                .unwrap()
+                .contains("captured"),
+        );
+        gazette::git::git(&mirror, &["update-ref", "refs/heads/probe", &head]).unwrap();
+        assert!(!mirror.join("hooked").exists());
         assert_eq!(
             String::from_utf8(gazette::git::git(&mirror, &["rev-parse", "HEAD"]).unwrap())
                 .unwrap()
@@ -688,7 +711,7 @@ fn captures_refuse_symlinked_sources() {
     collect::export(newsroom.store(), &reference, None, &output).unwrap();
     std::os::unix::fs::symlink(
         world.config.as_path(),
-        output.join("sources").join(RID).join("linked-file"),
+        output.join("sources").join(RID).join("refs/linked-file"),
     )
     .unwrap();
     let target = world.root().join("import");
