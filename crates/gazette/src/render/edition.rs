@@ -119,13 +119,17 @@ pub fn render_edition(
                 main {
                     (lead)
                     @if let Some(talker) = talker { (talker) }
-                    section class="stories" {
-                        h2 { "Also today" }
-                        @for story in &stories { (story) }
+                    @if !stories.is_empty() {
+                        section class="stories" {
+                            h2 { "Also today" }
+                            @for story in &stories { (story) }
+                        }
                     }
-                    section class="briefs" {
-                        h2 { "In brief" }
-                        @for brief in &briefs { (brief) }
+                    @if !briefs.is_empty() {
+                        section class="briefs" {
+                            h2 { "In brief" }
+                            @for brief in &briefs { (brief) }
+                        }
                     }
                     @if let Some(snapshot) = &edition.snapshot { (snapshot_place(snapshot)) }
                     @if !edition.corrections.is_empty() {
@@ -136,7 +140,10 @@ pub fn render_edition(
                         }
                     }
                 }
-                footer { p { "Published by Gazette." } }
+                footer {
+                    p { a href="/editions/" { "All editions" } }
+                    p { "Published by Gazette." }
+                }
             }
         }
     };
@@ -245,7 +252,7 @@ fn snapshot_place(snapshot: &Snapshot) -> Markup {
                     } }
                 } }
             }
-            p { (snapshot.line) }
+            @if !snapshot.line.is_empty() { p { (snapshot.line) } }
             p class="source-line" { "Source: WeForge's published statistics, " (snapshot.current.generated_at) }
         }
     }
@@ -474,10 +481,54 @@ mod tests {
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
-        assert!(page.contains("<section class=\"stories\"><h2>Also today</h2>"));
+        assert!(!page.contains("Also today"), "{page}");
+        assert!(page.contains("<section class=\"briefs\"><h2>In brief</h2>"));
         assert!(!page.contains("WeForge by the numbers"));
         assert!(!page.contains("Corrections"));
         assert!(!page.contains("class=\"talker\""));
+    }
+
+    #[test]
+    fn a_lead_alone_prints_no_empty_section_and_the_footer_links_the_archive() {
+        let (_dir, store, mut edition, articles) = fixture();
+        edition.talker = None;
+        edition.briefs.clear();
+        edition.snapshot.as_mut().unwrap().line = String::new();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
+        assert!(!page.contains("Also today"), "{page}");
+        assert!(!page.contains("In brief"), "{page}");
+        assert!(!page.contains("<p></p>"), "{page}");
+        assert_eq!(page.matches("Source: WeForge").count(), 1, "{page}");
+        assert!(
+            page.contains(
+                "<footer><p><a href=\"/editions/\">All editions</a></p><p>Published by Gazette.</p></footer>"
+            ),
+            "{page}"
+        );
+        let (_dir, store, mut edition, articles) = fixture();
+        edition.stories.extend(edition.talker.take());
+        edition.briefs.clear();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
+        assert!(page.contains("<section class=\"stories\"><h2>Also today</h2>"));
+        assert!(!page.contains("In brief"), "{page}");
     }
 
     #[test]

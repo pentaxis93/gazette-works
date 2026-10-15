@@ -52,6 +52,9 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     assert!(front.contains("In brief"), "{front}");
     assert!(front.contains("WeForge by the numbers"), "{front}");
     assert!(front.contains("Three repositories, no releases yet."));
+    assert!(!front.contains("Also today"), "{front}");
+    assert!(front.contains(r#"<a href="/editions/">"#), "{front}");
+    assert!(text(&world, "editions/index.html").contains(&format!("/editions/{DATE}/")));
     text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
     let feed = feed(&world);
     assert_eq!(feed["stories"][0]["edition"], DATE);

@@ -313,12 +313,7 @@ fn edition(
             let text =
                 fs::read_to_string(snapshot).context(|| "cannot read snapshot.md".to_string())?;
             Some(Snapshot {
-                line: text
-                    .lines()
-                    .map(str::trim)
-                    .find(|line| !line.is_empty())
-                    .unwrap_or_default()
-                    .to_string(),
+                line: snapshot_line(&text),
                 current,
                 previous: collect::previous_statistics(store, &day.date)?,
             })
@@ -359,6 +354,21 @@ fn edition(
     })
 }
 
+/// The observer's line for the snapshot: the first nonblank line of
+/// `snapshot.md` that is not a source line, since the page prints its own.
+fn snapshot_line(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .find(|line| {
+            let bare = line
+                .trim_start_matches(['*', '_', '>', '-', ' '])
+                .to_ascii_lowercase();
+            !line.is_empty() && !bare.starts_with("source:") && !bare.starts_with("sources:")
+        })
+        .unwrap_or_default()
+        .to_string()
+}
+
 /// Keeps each held story's commission, latest reporting and latest article
 /// in `days/<date>/held/<slug>/` for tomorrow's budget.
 fn hold(
@@ -389,4 +399,27 @@ fn hold(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::snapshot_line;
+
+    #[test]
+    fn the_snapshot_line_skips_a_source_line_the_page_prints_itself() {
+        assert_eq!(
+            snapshot_line("\nThree repositories, no releases yet.\nMore.\n"),
+            "Three repositories, no releases yet."
+        );
+        assert_eq!(
+            snapshot_line(
+                "Source: WeForge's published statistics.\n\n*Sources:* the seed.\nPatches doubled.\n"
+            ),
+            "Patches doubled."
+        );
+        assert_eq!(
+            snapshot_line("Source: WeForge's published statistics.\n"),
+            ""
+        );
+    }
 }
