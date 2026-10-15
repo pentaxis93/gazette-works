@@ -83,6 +83,38 @@ mod tests {
     }
 
     #[test]
+    fn every_founding_skill_opens_with_a_title_and_a_description() {
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/skills");
+        for role in [
+            "observer",
+            "desk",
+            "reporter",
+            "writer",
+            "standards",
+            "readers-editor",
+        ] {
+            let directory = skills.join(role);
+            assert!(
+                directory.join("shift/SKILL.md").is_file(),
+                "{role} must have a shift skill"
+            );
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path().join("SKILL.md");
+                let text = std::fs::read_to_string(&path).unwrap();
+                let title = text.lines().next().unwrap_or("");
+                assert!(title.starts_with("# "), "{} needs a title", path.display());
+                let description = skill_description(&text);
+                assert!(
+                    !description.is_empty(),
+                    "{} needs a description",
+                    path.display()
+                );
+                assert_ne!(description, title.trim_start_matches("# "));
+            }
+        }
+    }
+
+    #[test]
     fn skill_descriptions_skip_headings_and_blank_lines() {
         assert_eq!(
             skill_description(

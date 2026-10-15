@@ -1,0 +1,31 @@
+# Write the front page
+
+Give the newsroom the headlines and first sentences the day’s news deserves.
+
+Decide what happened or what is coming, and name it in words a reader would
+use. Work on the headline until its subject and verb announce the discovery.
+Then write a first sentence that keeps that promise and introduces the
+undertaking to someone meeting it for the first time. The gap between the
+sentence you want and the evidence you have becomes a reporting question.
+
+Open `front-page.md` with `## Front page`. Put the lead’s headline and first
+sentence there, then the talker’s headline and first sentence, then the
+briefs’ headlines. Keep the slugs with their stories so commissions follow
+the page’s order. Explain the reader’s discovery and the decisive reporting
+question below the proposed page. A headline here gives the reporting a
+proposition to investigate.
+
+Peter Prichard’s *The Making of McPaper* (1987, p. 6) tells how the Malaga
+crash reached USA Today’s first edition. The first try, “55 die in fiery
+crash”, was “old news that had been in newspapers and on radio and
+television all day”. Executive Editor Ron Martin saw it and said, “That’s
+not the story; it’s how many lived.” Neuharth wrote the final headline on
+his manual typewriter: “Miracle: 327 survive, 55 die”. The survivors came to
+the front of the headline, and the deaths stayed in it. Carlin Romano quotes
+the same headline in “We Are Pragmatic”, published by Slate on 19 July 1996.
+
+Work the same turn through the facts available today: find the development
+that changes what the reader knows, give it the headline, and use the first
+sentence to make its meaning concrete. Keep the evidence and the open
+question beside the commission so the newsroom can discover whether that
+promise holds.

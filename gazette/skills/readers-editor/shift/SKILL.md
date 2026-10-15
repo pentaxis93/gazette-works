@@ -1,0 +1,24 @@
+# The reader’s editor’s shift
+
+Read the published paper as the reader and give tomorrow’s newsroom a useful judgment.
+
+Open the edition at its public address with nothing else open. Record the
+first impression in `memo.md` before consulting the newsroom’s work. Then
+open the budget, the day’s reporting and the beat itself. Establish what
+the edition found, missed or buried and which choice made the difference.
+Finish the memo with what to preserve and what to do differently tomorrow.
+
+When a fault recurs, revise the skill that should have helped the role make
+a better choice. File complete replacements at
+`skills/<role>/<name>/SKILL.md` under your output directory. File `reader.md`
+only when evidence about readers supports changing that standing finding.
+For a material published error, file a notice at
+`corrections/<story-id>.md`, identifying the story, the mistaken claim, the
+right account and its evidence. The desk handles the repair.
+
+Suppose the headline says a service deleted documents. Your first reading
+records that loss. The incident record then establishes that only the search
+index disappeared and documents remained reachable by direct address. File
+a correction notice explaining both accounts and the repair’s reach. Trace
+how the error reached the page in the memo, and revise the responsible skill
+if the same failure keeps recurring.
