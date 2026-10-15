@@ -407,6 +407,16 @@ pub fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
+pub fn save_record(world: &World, change: impl FnOnce(&mut Value)) {
+    let mut record = world.record();
+    change(&mut record);
+    fs::write(
+        world.newsroom.join("record.json"),
+        gazette::json::to_bytes(&record),
+    )
+    .unwrap();
+}
+
 pub fn succeeded(output: &Output) -> &Output {
     assert!(
         output.status.success(),

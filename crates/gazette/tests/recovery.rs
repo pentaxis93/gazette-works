@@ -1,0 +1,438 @@
+//! Interrupted shifts resume their saved work, and each edition reaches readers once.
+
+mod support;
+
+use gazette_fakes::harness::{CORRECTION_NOTICE, LEARNED_SKILL, SOURCE_BYTES};
+use serde_json::{Value, json};
+use std::fs;
+use std::io::Read;
+use std::process::Output;
+use std::time::Duration;
+use support::{World, kill, save_record, stderr, succeeded, wait_exit, wait_gone};
+
+const DATE: &str = "2026-10-01";
+const NEXT: &str = "2026-10-02";
+
+/// Kills the coordinator while a role waits, leaving its group alive.
+fn crash_during(world: &World, task: &str) -> i32 {
+    let mut coordinator = world.spawn_day(DATE);
+    world.wait_for_state(&format!("{task}.started"));
+    let agent = world.agent_pid(task);
+    kill(i32::try_from(coordinator.id()).unwrap(), "-KILL");
+    assert!(!wait_exit(&mut coordinator, Duration::from_secs(10)).success());
+    agent
+}
+
+#[test]
+fn sigterm_to_the_coordinator_terminates_the_agents_group() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let mut coordinator = world.spawn_day(DATE);
+    world.wait_for_state("observer-1.started");
+    let agent = world.agent_pid("observer-1");
+    kill(i32::try_from(coordinator.id()).unwrap(), "-TERM");
+    assert_eq!(
+        wait_exit(&mut coordinator, Duration::from_secs(20)).code(),
+        Some(2)
+    );
+    let mut message = String::new();
+    coordinator
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut message)
+        .unwrap();
+    assert!(message.contains("signal 15"), "{message}");
+    wait_gone(agent);
+    let exit: Value = serde_json::from_slice(
+        &world.read(&format!("days/{DATE}/tasks/observer-1/attempt-1/exit.json")),
+    )
+    .unwrap();
+    assert_eq!(exit["interrupted_by"], 15);
+}
+
+#[test]
+fn after_sigkill_a_live_agent_refuses_a_duplicate_launch() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let agent = crash_during(&world, "observer-1");
+    let refused = world.day(DATE);
+    // Release the group before assertions so a failed assertion leaves no waiting agent.
+    world.release_agents();
+    wait_gone(agent);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(
+        stderr(&refused).contains("still running"),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(world.tasks(), ["observer-1"]);
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn after_sigkill_a_dead_agent_is_rerun_from_the_same_inputs_without_its_repair() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let agent = crash_during(&world, "observer-1");
+    kill(-agent, "-KILL");
+    wait_gone(agent);
+    let inputs = world.read(&format!("days/{DATE}/tasks/observer-1/inputs.json"));
+    world.release_agents();
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("observer-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(!prompts[1].contains("Problem:"));
+    assert_eq!(
+        prompts[1],
+        prompts[0].replace("/attempt-1/output", "/attempt-2/output")
+    );
+    assert_eq!(
+        world.read(&format!("days/{DATE}/tasks/observer-1/inputs.json")),
+        inputs
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn an_interruption_keeps_the_repair() {
+    let world = World::new();
+    world.plan(json!({"desk-conference": ["no-stories", "wait", "default"]}));
+    let agent = crash_during(&world, "desk-conference-1");
+    kill(-agent, "-KILL");
+    wait_gone(agent);
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("desk-conference-1");
+    assert_eq!(prompts.len(), 3);
+    assert!(!prompts[0].contains("Problem:"));
+    assert!(prompts[1].contains("Problem: "));
+    assert_eq!(
+        prompts[2],
+        prompts[1].replace("/attempt-2/output", "/attempt-3/output")
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn an_accepted_return_is_accepted_once() {
+    let world = World::new();
+    world.plan(json!({"desk-conference": "wait"}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("desk-conference-1.started");
+    let collision = world
+        .newsroom
+        .join("evidence/held")
+        .join(gazette::json::sha256_hex(SOURCE_BYTES));
+    fs::write(&collision, "different bytes\n").unwrap();
+    world.release_agents();
+    let stopped = coordinator.wait_with_output().unwrap();
+    assert_eq!(stopped.status.code(), Some(2));
+    assert!(
+        stderr(&stopped).contains("already holds different bytes"),
+        "{}",
+        stderr(&stopped)
+    );
+    assert_eq!(
+        world.record()["day"]["tasks"]["reporter-client-arrives-1"]["result"],
+        "accepted"
+    );
+    assert!(
+        world.record()["day"]["done"]
+            .get("report-client-arrives-1")
+            .is_none()
+    );
+    fs::remove_file(collision).unwrap();
+    succeeded(&world.day(DATE));
+    assert_eq!(world.prompts("reporter-client-arrives-1").len(), 1);
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_collection_interrupted_after_its_baseline_reuses_it() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let agent = crash_during(&world, "observer-1");
+    kill(-agent, "-KILL");
+    wait_gone(agent);
+    let baseline = world.record()["day"]["done"]["collect"]["baseline"].clone();
+    let baseline_bytes = world.read(baseline.as_str().unwrap());
+    let changes = world.read(&format!("days/{DATE}/changes.json"));
+    fs::write(
+        world.newsroom.join(format!("days/{DATE}/collect.json")),
+        gazette::json::to_bytes(&json!({"phase": "baseline", "baseline": baseline})),
+    )
+    .unwrap();
+    save_record(&world, |record| {
+        record["day"]["done"]
+            .as_object_mut()
+            .unwrap()
+            .remove("collect");
+    });
+    world.release_agents();
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["baseline"], baseline);
+    assert_eq!(world.read(baseline.as_str().unwrap()), baseline_bytes);
+    assert_eq!(
+        fs::read_dir(world.newsroom.join("baselines"))
+            .unwrap()
+            .count(),
+        1
+    );
+    assert_eq!(world.read(&format!("days/{DATE}/changes.json")), changes);
+    assert_eq!(world.statistics_dates(), [DATE]);
+    assert_eq!(
+        fs::read_dir(world.newsroom.join(format!("days/{DATE}")))
+            .unwrap()
+            .filter(|entry| entry.as_ref().unwrap().file_name() == "changes.json")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_day_stopped_after_the_edition_is_activated_records_it_without_a_second_activation() {
+    let world = World::new();
+    world.faults(json!({"lose_activation_reply": true, "lose_inspection_after_activation": true}));
+    let stopped = world.day(DATE);
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(
+        stderr(&stopped).contains("the publication host gave no inspect report"),
+        "{}",
+        stderr(&stopped)
+    );
+    assert_eq!(world.record()["publication"]["status"], "pending");
+    assert_eq!(world.activations(), 1);
+    assert!(world.prompts("readers-editor").is_empty());
+    assert!(world.record()["day"]["done"].get("press").is_none());
+    // Keep the day active after the memo so the press outcome can be inspected.
+    world.plan(json!({"readers-editor": "wait"}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    let press = world.record()["day"]["done"]["press"].clone();
+    world.release_agents();
+    let resumed = coordinator.wait_with_output().unwrap();
+    succeeded(&resumed);
+    assert_eq!(world.activations(), 1);
+    assert!(press["receipt"].is_string(), "{press}");
+    assert_eq!(world.result(DATE)["receipt"], press["receipt"]);
+    assert_eq!(world.prompts("readers-editor").len(), 1);
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_delivered_edition_waiting_for_the_press_record_keeps_one_version_per_receipt() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["correct", "default"]}));
+    succeeded(&world.day(DATE));
+    let notice = fs::read_dir(world.newsroom.join("corrections/notices"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let id = notice.file_stem().unwrap().to_str().unwrap();
+    let collision = world
+        .newsroom
+        .join(format!("corrections/resolved/{id}.json"));
+    world.plan(json!({"desk-finish": "wait"}));
+    let coordinator = world.spawn_day(NEXT);
+    world.wait_for_state("desk-finish-1.started");
+    fs::create_dir_all(collision.parent().unwrap()).unwrap();
+    fs::write(&collision, "different resolution\n").unwrap();
+    world.release_agents();
+    let stopped = coordinator.wait_with_output().unwrap();
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(
+        stderr(&stopped).contains("already holds different bytes"),
+        "{}",
+        stderr(&stopped)
+    );
+    assert_eq!(world.record()["publication"]["status"], "delivered");
+    assert!(world.record()["day"]["done"].get("press").is_none());
+    let coverage = world.read("coverage.json");
+    fs::remove_file(&collision).unwrap();
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.read("coverage.json"), coverage);
+    let coverage: Value = serde_json::from_slice(&coverage).unwrap();
+    for story in coverage["stories"].as_array().unwrap() {
+        let corrected = story["story_id"] == format!("{DATE}-client-arrives");
+        assert_eq!(
+            story["versions"].as_array().unwrap().len(),
+            if corrected { 2 } else { 1 }
+        );
+        assert_eq!(story["current"], if corrected { 1 } else { 0 });
+    }
+    assert_eq!(world.activations(), 2);
+    assert_eq!(world.prompts("readers-editor").len(), 2);
+    assert_eq!(
+        fs::read_dir(collision.parent().unwrap()).unwrap().count(),
+        1
+    );
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+}
+
+#[test]
+fn a_memo_revision_commits_once_across_a_restart() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "wait"}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    let output = world
+        .newsroom
+        .join(format!("days/{DATE}/tasks/readers-editor/attempt-1/output"));
+    let skill = output.join("skills/observer/walk-the-beat/SKILL.md");
+    fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    fs::write(skill, LEARNED_SKILL).unwrap();
+    fs::create_dir(output.join("corrections")).unwrap();
+    fs::write(
+        output.join(format!("corrections/{DATE}-client-arrives.md")),
+        CORRECTION_NOTICE,
+    )
+    .unwrap();
+    let identity = json!({"date": DATE, "story_id": format!("{DATE}-client-arrives"), "notice": CORRECTION_NOTICE});
+    let id = gazette::json::sha256_hex(&gazette::json::to_bytes(&identity))[..24].to_string();
+    let collision = world.newsroom.join(format!("corrections/notices/{id}.md"));
+    fs::create_dir_all(collision.parent().unwrap()).unwrap();
+    fs::write(&collision, "different notice\n").unwrap();
+    world.release_agents();
+    let stopped = coordinator.wait_with_output().unwrap();
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(
+        stderr(&stopped).contains("already holds different bytes"),
+        "{}",
+        stderr(&stopped)
+    );
+    let log = world.craft_log();
+    assert_eq!(
+        log,
+        [
+            "Revise the observer's walk-the-beat skill",
+            "Founding craft"
+        ]
+    );
+    assert_eq!(
+        world.record()["day"]["tasks"]["readers-editor"]["result"],
+        "accepted"
+    );
+    assert!(world.record()["day"]["done"].get("memo").is_none());
+    fs::remove_file(&collision).unwrap();
+    succeeded(&world.day(DATE));
+    assert_eq!(world.craft_log(), log);
+    assert_eq!(fs::read_to_string(collision).unwrap(), CORRECTION_NOTICE);
+    assert_eq!(world.prompts("readers-editor").len(), 1);
+    assert_eq!(world.result(DATE)["memo"], true);
+}
+
+/// Prevents only the final result from being written; shifts can finish saving.
+fn stop_before_close(world: &World) -> Output {
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("observer-1.started");
+    fs::create_dir(world.newsroom.join(format!("days/{DATE}/result.json"))).unwrap();
+    world.release_agents();
+    let stopped = coordinator.wait_with_output().unwrap();
+    fs::remove_dir(world.newsroom.join(format!("days/{DATE}/result.json"))).unwrap();
+    stopped
+}
+
+#[test]
+fn a_day_stopped_after_its_notices_are_queued_closes_without_another_role() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait", "readers-editor": ["correct", "default"]}));
+    let stopped = stop_before_close(&world);
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(
+        stderr(&stopped).contains("result.json"),
+        "{}",
+        stderr(&stopped)
+    );
+    assert!(world.record()["day"]["done"]["press"]["receipt"].is_string());
+    assert!(world.record()["day"]["done"]["memo"]["memo"].is_string());
+    let notices: Vec<_> = fs::read_dir(world.newsroom.join("corrections/notices"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(notices.len(), 1);
+    let notice = fs::read(&notices[0]).unwrap();
+    let pending_path = notices[0].file_stem().unwrap().to_str().unwrap();
+    let pending_path = format!("corrections/{pending_path}.json");
+    let pending = world.read(&pending_path);
+    let launched = world.tasks().len();
+    // Replay the accepted memo from just before its completion record. Its
+    // persisted start time must give the already queued notice identical bytes.
+    save_record(&world, |record| {
+        record["day"]["done"]
+            .as_object_mut()
+            .unwrap()
+            .remove("memo");
+    });
+    let replayed = world.day(DATE);
+    succeeded(&replayed);
+    assert_eq!(world.tasks().len(), launched);
+    assert_eq!(world.read(&pending_path), pending);
+    assert_eq!(fs::read(&notices[0]).unwrap(), notice);
+    assert_eq!(
+        fs::read_dir(notices[0].parent().unwrap()).unwrap().count(),
+        1
+    );
+    assert!(world.record()["day"].is_null());
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    assert_eq!(world.activations(), 1);
+    succeeded(&world.day(NEXT));
+    let tasks = world.tasks();
+    assert!(tasks[launched].starts_with("correction-"), "{tasks:?}");
+    assert_eq!(tasks[launched + 1], "observer-1");
+}
+
+#[test]
+fn a_failed_memo_stopped_before_the_close_is_carried_into_the_result() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait", "readers-editor": ["missing-memo", "missing-memo"]}));
+    let stopped = stop_before_close(&world);
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(
+        stderr(&stopped).contains("result.json"),
+        "{}",
+        stderr(&stopped)
+    );
+    assert_eq!(world.prompts("readers-editor").len(), 2);
+    let diagnostic = world.read(&format!("days/{DATE}/memo-failure.txt"));
+    let launched = world.tasks().len();
+    succeeded(&world.day(DATE));
+    assert_eq!(world.tasks().len(), launched);
+    assert_eq!(world.prompts("readers-editor").len(), 2);
+    assert_eq!(world.activations(), 1);
+    assert_eq!(
+        world.read(&format!("days/{DATE}/memo-failure.txt")),
+        diagnostic
+    );
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "published");
+    assert_eq!(result["memo"], false);
+    assert!(
+        result["memo_failure"]
+            .as_str()
+            .unwrap()
+            .contains("memo.md is missing")
+    );
+    assert!(result["failure"].is_null());
+}
+
+#[test]
+fn repeated_days_launch_nothing_while_a_role_is_live() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let agent = crash_during(&world, "observer-1");
+    let refused: Vec<_> = (0..3).map(|_| world.day(DATE)).collect();
+    world.release_agents();
+    wait_gone(agent);
+    for output in refused {
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            stderr(&output).contains("still running"),
+            "{}",
+            stderr(&output)
+        );
+    }
+    assert_eq!(world.tasks(), ["observer-1"]);
+}
