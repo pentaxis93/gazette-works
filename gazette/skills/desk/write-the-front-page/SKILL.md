@@ -24,6 +24,31 @@ his manual typewriter: “Miracle: 327 survive, 55 die”. The survivors came to
 the front of the headline, and the deaths stayed in it. Carlin Romano quotes
 the same headline in “We Are Pragmatic”, published by Slate on 19 July 1996.
 
+On 1 July 1948 The New York Times carried the first public demonstration of
+the transistor as the last item of its radio column, “The News of Radio”,
+below two new CBS summer shows, a full hour of “Waltz Time” on NBC and the
+holiday week-end’s traffic reports. The item’s own words had the story: “A
+device called a transistor, which has several applications in radio where a
+vacuum tube ordinarily is employed, was demonstrated for the first time
+yesterday at Bell Telephone Laboratories”, in “a radio receiver, which
+contained none of the conventional tubes”. A radio without tubes was the
+consequence a reader could grasp that morning, and it sat in a subordinate
+clause at the foot of the column. The knowable consequence belongs first.
+
+Chris Williams’s story in The Register on 23 March 2016 ran under “How one
+developer just broke Node, Babel and thousands of projects in 11 lines of
+JavaScript”. One person, thousands of projects, eleven lines: the headline
+put the disproportion in numbers a stranger feels without knowing what Node
+is. The first sentence opened on what programmers saw, “broken builds and
+failed installations”, and the developer and the package registry he had
+pulled his code from came in the paragraph after. A short outage was told at
+its true size. Suppose, hypothetically, a storage library’s release notes
+describe a new structure for merging edits, and its tests show two laptops
+that edited the same file offline reconciling it directly with each other,
+with no server anywhere in the test. The headline and the first sentence say
+what a team can now do without a server; the structure’s name follows, and
+the page claims no more than the tests show.
+
 Work the same turn through the facts available today: find the development
 that changes what the reader knows, give it the headline, and use the first
 sentence to make its meaning concrete. Keep the evidence and the open

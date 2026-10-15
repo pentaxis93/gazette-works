@@ -11,16 +11,33 @@ A quiet day still has a lead: give its best true news the prominence it earns.
 
 Peter Prichard’s *The Making of McPaper* (1987, p. 6) records Nancy Woodhull’s
 launch-night judgment: “More readers will want to know about Princess Grace
-than Gemayel”. Neuharth tested interest outside the newsroom by polling people
-in a hotel bar. Both brought the decision back to the people who would meet
-the page. Work through the budget with that comparison in mind: identify the
-particular discovery a reader would carry away from each contender.
+than Gemayel”. Andrew Milner’s “USA Today” entry in the *St. James
+Encyclopedia of Popular Culture* says the editors spent much of 14 September
+1982 “on the streets and in offices in suburban Washington”, finding that the
+public was most interested in Princess Grace’s death. Both brought the
+decision back to the people who would meet the page. Work through the budget
+with that comparison in mind: identify the particular discovery a reader
+would carry away from each contender.
 
 Prichard also describes Ron Martin moving a Washington Monument bomb threat
 to page 3A as a local story, then restoring it when CBS led with it (p. 177).
 Reconsider a choice when the world reveals a consequence or reach you missed.
 Establish what makes that wider interest intelligible and whether your own
 reporting supports it.
+
+USA Today posted Byron Acohido’s “Firefox ignites demand for alternative
+browser” as the cover story of its Money section on 9 November 2004, the
+night Firefox 1.0 was released. The story opened on Blake Ross, a
+19-year-old Stanford sophomore, and its second paragraph set him against
+Microsoft’s Internet Explorer. The third found him “up until 5 a.m. Tuesday
+watching a surge in download requests” for the browser he helped create, and
+the fifth sized the contest: since 1999 Explorer had held 95% of the browser
+market. A stranger met a person to follow, and the size of what he faced,
+before a word about the browser’s features. Suppose, hypothetically, a
+file-sync tool reaches 1.0, and the budget holds its maintainer’s post from
+release night and the count of people who ran its preview builds. Weigh that
+person and that number against the day’s other contenders; a release that
+carries them can earn the lead.
 
 Keep the choices and their reasons in `front-page.md`, with the strongest
 alternative and the finding that could change the lead. Turn that finding
