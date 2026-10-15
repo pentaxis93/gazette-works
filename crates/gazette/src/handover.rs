@@ -1,10 +1,9 @@
 //! The few machine-readable hand-overs: prose files, source descriptors, the
-//! makeup and the returns, and the exercise's meeting decision. Each type
-//! refuses unknown fields, so parsing and checking are one step.
+//! makeup and the returns. Each type refuses unknown fields, so parsing and
+//! checking are one step.
 
 use crate::ids::Slug;
 use crate::json;
-use crate::roles::Round;
 use crate::store::Ref;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -203,31 +202,6 @@ impl SourceDescriptor {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "decision", rename_all = "snake_case", deny_unknown_fields)]
-pub enum MeetingDecision {
-    Assign { pitch: String },
-    SendBack {},
-    Hold {},
-}
-
-impl MeetingDecision {
-    pub fn parse(bytes: &[u8], pitches: &[String], round: Round) -> Result<Self, String> {
-        let decision: Self = json::parse(bytes, "decision.json")?;
-        match &decision {
-            MeetingDecision::Assign { pitch } if !pitches.contains(pitch) => Err(format!(
-                "decision.json assigns {pitch:?}, which is not one of the pitches: {}",
-                pitches.join(", ")
-            )),
-            MeetingDecision::SendBack {} if round == Round::Second => Err(
-                "decision.json sends the pitches back again; the second meeting may only assign or hold"
-                    .into(),
-            ),
-            _ => Ok(decision),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,39 +393,6 @@ mod tests {
         for (from, to) in refusals {
             let text = DESCRIPTOR.replace(from, to);
             assert!(SourceDescriptor::parse(text.as_bytes()).is_err(), "{to}");
-        }
-    }
-
-    #[test]
-    fn a_meeting_assigns_a_known_pitch_sends_back_once_or_holds() {
-        let pitches = vec!["pitch-a.md".to_string()];
-        let parse = |text: &str, round| MeetingDecision::parse(text.as_bytes(), &pitches, round);
-        assert_eq!(
-            parse(
-                r#"{"decision":"assign","pitch":"pitch-a.md"}"#,
-                Round::First
-            )
-            .unwrap(),
-            MeetingDecision::Assign {
-                pitch: "pitch-a.md".into()
-            }
-        );
-        assert_eq!(
-            parse(r#"{"decision":"send_back"}"#, Round::First).unwrap(),
-            MeetingDecision::SendBack {}
-        );
-        assert_eq!(
-            parse(r#"{"decision":"hold"}"#, Round::Second).unwrap(),
-            MeetingDecision::Hold {}
-        );
-        for (text, round) in [
-            (r#"{"decision":"assign","pitch":"absent.md"}"#, Round::First),
-            (r#"{"decision":"send_back"}"#, Round::Second),
-            (r#"{"decision":"hold","note":"x"}"#, Round::First),
-            (r#"{"decision":[]}"#, Round::First),
-            (r#"{"decision":"approve"}"#, Round::First),
-        ] {
-            assert!(parse(text, round).is_err(), "{text}");
         }
     }
 }

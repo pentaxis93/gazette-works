@@ -76,7 +76,7 @@ pub enum Command {
         #[arg(long)]
         output: PathBuf,
     },
-    /// Run the page-one meeting on prepared pitches.
+    /// Run the news conference on a prepared budget.
     Exercise {
         #[arg(long)]
         exercise: PathBuf,
