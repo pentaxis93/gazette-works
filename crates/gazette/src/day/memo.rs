@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::handover;
 use crate::ids::{EditionDate, StoryId};
 use crate::publish;
-use crate::record::{Done, MEMO_TASK};
+use crate::record::{Done, MEMO_TASK, TaskResult};
 use crate::roles::Role;
 use crate::store::Store;
 use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
@@ -86,13 +86,24 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .path("changes", &day.at(&collected.changes))
         .path("craft repository", &day.root().join("craft"))
         .path("delivered coverage", &day.root().join("coverage.json"));
+    let already_accepted = matches!(
+        active.tasks.get(MEMO_TASK),
+        Some(TaskResult::Accepted { .. })
+    );
     let handed = run_task(
         day,
         Role::ReadersEditor,
         MEMO_TASK,
         &inputs,
         &FILING,
-        |output| accept(&store, output),
+        |output| {
+            // An accepted hand-over can resume after its commit, before its
+            // files are materialized. Apply settles that replay from HEAD.
+            if !already_accepted {
+                craft::require_clean(store.root()).map_err(|error| error.to_string())?;
+            }
+            accept(&store, output)
+        },
     )?;
     let memo = match handed {
         Handed::Failed(problem) => {

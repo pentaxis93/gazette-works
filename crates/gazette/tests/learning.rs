@@ -1,0 +1,309 @@
+//! The reader's editor's memo and revisions reach tomorrow's newsroom.
+
+mod support;
+
+use gazette_fakes::harness::{CORRECTION_NOTICE, LEARNED_READER, LEARNED_SKILL, MEMO};
+use serde_json::{Value, json};
+use std::fs;
+use support::{World, succeeded};
+
+const DATE: &str = "2026-10-15";
+const NEXT: &str = "2026-10-16";
+
+#[test]
+fn the_memo_is_committed_and_read_by_every_role_the_next_day() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.craft_log(),
+        ["File the memo for 2026-10-15", "Founding craft"]
+    );
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/memos/2026-10-15.md")).unwrap(),
+        MEMO
+    );
+    let launched = world.launches().len();
+    succeeded(&world.day(NEXT));
+    let memo = format!("# Yesterday's memo\n\n{MEMO}");
+    for task in ["observer-1", "desk-finish-1"] {
+        assert!(world.prompt(task).contains(&memo), "{task}");
+    }
+    for launch in &world.launches()[launched..] {
+        assert!(
+            launch["prompt"].as_str().unwrap().contains(&memo),
+            "{}",
+            launch["task"]
+        );
+    }
+}
+
+#[test]
+fn a_skill_revision_is_committed_and_in_the_next_days_prompt() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["revise-skill", "default"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.craft_log(),
+        [
+            "Revise the observer's walk-the-beat skill",
+            "Founding craft"
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(
+            world
+                .newsroom
+                .join("craft/skills/observer/walk-the-beat/SKILL.md")
+        )
+        .unwrap(),
+        LEARNED_SKILL
+    );
+    assert!(!world.prompt("observer-1").contains(LEARNED_SKILL.trim()));
+    succeeded(&world.day(NEXT));
+    assert!(world.prompt("observer-1").contains(LEARNED_SKILL.trim()));
+    assert!(!world.prompt("desk-finish-1").contains(LEARNED_SKILL.trim()));
+}
+
+#[test]
+fn a_new_skill_is_added_after_the_shift() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["add-skill", "default"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.craft_log(),
+        ["Add the desk's newsrack skill", "Founding craft"]
+    );
+    let newsrack = "# Newsrack\n\nA learned newsrack lesson.";
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/skills/desk/newsrack/SKILL.md"))
+            .unwrap()
+            .trim(),
+        newsrack
+    );
+    assert!(!world.prompt("desk-finish-1").contains(newsrack));
+    succeeded(&world.day(NEXT));
+    let desk = world.prompt("desk-finish-1");
+    let shift = gazette::doctrine::SKILLS
+        .iter()
+        .find(|(role, name, _)| *role == gazette::roles::Role::Desk && *name == "shift")
+        .unwrap()
+        .2;
+    assert!(
+        desk.find(shift.trim()).unwrap() < desk.find(newsrack).unwrap(),
+        "{desk}"
+    );
+}
+
+#[test]
+fn the_reader_page_is_revised_in_one_commit_with_the_memo() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["revise-reader", "default"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.craft_log(),
+        ["Revise newsroom craft", "Founding craft"]
+    );
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/reader.md")).unwrap(),
+        LEARNED_READER
+    );
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/memos/2026-10-15.md")).unwrap(),
+        MEMO
+    );
+    let launched = world.launches().len();
+    succeeded(&world.day(NEXT));
+    for launch in &world.launches()[launched..] {
+        assert!(
+            launch["prompt"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("# The reader\n\n{LEARNED_READER}")),
+            "{}",
+            launch["task"]
+        );
+    }
+}
+
+#[test]
+fn a_skill_outside_the_roles_or_without_a_description_is_repaired_before_anything_is_committed() {
+    for (mode, problem) in [
+        ("bad-role-dir", "skills/boss/ names no role"),
+        (
+            "bad-skill-name",
+            "skills/observer/Bad Name/ must be named with lowercase letters, digits and hyphens",
+        ),
+        (
+            "empty-skill",
+            "skills/observer/walk-the-beat/SKILL.md is empty",
+        ),
+        (
+            "heading-only-skill",
+            "skills/observer/walk-the-beat/SKILL.md has no description line",
+        ),
+    ] {
+        let world = World::new();
+        world.plan(json!({"readers-editor": [mode, "default"]}));
+        succeeded(&world.day(DATE));
+        let prompts = world.prompts("readers-editor");
+        assert_eq!(prompts.len(), 2, "{mode}");
+        assert!(
+            prompts[1].contains(&format!("Problem: {problem}")),
+            "{mode}: {}",
+            prompts[1]
+        );
+        assert_eq!(
+            world.craft_log(),
+            ["File the memo for 2026-10-15", "Founding craft"],
+            "{mode}"
+        );
+        assert_eq!(world.result(DATE)["memo"], true, "{mode}");
+        assert!(!world.newsroom.join("craft/skills/boss").exists());
+        assert!(
+            !world
+                .newsroom
+                .join("craft/skills/observer/Bad Name")
+                .exists()
+        );
+        assert!(
+            !fs::read_to_string(
+                world
+                    .newsroom
+                    .join("craft/skills/observer/walk-the-beat/SKILL.md")
+            )
+            .unwrap()
+            .contains("A learned walking lesson.")
+        );
+    }
+}
+
+fn failed_memo(world: &World, problem: &str) {
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "published");
+    assert_eq!(result["memo"], false);
+    assert!(
+        result["memo_failure"].as_str().unwrap().contains(problem),
+        "{result}"
+    );
+    let diagnostic = String::from_utf8(world.read("days/2026-10-15/memo-failure.txt")).unwrap();
+    assert!(diagnostic.contains(problem), "{diagnostic}");
+    assert_eq!(world.craft_log(), ["Founding craft"]);
+    assert_eq!(
+        world
+            .public("stories/2026-10-15-client-arrives/index.html")
+            .0,
+        200
+    );
+    assert_eq!(world.public("editions/2026-10-15/index.html").0, 200);
+    assert_eq!(world.activations(), 1);
+}
+
+#[test]
+fn a_missing_memo_fails_the_review_and_the_edition_stands() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["missing-memo", "missing-memo"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("readers-editor");
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].contains("Problem: memo.md is missing"));
+    failed_memo(&world, "memo.md is missing");
+}
+
+#[test]
+fn a_dirty_craft_worktree_receives_one_repair_and_the_edition_stands() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["dirty-craft", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("readers-editor");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("Problem: the craft worktree has uncommitted changes"),
+        "{}",
+        prompts[1]
+    );
+    failed_memo(&world, "the craft worktree has uncommitted changes");
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/reader.md")).unwrap(),
+        LEARNED_READER
+    );
+    succeeded(&world.day(DATE));
+    assert_eq!(world.prompts("readers-editor").len(), 2);
+    assert_eq!(world.activations(), 1);
+}
+
+#[test]
+fn a_correction_notice_is_queued_for_the_next_day() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "correct"}));
+    succeeded(&world.day(DATE));
+    let pending: Vec<_> = fs::read_dir(world.newsroom.join("corrections"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .collect();
+    assert_eq!(pending.len(), 1);
+    let record: Value = serde_json::from_slice(&fs::read(&pending[0]).unwrap()).unwrap();
+    assert_eq!(record["story_id"], "2026-10-15-client-arrives");
+    assert_eq!(record["date"], DATE);
+    let id = pending[0].file_stem().unwrap().to_str().unwrap();
+    assert_eq!(id.len(), 24);
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join(format!("corrections/notices/{id}.md"))).unwrap(),
+        CORRECTION_NOTICE
+    );
+    assert!(
+        !world
+            .newsroom
+            .join(format!("corrections/resolved/{id}.json"))
+            .exists()
+    );
+    assert!(
+        !world
+            .tasks()
+            .iter()
+            .any(|task| task.starts_with("correction-"))
+    );
+}
+
+#[test]
+fn a_correction_for_an_undelivered_story_is_repaired() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["unknown-story-correction", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("readers-editor");
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].contains("Problem: corrections/2000-01-01-unknown.md corrects 2000-01-01-unknown, which has not been delivered"), "{}", prompts[1]);
+    assert_eq!(
+        world.craft_log(),
+        ["File the memo for 2026-10-15", "Founding craft"]
+    );
+    assert!(!world.newsroom.join("corrections/notices").exists());
+}
+
+#[test]
+fn an_unrepaired_unknown_role_or_undelivered_correction_commits_nothing_and_the_edition_stands() {
+    for (mode, problem) in [
+        ("bad-role-dir", "skills/boss/ names no role"),
+        (
+            "unknown-story-correction",
+            "corrections/2000-01-01-unknown.md corrects 2000-01-01-unknown, which has not been delivered",
+        ),
+    ] {
+        let world = World::new();
+        world.plan(json!({"readers-editor": [mode, mode]}));
+        succeeded(&world.day(DATE));
+        let prompts = world.prompts("readers-editor");
+        assert_eq!(prompts.len(), 2, "{mode}");
+        assert!(
+            prompts[1].contains(&format!("Problem: {problem}")),
+            "{}",
+            prompts[1]
+        );
+        failed_memo(&world, problem);
+        assert!(!world.newsroom.join("corrections/notices").exists());
+        assert!(!world.newsroom.join("craft/skills/boss").exists());
+    }
+}

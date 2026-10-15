@@ -626,6 +626,15 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
         "bad-role-dir" => out.write("skills/boss/x/SKILL.md", LEARNED_SKILL)?,
         "bad-skill-name" => out.write("skills/observer/Bad Name/SKILL.md", LEARNED_SKILL)?,
         "empty-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", "")?,
+        "heading-only-skill" => out.write(
+            "skills/observer/walk-the-beat/SKILL.md",
+            "# Walk the beat\n",
+        )?,
+        "dirty-craft" => {
+            let craft = value(prompt, "craft repository").ok_or("no craft repository")?;
+            fs::write(Path::new(craft).join("reader.md"), LEARNED_READER)
+                .map_err(|error| error.to_string())?;
+        }
         "correct" => {
             let coverage = read_json(Path::new(
                 value(prompt, "delivered coverage").ok_or("no delivered coverage")?,

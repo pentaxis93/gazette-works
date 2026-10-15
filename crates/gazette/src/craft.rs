@@ -103,6 +103,16 @@ pub struct Proposals {
     pub skills: BTreeMap<(Role, String), PathBuf>,
 }
 
+/// Refuses uncommitted changes to the craft worktree.
+pub(crate) fn require_clean(root: &Path) -> Result<()> {
+    if !git(&root.join("craft"), &["status", "--porcelain"])?.is_empty() {
+        return Err(Error::new(
+            "the craft worktree has uncommitted changes; its committed HEAD stays authoritative",
+        ));
+    }
+    Ok(())
+}
+
 /// Commits the memo, the reader page and the skill files at `HEAD` as one
 /// commit, or rematerializes them when `HEAD` already holds every proposal.
 /// Git's ref update is the authority: the commit lands only if `main` still
@@ -137,11 +147,7 @@ pub fn apply(root: &Path, proposals: &Proposals) -> Result<bool> {
         materialize(&craft, contents.keys().cloned())?;
         return Ok(false);
     }
-    if !git(&craft, &["status", "--porcelain"])?.is_empty() {
-        return Err(Error::new(
-            "the craft worktree has uncommitted changes; its committed HEAD stays authoritative",
-        ));
-    }
+    require_clean(root)?;
     let parent = line(git(&craft, &["rev-parse", "HEAD"])?);
     let index = tempfile::tempdir().context(|| "cannot create a private index".to_string())?;
     let index_file = index.path().join("index");
