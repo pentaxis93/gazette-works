@@ -26,3 +26,20 @@ of long-missing records could enlarge the story.
 The assignment gives the reporter both possibilities and the reader’s stake:
 what it took to resume lending. It leaves the answer to the reporting, with
 a clear reason to bring a surprising finding back to the desk.
+
+Name the shape of the story when the record gives it one. Wikinews told
+“Firefox browser reaches fifty million downloads” (1 May 2005, public domain)
+through a public real-time counter, to the minute: “The fifty millionth
+download itself came at 8:58am PST on April 29. The number excludes
+upgrades.” Wikinews told “Wikipedia suffers outage” (13 February 2006,
+Creative Commons Attribution 2.5) by the clock: downtime from about 10:00 UTC
+after the primary DNS/NFS server failed, editing “shut off for two hours and
+47 minutes”, editing back near normal “from about 21:45 UTC”. A stranger met
+the milestone as a count with its limit stated and the outage as a span of
+hours from failure to recovery. The shape tells the reporter which record to
+bring back: the count and what it covers, or the times. Suppose,
+hypothetically, a package registry’s public counter passes a million
+downloads of a command-line tool, or a code host’s mirrors fail for an
+afternoon. The assignment can say “tell it through the counter and what the
+counter misses” or “tell it by the clock”, one sentence of plain prose that
+names the shape.
