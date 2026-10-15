@@ -2,7 +2,7 @@
 
 mod support;
 
-use gazette_fakes::harness::{MEMO, SECOND_TITLE, TITLE, value};
+use gazette_fakes::harness::{MEMO, REVISED_STANDFIRST, SECOND_TITLE, TITLE, value};
 use serde_json::{Value, json};
 use std::fs;
 use support::{World, stderr, succeeded};
@@ -273,6 +273,26 @@ fn a_brief_the_first_finish_commissions_is_written_with_the_others() {
     let front = text(&world, "index.html");
     assert!(front.contains("Brief: late-note"), "{front}");
     assert!(front.contains("Brief: cache-rules"), "{front}");
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn the_second_briefs_writer_starts_from_the_desks_revision() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["revise-brief", "default"]}));
+    succeeded(&world.day(DATE));
+    let writer = world.prompt("writer-briefs-2");
+    assert!(
+        value(&writer, "current brief (cache-rules)")
+            .unwrap()
+            .ends_with("tasks/desk-finish-1/attempt-1/output/articles/cache-rules/article.json"),
+        "{writer}"
+    );
+    let rewritten: Value = serde_json::from_slice(&world.read(&format!(
+        "days/{DATE}/tasks/writer-briefs-2/attempt-1/output/briefs/cache-rules/article.json"
+    )))
+    .unwrap();
+    assert_eq!(rewritten["standfirst"], REVISED_STANDFIRST);
     assert_eq!(world.result(DATE)["outcome"], "published");
 }
 

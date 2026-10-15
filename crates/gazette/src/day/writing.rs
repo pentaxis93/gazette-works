@@ -1,7 +1,7 @@
 //! The writer's shifts: one article per story, and the day's briefs.
 
 use super::{
-    Step, Work, commission, complete, current_story, held_sources, need, notebook, output_of,
+    Step, Work, commission, complete, current_brief, current_story, held_sources, need, notebook,
     render_command,
 };
 use crate::article::Article;
@@ -149,13 +149,10 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
     if round == Round::Second {
         let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;
         inputs = inputs.path("desk's note", &day.at(note));
-        if let Some(article) = active
-            .briefs_written(Round::First)
-            .and_then(|articles| articles.values().next())
-        {
-            let first = output_of(day, article);
-            let written = first.parent().map(Path::to_path_buf).unwrap_or(first);
-            inputs = inputs.path("current briefs", &written);
+        for slug in &briefs {
+            if let Some(current) = current_brief(day, &active, slug) {
+                inputs = inputs.path(&format!("current brief ({slug})"), &current);
+            }
         }
     }
     let store = day.newsroom.store().clone();

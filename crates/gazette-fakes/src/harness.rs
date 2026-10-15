@@ -469,12 +469,15 @@ fn briefs(out: &Out, newsroom: &Path, prompt: &str, mode: &str) -> Result<(), St
     }
     let held = held(prompt)?;
     for slug in slugs {
-        let mut article = json!({
-            "title": format!("Brief: {slug}"),
-            "standfirst": "A whole story in a paragraph.",
-            "body": [{"type": "paragraph", "text": "In this hypothetical change, a cache now keeps pages for a day."}],
-            "disclosure": "Gazette reports on the forge of which it is a part."
-        });
+        let mut article = match value(prompt, &format!("current brief ({slug})")) {
+            Some(current) => read_json(Path::new(current))?,
+            None => json!({
+                "title": format!("Brief: {slug}"),
+                "standfirst": "A whole story in a paragraph.",
+                "body": [{"type": "paragraph", "text": "In this hypothetical change, a cache now keeps pages for a day."}],
+                "disclosure": "Gazette reports on the forge of which it is a part."
+            }),
+        };
         cite(&mut article, newsroom, &held);
         corrupt(&mut article, mode);
         out.json(&format!("briefs/{slug}/article.json"), &article)?;
@@ -527,6 +530,19 @@ fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
             return out.json(
                 "returns.json",
                 &returns(json!([{"shift": "report", "story": "late-release"}])),
+            );
+        }
+        "revise-brief" => {
+            let brief = briefs.first().ok_or("the edition has no brief")?;
+            let current = edition["briefs"][brief]["article"]
+                .as_str()
+                .ok_or("the edition names no brief article")?;
+            let mut article = read_json(Path::new(current))?;
+            article["standfirst"] = json!(REVISED_STANDFIRST);
+            out.json(&format!("articles/{brief}/article.json"), &article)?;
+            return out.json(
+                "returns.json",
+                &returns(json!([{"shift": "write", "story": "briefs"}])),
             );
         }
         "return-new-brief" => {
