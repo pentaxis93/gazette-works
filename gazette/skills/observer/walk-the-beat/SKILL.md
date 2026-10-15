@@ -22,6 +22,23 @@ can print and what the download contains. The change now has a subject and a
 consequence: someone can carry a paper map where the screen cannot go. Actual
 use on a journey remains a reporting question.
 
+Chris Williams’s story in The Register on 2 January 2018, “Kernel-memory-leaking
+Intel processor design flaw forces Linux, Windows redesign”, reported a flaw
+in Intel’s chips while its details were still under embargo. Clues to it
+already stood in public records. Patches for the Linux kernel were “available
+for all to see but comments in the source code have been redacted”, and over
+Christmas AMD had written to the kernel mailing list to say it was not
+affected, in wording that hinted at the cause. Kernel changes with their
+explanation removed, and a chipmaker declaring itself clear of a problem no
+one had named: a reader of those records could see something was coming. The
+page gave a stranger the news before the embargo lifted: Linux and Windows
+were being redesigned around the flaw and would run slower for it. Suppose,
+hypothetically, a sync tool’s patch series calls itself a tidy-up while its
+diff deletes the setup step that asks a user to run a server. Read the diff
+beside the messages and follow it into the documentation and the discussion.
+The record can show a change coming before anyone announces it; the budget
+can offer what it shows, with the release still an open question.
+
 Keep those records in `sources/` and describe them in `notebook.md`. Give
 `budget.md` the capability, its availability and the strongest question still
 open. The desk should meet the discovery as the reader would.
