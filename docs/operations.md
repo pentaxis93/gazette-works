@@ -107,7 +107,7 @@ gazette day --config /absolute/path/trial.toml --date 2026-10-15 \
 
 A day with `--capture` is refused unless `publication.trial = true`. The flag
 permits the input; delivery still uses the configured URL and SSH destination.
-Use those settings to select the trial site.
+Those settings decide which site carries the edition.
 
 Founding a fresh newsroom still checks the configured seed's node ID, so that
 seed must be reachable. Resume a captured day with the same date and capture

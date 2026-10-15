@@ -83,7 +83,7 @@ gazette capture \
 
 A captured day uses `gazette day --config /absolute/path/trial.toml --date
 2026-10-15 --capture /path/to/capture`. It requires `publication.trial = true`.
-Configure the publication host and public URL for the trial site.
+The publication host and public URL decide which site carries the edition.
 [Prepared days](gazette/exercises/days/README.md) supply contrasting hypothetical
 sources for assessing a whole newsroom.
 

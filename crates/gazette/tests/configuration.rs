@@ -72,9 +72,8 @@ fn a_capture_is_refused_unless_the_site_is_a_trial() {
     ]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output).contains(
-            "a day from a capture publishes only to a trial site; set publication.trial = true"
-        ),
+        stderr(&output)
+            .contains("a day from a capture runs only in a trial; set publication.trial = true"),
         "{}",
         stderr(&output)
     );

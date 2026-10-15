@@ -42,8 +42,8 @@ pub enum Command {
         config: PathBuf,
         #[arg(long)]
         date: EditionDate,
-        /// A retained capture to collect from instead of the live seed; the
-        /// day then publishes only to a trial site.
+        /// A retained capture to collect from instead of the live seed;
+        /// requires `publication.trial = true`.
         #[arg(long)]
         capture: Option<PathBuf>,
     },

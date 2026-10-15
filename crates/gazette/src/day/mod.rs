@@ -49,7 +49,7 @@ pub enum Step {
 pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> Result<u8> {
     if capture.is_some() && !config.trial {
         return Err(Error::new(
-            "a day from a capture publishes only to a trial site; set publication.trial = true",
+            "a day from a capture runs only in a trial; set publication.trial = true",
         ));
     }
     let capture = capture

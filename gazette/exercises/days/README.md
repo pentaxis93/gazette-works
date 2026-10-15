@@ -32,8 +32,8 @@ and the site capture including `site/stats.json` and `site/pages/`. Git objects
 and source text repeat exactly; capture timestamps and local server ports record
 the particular collection.
 
-Use a configuration whose publication host and public URL point to a trial site,
-and set `trial = true` in its `[publication]` section. The configured seed must
+Use a configuration whose publication host and public URL point to the site
+that should carry the trial edition, and set `trial = true` in its `[publication]` section. The configured seed must
 be reachable when founding a fresh newsroom. Once founded, a day from a capture
 uses the retained material:
 

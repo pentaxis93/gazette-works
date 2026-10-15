@@ -395,7 +395,10 @@ reporting attached.
   records differences. Fails plainly when the seed cannot be reached. A day
   can start from a retained capture instead of the live seed, so that a
   newsroom can be judged on the same material twice and on prepared
-  material; such a day publishes only to a trial site.
+  material. Such a day runs only when the configuration declares a trial,
+  and the configured destination decides where its edition appears: the
+  public site while Gazette has no readers, a separate trial site once it
+  has them.
 - **Clock.** Starts a day for a date, runs the shifts in order, saves each
   shift's state and resumes from it. One day at a time holds the newsroom.
 - **Mailroom.** Composes each prompt from the charter, the reader page, the
