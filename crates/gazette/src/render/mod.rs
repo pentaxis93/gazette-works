@@ -1,6 +1,8 @@
 //! Renders the one article shape into a page, escaping every text by
 //! construction with `maud`.
 
+pub mod edition;
+
 use crate::article::{Article, Element, ListStyle};
 use crate::doctrine;
 use crate::handover::SourceDescriptor;
@@ -54,19 +56,9 @@ pub fn render(
     notice: Option<&str>,
     published: Option<Date>,
 ) -> Result<Rendered, String> {
-    let order = article.citations();
-    let sources = resolve_sources(store, &order)?;
+    let sources = resolve_sources(store, &article.citations())?;
     let figures = resolve_figures(store, article)?;
-    let descriptions: BTreeMap<&str, &str> = order
-        .iter()
-        .copied()
-        .zip(sources.iter().map(|source| source.description.as_str()))
-        .collect();
-    let blocks: Vec<Markup> = article
-        .body
-        .iter()
-        .map(|element| block(element, &descriptions))
-        .collect();
+    let blocks = article_blocks(article, &sources);
     let stylesheet = stylesheet_name();
     let head = html! {
         head {
@@ -167,6 +159,20 @@ pub fn render_to_directory(
     let rendered = render(store, &parsed, story, base_url, notice, None)?;
     install(output, &rendered.files, &bytes)?;
     Ok(rendered)
+}
+
+fn article_blocks(article: &Article, sources: &[SourceDescriptor]) -> Vec<Markup> {
+    let order = article.citations();
+    let descriptions: BTreeMap<&str, &str> = order
+        .iter()
+        .copied()
+        .zip(sources.iter().map(|source| source.description.as_str()))
+        .collect();
+    article
+        .body
+        .iter()
+        .map(|element| block(element, &descriptions))
+        .collect()
 }
 
 fn source_line<'a>(

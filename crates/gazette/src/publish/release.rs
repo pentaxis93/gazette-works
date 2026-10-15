@@ -1,9 +1,10 @@
 //! A release: the previous release's pages and figures, the candidate rendered
 //! with its date, the home page, `feed.json` and the `release.json` manifest.
 
-use super::candidate::Candidate;
+use super::candidate::{Candidate, Edition};
 use crate::article::Article;
 use crate::error::{Error, Result};
+use crate::ids::EditionDate;
 use crate::json;
 use crate::render;
 use crate::store::Store;
@@ -19,6 +20,8 @@ use time::macros::format_description;
 pub struct Manifest {
     pub release_id: String,
     pub article: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
     pub files: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_release: Option<String>,
@@ -29,6 +32,8 @@ pub struct Manifest {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Feed {
     pub stories: Vec<FeedEntry>,
+    #[serde(default)]
+    pub editions: Vec<FeedEdition>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,6 +42,16 @@ pub struct FeedEntry {
     pub standfirst: String,
     pub url: String,
     pub published: String,
+    #[serde(default)]
+    pub edition: Option<String>,
+    #[serde(default)]
+    pub place: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedEdition {
+    pub date: String,
+    pub url: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,16 +141,7 @@ pub fn build(input: &Build) -> Result<Release> {
     let article = Article::parse(&input.store.read(&candidate.article)?).map_err(Error::new)?;
     let page = render::page_path(&candidate.story);
     let url = format!("{}/stories/{}/", input.base_url, candidate.story);
-    let previous_feed: Feed = match input.previous {
-        Some(previous) => {
-            let bytes = previous
-                .files
-                .get("feed.json")
-                .ok_or_else(|| Error::new("the previous release has no feed.json"))?;
-            json::parse(bytes, "the previous feed.json").map_err(Error::new)?
-        }
-        None => Feed::default(),
-    };
+    let previous_feed = previous_feed(input.previous)?;
     let published = previous_feed
         .stories
         .iter()
@@ -150,29 +156,13 @@ pub fn build(input: &Build) -> Result<Release> {
         Some(parse_date(&published)?),
     )
     .map_err(Error::new)?;
-    let mut files: BTreeMap<String, Vec<u8>> = input
-        .previous
-        .map(|previous| {
-            previous
-                .files
-                .iter()
-                .filter(|(path, _)| {
-                    !matches!(path.as_str(), "index.html" | "feed.json" | "release.json")
-                })
-                .map(|(path, bytes)| (path.clone(), bytes.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    for (path, bytes) in rendered.files {
-        let may_replace_page = (path == page || path == rendered.sources_page)
-            && candidate.kind == crate::coverage::VersionKind::Correction;
-        if files.get(&path).is_some_and(|kept| *kept != bytes) && !may_replace_page {
-            return Err(Error::new(format!(
-                "the new page's {path} would overwrite a different file kept from the previous release"
-            )));
-        }
-        files.insert(path, bytes);
-    }
+    let mut files = carried_files(input.previous);
+    let replaceable = if candidate.kind == crate::coverage::VersionKind::Correction {
+        BTreeSet::from([page.clone(), rendered.sources_page.clone()])
+    } else {
+        BTreeSet::new()
+    };
+    merge_rendered(&mut files, rendered.files, &replaceable)?;
     let mut stories: Vec<FeedEntry> = previous_feed
         .stories
         .into_iter()
@@ -183,15 +173,200 @@ pub fn build(input: &Build) -> Result<Release> {
         standfirst: article.standfirst,
         url,
         published,
+        edition: None,
+        place: None,
     });
+    sort_stories(&mut stories);
+    let feed = Feed {
+        stories,
+        editions: previous_feed.editions,
+    };
+    files.insert("index.html".into(), home(&feed, &rendered.stylesheet));
+    files.insert("feed.json".into(), json::to_bytes(&feed));
+    finish(files, page, None, input.selection_sha256, input.previous)
+}
+
+pub struct EditionBuild<'a> {
+    pub store: &'a Store,
+    pub edition: &'a Edition,
+    pub selection_sha256: &'a str,
+    pub previous: Option<&'a Release>,
+    pub base_url: &'a str,
+}
+
+pub fn build_edition(input: &EditionBuild) -> Result<Release> {
+    let edition = input.edition;
+    let mut feed = previous_feed(input.previous)?;
+    let earlier_editions: Vec<EditionDate> = feed
+        .editions
+        .iter()
+        .map(|entry| entry.date.parse().map_err(Error::new))
+        .collect::<Result<_>>()?;
+    let articles = std::iter::once(&edition.lead)
+        .chain(edition.talker.iter())
+        .chain(&edition.stories)
+        .chain(&edition.briefs)
+        .map(|placed| {
+            Ok((
+                placed.slug.clone(),
+                Article::parse(&input.store.read(&placed.article)?).map_err(Error::new)?,
+            ))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let corrected = edition
+        .corrections
+        .iter()
+        .map(|correction| {
+            Ok((
+                correction.notice_id.clone(),
+                Article::parse(&input.store.read(&correction.article)?).map_err(Error::new)?,
+            ))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let mut rendered = render::edition::render_edition(
+        input.store,
+        edition,
+        &articles,
+        &corrected,
+        input.base_url,
+        &earlier_editions,
+    )
+    .map_err(Error::new)?;
+    let mut replaceable = BTreeSet::new();
+    for correction in &edition.corrections {
+        let url = story_url(input.base_url, &correction.story);
+        let previous = feed.stories.iter().find(|entry| entry.url == url);
+        let published =
+            previous.map_or_else(|| edition.date.to_string(), |entry| entry.published.clone());
+        let article = &corrected[&correction.notice_id];
+        let story = render::render(
+            input.store,
+            article,
+            &correction.story,
+            input.base_url,
+            Some(&correction.notice),
+            Some(parse_date(&published)?),
+        )
+        .map_err(Error::new)?;
+        replaceable.insert(story.page);
+        replaceable.insert(story.sources_page);
+        rendered.files.extend(story.files);
+        let entry = FeedEntry {
+            title: article.title.clone(),
+            standfirst: article.standfirst.clone(),
+            url,
+            published,
+            edition: previous.and_then(|entry| entry.edition.clone()),
+            place: previous.and_then(|entry| entry.place.clone()),
+        };
+        update_story(&mut feed, entry);
+    }
+    for (placed, place) in std::iter::once((&edition.lead, "lead"))
+        .chain(edition.talker.iter().map(|p| (p, "talker")))
+        .chain(edition.stories.iter().map(|p| (p, "story")))
+    {
+        let article = &articles[&placed.slug];
+        update_story(
+            &mut feed,
+            FeedEntry {
+                title: article.title.clone(),
+                standfirst: article.standfirst.clone(),
+                url: story_url(input.base_url, &placed.story),
+                published: edition.date.to_string(),
+                edition: Some(edition.date.to_string()),
+                place: Some(place.into()),
+            },
+        );
+    }
+    sort_stories(&mut feed.stories);
+    let date = edition.date.to_string();
+    feed.editions.retain(|entry| entry.date != date);
+    feed.editions.push(FeedEdition {
+        date: date.clone(),
+        url: format!("{}/editions/{date}/", input.base_url),
+    });
+    feed.editions.sort_by(|a, b| b.date.cmp(&a.date));
+    let mut files = carried_files(input.previous);
+    files.remove("editions/index.html");
+    merge_rendered(&mut files, rendered.files, &replaceable)?;
+    files.insert("feed.json".into(), json::to_bytes(&feed));
+    finish(
+        files,
+        render::page_path(&edition.lead.story),
+        Some(date),
+        input.selection_sha256,
+        input.previous,
+    )
+}
+
+fn story_url(base_url: &str, story: &crate::ids::StoryId) -> String {
+    format!("{base_url}/stories/{story}/")
+}
+
+fn update_story(feed: &mut Feed, entry: FeedEntry) {
+    feed.stories.retain(|known| known.url != entry.url);
+    feed.stories.push(entry);
+}
+
+fn sort_stories(stories: &mut [FeedEntry]) {
     stories.sort_by(|a, b| {
         b.published
             .cmp(&a.published)
             .then_with(|| a.url.cmp(&b.url))
     });
-    let feed = Feed { stories };
-    files.insert("index.html".into(), home(&feed, &rendered.stylesheet));
-    files.insert("feed.json".into(), json::to_bytes(&feed));
+}
+
+fn previous_feed(previous: Option<&Release>) -> Result<Feed> {
+    match previous {
+        Some(previous) => {
+            let bytes = previous
+                .files
+                .get("feed.json")
+                .ok_or_else(|| Error::new("the previous release has no feed.json"))?;
+            json::parse(bytes, "the previous feed.json").map_err(Error::new)
+        }
+        None => Ok(Feed::default()),
+    }
+}
+
+fn carried_files(previous: Option<&Release>) -> BTreeMap<String, Vec<u8>> {
+    previous
+        .map(|previous| {
+            previous
+                .files
+                .iter()
+                .filter(|(path, _)| {
+                    !matches!(path.as_str(), "index.html" | "feed.json" | "release.json")
+                })
+                .map(|(path, bytes)| (path.clone(), bytes.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn merge_rendered(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    rendered: BTreeMap<String, Vec<u8>>,
+    replaceable: &BTreeSet<String>,
+) -> Result<()> {
+    for (path, bytes) in rendered {
+        if files.get(&path).is_some_and(|kept| *kept != bytes) && !replaceable.contains(&path) {
+            return Err(Error::new(format!(
+                "the new page's {path} would overwrite a different file kept from the previous release"
+            )));
+        }
+        files.insert(path, bytes);
+    }
+    Ok(())
+}
+
+fn finish(
+    mut files: BTreeMap<String, Vec<u8>>,
+    page: String,
+    edition: Option<String>,
+    selection_sha256: &str,
+    previous: Option<&Release>,
+) -> Result<Release> {
     let hashes: BTreeMap<String, String> = files
         .iter()
         .map(|(path, bytes)| (path.clone(), json::sha256_hex(bytes)))
@@ -199,14 +374,15 @@ pub fn build(input: &Build) -> Result<Release> {
     let id = format!(
         "release-{}",
         json::sha256_hex(&json::to_bytes(
-            &json!({"selection": input.selection_sha256, "files": hashes})
+            &json!({"selection": selection_sha256, "files": hashes})
         ))
     );
     let manifest = Manifest {
         release_id: id.clone(),
         article: page,
+        edition,
         files: hashes,
-        previous_release: input.previous.map(|previous| previous.id.clone()),
+        previous_release: previous.map(|previous| previous.id.clone()),
     };
     files.insert("release.json".into(), json::to_bytes(&manifest));
     Ok(Release {

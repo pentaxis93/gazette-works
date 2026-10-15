@@ -10,7 +10,7 @@ use self::host::{Activation, Host, Inspection};
 use self::readback::Readback;
 use self::release::{Build, Release};
 use crate::config::Config;
-use crate::coverage::{Coverage, Version};
+use crate::coverage::{Coverage, Version, VersionKind};
 use crate::error::{Context, Error, Result};
 use crate::http;
 use crate::json;
@@ -116,6 +116,8 @@ pub struct Receipt {
 #[serde(deny_unknown_fields)]
 pub struct Public {
     pub article_url: String,
+    #[serde(default)]
+    pub edition_url: Option<String>,
     pub manifest_url: String,
     pub source_urls: Vec<String>,
 }
@@ -324,9 +326,57 @@ pub fn record_coverage(store: &Store, selection: &Ref, receipted: &Receipted) ->
     coverage.save(store)
 }
 
+/// Records every full story and corrected page under the edition's receipt.
+pub fn record_edition_coverage(
+    store: &Store,
+    selection: &Ref,
+    receipted: &Receipted,
+) -> Result<()> {
+    let (edition, _) = candidate::load_edition(store, selection)?;
+    let mut coverage = Coverage::load(store)?;
+    let versions = std::iter::once(&edition.lead)
+        .chain(edition.talker.iter())
+        .chain(&edition.stories)
+        .map(|placed| {
+            (
+                &placed.story,
+                &placed.article,
+                &placed.sources,
+                VersionKind::Article,
+            )
+        })
+        .chain(edition.corrections.iter().map(|correction| {
+            (
+                &correction.story,
+                &correction.article,
+                &correction.sources,
+                VersionKind::Correction,
+            )
+        }));
+    for (story, article, sources, kind) in versions {
+        coverage.record(
+            story,
+            Version {
+                kind,
+                article: article.clone(),
+                sources: sources.clone(),
+                receipt: receipted.receipt.clone(),
+                release: receipted.release.clone(),
+                page: crate::render::page_path(story),
+            },
+        );
+    }
+    coverage.save(store)
+}
+
 fn prepare(newsroom: &Newsroom, config: &Config, selection: &Ref, today: Date) -> Result<Prepared> {
     let store = newsroom.store();
-    let (candidate, selection_sha256) = candidate::load(store, selection)?;
+    let edition = selection.file_name() == "edition.json";
+    let selection_sha256 = if edition {
+        candidate::load_edition(store, selection)?.1
+    } else {
+        candidate::load(store, selection)?.1
+    };
     let predecessor = match &newsroom.record().last_receipt {
         Some(receipt) => Some(receipted_release(store, receipt)?),
         None => None,
@@ -340,14 +390,26 @@ fn prepare(newsroom: &Newsroom, config: &Config, selection: &Ref, today: Date) -
     let release = match load_release(store, &action)? {
         Some(release) => release,
         None => {
-            let built = release::build(&Build {
-                store,
-                candidate: &candidate,
-                selection_sha256: &selection_sha256,
-                previous: predecessor.as_ref(),
-                base_url: &config.public_base_url,
-                today,
-            })?;
+            let built = if edition {
+                let (edition, _) = candidate::load_edition(store, selection)?;
+                release::build_edition(&release::EditionBuild {
+                    store,
+                    edition: &edition,
+                    selection_sha256: &selection_sha256,
+                    previous: predecessor.as_ref(),
+                    base_url: &config.public_base_url,
+                })?
+            } else {
+                let (candidate, _) = candidate::load(store, selection)?;
+                release::build(&Build {
+                    store,
+                    candidate: &candidate,
+                    selection_sha256: &selection_sha256,
+                    previous: predecessor.as_ref(),
+                    base_url: &config.public_base_url,
+                    today,
+                })?
+            };
             write_release(store, &action, &built)?;
             built
         }
@@ -427,6 +489,12 @@ fn verify(
                         sha256: intent_sha256,
                     },
                     public: Public {
+                        edition_url: prepared
+                            .release
+                            .manifest
+                            .edition
+                            .as_ref()
+                            .map(|date| format!("{}/editions/{date}/", config.public_base_url)),
                         article_url: format!(
                             "{}/{}",
                             config.public_base_url,

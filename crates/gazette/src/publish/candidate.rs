@@ -1,13 +1,15 @@
 //! The immutable record of what the editor approved for readers.
 
 use crate::article::Article;
+use crate::collect::Statistics;
 use crate::coverage::VersionKind;
 use crate::error::{Error, Result};
-use crate::ids::{CycleId, StoryId};
+use crate::ids::{CycleId, EditionDate, Slug, StoryId};
 use crate::json;
 use crate::record::Sealed;
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,4 +110,141 @@ pub fn verify(store: &Store, sealed: &Sealed) -> Result<Candidate> {
         )));
     }
     validate(store, &sealed.reference, &bytes)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Placed {
+    pub slug: Slug,
+    pub story: StoryId,
+    pub article: Ref,
+    pub article_sha256: String,
+    pub sources: Vec<Ref>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Corrected {
+    pub notice_id: String,
+    pub story: StoryId,
+    pub article: Ref,
+    pub article_sha256: String,
+    pub sources: Vec<Ref>,
+    pub notice: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Snapshot {
+    pub line: String,
+    pub current: Statistics,
+    pub previous: Option<(EditionDate, Statistics)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Edition {
+    pub date: EditionDate,
+    pub lead: Placed,
+    pub talker: Option<Placed>,
+    pub stories: Vec<Placed>,
+    pub briefs: Vec<Placed>,
+    pub snapshot: Option<Snapshot>,
+    pub corrections: Vec<Corrected>,
+}
+
+/// Stores the approved articles in canonical form and seals their references
+/// and hashes into the dated edition.
+pub fn record_edition(
+    store: &Store,
+    edition: &Edition,
+    articles: &BTreeMap<Slug, Vec<u8>>,
+    corrected: &BTreeMap<String, Vec<u8>>,
+) -> Result<Ref> {
+    let base = Ref::new(format!("publications/candidates/edition-{}", edition.date))?;
+    let mut edition = edition.clone();
+    for placed in std::iter::once(&mut edition.lead)
+        .chain(edition.talker.iter_mut())
+        .chain(&mut edition.stories)
+        .chain(&mut edition.briefs)
+    {
+        let bytes = articles
+            .get(&placed.slug)
+            .ok_or_else(|| Error::new(format!("the article for {} is missing", placed.slug)))?;
+        let reference = base.join(&format!("articles/{}.json", placed.slug))?;
+        placed.article_sha256 = record_article(store, &reference, bytes)?;
+        placed.article = reference;
+    }
+    for correction in &mut edition.corrections {
+        let bytes = corrected.get(&correction.notice_id).ok_or_else(|| {
+            Error::new(format!(
+                "the corrected article for {} is missing",
+                correction.notice_id
+            ))
+        })?;
+        let reference = base.join(&format!("corrections/{}.json", correction.notice_id))?;
+        correction.article_sha256 = record_article(store, &reference, bytes)?;
+        correction.article = reference;
+    }
+    let selection = base.join("edition.json")?;
+    store.write_json_once(&selection, &edition)?;
+    Ok(selection)
+}
+
+fn record_article(store: &Store, reference: &Ref, bytes: &[u8]) -> Result<String> {
+    let article = Article::parse(bytes).map_err(Error::new)?;
+    let bytes = json::to_bytes(&article);
+    store.write_once(reference, &bytes)?;
+    Ok(json::sha256_hex(&bytes))
+}
+
+pub fn load_edition(store: &Store, selection: &Ref) -> Result<(Edition, String)> {
+    let bytes = store.read(selection)?;
+    let edition = validate_edition(store, selection, &bytes)?;
+    Ok((edition, json::sha256_hex(&bytes)))
+}
+
+fn validate_edition(store: &Store, selection: &Ref, bytes: &[u8]) -> Result<Edition> {
+    let edition: Edition = json::parse(bytes, selection.as_str()).map_err(Error::new)?;
+    let articles = std::iter::once(&edition.lead)
+        .chain(edition.talker.iter())
+        .chain(&edition.stories)
+        .chain(&edition.briefs)
+        .map(|placed| (&placed.article, &placed.article_sha256, &placed.sources))
+        .chain(
+            edition
+                .corrections
+                .iter()
+                .map(|c| (&c.article, &c.article_sha256, &c.sources)),
+        );
+    for (article, sha256, sources) in articles {
+        if json::sha256_hex(&store.read(article)?) != *sha256 {
+            return Err(Error::new(format!(
+                "the article {article} of {selection} changed"
+            )));
+        }
+        for source in sources {
+            store.read(source)?;
+        }
+    }
+    Ok(edition)
+}
+
+pub fn sealed_edition(store: &Store, selection: &Ref) -> Result<Sealed> {
+    let (_, sha256) = load_edition(store, selection)?;
+    Ok(Sealed {
+        reference: selection.clone(),
+        sha256,
+    })
+}
+
+pub fn verify_edition(store: &Store, sealed: &Sealed) -> Result<Edition> {
+    let bytes = store.read(&sealed.reference)?;
+    if json::sha256_hex(&bytes) != sealed.sha256 {
+        return Err(Error::new(format!(
+            "{} changed after it was recorded",
+            sealed.reference
+        )));
+    }
+    validate_edition(store, &sealed.reference, &bytes)
 }

@@ -84,3 +84,21 @@ figure img { block-size: auto; display: block; max-inline-size: 100%; }
 
   .citations { padding-inline-start: 1.1rem; }
 }
+
+article.lead h1 { font-size: clamp(2rem, 6vw, 3.25rem); }
+
+article.talker {
+  border-block: 2px solid #475569;
+  margin-block: 2rem;
+  padding-block: 1rem;
+}
+
+section.briefs h3 { margin-bottom: 0.25rem; line-height: 1.2; }
+
+.snapshot table { border-collapse: collapse; width: 100%; }
+
+.snapshot th, .snapshot td { padding: 0.25rem 0.5rem; text-align: right; }
+
+.snapshot th:first-child { text-align: left; }
+
+section.corrections { border-top: 1px solid #475569; margin-top: 2rem; }

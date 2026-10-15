@@ -4,6 +4,7 @@ use gazette::article::Article;
 use gazette::config::Config;
 use gazette::coverage::{Coverage, VersionKind};
 use gazette::handover::SourceDescriptor;
+use gazette::ids::{EditionDate, Slug, StoryId};
 use gazette::newsroom::Newsroom;
 use gazette::publish::host::Host;
 use gazette::publish::release::{self, Build, Feed, Release};
@@ -11,6 +12,7 @@ use gazette::publish::{self, DeliveryResult, Publisher, candidate};
 use gazette::record::DeliveryStatus;
 use gazette::store::{Ref, Store};
 use serde_json::json;
+use std::collections::BTreeMap;
 use std::fs;
 use support::World;
 use time::Date;
@@ -669,4 +671,487 @@ fn a_correction_updates_its_sources_page() {
         String::from_utf8(corrected.files["stories/a/sources/index.html"].clone()).unwrap();
     assert!(sources.contains("Sources for Corrected title"));
     assert!(!sources.contains("https://example.org/source"));
+}
+
+fn edition_for(
+    store: &Store,
+    date: &str,
+    lead: &str,
+    talker: Option<&str>,
+    briefs: &[&str],
+) -> Ref {
+    let (edition, articles) = edition_material(store, date, lead, talker, briefs);
+    candidate::record_edition(store, &edition, &articles, &BTreeMap::new()).unwrap()
+}
+
+fn edition_material(
+    store: &Store,
+    date: &str,
+    lead: &str,
+    talker: Option<&str>,
+    briefs: &[&str],
+) -> (candidate::Edition, BTreeMap<Slug, Vec<u8>>) {
+    let date: EditionDate = date.parse().unwrap();
+    let source = hold_source(store);
+    let mut articles = BTreeMap::new();
+    let mut placed = |name: &str| {
+        let slug = Slug::new(name).unwrap();
+        articles.insert(slug.clone(), serde_json::to_vec_pretty(&json!({
+            "title":format!("Story {name}"), "standfirst":format!("About {name}."),
+            "body":[{"type":"paragraph","text":"A paragraph.","citations":[source.as_str()]}], "disclosure":"Disclosed."
+        })).unwrap());
+        candidate::Placed {
+            story: StoryId::of(&date, &slug),
+            slug,
+            article: Ref::new("unrecorded.json").unwrap(),
+            article_sha256: String::new(),
+            sources: vec![source.clone()],
+        }
+    };
+    let edition = candidate::Edition {
+        date,
+        lead: placed(lead),
+        talker: talker.map(&mut placed),
+        stories: vec![],
+        briefs: briefs.iter().map(|s| placed(s)).collect(),
+        snapshot: None,
+        corrections: vec![],
+    };
+    (edition, articles)
+}
+
+fn edition_built(store: &Store, selection: &Ref, previous: Option<&Release>) -> Release {
+    let (edition, sha) = candidate::load_edition(store, selection).unwrap();
+    release::build_edition(&release::EditionBuild {
+        store,
+        edition: &edition,
+        selection_sha256: &sha,
+        previous,
+        base_url: "https://gazette.example.invalid",
+    })
+    .unwrap()
+}
+
+fn edition_correction(edition: &mut candidate::Edition, story: &str) -> BTreeMap<String, Vec<u8>> {
+    let article = json!({"title":"Corrected title", "standfirst":"Corrected standfirst.", "body":[{"type":"paragraph","text":"Corrected paragraph."}], "disclosure":"Disclosed."});
+    edition.corrections.push(candidate::Corrected {
+        notice_id: "host".into(),
+        story: story.parse().unwrap(),
+        article: Ref::new("unrecorded.json").unwrap(),
+        article_sha256: String::new(),
+        sources: vec![],
+        notice: "The page misnamed the host.".into(),
+    });
+    BTreeMap::from([("host".into(), serde_json::to_vec_pretty(&article).unwrap())])
+}
+
+#[test]
+fn an_edition_release_is_deterministic() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let selection = edition_for(
+        store,
+        "2026-10-15",
+        "client-arrives",
+        Some("registration-delay"),
+        &["cache-rules"],
+    );
+    assert_eq!(
+        selection.as_str(),
+        "publications/candidates/edition-2026-10-15/edition.json"
+    );
+    let sealed = candidate::sealed_edition(store, &selection).unwrap();
+    let edition = candidate::verify_edition(store, &sealed).unwrap();
+    assert_eq!(
+        edition.lead.article.as_str(),
+        "publications/candidates/edition-2026-10-15/articles/client-arrives.json"
+    );
+    let article_bytes = store.read(&edition.lead.article).unwrap();
+    assert_eq!(
+        article_bytes,
+        gazette::json::to_bytes(&Article::parse(&article_bytes).unwrap())
+    );
+    assert_eq!(
+        edition.lead.article_sha256,
+        gazette::json::sha256_hex(&article_bytes)
+    );
+    let first = edition_built(store, &selection, None);
+    let again = edition_built(store, &selection, None);
+    assert_eq!(first, again);
+    assert_eq!(release::archive(&first), release::archive(&again));
+    assert_eq!(Release::from_files(first.files.clone()).unwrap(), first);
+    assert_eq!(first.manifest.edition.as_deref(), Some("2026-10-15"));
+    assert_eq!(first.page(), "stories/2026-10-15-client-arrives/index.html");
+    assert!(
+        !first
+            .files
+            .contains_key("stories/2026-10-15-cache-rules/index.html")
+    );
+}
+
+#[test]
+fn a_later_edition_carries_earlier_pages_and_lists_editions_newest_first() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", None, &[]),
+        None,
+    );
+    let second = edition_built(
+        store,
+        &edition_for(store, "2026-10-15", "two", Some("talker"), &[]),
+        Some(&first),
+    );
+    for path in [
+        "stories/2026-10-14-one/index.html",
+        "stories/2026-10-14-one/sources/index.html",
+        "editions/2026-10-14/index.html",
+    ] {
+        assert_eq!(second.files[path], first.files[path], "{path}");
+    }
+    let feed = feed(&second);
+    assert_eq!(
+        feed.editions
+            .iter()
+            .map(|e| e.date.as_str())
+            .collect::<Vec<_>>(),
+        ["2026-10-15", "2026-10-14"]
+    );
+    assert_eq!(
+        feed.editions[0].url,
+        "https://gazette.example.invalid/editions/2026-10-15/"
+    );
+    for (name, place, date) in [
+        ("two", "lead", "2026-10-15"),
+        ("talker", "talker", "2026-10-15"),
+        ("one", "lead", "2026-10-14"),
+    ] {
+        let entry = feed
+            .stories
+            .iter()
+            .find(|e| e.url.ends_with(&format!("-{name}/")))
+            .unwrap();
+        assert_eq!(entry.edition.as_deref(), Some(date));
+        assert_eq!(entry.place.as_deref(), Some(place));
+        assert_eq!(entry.published, date);
+    }
+    let archive = String::from_utf8(second.files["editions/index.html"].clone()).unwrap();
+    assert!(
+        archive.find("/editions/2026-10-15/").unwrap()
+            < archive.find("/editions/2026-10-14/").unwrap()
+    );
+}
+
+#[test]
+fn a_correction_in_an_edition_keeps_the_first_date_and_replaces_only_its_page() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", Some("kept"), &[]),
+        None,
+    );
+    let (mut edition, articles) = edition_material(store, "2026-10-15", "two", None, &[]);
+    let corrected = edition_correction(&mut edition, "2026-10-14-one");
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let second = edition_built(store, &selection, Some(&first));
+    let page =
+        String::from_utf8(second.files["stories/2026-10-14-one/index.html"].clone()).unwrap();
+    assert!(page.contains("The page misnamed the host."));
+    assert!(page.contains("datetime=\"2026-10-14\""));
+    assert!(page.contains("Corrected title"));
+    let second_feed = feed(&second);
+    let entry = second_feed
+        .stories
+        .iter()
+        .find(|e| e.url.ends_with("/2026-10-14-one/"))
+        .unwrap();
+    assert_eq!(entry.published, "2026-10-14");
+    assert_eq!(entry.edition.as_deref(), Some("2026-10-14"));
+    assert_eq!(entry.place.as_deref(), Some("lead"));
+    assert_eq!(entry.title, "Corrected title");
+    for (path, bytes) in &first.files {
+        if ![
+            "index.html",
+            "feed.json",
+            "release.json",
+            "editions/index.html",
+            "stories/2026-10-14-one/index.html",
+            "stories/2026-10-14-one/sources/index.html",
+        ]
+        .contains(&path.as_str())
+        {
+            assert_eq!(&second.files[path], bytes, "{path}");
+        }
+    }
+    assert!(
+        release::source_urls(&second.files["stories/2026-10-14-one/sources/index.html"]).is_empty()
+    );
+}
+
+#[test]
+fn a_new_story_page_that_would_overwrite_a_carried_page_is_refused() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", None, &[]),
+        None,
+    );
+    let selection = edition_for(store, "2026-10-15", "two", None, &[]);
+    let (mut edition, sha) = candidate::load_edition(store, &selection).unwrap();
+    edition.lead.story = "2026-10-14-one".parse().unwrap();
+    let error = release::build_edition(&release::EditionBuild {
+        store,
+        edition: &edition,
+        selection_sha256: &sha,
+        previous: Some(&first),
+        base_url: "https://gazette.example.invalid",
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("overwrite"), "{error}");
+}
+
+#[test]
+fn an_edition_delivery_reaches_an_empty_target_and_is_read_back() {
+    let mut desk = desk();
+    let selection = edition_for(
+        desk.newsroom.store(),
+        "2026-10-15",
+        "client-arrives",
+        Some("registration-delay"),
+        &["cache-rules"],
+    );
+    let result = publish::deliver(
+        &mut desk.newsroom,
+        &desk.config,
+        &desk.publisher,
+        &selection,
+        date!(2026 - 10 - 16),
+    )
+    .unwrap();
+    let DeliveryResult::Delivered(receipted) = result else {
+        panic!("{result:?}")
+    };
+    let receipt: publish::Receipt = desk.newsroom.store().read_json(&receipted.receipt).unwrap();
+    assert_eq!(
+        receipt.public.edition_url.as_deref(),
+        Some(format!("{}/editions/2026-10-15/", desk.config.public_base_url).as_str())
+    );
+    assert_eq!(receipt.public.source_urls, ["https://example.org/source"]);
+    assert_eq!(
+        receipt.public.article_url,
+        format!(
+            "{}/stories/2026-10-15-client-arrives/index.html",
+            desk.config.public_base_url
+        )
+    );
+    for path in [
+        "index.html",
+        "editions/2026-10-15/index.html",
+        "editions/index.html",
+        "stories/2026-10-15-registration-delay/index.html",
+        "stories/2026-10-15-client-arrives/sources/index.html",
+    ] {
+        assert_eq!(desk.world.public(path).0, 200, "{path}");
+    }
+    assert_eq!(
+        desk.world.public("index.html").1,
+        desk.world.public("editions/2026-10-15/index.html").1
+    );
+    assert_eq!(
+        desk.newsroom.record().last_receipt.as_ref(),
+        Some(&receipted.receipt)
+    );
+    assert_eq!(
+        publish::deliver(
+            &mut desk.newsroom,
+            &desk.config,
+            &desk.publisher,
+            &selection,
+            date!(2026 - 10 - 17)
+        )
+        .unwrap(),
+        DeliveryResult::Delivered(receipted)
+    );
+    assert_eq!(desk.world.activations(), 1);
+}
+
+#[test]
+fn edition_coverage_records_every_story_under_one_receipt() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let (mut edition, mut articles) =
+        edition_material(store, "2026-10-15", "lead", Some("talker"), &["brief"]);
+    let slug = Slug::new("other").unwrap();
+    let story = candidate::Placed {
+        slug: slug.clone(),
+        story: StoryId::of(&edition.date, &slug),
+        ..edition.lead.clone()
+    };
+    articles.insert(slug, articles[&edition.lead.slug].clone());
+    edition.stories.push(story);
+    let corrected = edition_correction(&mut edition, "2026-10-14-old");
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let (edition, _) = candidate::load_edition(store, &selection).unwrap();
+    let correction = &edition.corrections[0];
+    assert_eq!(
+        correction.article.as_str(),
+        "publications/candidates/edition-2026-10-15/corrections/host.json"
+    );
+    let bytes = store.read(&correction.article).unwrap();
+    assert_eq!(
+        bytes,
+        gazette::json::to_bytes(&Article::parse(&bytes).unwrap())
+    );
+    assert_eq!(correction.article_sha256, gazette::json::sha256_hex(&bytes));
+    let release = edition_built(store, &selection, None);
+    let feed = feed(&release);
+    let entry = feed
+        .stories
+        .iter()
+        .find(|entry| entry.url.ends_with("/2026-10-15-other/"))
+        .unwrap();
+    assert_eq!(entry.place.as_deref(), Some("story"));
+    assert_eq!(entry.edition.as_deref(), Some("2026-10-15"));
+    assert!(
+        String::from_utf8(release.files["index.html"].clone())
+            .unwrap()
+            .contains("<section class=\"stories\"><h2>Also today</h2>")
+    );
+    let receipted = publish::Receipted {
+        receipt: Ref::new("publications/action-test/receipt.json").unwrap(),
+        release: "release-test".into(),
+        page: "stories/2026-10-15-lead/index.html".into(),
+    };
+    publish::record_edition_coverage(store, &selection, &receipted).unwrap();
+    publish::record_edition_coverage(store, &selection, &receipted).unwrap();
+    let coverage = Coverage::load(store).unwrap();
+    assert_eq!(coverage.stories.len(), 4);
+    for placed in std::iter::once(&edition.lead)
+        .chain(edition.talker.iter())
+        .chain(&edition.stories)
+    {
+        let version = coverage.current(&placed.story).unwrap();
+        assert_eq!(version.kind, VersionKind::Article);
+        assert_eq!(version.article, placed.article);
+        assert_eq!(version.sources, placed.sources);
+        assert_eq!(version.receipt, receipted.receipt);
+        assert_eq!(version.release, receipted.release);
+        assert_eq!(version.page, format!("stories/{}/index.html", placed.story));
+    }
+    let correction = &edition.corrections[0];
+    let version = coverage.current(&correction.story).unwrap();
+    assert_eq!(version.kind, VersionKind::Correction);
+    assert_eq!(version.article, correction.article);
+    assert_eq!(version.sources, correction.sources);
+    assert_eq!(version.receipt, receipted.receipt);
+    assert_eq!(version.release, receipted.release);
+    assert_eq!(version.page, "stories/2026-10-14-old/index.html");
+    assert!(
+        coverage
+            .stories
+            .iter()
+            .all(|story| story.versions.len() == 1)
+    );
+}
+
+#[test]
+fn an_edition_checks_every_article_source_and_the_sealed_selection() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let (mut edition, articles) =
+        edition_material(store, "2026-10-15", "lead", Some("talker"), &["brief"]);
+    let corrected = edition_correction(&mut edition, "2026-10-14-old");
+    let source = Ref::new("evidence/correction.json").unwrap();
+    store
+        .write_once(&source, b"held correction source")
+        .unwrap();
+    edition.corrections[0].sources.push(source.clone());
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    assert_eq!(
+        candidate::record_edition(store, &edition, &articles, &corrected).unwrap(),
+        selection
+    );
+    let sealed = candidate::sealed_edition(store, &selection).unwrap();
+    let (edition, _) = candidate::load_edition(store, &selection).unwrap();
+    for placed in std::iter::once(&edition.lead)
+        .chain(edition.talker.iter())
+        .chain(&edition.briefs)
+    {
+        let bytes = store.read(&placed.article).unwrap();
+        store.replace(&placed.article, b"changed").unwrap();
+        assert!(
+            candidate::load_edition(store, &selection)
+                .unwrap_err()
+                .to_string()
+                .contains("changed")
+        );
+        store.replace(&placed.article, &bytes).unwrap();
+    }
+    let correction = &edition.corrections[0];
+    let bytes = store.read(&correction.article).unwrap();
+    store.replace(&correction.article, b"changed").unwrap();
+    assert!(
+        candidate::load_edition(store, &selection)
+            .unwrap_err()
+            .to_string()
+            .contains("changed")
+    );
+    store.replace(&correction.article, &bytes).unwrap();
+    fs::remove_file(store.path(&source)).unwrap();
+    assert!(candidate::load_edition(store, &selection).is_err());
+    store
+        .write_once(&source, b"held correction source")
+        .unwrap();
+    let source = &edition.lead.sources[0];
+    let source_bytes = store.read(source).unwrap();
+    fs::remove_file(store.path(source)).unwrap();
+    assert!(candidate::load_edition(store, &selection).is_err());
+    store.write_once(source, &source_bytes).unwrap();
+    let mut changed = edition;
+    changed.snapshot = Some(candidate::Snapshot {
+        line: "Changed".into(),
+        current: gazette::collect::Statistics {
+            generated_at: "now".into(),
+            identities: 0,
+            repositories: 0,
+            issues: 0,
+            commits: 0,
+            patches: 0,
+            releases: 0,
+        },
+        previous: None,
+    });
+    store.replace_json(&selection, &changed).unwrap();
+    assert!(
+        candidate::verify_edition(store, &sealed)
+            .unwrap_err()
+            .to_string()
+            .contains("changed after")
+    );
+}
+
+#[test]
+fn an_article_release_after_an_edition_keeps_the_edition_archive_index() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let edition = edition_built(
+        store,
+        &edition_for(store, "2026-10-15", "lead", None, &[]),
+        None,
+    );
+    let article = built(
+        store,
+        &candidate_for(store, "later", VersionKind::Article, None),
+        Some(&edition),
+        date!(2026 - 10 - 16),
+    );
+    assert_eq!(
+        article.files.get("editions/index.html"),
+        edition.files.get("editions/index.html")
+    );
+    assert_eq!(feed(&article).editions, feed(&edition).editions);
 }
