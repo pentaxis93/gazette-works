@@ -1,4 +1,4 @@
-//! Cycle and story identifiers: `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`.
+//! Edition dates, story slugs, and cycle and story identifiers.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -63,6 +63,56 @@ macro_rules! identifier {
 identifier!(CycleId, "cycle ID");
 identifier!(StoryId, "story ID");
 
+impl StoryId {
+    pub fn of(date: &EditionDate, slug: &Slug) -> StoryId {
+        Self(format!("{date}-{slug}"))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Slug(String);
+
+impl Slug {
+    pub fn new(value: &str) -> Result<Slug, String> {
+        if value == "briefs" {
+            return Err("slug \"briefs\" is reserved".into());
+        }
+        if value.is_empty()
+            || value.len() > 64
+            || !value.as_bytes()[0].is_ascii_alphanumeric()
+            || !value
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        {
+            return Err(format!(
+                "slug {value:?} must match [a-z0-9][a-z0-9-]{{0,63}}"
+            ));
+        }
+        Ok(Self(value.to_owned()))
+    }
+}
+
+impl TryFrom<String> for Slug {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, String> {
+        Self::new(&value)
+    }
+}
+
+impl From<Slug> for String {
+    fn from(value: Slug) -> String {
+        value.0
+    }
+}
+
+impl fmt::Display for Slug {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 impl From<&CycleId> for StoryId {
     /// A cycle's story carries the cycle's ID.
     fn from(cycle: &CycleId) -> Self {
@@ -125,6 +175,50 @@ impl From<EditionDate> for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slugs_are_lowercase_words_and_briefs_is_reserved() {
+        for good in [
+            "a",
+            "0",
+            "client-arrives",
+            "9-lives",
+            "a--",
+            &"x".repeat(64),
+        ] {
+            let slug = Slug::new(good).unwrap();
+            assert_eq!(slug.to_string(), good);
+            let json = serde_json::to_string(&slug).unwrap();
+            assert_eq!(serde_json::from_str::<Slug>(&json).unwrap(), slug);
+        }
+        for bad in [
+            "",
+            "briefs",
+            "Client",
+            "-client",
+            "a_b",
+            "a.b",
+            "a/b",
+            "a b",
+            "é",
+            "a\n",
+            &"x".repeat(65),
+        ] {
+            assert!(Slug::new(bad).is_err(), "{bad:?}");
+            assert!(serde_json::from_value::<Slug>(serde_json::json!(bad)).is_err());
+        }
+        assert!(Slug::new("a").unwrap() < Slug::new("b").unwrap());
+    }
+
+    #[test]
+    fn a_story_id_is_the_date_and_the_slug() {
+        let date = "2026-10-15".parse::<EditionDate>().unwrap();
+        let slug = Slug::new("client-arrives").unwrap();
+        assert_eq!(
+            StoryId::of(&date, &slug).as_str(),
+            "2026-10-15-client-arrives"
+        );
+    }
 
     #[test]
     fn identifiers_follow_the_documented_pattern() {

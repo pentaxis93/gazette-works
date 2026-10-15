@@ -6,12 +6,27 @@ pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
 pub const READER: &str = include_str!("../../../gazette/reader.md");
 pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
-pub const INTERVIEW_BRIEF: &str = include_str!("../../../gazette/handover/interview.md");
+pub const INTERVIEW_BRIEF: &str = include_str!("../../../gazette/interview.md");
 pub const REPAIR: &str = include_str!("../../../gazette/handover/repair.md");
 pub const SKILLS: &[(&str, &str)] = &[(
     "interview",
     include_str!("../../../gazette/skills/interview/SKILL.md"),
 )];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Makeup,
+    Returns,
+    Article,
+}
+
+pub fn shape(shape: Shape) -> &'static str {
+    match shape {
+        Shape::Makeup => include_str!("../../../gazette/handover/makeup.md"),
+        Shape::Returns => include_str!("../../../gazette/handover/returns.md"),
+        Shape::Article => include_str!("../../../gazette/handover/article.md"),
+    }
+}
 
 /// The first nonblank line beneath a skill's headings.
 pub fn skill_description(text: &str) -> &str {
@@ -66,6 +81,14 @@ mod tests {
         assert_eq!(CHARTER, source("charter.md"));
         assert_eq!(READER, source("reader.md"));
         assert_eq!(BINDINGS, source("agents.toml"));
+        assert_eq!(INTERVIEW_BRIEF, source("interview.md"));
+        for (kind, name) in [
+            (Shape::Makeup, "makeup"),
+            (Shape::Returns, "returns"),
+            (Shape::Article, "article"),
+        ] {
+            assert_eq!(shape(kind), source(&format!("handover/{name}.md")));
+        }
         assert_eq!(REPAIR, source("handover/repair.md"));
         assert_eq!(STYLESHEET, source("site.css").as_bytes());
         for role in Role::ALL {

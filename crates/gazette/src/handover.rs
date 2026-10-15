@@ -2,14 +2,125 @@
 //! decisions and learning. Each type refuses unknown fields, so parsing and
 //! checking are one step.
 
-use crate::ids::StoryId;
+use crate::ids::{Slug, StoryId};
 use crate::json;
 use crate::roles::{Role, Round};
 use crate::store::Ref;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Makeup {
+    pub lead: Slug,
+    pub talker: Option<Slug>,
+    pub stories: Vec<Slug>,
+    pub briefs: Vec<Slug>,
+    pub held: Vec<Slug>,
+}
+
+impl Makeup {
+    pub fn parse(bytes: &[u8], stories: &[Slug], briefs: &[Slug]) -> Result<Makeup, String> {
+        let makeup: Self = json::parse(bytes, "makeup.json")?;
+        let mut placed = BTreeSet::new();
+        let mut place = |slug: &Slug, eligible: bool| {
+            if !eligible {
+                return Err(format!(
+                    "makeup.json names \"{slug}\", which is not a story of the day"
+                ));
+            }
+            if !placed.insert(slug.clone()) {
+                return Err(format!("makeup.json places \"{slug}\" twice"));
+            }
+            Ok(())
+        };
+        for (slugs, eligible) in [
+            (std::slice::from_ref(&makeup.lead), stories),
+            (makeup.talker.as_slice(), stories),
+            (makeup.stories.as_slice(), stories),
+            (makeup.briefs.as_slice(), briefs),
+        ] {
+            for slug in slugs {
+                place(slug, eligible.contains(slug))?;
+            }
+        }
+        for slug in &makeup.held {
+            place(slug, stories.contains(slug) || briefs.contains(slug))?;
+        }
+        for slug in stories.iter().chain(briefs) {
+            if !placed.contains(slug) {
+                return Err(format!("makeup.json leaves \"{slug}\" unplaced"));
+            }
+        }
+        Ok(makeup)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shift {
+    Report,
+    Write,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Return {
+    pub shift: Shift,
+    pub story: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Returns {
+    pub returns: Vec<Return>,
+}
+
+impl Returns {
+    pub fn parse(
+        bytes: &[u8],
+        assignments: &[Slug],
+        stories: &[Slug],
+        briefs_exist: bool,
+    ) -> Result<Returns, String> {
+        let returns: Self = json::parse(bytes, "returns.json")?;
+        if returns.returns.is_empty() {
+            return Err("returns.json must name at least one return".into());
+        }
+        let mut seen = BTreeSet::new();
+        for item in &returns.returns {
+            let eligible = if item.story == "briefs" {
+                item.shift == Shift::Write && briefs_exist
+            } else {
+                let slug =
+                    Slug::new(&item.story).map_err(|error| format!("returns.json: {error}"))?;
+                match item.shift {
+                    Shift::Report => assignments.contains(&slug),
+                    Shift::Write => stories.contains(&slug),
+                }
+            };
+            let shift = match item.shift {
+                Shift::Report => "report",
+                Shift::Write => "write",
+            };
+            if !eligible {
+                return Err(format!(
+                    "returns.json names {:?}, which is not available for a {shift} return",
+                    item.story
+                ));
+            }
+            if !seen.insert((item.shift, &item.story)) {
+                return Err(format!(
+                    "returns.json returns {shift} on {:?} twice",
+                    item.story
+                ));
+            }
+        }
+        Ok(returns)
+    }
+}
 
 /// A regular, nonblank UTF-8 file.
 pub fn prose(path: &Path, label: &str) -> Result<String, String> {
@@ -201,6 +312,144 @@ impl Learning {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::Slug;
+
+    #[test]
+    fn a_makeup_places_every_story_and_brief_once() {
+        let stories = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
+        let briefs = [Slug::new("cache-rules").unwrap()];
+        let example = serde_json::json!({
+            "lead": "client-arrives", "talker": "registration-delay",
+            "stories": [], "briefs": ["cache-rules"], "held": []
+        });
+        let parse = |value: &serde_json::Value| {
+            Makeup::parse(&serde_json::to_vec(value).unwrap(), &stories, &briefs)
+        };
+        let makeup = parse(&example).unwrap();
+        assert_eq!(makeup.lead, stories[0]);
+        assert_eq!(makeup.talker.as_ref(), Some(&stories[1]));
+        assert!(makeup.stories.is_empty());
+        assert_eq!(makeup.briefs, briefs);
+        assert!(makeup.held.is_empty());
+
+        for (field, replacement, error) in [
+            (
+                "stories",
+                serde_json::json!(["client-arrives"]),
+                "makeup.json places \"client-arrives\" twice",
+            ),
+            (
+                "talker",
+                serde_json::Value::Null,
+                "makeup.json leaves \"registration-delay\" unplaced",
+            ),
+            (
+                "lead",
+                serde_json::json!("unknown"),
+                "makeup.json names \"unknown\", which is not a story of the day",
+            ),
+            (
+                "stories",
+                serde_json::json!(["cache-rules"]),
+                "makeup.json names \"cache-rules\", which is not a story of the day",
+            ),
+            (
+                "briefs",
+                serde_json::json!([]),
+                "makeup.json leaves \"cache-rules\" unplaced",
+            ),
+            (
+                "briefs",
+                serde_json::json!(["cache-rules", "cache-rules"]),
+                "makeup.json places \"cache-rules\" twice",
+            ),
+            (
+                "held",
+                serde_json::json!(["client-arrives"]),
+                "makeup.json places \"client-arrives\" twice",
+            ),
+            (
+                "held",
+                serde_json::json!(["unknown"]),
+                "makeup.json names \"unknown\", which is not a story of the day",
+            ),
+        ] {
+            let mut value = example.clone();
+            value[field] = replacement;
+            assert_eq!(parse(&value).unwrap_err(), error);
+        }
+        for (field, replacement) in [
+            ("extra", serde_json::json!(true)),
+            ("lead", serde_json::json!("briefs")),
+            ("briefs", serde_json::json!(["registration-delay"])),
+        ] {
+            let mut value = example.clone();
+            value[field] = replacement;
+            assert!(parse(&value).is_err(), "{value}");
+        }
+        let mut held = example.clone();
+        held["talker"] = serde_json::Value::Null;
+        held["briefs"] = serde_json::json!([]);
+        held["held"] = serde_json::json!(["registration-delay", "cache-rules"]);
+        assert_eq!(parse(&held).unwrap().held.len(), 2);
+        held["held"] = serde_json::json!(["cache-rules"]);
+        held["stories"] = serde_json::json!(["registration-delay"]);
+        assert_eq!(parse(&held).unwrap().stories, vec![stories[1].clone()]);
+    }
+
+    #[test]
+    fn returns_name_assignments_stories_or_the_briefs() {
+        let assignments = [Slug::new("client-arrives").unwrap()];
+        let stories = ["client-arrives", "cache-rules"].map(|s| Slug::new(s).unwrap());
+        let parse = |text: &str, briefs_exist| {
+            Returns::parse(text.as_bytes(), &assignments, &stories, briefs_exist)
+        };
+        let returns = parse(
+            r#"{"returns":[{"shift":"report","story":"client-arrives"},{"shift":"write","story":"briefs"}]}"#,
+            true,
+        ).unwrap();
+        assert_eq!(
+            returns.returns,
+            vec![
+                Return {
+                    shift: Shift::Report,
+                    story: "client-arrives".into()
+                },
+                Return {
+                    shift: Shift::Write,
+                    story: "briefs".into()
+                },
+            ]
+        );
+        assert!(parse(
+            r#"{"returns":[{"shift":"report","story":"client-arrives"},{"shift":"write","story":"client-arrives"},{"shift":"write","story":"cache-rules"}]}"#,
+            false,
+        ).is_ok());
+        for (text, briefs_exist) in [
+            (r#"{"returns":[]}"#, true),
+            (
+                r#"{"returns":[{"shift":"report","story":"cache-rules"}]}"#,
+                true,
+            ),
+            (r#"{"returns":[{"shift":"write","story":"unknown"}]}"#, true),
+            (r#"{"returns":[{"shift":"write","story":"briefs"}]}"#, false),
+            (r#"{"returns":[{"shift":"report","story":"briefs"}]}"#, true),
+            (
+                r#"{"returns":[{"shift":"report","story":"client-arrives"},{"shift":"report","story":"client-arrives"}]}"#,
+                true,
+            ),
+            (
+                r#"{"returns":[{"shift":"check","story":"client-arrives"}]}"#,
+                true,
+            ),
+            (
+                r#"{"returns":[{"shift":"write","story":"../client-arrives"}]}"#,
+                true,
+            ),
+        ] {
+            assert!(parse(text, briefs_exist).is_err(), "{text}");
+        }
+    }
 
     const DESCRIPTOR: &str = r#"{"public_url":"https://example.org/source","captured_at":"2026-10-01T00:00:00Z","description":"Example source","file":"sources/example.txt","revision":"abc123"}"#;
 
