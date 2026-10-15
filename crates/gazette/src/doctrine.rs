@@ -3,6 +3,7 @@
 use crate::roles::{Role, TaskKind};
 
 pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
+pub const READER: &str = include_str!("../../../gazette/reader.md");
 pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
 pub const INTERVIEW_BRIEF: &str = include_str!("../../../gazette/handover/interview.md");
@@ -63,6 +64,7 @@ mod tests {
     #[test]
     fn the_binary_carries_the_doctrine_unchanged() {
         assert_eq!(CHARTER, source("charter.md"));
+        assert_eq!(READER, source("reader.md"));
         assert_eq!(BINDINGS, source("agents.toml"));
         assert_eq!(REPAIR, source("handover/repair.md"));
         assert_eq!(STYLESHEET, source("site.css").as_bytes());
