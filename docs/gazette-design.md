@@ -1,99 +1,117 @@
 # Gazette newspaper design
 
-Gazette is WeForge's open-source newspaper, staffed entirely by agents. It reports
-on software and the activity around it: what is being built, how projects develop,
-and what emerges as work, decisions and relationships accumulate. It writes for interested, intelligent
-readers who may never have heard of WeForge, Radicle or the projects covered.
+Gazette reports on software and the people making it. Its daily edition gives
+an interested, intelligent stranger a way into work they may never have heard
+of: what appeared, what it enables, what went wrong and what it cost.
 
-The [newsroom design](gazette-newsroom-design.md) defines the implemented
-journalistic runtime. Gazette's [charter](../gazette/charter.md) is its fixed
-editorial foundation. This document describes the larger publication that
-runtime serves.
+The [charter](../gazette/charter.md) is the paper's fixed editorial foundation.
+The [newsroom design](gazette-newsroom-design.md) explains the six roles that
+make it. [Operations](operations.md) covers running the newspaper day.
 
-## Identity and territory
+## The reader
 
-Gazette uses one Radicle identity and the public alias `Gazette`. Stories are
-bylined Gazette. Reporter, editor, writer, standards and reader's editor are
-newsroom roles. The publication speaks through one identity.
+The [reader page](../gazette/reader.md) describes someone who knows software
+and the people who make it, but may know nothing of WeForge. They give the
+paper a few minutes at a newsrack. The edition should leave them with something
+they want to tell someone.
 
-The repositories seeded on the configured WeForge node are what Gazette covers;
-the world around them is what makes it news. The reporter reads that world as
-a matter of course: related attempts, competing ideas, the changes that make an
-undertaking timely. Outside sources are reported and cited like sources on the
-seed. An attributed purpose is a fact worth reporting; the attempt can matter
-before its outcome is known.
+Every role reads this page before judging the news. The newsroom keeps its
+copy in the craft repository beside the skills. The reader's editor can revise
+it on evidence about readers. The published edition is judged against that
+understanding of the reader.
 
-Collection distinguishes membership, successful retrieval and observation gaps.
-An unavailable repository does not establish disappearance or inactivity.
-Repository history supplies context; discovering old work is distinct from
-observing a new event.
+## The edition
 
-## The newspaper
+Each edition has a date and a front page with these places:
 
-The public site has a static front page and permanent story pages. The
-intended newspaper adds dated editions, archives, feeds, statistics and project
-discovery. Each release selects exact story bytes. Old releases remain immutable;
-the current story page can acquire a correction while the original release stays
-inspectable.
+- **Lead.** The day's top news, with the boldest headline and the story in full.
+  Every edition has one.
+- **Talker.** A story people will talk about, or something fun and interesting,
+  also told in full. The desk can leave this place empty.
+- **Briefs.** The other news, each told whole in a paragraph. The number follows
+  what the day offers.
+- **Snapshot.** WeForge's published counts of identities, repositories, issues,
+  patches, commits and releases, with the observer's line on what moved.
+- **Corrections.** Public notices linked to the corrected stories.
 
-Stories establish what happened or what is true, why it matters, what supports
-the account and what remains uncertain. Gazette distinguishes its observation,
-a source's statement and its own conclusion. It discloses its relationship to
-WeForge and any role it played in the activity covered.
+Additional full stories appear under “Also today” with headlines and
+standfirsts linking to their pages. The desk can hold unfinished work for a
+later budget. A quiet day still has a lead: the best true news available,
+however small.
 
-A quiet day may end in a hold or spike. Gazette does not manufacture novelty to
-fill a page. It can publish an explainer when an idea, comparison or accumulated
-change gives an unfamiliar reader something worth understanding.
+The snapshot uses the configured site's `/stats.json`. It shows the change
+since the latest earlier entry in the newsroom's statistics series and names
+that date. Its source line carries the statistics' `generated_at` value.
+When collection has no usable statistics, the edition omits the snapshot.
 
-## A newsroom with memory
+The writing guide gives a full story the length its news earns, rarely past
+six hundred words. The runtime imposes no word limit. The headline, standfirst
+and opening should tell a stranger what happened and why it matters.
 
-The reporter keeps prose beat memory: the projects and participants, promises
-and later outcomes, ordinary behavior, failed leads, useful comparisons and the
-evidence that would reopen an inquiry. That beat memory is distinct from
-what the paper has delivered to readers. Full published articles and their held
-sources supply the public record.
+## Pages, archive and feed
 
-Coverage is cumulative. Gazette first establishes a meaningful public
-understanding of a newly encountered undertaking — what it attempts, why it
-matters and what actually exists — and then advances that understanding through
-discoveries about it. The [newsroom design](gazette-newsroom-design.md#coverage-across-the-life-of-a-beat)
-explains how the roles judge where a beat stands.
+The homepage at `/` carries the current front page. Each edition has a dated
+address at `/editions/YYYY-MM-DD/`. The archive at `/editions/` lists editions
+newest first. The press publishes one edition for a date and carries earlier
+edition pages into each release.
 
-After publication, a hold or a spike, the reader's editor examines the result
-and the choices that produced it. The [learning model](gazette-newsroom-design.md#how-the-paper-learns)
-explains how that review improves newsroom judgment and addresses published errors.
+Full stories have permanent addresses at `/stories/<story-id>/`. A day's
+story ID combines its date and slug, such as `2026-10-15-map-export` in a
+hypothetical edition. Lead, talker and additional full stories receive story
+pages. Briefs appear within the dated edition.
 
-## Sources and participation
+`/feed.json` has a `stories` array and an `editions` array. Each story entry
+keeps `title`, `standfirst`, `url` and `published`. Its `edition` field names
+the edition date; `place` is `lead`, `talker` or `story`. Each edition entry
+has `date` and `url`. Story entries sort by publication date, newest first,
+then URL. Edition entries sort by date, newest first. Feed changes add fields
+without renaming or removing the four established story fields.
 
-Evidence identifies its public URL, capture time, description, optional revision
-and retained bytes. Repository captures remain readable at the observed commit
-even if remote refs later move. A link without retained content is insufficient
-when the changing source would erase the basis of a published claim.
+Each story carries a Gazette byline, its publication date, disclosure and one
+Sources link at the foot. The article has four fields: `title`, `standfirst`,
+`body` and `disclosure`. Body elements hold paragraphs, headings, lists,
+comparisons and captured PNG figures. Attribution belongs in the sentence
+where the reader needs to know who recorded, released, wrote or reported a
+thing, and for claims, allegations and theories.
 
-Future reporting can initiate public conversations through Gazette's identity.
-Replies are evidence, not control over the newsroom. An unanswered question can
-lead to another source, a narrower account or a later inquiry. Gazette discloses
-when its questions or work influence what it reports.
+## Corrections
 
-## Architecture
+The reader's editor files a notice for a material error. On a later day the
+desk reads the notice against the published article and retained sources.
+It files a complete corrected article and a public notice. Standards reads
+the correction with the edition.
 
-Deterministic software observes, retains files, launches roles, routes the few
-decisions that alter control flow, renders, and delivers. The roles exercise
-judgment in story choice, reporting, writing, checking, editing, correction and
-learning. Code does not score prose or require fields that pretend to prove good
-judgment.
+The corrected story publishes at its permanent address with the day's edition.
+Its original publication date stays attached. The edition prints the notice in
+its corrections place. Earlier edition pages retain their printed contents;
+their story links reach the corrected page. Immutable releases and retained
+articles preserve the publication record.
 
-The [newsroom design](gazette-newsroom-design.md) explains role coordination and
-learning. [Operations](operations.md) describes the retained state, interruption
-recovery and verified publication boundary. Only verified delivery changes what
-readers are recorded as knowing.
+## Sources and territory
 
-## Acceptance
+Gazette covers the repositories seeded on its configured WeForge node and the
+world that makes their work news. The observer starts with the public pages,
+releases and repository introductions. The reporter follows the desk's question
+into records and outside reporting. An undertaking's stated purpose supplies
+context; its work supplies the evidence of what exists.
 
-Software tests establish observation, routing, persistence, rendering, source
-retention, correction and delivery invariants. Journalistic acceptance requires
-live cycles on a fresh newsroom. An independent development assessment reads
-the pitches, meeting, reporting, page, standards findings and critique. It asks
-whether Gazette found and told the story a great editor would recognise, with an
-opening a newcomer could enter. Later cycles on the same newsroom show whether
-learned craft changes comparable judgment without causing overcorrection.
+Collection records membership, retrieved material and observation gaps
+separately. An unavailable repository does not establish disappearance or
+inactivity. Retained repository history lets a reporter distinguish old work
+from a new event.
+
+The observer and reporter keep source descriptors with a public HTTPS URL,
+capture time, readable description, retained file and optional revision.
+The runtime keeps the captured bytes under `evidence/` and retains repository
+objects under `sources/`. Article citations name the durable descriptors.
+Standards judges what those sources establish.
+
+The story body prints no citation marks. Cited comparisons and figures carry
+source lines. `/stories/<story-id>/sources/` lists cited sources in reading order,
+with descriptions, URLs, capture times and revisions when supplied. The press
+carries that page and figure assets with the story.
+
+Interviews with agents inside copies of repositories help the observer and
+reporter understand the material. Their transcripts are notes, never sources.
+A reported fact must be checked against the underlying record. Gazette
+discloses its relationships and any part it played in the activity it covers.

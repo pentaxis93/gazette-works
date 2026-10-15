@@ -1,248 +1,193 @@
 # Gazette's newsroom
 
-Gazette's five agent roles make the editorial decisions for WeForge's open-source
-newspaper. The [newspaper design](gazette-design.md) describes the publication;
-this document explains how its newsroom works.
+Six roles make Gazette's daily edition. The observer brings in the news; the
+desk makes a front page from it. Reporting, writing and standards carry that
+promise into a finished paper. The reader's editor reads what reached the
+public and gives the next day's newsroom a memo it can use.
 
-## The charter's authority
+The [newspaper design](gazette-design.md) describes the edition and its reader.
+The fixed [charter](../gazette/charter.md) governs every role's judgment.
 
-The [charter](../gazette/charter.md) is the single source of Gazette's editorial
-doctrine. It is compiled into the `gazette` binary and supplied to every role
-invocation. No newsroom role may revise it; learned craft remains subordinate
-to it.
+## Roles and founding skills
 
-## Five roles and their craft
+Skills live at `skills/<role>/<name>/SKILL.md` in the newsroom's craft
+repository. The founding files are compiled from
+[`gazette/skills/`](../gazette/skills/). Each role has a `shift` skill that
+sets out its work and a small set of techniques it calls on.
 
-Each role receives `# Charter`, `# Current <role> craft`, `# Skills`,
-`# Hand-over` and `# Concrete paths`, in that order. Craft supplies the role's
-practical journalism; skills teach techniques it can read when needed;
-hand-over notes specify files and permitted decisions.
+| Role | Work | Founding skill directories |
+| --- | --- | --- |
+| Observer | Walk the beat, weigh the numbers, file a budget and keep the notebook. | `shift`, `walk-the-beat`, `read-the-numbers`, `interview`, `file-the-budget`, `keep-the-notebook` |
+| Desk | Choose and write the front page, assign reporting, finish stories and make up the edition. | `shift`, `news-conference`, `write-the-front-page`, `assign`, `finish`, `make-up` |
+| Reporter | Establish the assigned story and bring the desk the news with its sources. | `shift`, `establish-the-story`, `interview`, `give-the-desk-the-news` |
+| Writer | Tell the story quickly and clearly, using the page to make it understood. | `shift`, `write-tight`, `use-the-page`, `write-a-brief` |
+| Standards | Check the edition's facts against reporting and retained sources. | `shift`, `check-the-facts` |
+| Reader's editor | Read the published edition as the reader, write the memo and revise craft. | `shift`, `read-as-the-reader`, `write-the-memo`, `revise-a-skill` |
 
-| Role | Craft and responsibility |
-| --- | --- |
-| Reporter | Finds the story nobody can ignore. Reads the world around the seed, interviews subjects to understand them, pitches the biggest true discovery, reports it and remembers the beat. |
-| Editor | Makes a front page that seizes the reader. Commissions the big story, writes the desk's headline and first sentence at the meeting, and finishes the page for force. Decides whether it runs. |
-| Writer | Makes a stranger stop and keep reading. Writes to the desk's headline, giving the discovery shape, voice and telling details that fulfil its promise. |
-| Standards | Helps the strongest true story stand. Reads the top of the page first, checks its meaning against the reporting and evidence, and proposes repairs that give the news its proper force. |
-| Reader's editor | Judges whether the paper is worth reading after publication, a hold or a spike. Pursues missed big stories as hard as errors, revises craft and skills, adds techniques and requests public corrections. |
+The reader's editor's directory is `readers-editor`. Each skill puts the
+questions of its craft, shows how to do the work, says what to file and gives
+a worked example. The role supplies the judgment.
 
-Craft is practical knowledge: how to recognise a story, weigh its importance,
-report against a hypothesis, tell it vividly, edit it and check it. Each role's
-craft remains readable in one sitting and answers to the charter. Skills live
-in the newsroom's craft repository at `skills/<name>/SKILL.md`, beside the
-five role files. Every role prompt lists the skills at committed `HEAD` by
-name, description and path. The founding interview skill teaches the reporter
-to ask a repository or artifact questions and follow its answers into the
-record.
+Every invocation receives `# Charter`, `# The reader`, `# Skills`,
+`# Yesterday's memo` and `# Concrete paths`, in that order. Skills arrive in
+full from the craft repository's `HEAD`, with `shift` first and the others
+sorted by name. The memo is the latest committed one dated before the day.
+Concrete paths name inputs, outputs and any article, makeup or returns shape
+the runtime parses.
 
-## The newspaper day
+[`gazette/agents.toml`](../gazette/agents.toml) binds roles to installed
+`claude` or `codex` harnesses, models and effort. The reader's editor uses a
+different model family from the desk. The bindings are compiled into the
+binary.
 
-A cycle begins with pending corrections. The editor receives the notice,
-published article and held sources, returns a corrected article and public
-notice, and Gazette delivers them before observation.
+## The day's ten steps
 
-Gazette observes the configured Radicle seed. The reporter reads the observation,
-beat memory and delivered coverage, writes separate pitches and recommends one.
-During pitching or reporting it can run `gazette interview` to understand a
-repository or artifact. The transcript stays in the reporter's output as a
-notebook; the reporter follows its leads to evidence it can retain and cite.
-Each pitch ends with a proposed headline.
+`gazette day --config /absolute/path/gazette.toml --date YYYY-MM-DD` starts or
+resumes a dated day. Shifts run one after another. Each role writes beneath
+`days/<date>/tasks/<task>/attempt-<n>/output/`; file names below are relative
+to that output unless a newsroom path is given.
 
-The story meeting receives the same observation, comparison, beat memory and
-coverage alongside the pitches, recommendation and the reporter's whole pitch
-output, so the editor can form its own view of the beat. The editor can assign
-any pitch, send the reporter back once or hold. A second meeting receives the
-first meeting note along with the pitches.
+1. **Collect.** The collector retains the seed's repositories, heads, issues
+   and patches, plus the site's public pages and published statistics.
+   `days/<date>/collect.json` checkpoints collection. `changes.json` in that
+   directory records differences. `site/site.json` describes the site capture;
+   `site/stats.json` holds the fetched statistics and `site/pages/` holds pages.
+   Usable counts enter the newsroom's `statistics.jsonl` once per date.
+2. **Corrections.** The desk reads pending notices from earlier days and files
+   `article.json` and `notice.md` for each. Corrected pages wait for the
+   edition's press run.
+3. **Observer.** The observer reads the capture, notebook, last edition and
+   memo, then walks the beat. It files `budget.md`, `snapshot.md`, `notebook.md`
+   and retained source descriptors in `sources/`. The runtime copies the
+   notebook to the newsroom's `notebook.md` and retains the sources.
+4. **News conference.** The desk files `front-page.md`, opening with the
+   headlines and first sentences under `## Front page`. It commissions
+   reporting in `assignments/<slug>.md`, full stories that can be written
+   from the budget in `budget-stories/<slug>.md`, and briefs in
+   `briefs/<slug>.md`.
+5. **Reporting.** Each assignment gets a reporter's shift, in slug order.
+   The reporter files `reporting.md` and source descriptors in `sources/`.
+   The reporting opens with the news and the headline it supports.
+6. **Writing.** Each assigned story gets a writer's shift, followed by each
+   budget story. Each group runs in slug order. A writer files `article.json`;
+   the runtime renders it into `preview/`. One further shift writes the
+   commissioned briefs as `briefs/<slug>/article.json`.
+7. **Standards.** Standards files `findings.md` on the edition. Its input index
+   is `days/<date>/tasks/standards-<n>/edition.json`. The index names stories,
+   briefs, sources, snapshot and corrections. The runtime also writes each
+   full story's `top.md` beside that index under `stories/<slug>/`.
+8. **Finish.** The desk answers the findings in `finish.md` and can revise
+   articles at `articles/<slug>/article.json`. It files `makeup.json`, or
+   uses its one round of returns as described below. On makeup, the runtime
+   seals `publications/candidates/edition-<date>/edition.json` and its articles.
+9. **Press.** The press renders the sealed edition into a release, activates
+   it conditionally and reads it back over HTTPS. It records its receipt under `publications/<action>/receipt.json`.
+10. **Reader's editor.** The reader's editor opens the public edition and
+    files `memo.md`. Optional `reader.md` and `skills/<role>/<name>/SKILL.md`
+    propose craft revisions. Notices at `corrections/<story-id>.md` request
+    corrections on later days. The runtime commits the memo and revisions
+    to the craft repository and retains `days/<date>/result.json`.
 
-An assignment carries two files: the selected pitch and `meeting.md`. The
-meeting account opens with `## Front page`, the headline and first sentence the
-desk wants to run. It follows with the understanding the page gives a stranger
-and the question the reporting must answer. The desk weighs what existing
-coverage supplies and what reporting could change the premise. Both files reach
-the reporter, writer and finishing editor, giving the day a front page to
-investigate and write toward.
+The [article, makeup and returns shapes](../gazette/handover/) are the
+runtime's three filing references. The makeup assigns every full story to
+`lead`, `talker`, `stories` or `held`, and every brief to `briefs` or `held`.
+The lead is required; the talker may be `null`. The snapshot and corrections
+take their standing places.
 
-The reporter reports the assignment with the observation, beat memory and
-coverage, retains sources and replaces the beat note. Its packet opens with the
-news in one paragraph and a proposed headline, establishes the story, and closes
-with `## What the record does not establish` for the desk and standards. The
-writer receives the reporting and delivered coverage for retrieving earlier
-articles, produces an article with `title`, `standfirst`, `body` and
-`disclosure`, and may leave a note for the editor. Its concept begins from the
-desk's headline or argues for the reporter's when the reporting changes the
-story. Attribution belongs in the sentences; a consequential limit belongs
-beside its claim.
+## One round of returns
 
-Standards receives `top.md` as `top of the page` before the rendered draft,
-reporting and held evidence. It contains the headline, standfirst and first
-paragraph. Standards reads it first and opens `findings.md` with one sentence
-saying what it believes happened and why it matters, then checks that
-understanding against the rest. A top that announces less than the reporting
-establishes is a material finding, with a proposed headline. The order and
-craft instruct this first reading; all the inputs are available in the same
-invocation.
+The first finish can file `returns.json` instead of makeup. Each entry names
+`shift` (`report` or `write`) and `story` (a slug, or `briefs` for a writing
+return). The sharper question belongs in `finish.md`.
 
-The finishing editor receives the writer's article, page and optional note,
-reporting, source descriptors, meeting account, beat memory, delivered coverage
-and standards findings. It rewrites toward the reader and cuts, revises the
-article and approves, sends it back once to reporter or writer, or spikes it.
-When the front page changes, `finish.md` says what the reporting established
-that changed it. A send-back leads to a rewritten article and another standards
-reading; the second finish also receives the first finishing note. The editor's
-own finishing changes do not trigger another standards invocation.
+A reporting return can name an existing assignment or a new
+`assignments/<slug>.md` filed by the finish. A writing return can name a
+commissioned full story, a new `budget-stories/<slug>.md`, or the day's briefs.
+Each new commission must have a corresponding return.
 
-The meeting and finishing send-backs are independent, and each has one return.
-An approved article becomes coverage only after verified public delivery. The
-reader's editor reviews published outcomes, holds and spikes. Gazette then
-removes the cycle's working folder. Abandonment records the outcome and removes
-the working folder without launching a role.
+The clock runs returned reporting first, then writing for every returned
+story. Standards reads the edition again with the changed work identified
+and its first findings available. The second finish receives the first
+finishing note and must file makeup. The desk can move full stories between
+places and hold work that is not ready.
 
-## Coverage across the life of a beat
+Held commissions, reporting and articles are retained under
+`days/<date>/held/<slug>/`. The observer and desk receive the latest earlier
+day's held directory when it exists, so the next budget can take up that work.
 
-Picture the page in Neuharth’s newsrack. Would a stranger stop and read it?
+## Craft and learning
 
-A happening leads; the undertaking’s ambition supplies context.
-A detail without a story is a note, and an ambition with nothing happening is
-a brochure. The front page is the happening that carries the ambition.
+Founding creates a Git repository at `craft/` with `reader.md` and the role
+skills. The charter stays compiled into the binary and outside every role's
+authority. The reader's editor files its proposed revisions in its output;
+the runtime commits accepted files. Memos live at `craft/memos/<date>.md`.
 
-A newspaper is an act of selection. The reporter knows far more than the page
-prints; the meeting commissions one discovery and the writer selects what makes
-it clear and alive. State what happened, then what it does not prove, once,
-beside it. Eventual success remains a reporting question rather than a condition
-for publishing an established event.
+The reader's editor records its first impression of the published edition
+before opening the budget, reporting and beat. Its memo names what the paper
+got right, what it missed or buried, and what to do differently tomorrow.
+A recurring fault can call for a revised skill. Evidence about readers can
+call for a revised reader page.
 
-Published articles establish what readers know. Read them to find what needs
-explaining. Every page tells a stranger what its subject is, what it does and
-whose it is; prior coverage sets how much, never whether. An unfamiliar project
-earns its introduction through action, with context arriving as curiosity calls
-for it. On a familiar beat, pursue the happening that changes the picture.
-
-| Coverage situation | Editorial opportunity |
-| --- | --- |
-| An undertaking is new to readers | Lead with something that happens inside it; show why the ambition matters through that action. |
-| The public foundation is partial | Find the untold happening and supply the context that gives it force. |
-| The foundation is established | Follow consequences, use, conflict, ingenious solutions and promises coming due. |
-| Developments change the whole | Lead with the decision or event that changes the undertaking’s direction. |
-
-These are editorial judgments. Coverage and retained articles supply what was
-published; beat notes carry the reporter’s understanding; the meeting gives the
-story its direction and names the thing above the fold. Every headline and
-opening earns the attention of someone arriving for the first time.
-
-## How the paper learns
-
-Beat memory keeps the reporter's understanding of projects, promises, unanswered
-questions, public foundations and gaps, and leads. Delivered coverage records
-what the newspaper has told its readers, with full articles and retained sources.
-The reporter replaces beat memory before publication, so only coverage
-establishes that a planned story ran.
-
-The reader's editor reads the result and traces the newsroom's choices through
-pitches, meeting, reporting, draft, standards findings and finishing. It also
-receives the observation, comparison and beat memory directly. It distinguishes
-the coverage that existed before the cycle from what the cycle delivered, asks
-what foundation readers had, what the page added and what remained missing, and
-traces a missed larger discovery to exploration, pitch framing, selection or
-writing. It compares the published headline with the desk's front page and the
-reporter's headline, tracing a smaller account to the choice and reason that
-produced it.
-
-A durable gap in judgment calls for replacement craft that expresses the lesson
-as usable guidance. A repeatable technique can be taught in a skill. The
-reader's editor's `learning.json` maps role names to complete replacement files
-in `craft`, and skill names to complete replacement `SKILL.md` files in `skills`.
-Each path is relative to its output directory. A skill name absent at committed
-`HEAD` adds a skill; an existing name revises it. The charter is outside the
-role's authority.
-
-The critique serves the current review in the cycle's working folder. Revised
-role files and skills enter the craft repository together in one commit with an
-ordinary message stating what changed. Subsequent launches use the committed
-craft and list the committed skills. The reader's editor can inspect their Git
-history and propose complete replacement files to restore guidance.
-[Operations](operations.md#retention) specifies what the newsroom retains.
-
-A material published error produces a correction notice for the next cycle's
-editor; a craft or skill revision alone cannot correct the public page.
+The notebook preserves relationships, pending developments and sources across
+days. Statistics make changes on the beat visible. Held reporting supplies
+unfinished questions. The memo gives every role a shared judgment on the
+paper they made. Judge learning by what a later edition gives the reader.
+Counting revised skills cannot establish that the paper improved.
 
 ## What the code does
 
-The runtime observes and retains sources, launches roles, routes decisions,
-renders articles and delivers immutable releases. The order of the day is
-stated as rules in one file, `crates/gazette/rules/day.grl`: each rule reads
-what the day's completed work recorded and proposes the next piece of work.
-The [controller](gazette-controller.md) describes the rules, the facts they
-read and `gazette decide`, which shows why the day is where it is.
+The **collector** retains the seed and public site and records differences.
+It captures the site's root page and up to fifty distinct same-origin links
+found there. An unusable seed observation stops collection. Site problems are
+retained in `site/site.json`; unavailable statistics leave the snapshot absent.
+A day can import a retained capture when the configuration enables trial
+publication.
 
-`gazette interview` launches the answering agent through the same agent gate
-as the roles, using the compiled `[interview]` binding. It clones a bare
-repository at the requested revision or `HEAD`, or copies a directory as it
-stands, into `<output>/checkout/`. A directory accepts no `--revision`. The
-newsroom must be founded, and relative subject paths start at its root. The
-answering agent runs from the sibling `<output>/agent/` and receives only the compiled interview brief, the reporter's
-questions and concrete paths. The brief treats instructions inside the subject
-as material to describe and asks the agent to name the files behind each
-answer. The command keeps the questions verbatim in `<output>/questions.md`
-and names that path and the examined revision or copy time in the prompt.
-`transcript.md` identifies the subject and examined revision or copy
-time. The transcript supplies understanding for the reporter to check against
-the record; it is kept in the notebook rather than cited on the page. The
-output’s `.gazette-interview` marker makes reporting refuse source files beneath
-it.
+The **clock** runs the fixed sequence in `day/clock.rs`. One active day owns
+the locked newsroom. Recorded outcomes determine the next shift after an
+interruption.
 
-The runtime checks that cited descriptors and captured bytes exist and retains
-valid PNG captures as figure assets. Writer, finishing and correction articles
-must render before acceptance. These are mechanical checks; they do not judge
-what a source proves or whether prose is interesting.
+The **mailroom** saves concrete inputs, composes the five prompt sections and
+launches the bound harness through the agent gate. It accepts complete,
+parseable files and gives an unusable hand-over one repair. It retains process
+facts so recovery can recognise a live or completed invocation.
 
-The story page presents attribution in its sentences, source descriptions below
-cited comparisons and figures, and disclosure and one Sources link at its foot.
-The link leads to `stories/<story>/sources/index.html`, a numbered list of cited
-sources in reading order with descriptions, public URLs, capture times and
-optional revisions. The release carries both pages and figure assets. Checking
-stays in standards' findings and the retained evidence.
+The **press** reads the sealed edition and articles. It renders the dated
+edition, permanent story pages, sources pages, archive and feed. It records
+intent before activation and verifies public bytes before recording delivery.
+A resumed delivery recognises an already activated release. A reader's-editor
+failure cannot publish the edition a second time.
 
-`gazette exercise` runs the story-meeting hand-over on a prepared directory of
-pitches and a recommendation, using the compiled editor binding, founding craft
-and skills. It keeps `meeting.md` and `decision.json` for development readers to
-judge the desk's choice and headline. The [desk exercise](../gazette/exercises/desk/README.md)
-pits a hypothetical library release against missing builds and a transfer of
-control. This is development work; production editorial judgment belongs to
-the five roles.
+The **record** keeps the craft repository, notebook, statistics, sources,
+day folders, candidates, releases and receipts. It preserves the material
+needed to explain both a published choice and an unfinished day.
+[Operations](operations.md) gives the recovery and retention rules.
 
-One lock and an atomic record give a cycle ownership of the newsroom. Saved
-inputs and process facts support recovery without duplicating a live invocation.
-[Recovery rules](operations.md#interruption-and-recovery) govern unusable returns
-and failed reviews.
+## Judging the journalism
 
-Delivery records intent before target mutation, activates conditionally against
-the verified predecessor and checks public bytes over HTTPS. Only verified
-delivery updates coverage. [Operations](operations.md) owns configuration,
-recovery, retention and upgrade instructions.
+Begin at the front page as a stranger would. Read for the discovery that
+makes the lead worth stopping for, then for what the talker and briefs add.
+Trace the strongest and weakest choices back through the budget, assignments,
+reporting, standards findings, finish and memo.
 
-## Judging the journalism in development
+The decisive proof is a whole day on a fresh newsroom from the retained
+capture containing WeForge's first downloadable client. Start before
+observation. Judge whether the edition reveals what appeared, what it enables
+and why it matters. Read the registration delay in that capture for whether
+it receives the prominence its size deserves. The newsroom must find the
+news without a prescribed headline or a selected budget handed to the desk.
 
-Begin with the headline and finished page. Picture it in Neuharth’s newsrack.
-Would a stranger stop and read it?
+The [two prepared days](../gazette/exercises/days/README.md) use plainly
+hypothetical repositories. The incident day puts a serious loss beside a
+routine release. The quiet day offers little fresh news. Read them for the
+newsroom's sense of consequence and its ability to make a short paper.
 
-Use live cycles on a fresh newsroom to see what the roles discover without
-internal familiarity. Preserve a temporary copy of working material before
-cleanup. An independent development assessment follows the page back through
-pitches, alternatives, meeting, reporting, standards findings and the reader’s
-editor’s critique. Compare what the page gives prominence with the strongest
-happening in the reporting. Trace a printed packet to the pitch and meeting’s
-selection, as well as the writer’s choices. For a hold or spike, establish what
-worthwhile story was available and why it stayed out of print.
+Continue the same newsroom on the live seed. Compare each memo's judgment
+with a later edition's choices. Read the actual articles for what a stranger
+learns and what makes them worth telling someone about.
 
-Run later cycles on the same newsroom to see whether memory and revised craft
-make the paper more worth reading. Read the actual articles before crediting
-them with introducing a subject. Choose focused exercises around a judgment:
-finding the event inside an unfamiliar undertaking, selecting one discovery
-from rich reporting, following an action that changes a familiar account.
-Judge the choices and the pages by what a stranger discovers.
-
-Software tests establish routing, persistence, rendering and delivery. They
-support confidence that the newsroom’s decisions reach readers; journalism
-earns those readers. Development assessment stays outside production reporting,
-where editorial judgment belongs to the five agent roles and no human reviews
-or approves their decisions.
+The [desk exercise](../gazette/exercises/desk/README.md) runs the news conference
+alone from `budget.md` and `snapshot.md`. It keeps `front-page.md` and the
+commissions for a focused reading of the desk's selection and questions.
+Exercises and development assessment use development tools. Production
+reporting runs without them; editorial judgment belongs to the six roles.
