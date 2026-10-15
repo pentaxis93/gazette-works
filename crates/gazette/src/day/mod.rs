@@ -7,7 +7,7 @@
 mod abandon;
 pub mod clock;
 mod collecting;
-mod conference;
+pub(crate) mod conference;
 mod corrections;
 mod finishing;
 mod memo;

@@ -10,10 +10,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Task families, matched longest prefix first.
-const FAMILIES: [&str; 11] = [
+const FAMILIES: [&str; 10] = [
     "desk-conference",
     "readers-editor",
-    "editor-meeting",
     "writer-briefs",
     "desk-finish",
     "correction",
@@ -23,9 +22,6 @@ const FAMILIES: [&str; 11] = [
     "reporter",
     "writer",
 ];
-pub const MEETING_NOTE: &str = "The meeting compared both pitches.";
-pub const MEETING_CHALLENGE: &str =
-    "The reporter must compare the public consequences of both pitches.";
 pub const FINISH_NOTE: &str = "The finished page answers the front page.";
 pub const MEMO: &str = "The lead earned the front page; the briefs told whole stories.\n";
 pub const LEARNED_SKILL: &str = "# Walk the beat\n\nA learned walking lesson.\n";
@@ -182,7 +178,6 @@ fn run(
         "interview" => {}
         "observer" => observer(&out)?,
         "desk-conference" => conference(&out, mode)?,
-        "editor-meeting" => meeting(&out, prompt, mode)?,
         "reporter" => report(&out, mode)?,
         "writer-briefs" => briefs(&out, &newsroom, prompt, mode)?,
         "writer" => writer(&out, &newsroom, task, prompt, mode)?,
@@ -312,34 +307,6 @@ fn conference(out: &Out, mode: &str) -> Result<(), String> {
         }
     }
     out.write("briefs/cache-rules.md", "Cache rules change.\n")
-}
-
-fn meeting(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
-    let mut note = MEETING_NOTE.to_string();
-    let decision = match mode {
-        "send_back" => {
-            note = format!("{note} {MEETING_CHALLENGE}");
-            json!({"decision": "send_back"})
-        }
-        "hold" => json!({"decision": "hold"}),
-        "unknown-pitch" => json!({"decision": "assign", "pitch": "absent.md"}),
-        "decision-array" => json!({"decision": []}),
-        _ => {
-            let pitches = Path::new(value(prompt, "pitches").ok_or("no pitches")?);
-            let mut names = Vec::new();
-            for entry in fs::read_dir(pitches).map_err(|error| error.to_string())? {
-                let entry = entry.map_err(|error| error.to_string())?;
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name.ends_with(".md") && entry.path().is_file() {
-                    names.push(name);
-                }
-            }
-            names.sort();
-            json!({"decision": "assign", "pitch": names.into_iter().next().ok_or("no .md pitch")?})
-        }
-    };
-    out.write("meeting.md", format!("{note}\n"))?;
-    out.json("decision.json", &decision)
 }
 
 fn report(out: &Out, mode: &str) -> Result<(), String> {

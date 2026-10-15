@@ -1,11 +1,15 @@
-//! The page-one meeting run on prepared pitches with the desk's compiled skills.
+//! The news conference run on a prepared budget with the desk's compiled skills.
 
 use crate::bindings::Bindings;
+use crate::collect::Changes;
 use crate::craft::Skill;
+use crate::day::conference;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
-use crate::handover::{self, MeetingDecision};
-use crate::roles::{Role, Round};
+use crate::handover;
+use crate::observe::compare::{Comparison, Gaps, LIMITS, Mode};
+use crate::roles::Role;
+use crate::store::Ref;
 use crate::tasks::{self, Filing, Inputs};
 use std::fs;
 use std::path::Path;
@@ -13,37 +17,40 @@ use std::path::Path;
 pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) -> Result<u8> {
     let exercise = fs::canonicalize(exercise)
         .context(|| format!("cannot read exercise {}", exercise.display()))?;
-    let pitches = exercise.join("pitches");
-    let recommendation = exercise.join("recommendation.md");
-    handover::prose(&recommendation, "recommendation.md").map_err(Error::new)?;
-    let mut names = Vec::new();
-    for entry in
-        fs::read_dir(&pitches).context(|| format!("cannot read pitches {}", pitches.display()))?
-    {
-        let entry = entry.context(|| "cannot read a pitch entry".to_string())?;
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|_| Error::new("a pitch file name is not UTF-8"))?;
-        if name.ends_with(".md") {
-            handover::prose(&entry.path(), &name).map_err(Error::new)?;
-            names.push(name);
-        }
-    }
-    if names.is_empty() {
-        return Err(Error::new("pitches/ holds no .md pitch"));
-    }
-    names.sort();
+    let budget = exercise.join("budget.md");
+    let snapshot = exercise.join("snapshot.md");
+    handover::prose(&budget, "budget.md").map_err(Error::new)?;
+    handover::prose(&snapshot, "snapshot.md").map_err(Error::new)?;
 
     fs::create_dir_all(output).context(|| format!("cannot create {}", output.display()))?;
     let output =
         fs::canonicalize(output).context(|| format!("cannot resolve {}", output.display()))?;
-    let dir = output.join("tasks/editor-meeting-exercise/attempt-1");
+    let dir = output.join("tasks/desk-conference-exercise/attempt-1");
     fs::create_dir_all(&dir).context(|| format!("cannot create {}", dir.display()))?;
     let handover = dir.join("output");
     fs::create_dir(&handover).context(|| format!("cannot create {}", handover.display()))?;
-    let beats = output.join("beats");
-    fs::create_dir_all(&beats).context(|| "cannot create exercise beat notes".to_string())?;
+    let changes = output.join("changes.json");
+    let survey = Changes {
+        comparison: Comparison {
+            mode: Mode::InitialSurvey,
+            current: Ref::new("snapshot.md")?,
+            previous: None,
+            repositories: Vec::new(),
+            gaps: Gaps {
+                previous: None,
+                current: Vec::new(),
+            },
+            limits: LIMITS.to_string(),
+        },
+        commits: Default::default(),
+        statistics: None,
+    };
+    fs::write(
+        &changes,
+        serde_json::to_vec_pretty(&survey)
+            .context(|| "cannot serialize exercise changes".to_string())?,
+    )
+    .context(|| "cannot write exercise changes".to_string())?;
     let coverage = output.join("coverage.json");
     fs::write(&coverage, b"{\"stories\":[]}")
         .context(|| "cannot write exercise coverage".to_string())?;
@@ -58,10 +65,9 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         })
         .collect();
     let inputs = Inputs::default()
-        .path("pitches", &pitches)
-        .path("recommendation", &recommendation)
-        .path("pitch reporting", &pitches)
-        .path("beat notes", &beats)
+        .path("budget", &budget)
+        .path("snapshot", &snapshot)
+        .path("changes", &changes)
         .path("delivered coverage", &coverage);
     let prompt = tasks::prompt(
         doctrine::CHARTER,
@@ -71,7 +77,7 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         &inputs,
         &handover,
         &Filing {
-            write: "meeting.md, decision.json",
+            write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
             shapes: &[],
         },
         None,
@@ -83,29 +89,37 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         &prompt,
         &dir,
         &output,
-        serde_json::json!({"task": "editor-meeting-exercise", "role": "desk", "harness": binding.harness}),
+        serde_json::json!({"task": "desk-conference-exercise", "role": "desk", "harness": binding.harness}),
     )?;
     match (facts.code, facts.signal) {
         (Some(0), _) => {}
         (Some(code), _) => {
             return Err(Error::new(format!(
-                "the exercise editor exited with status {code}"
+                "the exercise desk exited with status {code}"
             )));
         }
         (None, Some(signal)) => {
             return Err(Error::new(format!(
-                "the exercise editor was killed by signal {signal}"
+                "the exercise desk was killed by signal {signal}"
             )));
         }
-        (None, None) => return Err(Error::new("the exercise editor's exit status is unknown")),
+        (None, None) => return Err(Error::new("the exercise desk's exit status is unknown")),
     }
-    handover::prose(&handover.join("meeting.md"), "meeting.md").map_err(Error::new)?;
-    let decision = fs::read(handover.join("decision.json"))
-        .context(|| "cannot read decision.json".to_string())?;
-    MeetingDecision::parse(&decision, &names, Round::First).map_err(Error::new)?;
-    for name in ["meeting.md", "decision.json"] {
-        fs::copy(handover.join(name), output.join(name))
-            .context(|| format!("cannot keep exercise {name}"))?;
+    let slugs = conference::accept(&handover).map_err(Error::new)?;
+    fs::copy(handover.join("front-page.md"), output.join("front-page.md"))
+        .context(|| "cannot keep exercise front-page.md".to_string())?;
+    for (directory, slugs) in [
+        ("assignments", slugs.assignments),
+        ("budget-stories", slugs.budget_stories),
+        ("briefs", slugs.briefs),
+    ] {
+        fs::create_dir_all(output.join(directory))
+            .context(|| format!("cannot create exercise {directory}/"))?;
+        for slug in slugs {
+            let name = format!("{directory}/{slug}.md");
+            fs::copy(handover.join(&name), output.join(&name))
+                .context(|| format!("cannot keep exercise {name}"))?;
+        }
     }
     Ok(0)
 }

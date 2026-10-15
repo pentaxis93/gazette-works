@@ -1,69 +1,96 @@
 mod support;
 
+use gazette::collect::Changes;
+use gazette::observe::compare::Mode;
 use gazette_fakes::harness::value;
 use std::fs;
 use std::path::Path;
 use support::{World, stderr, succeeded};
 
 #[test]
-fn the_desk_exercise_runs_the_meeting_on_the_prepared_pitches() {
+fn the_desk_exercise_runs_the_conference_on_the_prepared_budget() {
     let world = World::new();
     let out = world.root().join("exercise");
-    let exercise = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/exercises/desk");
+    let exercise = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../gazette/exercises/desk")
+        .canonicalize()
+        .unwrap();
     let output = world.gazette(&[
         "exercise",
         "--exercise",
-        &exercise.to_string_lossy(),
+        exercise.to_str().unwrap(),
         "--output",
-        &out.to_string_lossy(),
+        out.to_str().unwrap(),
     ]);
     succeeded(&output);
-    assert!(out.join("meeting.md").exists());
-    let decision: serde_json::Value =
-        serde_json::from_slice(&fs::read(out.join("decision.json")).unwrap()).unwrap();
-    assert_eq!(decision["pitch"], "01-release.md");
+    assert!(
+        fs::read_to_string(out.join("front-page.md"))
+            .unwrap()
+            .starts_with("## Front page")
+    );
     let launches = world.launches();
-    let launch = launches.last().unwrap();
-    assert_eq!(launch["task"], "editor-meeting-exercise");
-    assert_eq!(launch["cwd"], out.to_string_lossy().as_ref());
+    assert_eq!(launches.len(), 1);
+    let launch = &launches[0];
+    assert_eq!(launch["task"], "desk-conference-exercise");
+    assert_eq!(launch["cwd"], out.to_str().unwrap());
     let prompt = launch["prompt"].as_str().unwrap();
     assert!(prompt.contains("# The reader"));
+    assert!(prompt.contains(gazette::doctrine::READER.trim()));
     assert!(prompt.contains("# Skills"));
+    for (_, _, skill) in gazette::doctrine::SKILLS
+        .iter()
+        .filter(|(role, _, _)| *role == gazette::roles::Role::Desk)
+    {
+        assert!(prompt.contains(skill.trim()));
+    }
     let desk_shift = gazette::doctrine::SKILLS
         .iter()
         .find(|(role, name, _)| *role == gazette::roles::Role::Desk && *name == "shift")
         .unwrap()
         .2;
-    assert!(prompt.contains(desk_shift.trim()));
-    assert!(
-        value(prompt, "pitches")
-            .unwrap()
-            .ends_with("exercises/desk/pitches")
-    );
+    assert!(prompt.contains(&format!("# Skills\n\n{}", desk_shift.trim())));
+    assert!(prompt.contains("# Yesterday's memo\n\nNone.\n\n# Concrete paths"));
+    for name in ["budget", "snapshot"] {
+        assert_eq!(
+            Path::new(value(prompt, name).unwrap()),
+            exercise.join(format!("{name}.md"))
+        );
+    }
+    let changes_path = Path::new(value(prompt, "changes").unwrap());
+    assert_eq!(changes_path, out.join("changes.json"));
+    let changes: Changes = serde_json::from_slice(&fs::read(changes_path).unwrap()).unwrap();
+    assert_eq!(changes.comparison.mode, Mode::InitialSurvey);
+    assert!(changes.comparison.previous.is_none());
+    assert!(changes.commits.is_empty());
+    assert!(changes.statistics.is_none());
+    let coverage_path = Path::new(value(prompt, "delivered coverage").unwrap());
+    assert_eq!(coverage_path, out.join("coverage.json"));
     assert_eq!(
-        value(prompt, "recommendation").unwrap(),
-        exercise
-            .canonicalize()
-            .unwrap()
-            .join("recommendation.md")
-            .to_str()
-            .unwrap()
-    );
-    assert_eq!(
-        value(prompt, "pitch reporting").unwrap(),
-        exercise
-            .canonicalize()
-            .unwrap()
-            .join("pitches")
-            .to_str()
-            .unwrap()
-    );
-    let beats = Path::new(value(prompt, "beat notes").unwrap());
-    assert_eq!(fs::read_dir(beats).unwrap().count(), 0);
-    let coverage = fs::read(value(prompt, "delivered coverage").unwrap()).unwrap();
-    assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&coverage).unwrap(),
+        serde_json::from_slice::<serde_json::Value>(&fs::read(coverage_path).unwrap()).unwrap(),
         serde_json::json!({"stories": []})
+    );
+
+    // Every commissioned file reaches the reader beside the accepted front page.
+    let handover = Path::new(value(prompt, "output directory").unwrap());
+    for directory in ["assignments", "budget-stories", "briefs"] {
+        let copies = out.join(directory);
+        assert!(copies.is_dir());
+        let entries: Vec<_> = fs::read_dir(handover.join(directory))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert!(!entries.is_empty());
+        assert_eq!(fs::read_dir(&copies).unwrap().count(), entries.len());
+        for entry in entries {
+            assert_eq!(
+                fs::read(copies.join(entry.file_name())).unwrap(),
+                fs::read(entry.path()).unwrap()
+            );
+        }
+    }
+    assert_eq!(
+        fs::read(out.join("front-page.md")).unwrap(),
+        fs::read(handover.join("front-page.md")).unwrap()
     );
 }
 
@@ -73,11 +100,11 @@ fn the_desk_exercise_refuses_a_failed_or_invalid_handover() {
     let exercise = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/exercises/desk");
     for (mode, problem) in [
         ("crash", "exited with status 7"),
-        ("missing", "meeting.md is missing"),
-        ("unknown-pitch", "not one of the pitches"),
-        ("decision-array", "decision.json"),
+        ("missing", "front-page.md is missing"),
+        ("no-stories", "the edition needs a story to lead"),
+        ("bad-slug", "assignments/Bad Slug.md: slug"),
     ] {
-        world.plan(serde_json::json!({"editor-meeting": mode}));
+        world.plan(serde_json::json!({"desk-conference": mode}));
         let out = world.root().join(mode);
         let output = world.gazette(&[
             "exercise",
@@ -86,34 +113,35 @@ fn the_desk_exercise_refuses_a_failed_or_invalid_handover() {
             "--output",
             out.to_str().unwrap(),
         ]);
-        assert!(!output.status.success());
+        assert!(!output.status.success(), "{mode} succeeded");
         assert!(
             stderr(&output).contains(problem),
             "{mode}: {}",
             stderr(&output)
         );
-        assert!(!out.join("meeting.md").exists());
-        assert!(!out.join("decision.json").exists());
+        for name in ["front-page.md", "assignments", "budget-stories", "briefs"] {
+            assert!(!out.join(name).exists(), "{mode} exposed {name}");
+        }
     }
 }
 
 #[test]
-fn the_desk_exercise_accepts_the_first_meetings_hold_and_send_back() {
+fn the_desk_exercise_requires_the_budget_and_snapshot_before_launching() {
     let world = World::new();
-    let exercise = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/exercises/desk");
-    for mode in ["hold", "send_back"] {
-        world.plan(serde_json::json!({"editor-meeting": mode}));
-        let out = world.root().join(mode);
-        succeeded(&world.gazette(&[
+    let exercise = world.root().join("prepared");
+    fs::create_dir(&exercise).unwrap();
+    for missing in ["budget.md", "snapshot.md"] {
+        let out = world.root().join(missing);
+        let output = world.gazette(&[
             "exercise",
             "--exercise",
             exercise.to_str().unwrap(),
             "--output",
             out.to_str().unwrap(),
-        ]));
-        assert!(out.join("meeting.md").is_file());
-        let decision: serde_json::Value =
-            serde_json::from_slice(&fs::read(out.join("decision.json")).unwrap()).unwrap();
-        assert_eq!(decision, serde_json::json!({"decision": mode}));
+        ]);
+        assert!(!output.status.success());
+        assert!(stderr(&output).contains(&format!("{missing} is missing")));
+        assert!(world.launches().is_empty());
+        fs::write(exercise.join(missing), "Prepared hypothetical material.\n").unwrap();
     }
 }

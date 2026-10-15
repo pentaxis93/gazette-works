@@ -1,14 +1,13 @@
 # The desk exercise
 
-The page-one desk has three stories to choose from: a library release,
-missing builds and a transfer of control. All three concern Vellumquay, an invented
-software project. Every pitch and its supporting record is hypothetical.
-The reporter recommends the release.
+A release with a shared cache, missing builds behind a faster-service claim,
+contributors taking control and a rewritten documentation page compete for space
+on the desk's front page. The prepared budget concerns Vellumquay, an invented
+software project. Every entry and supporting record described in it is
+hypothetical.
 
-This exercise gives Gazette's editor craft a choice a live day may never
-offer: an arrival competing with happenings that change what people can
-trust or who gets to decide. It is for people working on that craft who want
-to read how the desk makes its choice.
+The exercise runs the desk's news conference alone so people working on its
+skills can read how it weighs those stories and commissions a paper.
 
 From the repository root, run the command with a new output directory:
 
@@ -16,15 +15,15 @@ From the repository root, run the command with a new output directory:
 gazette exercise --exercise gazette/exercises/desk --output /tmp/gazette-desk-exercise
 ```
 
-The command uses the editor binding, editor craft and founding skills compiled
-into the installed binary. Rebuild the binary after changing that material.
-The bound agent harness must be installed and ready to run. The command keeps
-the meeting account in `/tmp/gazette-desk-exercise/meeting.md` and its decision
-beside it in `decision.json`.
+The command reads `budget.md` and `snapshot.md` from the exercise directory and
+uses the desk binding, desk skills and reader page compiled into the installed
+binary. Rebuild the binary after changing that material. The bound agent harness
+must be installed and ready to run. The exercise supplies an initial-survey
+comparison and empty delivered coverage, and starts with no yesterday's memo.
 
-Read the meeting account for the story a stranger would tell someone about.
-Look at the headline and first sentence under `Front page`: they should
-announce the news the desk found. Read the desk's reasoning for what made that
-story worth choosing and the question it asks the reporter to settle. A
-successful command establishes that the hand-over is complete; the meeting
-account is where the desk's judgment can be read.
+Read `/tmp/gazette-desk-exercise/front-page.md` for which entry leads, which is
+the talker, and whether the lead's headline announces what happened. Follow the
+desk's reasons for giving each story its place and the questions it commissions
+in `assignments/`, `budget-stories/` and `briefs/` beside the front page. A
+successful command establishes that the handover is complete; the front page
+shows what the desk found worth a stranger's attention.
