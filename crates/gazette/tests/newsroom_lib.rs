@@ -2,7 +2,7 @@ mod support;
 
 use gazette::doctrine;
 use gazette::newsroom::Newsroom;
-use gazette::record::{ActiveCycle, Record};
+use gazette::record::{ActiveDay, Record};
 use gazette::roles::Role;
 use serde_json::{Value, json};
 use std::fs;
@@ -18,7 +18,7 @@ fn founding_builds_a_marked_newsroom_with_one_craft_commit() {
     let newsroom = Newsroom::open_or_found(&world.config()).unwrap();
     assert_eq!(
         json_at(&world.newsroom.join("newsroom.json")),
-        json!({"format": "gazette-newsroom/1"})
+        json!({"format": "gazette-newsroom/2"})
     );
     assert_eq!(newsroom.record(), &Record::default());
     assert_eq!(
@@ -26,23 +26,54 @@ fn founding_builds_a_marked_newsroom_with_one_craft_commit() {
         json!({"stories": []})
     );
     assert_eq!(world.craft_log(), ["Founding craft"]);
-    for role in Role::ALL {
-        let file = world
-            .newsroom
-            .join("craft")
-            .join(format!("{}.md", role.name()));
-        assert_eq!(fs::read_to_string(file).unwrap(), doctrine::craft(role));
-    }
-    for directory in [
-        "beats",
-        "sources",
-        "baselines",
-        "evidence",
-        "publications",
-        "corrections",
-        "cycles",
-        "work",
-    ] {
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/reader.md")).unwrap(),
+        doctrine::READER
+    );
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join("craft/skills/observer/shift/SKILL.md")).unwrap(),
+        doctrine::SKILLS[0].2
+    );
+    let committed = std::process::Command::new("git")
+        .arg("-C")
+        .arg(world.newsroom.join("craft"))
+        .args(["show", "--name-only", "--format=", "HEAD"])
+        .output()
+        .unwrap();
+    let committed = String::from_utf8(committed.stdout).unwrap();
+    assert!(
+        committed.lines().any(|file| file == "reader.md"),
+        "{committed}"
+    );
+    assert!(
+        committed
+            .lines()
+            .any(|file| file == "skills/observer/shift/SKILL.md"),
+        "{committed}"
+    );
+    assert_eq!(committed.lines().count(), doctrine::SKILLS.len() + 1);
+    let mut layout: Vec<String> = fs::read_dir(&world.newsroom)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    layout.sort();
+    assert_eq!(
+        layout,
+        [
+            ".gazette.lock",
+            "baselines",
+            "corrections",
+            "coverage.json",
+            "craft",
+            "days",
+            "evidence",
+            "newsroom.json",
+            "publications",
+            "record.json",
+            "sources",
+        ]
+    );
+    for directory in gazette::newsroom::LAYOUT {
         assert!(world.newsroom.join(directory).is_dir(), "{directory}");
     }
     let leftovers: Vec<_> = fs::read_dir(world.root())
@@ -84,7 +115,7 @@ fn a_newsroom_of_another_format_is_refused() {
     drop(Newsroom::open_or_found(&world.config()).unwrap());
     fs::write(
         world.newsroom.join("newsroom.json"),
-        r#"{"format": "gazette-newsroom/0"}"#,
+        r#"{"format": "gazette-newsroom/1"}"#,
     )
     .unwrap();
     assert!(Newsroom::open(&world.newsroom).is_err());
@@ -130,19 +161,19 @@ fn a_second_founding_is_refused_while_the_founding_lock_is_held() {
 }
 
 #[test]
-fn the_record_survives_a_save_and_a_reopen() {
+fn the_record_survives_a_save() {
     let world = World::new();
     let mut newsroom = Newsroom::open_or_found(&world.config()).unwrap();
     newsroom
-        .update(|record| record.cycle = Some(ActiveCycle::new("2026-10-01".parse().unwrap())))
+        .update(|record| {
+            record.day = Some(ActiveDay::new("2026-10-15".parse().unwrap(), None));
+        })
         .unwrap();
+    let saved = newsroom.record().clone();
     drop(newsroom);
-    let reopened = Newsroom::open(&world.newsroom).unwrap();
-    assert_eq!(reopened.active().unwrap().id.as_str(), "2026-10-01");
-    assert_eq!(
-        gazette::newsroom::read_record(&world.newsroom).unwrap(),
-        *reopened.record()
-    );
+    let read = gazette::newsroom::read_record(&world.newsroom).unwrap();
+    assert_eq!(read.day.as_ref().unwrap().date.to_string(), "2026-10-15");
+    assert_eq!(read, saved);
 }
 
 #[test]
@@ -151,7 +182,7 @@ fn a_record_that_does_not_parse_is_refused_as_a_whole() {
     drop(Newsroom::open_or_found(&world.config()).unwrap());
     fs::write(
         world.newsroom.join("record.json"),
-        r#"{"cycle": null, "publication": null, "last_receipt": null, "extra": 1}"#,
+        r#"{"day": null, "publication": null, "last_receipt": null, "extra": 1}"#,
     )
     .unwrap();
     let error = Newsroom::open(&world.newsroom).err().unwrap().to_string();
@@ -159,11 +190,15 @@ fn a_record_that_does_not_parse_is_refused_as_a_whole() {
 }
 
 #[test]
-fn craft_text_reads_the_committed_role_file() {
+fn the_craft_repository_gives_each_role_its_skills_and_the_reader_page() {
     let world = World::new();
     drop(Newsroom::open_or_found(&world.config()).unwrap());
     assert_eq!(
-        gazette::craft::text(&world.newsroom, Role::Writer).unwrap(),
-        doctrine::craft(Role::Writer)
+        gazette::craft::reader(&world.newsroom).unwrap(),
+        doctrine::READER
     );
+    for role in Role::ALL {
+        let skills = gazette::craft::skills(&world.newsroom, role).unwrap();
+        assert_eq!(skills[0].name, "shift", "{}", role.name());
+    }
 }

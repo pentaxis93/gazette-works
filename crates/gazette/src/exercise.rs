@@ -1,12 +1,12 @@
-//! The page-one meeting run on prepared pitches with the compiled editor craft.
+//! The page-one meeting run on prepared pitches with the desk's compiled skills.
 
 use crate::bindings::Bindings;
 use crate::craft::Skill;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
 use crate::handover::{self, MeetingDecision};
-use crate::roles::{Role, Round, TaskKind};
-use crate::tasks::{self, Inputs};
+use crate::roles::{Role, Round};
+use crate::tasks::{self, Filing, Inputs};
 use std::fs;
 use std::path::Path;
 
@@ -47,20 +47,16 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
     let coverage = output.join("coverage.json");
     fs::write(&coverage, b"{\"stories\":[]}")
         .context(|| "cannot write exercise coverage".to_string())?;
-    let mut skills = Vec::new();
-    for (name, text) in doctrine::SKILLS {
-        let directory = output.join("skills").join(name);
-        fs::create_dir_all(&directory)
-            .context(|| format!("cannot create the {name} skill directory"))?;
-        let path = directory.join("SKILL.md");
-        fs::write(&path, text).context(|| format!("cannot write the {name} skill"))?;
-        skills.push(Skill {
+    let skills: Vec<Skill> = doctrine::SKILLS
+        .iter()
+        .filter(|(role, _, _)| *role == Role::Desk)
+        .map(|(_, name, text)| Skill {
             name: name.to_string(),
             description: doctrine::skill_description(text).to_string(),
-            path,
-        });
-    }
-    skills.sort_by(|a, b| a.name.cmp(&b.name));
+            path: Path::new("skills/desk").join(name).join("SKILL.md"),
+            text: text.to_string(),
+        })
+        .collect();
     let inputs = Inputs::default()
         .path("pitches", &pitches)
         .path("recommendation", &recommendation)
@@ -68,21 +64,26 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         .path("beat notes", &beats)
         .path("delivered coverage", &coverage);
     let prompt = tasks::prompt(
-        doctrine::craft(Role::Editor),
+        doctrine::CHARTER,
+        doctrine::READER,
         &skills,
-        TaskKind::EditorMeeting,
+        None,
         &inputs,
         &handover,
+        &Filing {
+            write: "meeting.md, decision.json",
+            shapes: &[],
+        },
         None,
     );
-    let binding = bindings.for_role(Role::Editor);
+    let binding = bindings.for_role(Role::Desk);
     let facts = tasks::launch_standalone(
         gazette,
         binding,
         &prompt,
         &dir,
         &output,
-        serde_json::json!({"task": "editor-meeting-exercise", "role": "editor", "harness": binding.harness}),
+        serde_json::json!({"task": "editor-meeting-exercise", "role": "desk", "harness": binding.harness}),
     )?;
     match (facts.code, facts.signal) {
         (Some(0), _) => {}

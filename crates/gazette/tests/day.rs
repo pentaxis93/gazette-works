@@ -1,205 +1,406 @@
-//! The newspaper day routes every decision to the right successor.
+//! The newspaper day runs its shifts in order, from collection to the memo.
 
 mod support;
 
-use gazette_fakes::harness::{TITLE, value};
+use gazette_fakes::harness::{MEMO, TITLE, value};
 use serde_json::{Value, json};
 use std::fs;
 use support::{World, stderr, succeeded};
 
-const CYCLE: &str = "2026-10-01";
+const DATE: &str = "2026-10-15";
+const NEXT: &str = "2026-10-16";
 
-fn tasks(names: &[&str]) -> Vec<String> {
+fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }
 
-#[test]
-fn an_approved_story_is_delivered_and_reviewed() {
-    let world = World::new();
-    succeeded(&world.cycle(CYCLE));
-    assert_eq!(
-        world.tasks(),
-        tasks(&[
-            "reporter-pitch-1",
-            "editor-meeting-1",
-            "reporter-report-1",
-            "writer-1",
-            "standards-1",
-            "editor-finish-1",
-            "readers-editor"
-        ])
-    );
-    let result = world.result(CYCLE);
-    assert_eq!(result["outcome"], "approved");
-    assert_eq!(result["reviewed"], true);
-    assert!(result["receipt"].is_string() && result["baseline"].is_string());
-    let (status, page) = world.public(&format!("stories/{CYCLE}/index.html"));
-    assert_eq!(status, 200);
-    let page = String::from_utf8(page).unwrap();
-    assert!(page.contains(TITLE));
-    assert!(page.contains("By Gazette · <time datetime="));
-    let record = world.record();
-    assert!(record["cycle"].is_null());
-    assert_eq!(record["publication"]["status"], "delivered");
-    assert!(!world.newsroom.join("work").join(CYCLE).exists());
-    let coverage: Value = serde_json::from_slice(&world.read("coverage.json")).unwrap();
-    assert_eq!(coverage["stories"][0]["story_id"], CYCLE);
-    assert!(world.newsroom.join("beats/beat.md").is_file());
+fn text(world: &World, path: &str) -> String {
+    let (status, body) = world.public(path);
+    assert_eq!(status, 200, "{path}");
+    String::from_utf8(body).unwrap()
+}
+
+fn feed(world: &World) -> Value {
+    serde_json::from_slice(&world.public("feed.json").1).unwrap()
 }
 
 #[test]
-fn a_meeting_send_back_returns_the_reporter_with_the_editors_note() {
+fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_reviews() {
     let world = World::new();
-    world.plan(json!({"editor-meeting": ["send_back", "default"]}));
-    succeeded(&world.cycle(CYCLE));
+    succeeded(&world.day(DATE));
     assert_eq!(
-        world.tasks()[..5],
-        tasks(&[
-            "reporter-pitch-1",
-            "editor-meeting-1",
-            "reporter-pitch-2",
-            "editor-meeting-2",
-            "reporter-report-1"
+        world.tasks(),
+        names(&[
+            "observer-1",
+            "desk-conference-1",
+            "reporter-client-arrives-1",
+            "writer-client-arrives-1",
+            "writer-registration-delay-1",
+            "writer-briefs-1",
+            "standards-1",
+            "desk-finish-1",
+            "readers-editor",
         ])
     );
-    let challenge = value(&world.prompt("reporter-pitch-2"), "editor's challenge")
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "published");
+    assert_eq!(result["memo"], true);
+    assert!(result["receipt"].is_string() && result["baseline"].is_string());
+    let front = text(&world, "index.html");
+    assert_eq!(front, text(&world, &format!("editions/{DATE}/index.html")));
+    assert!(front.contains(TITLE), "{front}");
+    assert!(front.contains("In brief"), "{front}");
+    assert!(front.contains("WeForge by the numbers"), "{front}");
+    assert!(front.contains("Three repositories, no releases yet."));
+    text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    let feed = feed(&world);
+    assert_eq!(feed["stories"][0]["edition"], DATE);
+    assert_eq!(feed["stories"][0]["place"], "lead");
+    assert_eq!(
+        feed["stories"][0]["url"],
+        format!("{}/stories/{DATE}-client-arrives/", world.target.url())
+    );
+    assert_eq!(feed["editions"][0]["date"], DATE);
+    let record = world.record();
+    assert!(record["day"].is_null());
+    assert_eq!(record["publication"]["status"], "delivered");
+    assert!(
+        world
+            .newsroom
+            .join(format!("days/{DATE}/result.json"))
+            .is_file()
+    );
+    assert!(world.newsroom.join(format!("days/{DATE}/tasks")).is_dir());
+    assert!(world.newsroom.join("notebook.md").is_file());
+    let series = fs::read_to_string(world.newsroom.join("statistics.jsonl")).unwrap();
+    assert_eq!(series.lines().count(), 1);
+    assert_eq!(
+        world.craft_log(),
+        [format!("File the memo for {DATE}"), "Founding craft".into()]
+    );
+}
+
+#[test]
+fn a_return_to_the_reporter_reruns_reporting_writing_and_standards_before_a_second_finish() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["return-reporter", "default"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.tasks()[8..],
+        names(&[
+            "reporter-client-arrives-2",
+            "writer-client-arrives-2",
+            "standards-2",
+            "desk-finish-2",
+            "readers-editor",
+        ])
+    );
+    let note = value(&world.prompt("reporter-client-arrives-2"), "desk's note")
         .unwrap()
         .to_string();
     assert!(
-        challenge.ends_with("tasks/editor-meeting-1/attempt-1/output/meeting.md"),
-        "{challenge}"
+        note.ends_with("tasks/desk-finish-1/attempt-1/output/finish.md"),
+        "{note}"
     );
-    let first_note = value(&world.prompt("editor-meeting-2"), "first meeting note")
-        .unwrap()
-        .to_string();
-    assert_eq!(first_note, challenge);
-    assert!(value(&world.prompt("editor-meeting-1"), "first meeting note").is_none());
-    assert_eq!(world.result(CYCLE)["outcome"], "approved");
-}
-
-#[test]
-fn a_meeting_hold_goes_straight_to_review() {
-    let world = World::new();
-    world.plan(json!({"editor-meeting": "hold"}));
-    succeeded(&world.cycle(CYCLE));
-    assert_eq!(
-        world.tasks(),
-        tasks(&["reporter-pitch-1", "editor-meeting-1", "readers-editor"])
-    );
-    assert_eq!(world.result(CYCLE)["outcome"], "hold");
-    assert_eq!(world.activations(), 0);
-}
-
-#[test]
-fn a_finishing_send_back_to_the_reporter_reruns_reporting_writing_and_standards() {
-    let world = World::new();
-    world.plan(json!({"editor-finish": ["send_reporter", "default"]}));
-    succeeded(&world.cycle(CYCLE));
-    assert_eq!(
-        world.tasks()[5..],
-        tasks(&[
-            "editor-finish-1",
-            "reporter-report-2",
-            "writer-2",
-            "standards-2",
-            "editor-finish-2",
-            "readers-editor"
-        ])
-    );
-    let note = value(
-        &world.prompt("reporter-report-2"),
-        "editor's finishing send-back",
+    let first = value(
+        &world.prompt("reporter-client-arrives-2"),
+        "first reporting",
     )
     .unwrap()
     .to_string();
     assert!(
-        note.ends_with("tasks/editor-finish-1/attempt-1/output/finish.md"),
-        "{note}"
+        first.ends_with("tasks/reporter-client-arrives-1/attempt-1/output/reporting.md"),
+        "{first}"
     );
-    let writer = world.prompt("writer-2");
+    let writer = world.prompt("writer-client-arrives-2");
+    assert_eq!(value(&writer, "desk's note").unwrap(), note);
     assert!(
         value(&writer, "current article")
             .unwrap()
-            .ends_with("tasks/editor-finish-1/attempt-1/output/article.json")
+            .ends_with("tasks/writer-client-arrives-1/attempt-1/output/article.json")
     );
     assert!(
-        value(&writer, "current page")
+        value(&writer, "reporting")
             .unwrap()
-            .ends_with(&format!("output/preview/stories/{CYCLE}/index.html"))
+            .ends_with("tasks/reporter-client-arrives-2/attempt-1/output/reporting.md")
     );
-    assert_eq!(
-        value(&writer, "editor's finishing send-back").unwrap(),
-        note
-    );
-    assert_eq!(
-        value(&world.prompt("editor-finish-2"), "first finishing note").unwrap(),
-        note
-    );
-    assert_eq!(world.result(CYCLE)["outcome"], "approved");
-}
-
-#[test]
-fn a_finishing_send_back_to_the_writer_skips_reporting() {
-    let world = World::new();
-    world.plan(json!({"editor-finish": ["send_writer", "default"]}));
-    succeeded(&world.cycle(CYCLE));
-    assert_eq!(
-        world.tasks()[5..],
-        tasks(&[
-            "editor-finish-1",
-            "writer-2",
-            "standards-2",
-            "editor-finish-2",
-            "readers-editor"
-        ])
-    );
-}
-
-#[test]
-fn a_spike_goes_to_review_without_delivery() {
-    let world = World::new();
-    world.plan(json!({"editor-finish": "spike"}));
-    succeeded(&world.cycle(CYCLE));
-    assert_eq!(world.result(CYCLE)["outcome"], "spike");
-    assert_eq!(world.activations(), 0);
-}
-
-#[test]
-fn an_uppercase_png_capture_becomes_a_published_figure() {
-    let world = World::new();
-    world.plan(json!({"reporter-report": "upper-png", "writer": "figure"}));
-    succeeded(&world.cycle(CYCLE));
-    let assets: Vec<String> = fs::read_dir(world.target.root.join("current/evidence/assets"))
+    let index = value(&world.prompt("standards-2"), "edition")
         .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(assets.len(), 1);
-    assert!(assets[0].ends_with(".png"));
-    let page = String::from_utf8(world.public(&format!("stories/{CYCLE}/index.html")).1).unwrap();
-    assert!(page.contains(r#"<img src="/evidence/assets/"#));
+        .to_string();
+    let index: Value = serde_json::from_slice(&fs::read(index).unwrap()).unwrap();
+    assert_eq!(index["changed"], json!(["client-arrives"]));
+    assert!(
+        value(&world.prompt("standards-2"), "first findings")
+            .unwrap()
+            .ends_with("tasks/standards-1/attempt-1/output/findings.md")
+    );
+    assert!(
+        value(&world.prompt("desk-finish-2"), "first finishing note")
+            .unwrap()
+            .ends_with("tasks/desk-finish-1/attempt-1/output/finish.md")
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
 #[test]
-fn a_completed_cycle_is_reported_complete_without_running_again() {
+fn a_return_to_the_writer_and_the_briefs_skips_reporting() {
+    for (mode, rerun) in [
+        ("return-writer", "writer-client-arrives-2"),
+        ("return-briefs", "writer-briefs-2"),
+    ] {
+        let world = World::new();
+        world.plan(json!({"desk-finish": [mode, "default"]}));
+        succeeded(&world.day(DATE));
+        assert_eq!(
+            world.tasks()[8..],
+            names(&[rerun, "standards-2", "desk-finish-2", "readers-editor"]),
+            "{mode}"
+        );
+        let index = value(&world.prompt("standards-2"), "edition")
+            .unwrap()
+            .to_string();
+        let index: Value = serde_json::from_slice(&fs::read(index).unwrap()).unwrap();
+        let changed = if mode == "return-briefs" {
+            "briefs"
+        } else {
+            "client-arrives"
+        };
+        assert_eq!(index["changed"], json!([changed]), "{mode}");
+        assert_eq!(world.result(DATE)["outcome"], "published");
+    }
+}
+
+#[test]
+fn a_new_assignment_from_the_budget_is_reported_and_written_in_the_second_round() {
     let world = World::new();
-    world.plan(json!({"editor-meeting": "hold"}));
-    succeeded(&world.cycle(CYCLE));
-    let launched = world.tasks().len();
-    succeeded(&world.cycle(CYCLE));
-    assert_eq!(world.tasks().len(), launched);
+    world.plan(json!({"desk-finish": ["return-new-assignment", "default"]}));
+    succeeded(&world.day(DATE));
+    let tasks = world.tasks();
+    for task in ["reporter-late-release-2", "writer-late-release-2"] {
+        assert!(tasks.contains(&task.to_string()), "{tasks:?}");
+    }
+    assert!(
+        value(&world.prompt("reporter-late-release-2"), "assignment")
+            .unwrap()
+            .ends_with("tasks/desk-finish-1/attempt-1/output/assignments/late-release.md")
+    );
+    assert!(value(&world.prompt("reporter-late-release-2"), "first reporting").is_none());
+    let front = text(&world, &format!("editions/{DATE}/index.html"));
+    assert!(
+        front.contains(&format!("/stories/{DATE}-late-release/")),
+        "{front}"
+    );
+    text(&world, &format!("stories/{DATE}-late-release/index.html"));
 }
 
 #[test]
-fn another_cycle_waits_for_an_unfinished_one() {
+fn a_held_story_returns_to_tomorrows_observer() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["hold-second", "default"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world
+            .public(&format!("stories/{DATE}-registration-delay/index.html"))
+            .0,
+        404
+    );
+    let held = world
+        .newsroom
+        .join(format!("days/{DATE}/held/registration-delay"));
+    assert!(held.join("budget-story.md").is_file());
+    assert!(held.join("article.json").is_file());
+    assert!(!held.join("reporting.md").exists());
+    world.plan(json!({}));
+    succeeded(&world.day(NEXT));
+    let observer = world.prompt("observer-1");
+    assert!(
+        value(&observer, "held stories")
+            .unwrap()
+            .ends_with(&format!("days/{DATE}/held")),
+        "{observer}"
+    );
+}
+
+#[test]
+fn the_desks_revised_article_is_the_one_published() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": "revise-lead"}));
+    succeeded(&world.day(DATE));
+    let lead = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    assert!(
+        lead.contains("The desk sharpened the standfirst."),
+        "{lead}"
+    );
+}
+
+#[test]
+fn a_second_day_carries_yesterdays_memo_and_the_last_edition() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    assert!(
+        value(&world.prompt("observer-1"), "last edition").is_none(),
+        "the first day has no last edition"
+    );
+    assert!(
+        world
+            .prompt("observer-1")
+            .contains("# Yesterday's memo\n\nNone.\n")
+    );
+    let pages = [
+        format!("stories/{DATE}-client-arrives/index.html"),
+        format!("stories/{DATE}-registration-delay/index.html"),
+        format!("stories/{DATE}-client-arrives/sources/index.html"),
+    ];
+    let before: Vec<_> = pages.iter().map(|page| world.public(page)).collect();
+    let launched = world.launches().len();
+    succeeded(&world.day(NEXT));
+    for launch in &world.launches()[launched..] {
+        let prompt = launch["prompt"].as_str().unwrap();
+        assert!(
+            prompt.contains(&format!("# Yesterday's memo\n\n{MEMO}")),
+            "{}",
+            launch["task"]
+        );
+    }
+    assert!(
+        value(&world.prompt("observer-1"), "last edition")
+            .unwrap()
+            .ends_with(&format!("release/editions/{DATE}/index.html"))
+    );
+    let feed = feed(&world);
+    assert_eq!(feed["editions"][0]["date"], NEXT);
+    assert_eq!(feed["editions"][1]["date"], DATE);
+    assert_eq!(feed["editions"].as_array().unwrap().len(), 2);
+    let after: Vec<_> = pages.iter().map(|page| world.public(page)).collect();
+    assert_eq!(before, after);
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+    assert_eq!(
+        world.statistics_dates(),
+        [DATE.to_string(), NEXT.to_string()]
+    );
+}
+
+#[test]
+fn a_corrected_story_publishes_with_the_edition_and_its_notice_runs_on_the_front_page() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["correct", "default"]}));
+    succeeded(&world.day(DATE));
+    let launched = world.launches().len();
+    succeeded(&world.day(NEXT));
+    let tasks = world.tasks()[launched..].to_vec();
+    assert!(tasks[0].starts_with("correction-"), "{tasks:?}");
+    assert_eq!(tasks[1], "observer-1");
+    let prompt = world.correction_prompt();
+    assert!(
+        value(&prompt, "published article").is_some()
+            && value(&prompt, "correction notice").is_some()
+    );
+    let corrected = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    assert!(
+        corrected.contains(r#"<aside class="correction">"#),
+        "{corrected}"
+    );
+    let front = text(&world, &format!("editions/{NEXT}/index.html"));
+    assert!(front.contains("Corrections"), "{front}");
+    assert!(
+        front.contains(&format!("/stories/{DATE}-client-arrives/")),
+        "{front}"
+    );
+    assert_eq!(
+        fs::read_dir(world.newsroom.join("corrections/resolved"))
+            .unwrap()
+            .count(),
+        1
+    );
+    let coverage: Value = serde_json::from_slice(&world.read("coverage.json")).unwrap();
+    let story = coverage["stories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|story| story["story_id"] == format!("{DATE}-client-arrives"))
+        .unwrap();
+    assert_eq!(story["versions"].as_array().unwrap().len(), 2);
+    assert_eq!(story["versions"][1]["kind"], "correction");
+}
+
+#[test]
+fn a_completed_day_is_reported_complete_without_running_again() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let launched = world.tasks().len();
+    let activations = world.activations();
+    succeeded(&world.day(DATE));
+    assert_eq!(world.tasks().len(), launched);
+    assert_eq!(world.activations(), activations);
+}
+
+#[test]
+fn another_day_waits_for_an_unfinished_one() {
     let world = World::new();
     world.faults(json!({"in_flight": true}));
-    let first = world.cycle(CYCLE);
+    let first = world.day(DATE);
     assert_eq!(first.status.code(), Some(1), "{}", stderr(&first));
-    let second = world.cycle("2026-10-02");
+    assert!(!world.tasks().contains(&"readers-editor".to_string()));
+    let second = world.day(NEXT);
     assert_eq!(second.status.code(), Some(2));
     assert!(
-        stderr(&second).contains("cycle 2026-10-01 is unfinished"),
+        stderr(&second).contains(&format!("day {DATE} is unfinished")),
         "{}",
         stderr(&second)
     );
+    world.faults(json!({}));
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_conference_without_a_story_or_with_a_bad_slug_is_repaired() {
+    for (mode, problem) in [
+        ("no-stories", "Problem: the edition needs a story to lead"),
+        ("bad-slug", "assignments/Bad Slug.md"),
+    ] {
+        let world = World::new();
+        world.plan(json!({"desk-conference": [mode, "default"]}));
+        succeeded(&world.day(DATE));
+        let prompts = world.prompts("desk-conference-1");
+        assert_eq!(prompts.len(), 2, "{mode}");
+        assert!(!prompts[0].contains("Problem:"));
+        assert!(prompts[1].contains("Problem: "), "{mode}");
+        assert!(prompts[1].contains(problem), "{mode}: {}", prompts[1]);
+        assert_eq!(world.result(DATE)["outcome"], "published", "{mode}");
+    }
+}
+
+#[test]
+fn a_makeup_that_misplaces_a_story_is_repaired_and_a_second_round_may_not_return() {
+    for mode in ["no-lead", "twice-placed", "unplaced"] {
+        let world = World::new();
+        world.plan(json!({"desk-finish": [mode, "default"]}));
+        succeeded(&world.day(DATE));
+        let prompts = world.prompts("desk-finish-1");
+        assert_eq!(prompts.len(), 2, "{mode}");
+        assert!(
+            prompts[1].contains("Problem: ") && prompts[1].contains("makeup.json"),
+            "{mode}: {}",
+            prompts[1]
+        );
+        let command = value(&prompts[1], "render command (client-arrives)").unwrap();
+        assert!(
+            command.contains("desk-finish-1/attempt-2/output/articles/client-arrives/preview")
+                && !command.contains("attempt-1"),
+            "{command}"
+        );
+        assert_eq!(world.result(DATE)["outcome"], "published", "{mode}");
+    }
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["return-reporter", "returns-again", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("desk-finish-2");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("Problem: the second finish makes up the edition"),
+        "{}",
+        prompts[1]
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
 }

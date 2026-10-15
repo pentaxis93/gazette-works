@@ -1,21 +1,19 @@
-//! The newspaper day's controller. A pass observes the newsroom, evaluates
-//! the rules over the snapshot and dispatches the one piece of work they
-//! propose to its processor; it repeats until the day settles. A processor
-//! gathers its inputs from recorded outcomes, performs its work, records its
-//! outcome and returns to the controller.
+//! The newspaper day. The clock names the next shift from the outcomes the
+//! record holds; the shift's processor gathers its inputs from those
+//! outcomes, performs the shift, records its outcome and returns. The loop
+//! repeats until the memo is written or a shift fails, and resumes from the
+//! record after any interruption.
 
 mod abandon;
+pub mod clock;
+mod collecting;
+mod conference;
 mod corrections;
-mod decide;
-mod delivering;
-pub mod facts;
 mod finishing;
-mod meeting;
+mod memo;
 mod observing;
-mod pitching;
+mod press;
 mod reporting;
-mod review;
-pub mod rules;
 mod standards;
 pub mod work;
 mod writing;
@@ -23,93 +21,91 @@ mod writing;
 use crate::bindings::Bindings;
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::ids::{CycleId, StoryId};
+use crate::ids::{EditionDate, Slug, StoryId};
 use crate::newsroom::Newsroom;
 use crate::preflight;
-use crate::record::{ActiveCycle, CycleResult, Done};
+use crate::record::{ActiveDay, DayResult, Done, Outcome};
+use crate::roles::Round;
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Edges};
 use agent_launch::Interrupt;
 use std::fs;
-use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 pub use abandon::abandon;
-pub use decide::decide;
-pub use facts::{Facts, Snapshot};
-pub use rules::Rules;
 pub use work::Work;
 
 /// How a processor returned.
 pub enum Step {
     /// The work completed, or its hand-over failed after its repair; either
-    /// is recorded, and the next pass observes it.
+    /// is recorded, and the clock reads it next.
     Completed,
     /// The work is waiting on something outside the command, for this reason.
     Waiting(String),
 }
 
-/// Runs or resumes the newspaper day `id`.
-pub fn run_cycle(config: Config, id: CycleId) -> Result<u8> {
+/// Runs or resumes the newspaper day for `date`, from the live seed or from a
+/// retained capture.
+pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> Result<u8> {
+    if capture.is_some() && !config.trial {
+        return Err(Error::new(
+            "a day from a capture publishes only to a trial site; set publication.trial = true",
+        ));
+    }
+    let capture = capture
+        .map(|path| {
+            std::path::absolute(&path)
+                .map_err(|error| Error::new(format!("cannot resolve {}: {error}", path.display())))
+        })
+        .transpose()?;
     let bindings = Bindings::compiled()?;
-    let rules = Rules::compiled()?;
     preflight::check(&config, &bindings)?;
     let mut newsroom = Newsroom::open_or_found(&config)?;
-    if settle_completed(&mut newsroom, &id)? {
+    if settle_completed(&mut newsroom, &date)? {
         return Ok(0);
     }
-    claim(&mut newsroom, &id)?;
+    claim(&mut newsroom, &date, capture)?;
     let edges = Edges::production(&config)?;
     let interrupt = Interrupt::register()
         .map_err(|error| Error::new(format!("cannot watch for SIGTERM and SIGINT: {error}")))?;
     let mut day = Day {
+        date,
         newsroom,
         config,
         bindings,
         edges,
         interrupt,
     };
-    run(&mut day, &rules)
+    run(&mut day)
 }
 
-/// Runs passes until the day settles: the review closed the cycle (0), a
-/// processor is waiting (1), or the pass failed. A signalled pass dispatches
-/// nothing.
-pub fn run(day: &mut Day, rules: &Rules) -> Result<u8> {
-    let mut last: Option<(Work, Snapshot)> = None;
+/// Runs shifts until the day closes (0) or a shift is waiting (1). A
+/// signalled loop dispatches nothing.
+pub fn run(day: &mut Day) -> Result<u8> {
+    let mut last: Option<(Work, ActiveDay)> = None;
     loop {
-        let snapshot = facts::observe(day.newsroom.store(), day.newsroom.record())?;
-        let Some(cycle) = &snapshot.cycle else {
+        let Some(active) = day.newsroom.record().day.clone() else {
             return Ok(0);
         };
-        changed(last.as_ref(), &snapshot)?;
-        let decision = rules.evaluate(&snapshot)?;
-        let mut proposals = decision.proposals.iter();
-        let work = match (proposals.next(), proposals.next()) {
-            (Some((work, _)), None) => work.clone(),
-            (None, _) => {
-                return Err(Error::new(format!(
-                    "no rule proposes work for cycle {cycle}"
-                )));
-            }
-            _ => {
-                let requests: Vec<String> = decision
-                    .proposals
-                    .iter()
-                    .map(|(work, rules)| format!("{work} ({})", rules.join(", ")))
-                    .collect();
-                return Err(Error::new(format!(
-                    "the rules propose {}; the day runs one piece of work at a time",
-                    requests.join(" and ")
-                )));
-            }
+        let pending = pending_notices(day.newsroom.store(), &active.date)?;
+        let Some(work) = clock::next(&active, &pending) else {
+            conclude(day)?;
+            return Ok(0);
         };
+        if let Some((before, state)) = &last
+            && *state == active
+        {
+            return Err(Error::new(format!(
+                "{before} completed and changed nothing"
+            )));
+        }
         if let Some(signal) = day.interrupt.received() {
             return Err(Error::new(format!(
-                "received signal {signal}; run the cycle again to resume it"
+                "received signal {signal}; run the day again to resume it"
             )));
         }
         match dispatch(day, &work)? {
-            Step::Completed => last = Some((work, snapshot)),
+            Step::Completed => last = Some((work, active)),
             Step::Waiting(reason) => {
                 eprintln!("gazette: {reason}");
                 return Ok(1);
@@ -118,42 +114,42 @@ pub fn run(day: &mut Day, rules: &Rules) -> Result<u8> {
     }
 }
 
-/// Refuses a pass that finds the newsroom exactly as the last dispatch found it.
-fn changed(last: Option<&(Work, Snapshot)>, snapshot: &Snapshot) -> Result<()> {
-    match last {
-        Some((work, before)) if before == snapshot => {
-            Err(Error::new(format!("{work} completed and changed nothing")))
-        }
-        _ => Ok(()),
-    }
+/// The correction notices queued on earlier days and not yet resolved,
+/// oldest first.
+fn pending_notices(store: &Store, date: &EditionDate) -> Result<Vec<String>> {
+    Ok(crate::corrections::pending(store)?
+        .into_iter()
+        .filter(|(_, pending)| pending.date < *date)
+        .map(|(id, _)| id)
+        .collect())
 }
 
-/// Accepts one request and calls its processor. A request whose work already
-/// has an outcome is refused.
+/// Calls the processor of one piece of work. Work that already has an
+/// outcome is refused.
 fn dispatch(day: &mut Day, work: &Work) -> Result<Step> {
     if day.newsroom.active()?.done.contains_key(&work.name()) {
         return Err(Error::new(format!("{work} already has an outcome")));
     }
     match work {
         Work::Correct(notice) => corrections::run(day, notice),
-        Work::DeliverCorrection(notice) => corrections::deliver(day, notice),
+        Work::Collect => collecting::run(day),
         Work::Observe => observing::run(day),
-        Work::Pitch(round) => pitching::run(day, *round),
-        Work::Meet(round) => meeting::run(day, *round),
-        Work::Report(round) => reporting::run(day, *round),
-        Work::Write(round) => writing::run(day, *round),
+        Work::Conference => conference::run(day),
+        Work::Report { story, round } => reporting::run(day, story, *round),
+        Work::Write { story, round } => writing::run(day, story, *round),
+        Work::WriteBriefs(round) => writing::run_briefs(day, *round),
         Work::Check(round) => standards::run(day, *round),
         Work::Finish(round) => finishing::run(day, *round),
-        Work::Deliver => delivering::run(day),
-        Work::Review(outcome) => review::run(day, *outcome),
+        Work::Press => press::run(day),
+        Work::Memo => memo::run(day),
     }
 }
 
 /// Records a completed piece of work's outcome in one replacement of the record.
 pub(crate) fn complete(day: &mut Day, work: &Work, done: Done) -> Result<Step> {
     day.newsroom.update(|record| {
-        if let Some(cycle) = record.cycle.as_mut() {
-            cycle.done.insert(work.name(), done);
+        if let Some(active) = record.day.as_mut() {
+            active.done.insert(work.name(), done);
         }
     })?;
     Ok(Step::Completed)
@@ -164,66 +160,97 @@ pub(crate) fn need<T>(input: Option<T>, work: &Work, what: &str) -> Result<T> {
     input.ok_or_else(|| Error::new(format!("{work} needs {what}, which has no outcome")))
 }
 
-fn claim(newsroom: &mut Newsroom, id: &CycleId) -> Result<()> {
-    match &newsroom.record().cycle {
-        Some(active) if active.id == *id => Ok(()),
+fn claim(newsroom: &mut Newsroom, date: &EditionDate, capture: Option<PathBuf>) -> Result<()> {
+    match &newsroom.record().day {
+        Some(active) if active.date == *date => {
+            if active.capture != capture {
+                let source = |capture: &Option<PathBuf>| match capture {
+                    Some(path) => format!("the capture {}", path.display()),
+                    None => "the live seed".to_string(),
+                };
+                return Err(Error::new(format!(
+                    "day {date} started from {}; run it again from that source or abandon it",
+                    source(&active.capture)
+                )));
+            }
+            Ok(())
+        }
         Some(active) => Err(Error::new(format!(
-            "cycle {} is unfinished; finish or abandon it first",
-            active.id
+            "day {} is unfinished; finish or abandon it first",
+            active.date
         ))),
         None => {
             if let Some(delivery) = newsroom.record().unresolved_delivery() {
                 return Err(Error::new(format!(
-                    "delivery {} is {}; resolve it before a new cycle",
+                    "delivery {} is {}; resolve it before a new day",
                     delivery.action, delivery.status
                 )));
             }
-            newsroom.update(|record| record.cycle = Some(ActiveCycle::new(id.clone())))
+            newsroom.update(|record| record.day = Some(ActiveDay::new(*date, capture)))
         }
     }
 }
 
-fn result_ref(id: &CycleId) -> Result<Ref> {
-    Ref::new(format!("cycles/{id}.json"))
+/// `days/<date>`.
+pub(crate) fn day_dir(date: &EditionDate) -> Result<Ref> {
+    Ref::new(format!("days/{date}"))
 }
 
-/// Settles a cycle whose result already exists: removes a leftover working
-/// folder and clears the cycle.
-fn settle_completed(newsroom: &mut Newsroom, id: &CycleId) -> Result<bool> {
-    if !newsroom.store().exists(&result_ref(id)?)? {
+fn result_ref(date: &EditionDate) -> Result<Ref> {
+    day_dir(date)?.join("result.json")
+}
+
+/// Clears a day whose result already exists.
+fn settle_completed(newsroom: &mut Newsroom, date: &EditionDate) -> Result<bool> {
+    if !newsroom.store().exists(&result_ref(date)?)? {
         return Ok(false);
     }
-    remove_work(newsroom.store(), id)?;
     if newsroom
         .record()
-        .cycle
+        .day
         .as_ref()
-        .is_some_and(|cycle| cycle.id == *id)
+        .is_some_and(|active| active.date == *date)
     {
-        newsroom.update(|record| record.cycle = None)?;
+        newsroom.update(|record| record.day = None)?;
     }
     Ok(true)
 }
 
-pub(crate) fn remove_work(store: &Store, id: &CycleId) -> Result<()> {
-    let path = store.path(&Ref::new(format!("work/{id}"))?);
-    match fs::remove_dir_all(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(Error::new(format!(
-            "cannot remove {}: {error}",
-            path.display()
-        ))),
-    }
-}
-
-/// Writes the cycle's result, removes its working folder and clears it.
-pub(crate) fn close(newsroom: &mut Newsroom, result: &CycleResult) -> Result<()> {
+/// Writes the day's result and clears the active day. The day's folder stays.
+pub(crate) fn close(newsroom: &mut Newsroom, result: &DayResult) -> Result<()> {
     newsroom
         .store()
-        .write_json_once(&result_ref(&result.cycle)?, result)?;
-    remove_work(newsroom.store(), &result.cycle)?;
-    newsroom.update(|record| record.cycle = None)
+        .write_json_once(&result_ref(&result.date)?, result)?;
+    newsroom.update(|record| record.day = None)
+}
+
+/// Closes a day the clock has finished: failed when a shift failed, published
+/// once the memo is done.
+fn conclude(day: &mut Day) -> Result<()> {
+    let active = day.newsroom.active()?.clone();
+    let failure = active.failure().map(String::from);
+    let memo = active.memo();
+    if failure.is_none() && memo.is_none() {
+        return Err(Error::new(format!(
+            "day {} has no next shift and no memo",
+            active.date
+        )));
+    }
+    let result = DayResult {
+        date: active.date,
+        outcome: if failure.is_some() {
+            Outcome::Failed
+        } else {
+            Outcome::Published
+        },
+        baseline: active.collected().map(|collected| collected.baseline),
+        receipt: active.pressed().cloned(),
+        memo: memo.flatten().is_some(),
+        failure,
+        memo_failure: active.memo_failure().map(String::from),
+        reason: None,
+    };
+    close(&mut day.newsroom, &result)
 }
 
 pub fn interview_command(day: &Day) -> String {
@@ -234,7 +261,8 @@ pub fn interview_command(day: &Day) -> String {
     )
 }
 
-pub(crate) fn render_command(day: &Day, story: &StoryId, output: &std::path::Path) -> String {
+/// The render command for one article returned in `output`.
+pub(crate) fn render_command(day: &Day, story: &StoryId, output: &Path) -> String {
     format!(
         "{} render --newsroom {} --article {} --story {story} --output {} --base-url {}",
         quote(&day.edges.gazette.display().to_string()),
@@ -267,20 +295,147 @@ pub(crate) fn held_sources(day: &Day, sources: &[Ref]) -> String {
     serde_json::to_string(&paths).expect("paths serialize")
 }
 
+/// The output directory of an accepted file's task.
+pub(crate) fn output_of(day: &Day, file: &Ref) -> PathBuf {
+    let path = day.at(file);
+    path.parent().map(Path::to_path_buf).unwrap_or(path)
+}
+
+/// The newsroom's notebook, kept between days.
+pub(crate) fn notebook(day: &Day) -> PathBuf {
+    day.root().join("notebook.md")
+}
+
+/// The local page of the last published edition, when there is one.
+pub(crate) fn last_edition(day: &Day) -> Result<Option<PathBuf>> {
+    match &day.newsroom.record().last_receipt {
+        Some(receipt) => crate::publish::edition_page(day.newsroom.store(), receipt),
+        None => Ok(None),
+    }
+}
+
+/// The stories the latest earlier day held for the budget, when it held any.
+pub(crate) fn held_stories(day: &Day) -> Result<Option<PathBuf>> {
+    let days = day.root().join("days");
+    let mut earlier: Vec<EditionDate> = Vec::new();
+    match fs::read_dir(&days) {
+        Ok(entries) => {
+            for entry in entries {
+                let entry =
+                    entry.map_err(|error| Error::new(format!("cannot list days: {error}")))?;
+                if let Some(date) = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| name.parse::<EditionDate>().ok())
+                    .filter(|date| *date < day.date)
+                {
+                    earlier.push(date);
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(Error::new(format!("cannot list days: {error}"))),
+    }
+    Ok(earlier
+        .into_iter()
+        .max()
+        .map(|date| days.join(date.to_string()).join("held"))
+        .filter(|held| held.is_dir()))
+}
+
+/// The file a story was commissioned with: its assignment or its budget
+/// story, from the conference or from the first finish that added it.
+pub(crate) fn commission(
+    day: &Day,
+    active: &ActiveDay,
+    slug: &Slug,
+) -> Option<(&'static str, PathBuf)> {
+    let conference = active.conference()?;
+    let added = active
+        .finish(Round::First)
+        .map(|(note, _)| output_of(day, note));
+    let output = day.at(&conference.output);
+    let mut found = None;
+    for (label, directory, conferred) in [
+        ("assignment", "assignments", &conference.assignments),
+        ("budget story", "budget-stories", &conference.budget_stories),
+    ] {
+        if conferred.contains(slug) {
+            found = Some((label, output.join(directory).join(format!("{slug}.md"))));
+        }
+    }
+    if found.is_none()
+        && let Some(added) = added
+    {
+        if active.assignments().contains(slug) {
+            found = Some((
+                "assignment",
+                added.join("assignments").join(format!("{slug}.md")),
+            ));
+        } else if active.budget_stories().contains(slug) {
+            found = Some((
+                "budget story",
+                added.join("budget-stories").join(format!("{slug}.md")),
+            ));
+        }
+    }
+    found
+}
+
+/// The current version of a story: the latest of the writer's articles and
+/// the first finish's revision, with its rendered page.
+pub(crate) fn current_story(
+    day: &Day,
+    active: &ActiveDay,
+    slug: &Slug,
+) -> Option<(PathBuf, PathBuf)> {
+    if let Some(written) = active.written(slug, Round::Second) {
+        return Some((day.at(&written.article), day.at(&written.page)));
+    }
+    if let Some((note, _)) = active.finish(Round::First) {
+        let revised = output_of(day, note).join("articles").join(slug.as_str());
+        if revised.join("article.json").is_file() {
+            let story = StoryId::of(&active.date, slug);
+            return Some((
+                revised.join("article.json"),
+                revised
+                    .join("preview")
+                    .join(crate::render::page_path(&story)),
+            ));
+        }
+    }
+    active
+        .written(slug, Round::First)
+        .map(|written| (day.at(&written.article), day.at(&written.page)))
+}
+
+/// The current article of a brief: the latest of the writer's briefs and the
+/// first finish's revision.
+pub(crate) fn current_brief(day: &Day, active: &ActiveDay, slug: &Slug) -> Option<PathBuf> {
+    if let Some(article) = active
+        .briefs_written(Round::Second)
+        .and_then(|articles| articles.get(slug))
+    {
+        return Some(day.at(article));
+    }
+    if let Some((note, _)) = active.finish(Round::First) {
+        let revised = output_of(day, note)
+            .join("articles")
+            .join(slug.as_str())
+            .join("article.json");
+        if revised.is_file() {
+            return Some(revised);
+        }
+    }
+    active
+        .briefs_written(Round::First)
+        .and_then(|articles| articles.get(slug))
+        .map(|article| day.at(article))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Snapshot, Work, changed, quote};
-
-    #[test]
-    fn a_pass_that_finds_nothing_changed_names_the_work_that_changed_nothing() {
-        let before = Snapshot::default();
-        changed(None, &before).unwrap();
-        let mut after = Snapshot::default();
-        after.facts.observed = true;
-        changed(Some(&(Work::Observe, before.clone())), &after).unwrap();
-        let error = changed(Some(&(Work::Observe, before.clone())), &before).unwrap_err();
-        assert_eq!(error.to_string(), "observe completed and changed nothing");
-    }
+    use super::quote;
 
     #[test]
     fn words_are_quoted_only_when_a_shell_needs_it() {

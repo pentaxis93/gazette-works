@@ -190,20 +190,12 @@ impl World {
         self.config.to_str().expect("a UTF-8 path")
     }
 
-    pub fn cycle(&self, id: &str) -> Output {
-        self.gazette(&["cycle", "--config", self.config_arg(), "--cycle", id])
+    pub fn day(&self, date: &str) -> Output {
+        self.gazette(&["day", "--config", self.config_arg(), "--date", date])
     }
 
-    pub fn decide(&self, work: Option<&str>) -> Output {
-        let mut args = vec!["decide", "--config", self.config_arg()];
-        if let Some(work) = work {
-            args.extend(["--work", work]);
-        }
-        self.gazette(&args)
-    }
-
-    pub fn spawn_cycle(&self, id: &str) -> Child {
-        self.command(&["cycle", "--config", self.config_arg(), "--cycle", id])
+    pub fn spawn_day(&self, date: &str) -> Child {
+        self.command(&["day", "--config", self.config_arg(), "--date", date])
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -265,7 +257,7 @@ impl World {
         let task = self
             .tasks()
             .into_iter()
-            .find(|task| task.starts_with("editor-correction-"))
+            .find(|task| task.starts_with("correction-"))
             .expect("a correction was launched");
         self.prompt(&task)
     }
@@ -321,9 +313,21 @@ impl World {
         serde_json::from_slice(&self.read("record.json")).expect("the record is JSON")
     }
 
-    pub fn result(&self, cycle: &str) -> Value {
-        serde_json::from_slice(&self.read(&format!("cycles/{cycle}.json")))
-            .expect("a cycle result is JSON")
+    pub fn result(&self, date: &str) -> Value {
+        serde_json::from_slice(&self.read(&format!("days/{date}/result.json")))
+            .expect("a day's result is JSON")
+    }
+
+    /// The dates in the newsroom's statistics series, in the order kept.
+    pub fn statistics_dates(&self) -> Vec<String> {
+        fs::read_to_string(self.newsroom.join("statistics.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| {
+                let line: Value = serde_json::from_str(line).expect("a series line is JSON");
+                line["date"].as_str().unwrap_or_default().to_string()
+            })
+            .collect()
     }
 
     /// Lets every fake agent waiting in `wait` mode continue.

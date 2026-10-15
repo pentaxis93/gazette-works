@@ -1,19 +1,25 @@
-use super::{Step, Work, complete, held_sources, need};
+//! The desk corrects a published story a pending notice names; the corrected
+//! page publishes with the day's edition.
+
+use super::{Step, Work, complete, held_sources, render_command};
 use crate::article::Article;
 use crate::corrections;
-use crate::coverage::{Coverage, VersionKind};
+use crate::coverage::Coverage;
+use crate::doctrine::Shape;
 use crate::error::{Context, Error, Result};
 use crate::handover;
-use crate::publish::{self, DeliveryResult, candidate};
 use crate::record::Done;
 use crate::render;
-use crate::roles::TaskKind;
+use crate::roles::Role;
 use crate::store::Ref;
-use crate::tasks::{Day, Handed, Inputs, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
 use std::fs;
-use time::OffsetDateTime;
 
-/// Hands a pending notice to the editor and seals the corrected article.
+const FILING: Filing = Filing {
+    write: "article.json, notice.md",
+    shapes: &[Shape::Article],
+};
+
 pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     let store = day.newsroom.store().clone();
     let pending = corrections::pending(&store)?
@@ -33,6 +39,11 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     let bytes = fs::read(day.at(&version.article))
         .context(|| "cannot read the published article".to_string())?;
     let (_, uncertainty) = Article::parse_retained(&bytes).map_err(Error::new)?;
+    let task = format!("correction-{notice}");
+    let output = day
+        .at(&task_dir(&day.date, &task)?)
+        .join("attempt-1/output");
+    let story = pending.story_id.clone();
     let mut inputs = Inputs::default()
         .path("correction notice", &day.at(&pending.notice))
         .path("published article", &day.at(&version.article))
@@ -43,10 +54,10 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     if let Some(text) = uncertainty {
         inputs = inputs.text("earlier uncertainty", text);
     }
-    let task = format!("{}-{notice}", TaskKind::EditorCorrection.name());
-    let story = pending.story_id.clone();
+    inputs = inputs.text("render command", render_command(day, &story, &output));
     let base_url = day.config.public_base_url.clone();
-    let handed = run_task(day, TaskKind::EditorCorrection, &task, &inputs, |output| {
+    let accepted = story.clone();
+    let handed = run_task(day, Role::Desk, &task, &inputs, &FILING, |output| {
         let notice = handover::prose(&output.join("notice.md"), "notice.md")?;
         let article = fs::read(output.join("article.json"))
             .map_err(|error| format!("article.json cannot be read: {error}"))?;
@@ -54,7 +65,7 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
         render::render_to_directory(
             &store,
             &output.join("article.json"),
-            &story,
+            &accepted,
             &output.join("preview"),
             &base_url,
             Some(&notice),
@@ -67,51 +78,19 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     };
     let bytes = fs::read(output.join("article.json"))
         .context(|| "cannot read the corrected article".to_string())?;
-    let article = Article::parse(&bytes).map_err(Error::new)?;
-    let sources = article
+    let sources = Article::parse(&bytes)
+        .map_err(Error::new)?
         .citations()
         .into_iter()
         .map(Ref::new)
         .collect::<Result<Vec<_>>>()?;
-    let selection = candidate::record(
-        &store,
-        &candidate::correction_name(notice, &day.newsroom.active()?.id),
-        story,
-        VersionKind::Correction,
-        &bytes,
-        sources,
-        Some(public_notice.trim().to_string()),
-    )?;
-    let candidate = candidate::sealed(&store, &selection)?;
     complete(
         day,
         &Work::Correct(notice.to_string()),
-        Done::Correct { candidate },
+        Done::Correct {
+            article: day.reference(&output.join("article.json"))?,
+            sources,
+            notice: public_notice.trim().to_string(),
+        },
     )
-}
-
-/// Delivers the corrected page and resolves its notice.
-pub fn deliver(day: &mut Day, notice: &str) -> Result<Step> {
-    let work = Work::DeliverCorrection(notice.to_string());
-    let sealed = need(
-        day.newsroom.active()?.corrected(notice).cloned(),
-        &work,
-        "the corrected article",
-    )?;
-    candidate::verify(day.newsroom.store(), &sealed)?;
-    let today = OffsetDateTime::now_utc().date();
-    match publish::deliver(
-        &mut day.newsroom,
-        &day.config,
-        &day.edges.publisher,
-        &sealed.reference,
-        today,
-    )? {
-        DeliveryResult::Delivered(receipted) => {
-            publish::record_coverage(day.newsroom.store(), &sealed.reference, &receipted)?;
-            corrections::resolve(day.newsroom.store(), notice, &receipted)?;
-            Ok(Step::Completed)
-        }
-        other => Ok(Step::Waiting(other.describe())),
-    }
 }

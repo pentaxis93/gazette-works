@@ -1,4 +1,4 @@
-//! What a cycle checks before it claims its ID: the Gazette identity in
+//! What a day checks before it is claimed: the Gazette identity in
 //! `RAD_HOME` and every bound harness on `PATH`.
 
 use crate::bindings::Bindings;

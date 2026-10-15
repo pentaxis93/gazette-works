@@ -165,13 +165,19 @@ fn an_interview_refuses_a_symlink_out_of_the_subject() {
 }
 
 #[test]
-fn the_reporter_receives_the_interview_command() {
+fn the_observer_and_the_reporter_receive_the_interview_command() {
     let world = World::new();
-    succeeded(&world.cycle("2026-10-01"));
-    let prompt = world.prompt("reporter-pitch-1");
+    succeeded(&world.day("2026-10-15"));
+    let prompt = world.prompt("observer-1");
     let command = value(&prompt, "interview command").unwrap();
     assert!(command.starts_with(&format!("{GAZETTE} interview --newsroom ")));
-    assert!(value(&world.prompt("reporter-report-1"), "interview command").is_some());
+    assert_eq!(
+        value(
+            &world.prompt("reporter-client-arrives-1"),
+            "interview command"
+        ),
+        Some(command)
+    );
 }
 
 #[test]

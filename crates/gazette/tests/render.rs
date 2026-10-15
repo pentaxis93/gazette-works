@@ -81,23 +81,24 @@ fn render_writes_a_preview_and_prints_its_file_hashes() {
     let result = render(
         &newsroom,
         &article(dir.path(), "A <b>bold</b> title"),
-        "story-1",
+        "2026-10-15-client-arrives",
         &output,
     );
     assert!(result.status.success(), "{}", stderr(&result));
     let hashes: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-    let page = fs::read(output.join("stories/story-1/index.html")).unwrap();
+    let page = fs::read(output.join("stories/2026-10-15-client-arrives/index.html")).unwrap();
     assert_eq!(
-        hashes["stories/story-1/index.html"],
+        hashes["stories/2026-10-15-client-arrives/index.html"],
         gazette::json::sha256_hex(&page)
     );
     assert!(hashes["evidence/assets/pixel.png"].is_string());
     let html = String::from_utf8(page).unwrap();
     assert!(html.contains("A &lt;b&gt;bold&lt;/b&gt; title"));
     assert!(!html.contains(r#"class="source""#));
-    let sources = fs::read(output.join("stories/story-1/sources/index.html")).unwrap();
+    let sources =
+        fs::read(output.join("stories/2026-10-15-client-arrives/sources/index.html")).unwrap();
     assert_eq!(
-        hashes["stories/story-1/sources/index.html"],
+        hashes["stories/2026-10-15-client-arrives/sources/index.html"],
         gazette::json::sha256_hex(&sources)
     );
     assert!(
@@ -118,21 +119,27 @@ fn render_replaces_its_own_output_and_refuses_anything_else() {
     let newsroom = newsroom(dir.path());
     let output = dir.path().join("preview");
     assert!(
-        render(&newsroom, &article(dir.path(), "First"), "story-1", &output)
-            .status
-            .success()
-    );
-    assert!(
         render(
             &newsroom,
-            &article(dir.path(), "Second"),
-            "story-1",
+            &article(dir.path(), "First"),
+            "2026-10-15-client-arrives",
             &output
         )
         .status
         .success()
     );
-    let html = fs::read_to_string(output.join("stories/story-1/index.html")).unwrap();
+    assert!(
+        render(
+            &newsroom,
+            &article(dir.path(), "Second"),
+            "2026-10-15-client-arrives",
+            &output
+        )
+        .status
+        .success()
+    );
+    let html =
+        fs::read_to_string(output.join("stories/2026-10-15-client-arrives/index.html")).unwrap();
     assert!(html.contains("Second") && !html.contains("First"));
     let foreign = dir.path().join("foreign");
     fs::create_dir(&foreign).unwrap();
@@ -140,7 +147,7 @@ fn render_replaces_its_own_output_and_refuses_anything_else() {
     let result = render(
         &newsroom,
         &article(dir.path(), "Third"),
-        "story-1",
+        "2026-10-15-client-arrives",
         &foreign,
     );
     assert_eq!(result.status.code(), Some(2));
@@ -164,7 +171,12 @@ fn render_refuses_an_article_outside_the_one_shape() {
     let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     value["byline"] = "Someone".into();
     fs::write(&path, value.to_string()).unwrap();
-    let result = render(&newsroom, &path, "story-1", &dir.path().join("preview"));
+    let result = render(
+        &newsroom,
+        &path,
+        "2026-10-15-client-arrives",
+        &dir.path().join("preview"),
+    );
     assert_eq!(result.status.code(), Some(2));
     assert!(stderr(&result).contains("byline"), "{}", stderr(&result));
 }
@@ -197,9 +209,10 @@ fn render_accepts_retained_uncertainty_without_printing_it() {
     value["uncertainty"] = serde_json::json!("A qualification for the correction desk.");
     fs::write(&article, value.to_string()).unwrap();
     let output = dir.path().join("preview");
-    let result = render(&newsroom, &article, "story-1", &output);
+    let result = render(&newsroom, &article, "2026-10-15-client-arrives", &output);
     assert!(result.status.success(), "{}", stderr(&result));
-    let html = fs::read_to_string(output.join("stories/story-1/index.html")).unwrap();
+    let html =
+        fs::read_to_string(output.join("stories/2026-10-15-client-arrives/index.html")).unwrap();
     assert!(html.contains("Retained story"));
     assert!(!html.contains("Uncertainty"));
     assert!(!html.contains("A qualification for the correction desk."));

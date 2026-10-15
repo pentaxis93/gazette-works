@@ -2,9 +2,9 @@
 
 use crate::config;
 use crate::error::{Context, Error, Result};
-use crate::ids::{CycleId, StoryId};
+use crate::ids::{EditionDate, StoryId};
 use crate::json;
-use crate::record::CycleResult;
+use crate::record::DayResult;
 use crate::render;
 use crate::store::{Ref, Store};
 use clap::{Parser, Subcommand};
@@ -36,36 +36,32 @@ pub enum Command {
         #[arg(long)]
         output: PathBuf,
     },
-    /// Run or resume a newspaper day.
-    Cycle {
+    /// Run or resume the newspaper day for a date.
+    Day {
         #[arg(long)]
         config: PathBuf,
         #[arg(long)]
-        cycle: CycleId,
+        date: EditionDate,
+        /// A retained capture to collect from instead of the live seed; the
+        /// day then publishes only to a trial site.
+        #[arg(long)]
+        capture: Option<PathBuf>,
     },
-    /// End an active cycle that has no live role and no unresolved delivery.
+    /// End an active day that has no live role and no unresolved delivery.
     Abandon {
         #[arg(long)]
         config: PathBuf,
         #[arg(long)]
-        cycle: CycleId,
+        date: EditionDate,
         #[arg(long)]
         reason: String,
     },
-    /// Print the newsroom record, or a finished cycle's result.
+    /// Print the newsroom record, or a finished day's result.
     Inspect {
         #[arg(long)]
         config: PathBuf,
         #[arg(long)]
-        cycle: Option<CycleId>,
-    },
-    /// Print the facts, the proposed work and why, and change nothing.
-    Decide {
-        #[arg(long)]
-        config: PathBuf,
-        /// A piece of work to explain: `observe`, `finish-2`, `review-hold`.
-        #[arg(long)]
-        work: Option<String>,
+        date: Option<EditionDate>,
     },
     /// Ask questions of a repository or artifact and keep the transcript.
     Interview {
@@ -167,20 +163,17 @@ pub fn run(cli: Cli) -> Result<u8> {
             }
             Ok(0)
         }
-        Command::Cycle { config, cycle } => crate::day::run_cycle(config::load(&config)?, cycle),
+        Command::Day {
+            config,
+            date,
+            capture,
+        } => crate::day::run_day(config::load(&config)?, date, capture),
         Command::Abandon {
             config,
-            cycle,
+            date,
             reason,
-        } => crate::day::abandon(config::load(&config)?, cycle, &reason),
-        Command::Inspect { config, cycle } => inspect(&config::load(&config)?, cycle.as_ref()),
-        Command::Decide { config, work } => {
-            print!(
-                "{}",
-                crate::day::decide(&config::load(&config)?, work.as_deref())?
-            );
-            Ok(0)
-        }
+        } => crate::day::abandon(config::load(&config)?, date, &reason),
+        Command::Inspect { config, date } => inspect(&config::load(&config)?, date.as_ref()),
         Command::Interview {
             newsroom,
             repository,
@@ -237,22 +230,22 @@ pub fn run(cli: Cli) -> Result<u8> {
     }
 }
 
-fn inspect(config: &crate::config::Config, cycle: Option<&CycleId>) -> Result<u8> {
+fn inspect(config: &crate::config::Config, date: Option<&EditionDate>) -> Result<u8> {
     if !config.newsroom.exists() {
         return Err(Error::new(format!(
-            "no newsroom exists at {}; gazette cycle founds one",
+            "no newsroom exists at {}; gazette day founds one",
             config.newsroom.display()
         )));
     }
     let record = crate::newsroom::read_record(&config.newsroom)?;
-    let bytes = match cycle {
+    let bytes = match date {
         None => json::to_bytes(&record),
-        Some(cycle) => {
-            let reference = Ref::new(format!("cycles/{cycle}.json"))?;
+        Some(date) => {
+            let reference = Ref::new(format!("days/{date}/result.json"))?;
             let bytes = Store::new(&config.newsroom)
                 .read_if_present(&reference)?
-                .ok_or_else(|| Error::new(format!("no result exists for cycle {cycle}")))?;
-            let _: CycleResult = json::parse(&bytes, reference.as_str()).map_err(Error::new)?;
+                .ok_or_else(|| Error::new(format!("no result exists for the day {date}")))?;
+            let _: DayResult = json::parse(&bytes, reference.as_str()).map_err(Error::new)?;
             bytes
         }
     };

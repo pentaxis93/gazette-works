@@ -1,43 +1,81 @@
-use super::{Step, Work, complete, interview_command, need};
-use crate::error::{Context, Result};
+//! The reporter's shift: the reporting and its retained sources.
+
+use super::{Step, Work, commission, complete, interview_command, need, notebook};
+use crate::error::Result;
 use crate::handover::{self, SourceDescriptor};
+use crate::ids::Slug;
 use crate::json;
 use crate::png_check;
 use crate::record::Done;
-use crate::roles::{Round, TaskKind};
-use crate::store::Ref;
-use crate::tasks::{Day, Handed, Inputs, run_task};
+use crate::roles::{Role, Round};
+use crate::store::{Ref, Store};
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
 use std::fs;
 use std::io;
 use std::path::Path;
 
-pub fn run(day: &mut Day, round: Round) -> Result<Step> {
-    let work = Work::Report(round);
-    let cycle = day.newsroom.active()?.clone();
-    let observed = need(cycle.observed(), &work, "the observation")?;
-    let assignment = need(cycle.assignment(), &work, "the assignment")?;
-    let root = day.root();
+const FILING: Filing = Filing {
+    write: "reporting.md, sources/",
+    shapes: &[],
+};
+
+pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
+    let work = Work::Report {
+        story: slug.clone(),
+        round,
+    };
+    let active = day.newsroom.active()?.clone();
+    let collected = need(active.collected(), &work, "the collection")?;
+    let observed = need(active.observed(), &work, "the observer's budget")?;
+    let conference = need(active.conference(), &work, "the conference")?;
+    let (_, assignment) = need(commission(day, &active, slug), &work, "the assignment")?;
+    let budget = day.at(&observed.output);
     let mut inputs = Inputs::default()
-        .text("interview command", interview_command(day))
-        .path("assignment", &day.at(&assignment.pitch))
-        .path("meeting account", &day.at(&assignment.meeting))
-        .path("observation", &day.at(&observed.baseline))
-        .path("beat notes", &root.join("beats"))
-        .path("delivered coverage", &root.join("coverage.json"))
-        .path("held evidence", &root.join("evidence"));
-    let mut held_sources = Vec::new();
-    if round == Round::Second {
-        let send_back = need(cycle.send_back(), &work, "the first finish's send-back")?;
-        inputs = inputs.path("editor's finishing send-back", &day.at(&send_back.note));
-        held_sources =
-            need(cycle.reporting(Round::First), &work, "the first reporting")?.held_sources;
+        .path("assignment", &assignment)
+        .path(
+            "front page",
+            &day.at(&conference.output).join("front-page.md"),
+        )
+        .path("budget", &budget.join("budget.md"));
+    if notebook(day).is_file() {
+        inputs = inputs.path("notebook", &notebook(day));
     }
-    let task = TaskKind::ReporterReport.round(round);
-    let (output, sources) = match run_task(day, TaskKind::ReporterReport, &task, &inputs, accept)? {
+    inputs = inputs
+        .path("capture", &day.at(&collected.baseline))
+        .path("changes", &day.at(&collected.changes))
+        .path("held evidence", &day.root().join("evidence"))
+        .text("interview command", interview_command(day));
+    let mut held = Vec::new();
+    if round == Round::Second {
+        let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;
+        inputs = inputs.path("desk's note", &day.at(note));
+        if let Some(first) = active.reporting(slug, Round::First) {
+            inputs = inputs.path("first reporting", &day.at(&first.reporting));
+            held = first.sources;
+        }
+    }
+    let task = format!("reporter-{slug}-{}", round.number());
+    let handed = run_task(day, Role::Reporter, &task, &inputs, &FILING, |output| {
+        handover::prose(&output.join("reporting.md"), "reporting.md")?;
+        accept_sources(output)
+    })?;
+    let (output, sources) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),
     };
     let store = day.newsroom.store().clone();
+    let sources = retain_sources(&store, sources, held)?;
+    let reporting = day.reference(&output.join("reporting.md"))?;
+    complete(day, &work, Done::Report { reporting, sources })
+}
+
+/// Keeps each accepted source's capture under `evidence/` and a durable
+/// descriptor naming it, adding each descriptor to `held` once.
+pub(crate) fn retain_sources(
+    store: &Store,
+    sources: Vec<(SourceDescriptor, Vec<u8>)>,
+    mut held: Vec<Ref>,
+) -> Result<Vec<Ref>> {
     for (descriptor, bytes) in sources {
         let digest = json::sha256_hex(&bytes);
         let file = if is_png(&descriptor.file) {
@@ -55,32 +93,23 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             json::sha256_hex(&durable)
         ))?;
         store.write_once(&reference, &durable)?;
-        if !held_sources.contains(&reference) {
-            held_sources.push(reference);
+        if !held.contains(&reference) {
+            held.push(reference);
         }
     }
-    let beat = fs::read(output.join("beat.md")).context(|| "cannot read beat.md".to_string())?;
-    store.replace(&Ref::new("beats/beat.md")?, &beat)?;
-    let reporting = day.reference(&output)?;
-    complete(
-        day,
-        &work,
-        Done::Report {
-            reporting,
-            held_sources,
-        },
-    )
+    Ok(held)
 }
 
 pub(crate) fn is_png(file: &str) -> bool {
     file.to_ascii_lowercase().ends_with(".png")
 }
 
-/// `reporting.md` and `beat.md` are prose; each `sources/*.json` is a source
-/// descriptor whose file exists, and a `.png` file passes the PNG check.
-fn accept(output: &Path) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>, String> {
-    handover::prose(&output.join("reporting.md"), "reporting.md")?;
-    handover::prose(&output.join("beat.md"), "beat.md")?;
+/// Each `sources/*.json` is a source descriptor whose file exists inside the
+/// output and outside any interview, and a `.png` file passes the PNG check.
+/// An absent `sources/` is an empty list.
+pub fn accept_sources(
+    output: &Path,
+) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>, String> {
     let directory = output.join("sources");
     let mut names = match fs::read_dir(&directory) {
         Ok(entries) => source_names(entries)?,
@@ -164,13 +193,11 @@ mod tests {
     fn an_uppercase_png_capture_must_pass_the_png_check() {
         let dir = tempfile::tempdir().unwrap();
         let output = dir.path();
-        fs::write(output.join("reporting.md"), "Reported.\n").unwrap();
-        fs::write(output.join("beat.md"), "Remembered.\n").unwrap();
         fs::create_dir(output.join("sources")).unwrap();
         fs::write(output.join("sources/chart.PNG"), b"not a png").unwrap();
         let descriptor = r#"{"public_url":"https://example.org/c","captured_at":"t","description":"d","file":"sources/chart.PNG"}"#;
         fs::write(output.join("sources/chart.json"), descriptor).unwrap();
-        assert!(accept(output).unwrap_err().contains("not a PNG"));
+        assert!(accept_sources(output).unwrap_err().contains("not a PNG"));
     }
 
     #[test]
@@ -189,18 +216,14 @@ mod tests {
     #[test]
     fn a_dangling_sources_directory_is_not_an_empty_source_list() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("reporting.md"), "Reported.\n").unwrap();
-        fs::write(dir.path().join("beat.md"), "Remembered.\n").unwrap();
         std::os::unix::fs::symlink("missing", dir.path().join("sources")).unwrap();
-        let problem = accept(dir.path()).unwrap_err();
+        let problem = accept_sources(dir.path()).unwrap_err();
         assert!(problem.contains("sources/"), "{problem}");
     }
 
     #[test]
     fn an_absent_sources_directory_is_an_empty_source_list() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("reporting.md"), "Reported.\n").unwrap();
-        fs::write(dir.path().join("beat.md"), "Remembered.\n").unwrap();
-        assert!(accept(dir.path()).unwrap().is_empty());
+        assert!(accept_sources(dir.path()).unwrap().is_empty());
     }
 }

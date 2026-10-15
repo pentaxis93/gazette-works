@@ -3,13 +3,14 @@
 use crate::bindings::{Binding, Bindings, Harness};
 use crate::config::Config;
 use crate::craft;
-use crate::doctrine;
+use crate::doctrine::{self, Shape};
 use crate::error::{Context, Error, Result};
 use crate::http;
+use crate::ids::EditionDate;
 use crate::newsroom::Newsroom;
 use crate::publish::Publisher;
 use crate::record::{Invocation, TaskResult};
-use crate::roles::TaskKind;
+use crate::roles::Role;
 use crate::store::Ref;
 use agent_launch::{ExitFacts, Interrupt, LaunchSpec};
 use serde::{Deserialize, Serialize};
@@ -40,8 +41,13 @@ impl Edges {
     }
 }
 
+/// What a role is asked once in a repair: rebuild the hand-over in the new
+/// output directory.
+pub const REPAIR: &str = "Recreate the complete hand-over in the newly listed output directory, fixing this problem. Your previous attempt's files are not copied there. This is the one repair; keep the choices allowed for the same shift and keep every write inside the new output directory.";
+
 /// One newspaper day in progress.
 pub struct Day {
+    pub date: EditionDate,
     pub newsroom: Newsroom,
     pub config: Config,
     pub bindings: Bindings,
@@ -102,12 +108,25 @@ pub enum Handed<T> {
     Failed(String),
 }
 
+/// What a shift files: the files and directories to write in the output
+/// directory, and the shapes the runtime parses from them.
+#[derive(Clone, Copy, Debug)]
+pub struct Filing {
+    pub write: &'static str,
+    pub shapes: &'static [Shape],
+}
+
+/// The whole of a role's invocation: the charter, the reader page, the role's
+/// skills in full, yesterday's memo and the shift's concrete paths.
+#[allow(clippy::too_many_arguments)]
 pub fn prompt(
-    craft: &str,
+    charter: &str,
+    reader: &str,
     skills: &[craft::Skill],
-    kind: TaskKind,
+    memo: Option<&str>,
     inputs: &Inputs,
     output: &Path,
+    filing: &Filing,
     repair: Option<&str>,
 ) -> String {
     let skills = if skills.is_empty() {
@@ -115,50 +134,72 @@ pub fn prompt(
     } else {
         skills
             .iter()
-            .map(|skill| {
-                format!(
-                    "- {}: {} Read {}",
-                    skill.name,
-                    skill.description,
-                    skill.path.display()
-                )
-            })
+            .map(|skill| skill.text.trim())
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\n\n")
     };
-    let mut handover = doctrine::handover(kind).trim().to_string();
-    if let Some(problem) = repair {
-        handover = format!(
-            "{handover}\n\n{}\n\nProblem: {problem}",
-            doctrine::REPAIR.trim()
-        );
-    }
     let mut paths: Vec<String> = inputs
         .0
         .iter()
         .map(|input| format!("- {}: {}", input.label, input.value))
         .collect();
     paths.push(format!("- output directory: {}", output.display()));
-    format!(
-        "# Charter\n\n{}\n\n# Current {} craft\n\n{}\n\n# Skills\n\n{skills}\n\n# Hand-over\n\n{handover}\n\n# Concrete paths\n\n{}\n",
-        doctrine::CHARTER.trim(),
-        kind.role().name(),
-        craft.trim(),
-        paths.join("\n")
-    )
+    let mut sections = vec![
+        format!("# Charter\n\n{}", charter.trim()),
+        format!("# The reader\n\n{}", reader.trim()),
+        format!("# Skills\n\n{skills}"),
+        format!(
+            "# Yesterday's memo\n\n{}",
+            memo.map(str::trim)
+                .filter(|memo| !memo.is_empty())
+                .unwrap_or("None.")
+        ),
+        format!("# Concrete paths\n\n{}", paths.join("\n")),
+        format!("Write in the output directory: {}", filing.write),
+    ];
+    sections.extend(
+        filing
+            .shapes
+            .iter()
+            .map(|shape| doctrine::shape(*shape).trim().to_string()),
+    );
+    if let Some(problem) = repair {
+        sections.push(REPAIR.to_string());
+        sections.push(format!("Problem: {problem}"));
+    }
+    let mut prompt = sections.join("\n\n");
+    prompt.push('\n');
+    prompt
+}
+
+/// The inputs a task saved at its first launch, when it has been launched.
+pub fn saved_inputs(day: &Day, task: &str) -> Result<Option<Inputs>> {
+    let reference = task_dir(&day.date, task)?.join("inputs.json")?;
+    let store = day.newsroom.store();
+    if store.exists(&reference)? {
+        Ok(Some(store.read_json(&reference)?))
+    } else {
+        Ok(None)
+    }
+}
+
+/// `days/<date>/tasks/<task>`.
+pub fn task_dir(date: &EditionDate, task: &str) -> Result<Ref> {
+    Ref::new(format!("days/{date}/tasks/{task}"))
 }
 
 /// Runs one hand-over to acceptance or recorded failure.
 pub fn run_task<T>(
     day: &mut Day,
-    kind: TaskKind,
+    role: Role,
     task: &str,
     inputs: &Inputs,
+    filing: &Filing,
     accept: impl Fn(&Path) -> std::result::Result<T, String>,
 ) -> Result<Handed<T>> {
-    let cycle = day.newsroom.active()?.clone();
+    let active = day.newsroom.active()?.clone();
     let store = day.newsroom.store().clone();
-    let task_dir = Ref::new(format!("work/{}/tasks/{task}", cycle.id))?;
+    let task_dir = task_dir(&day.date, task)?;
     let inputs_ref = task_dir.join("inputs.json")?;
     let inputs_exist = store.exists(&inputs_ref)?;
     if inputs_exist {
@@ -169,7 +210,7 @@ pub fn run_task<T>(
             )));
         }
     }
-    if let Some(result) = cycle.tasks.get(task) {
+    if let Some(result) = active.tasks.get(task) {
         return match result {
             TaskResult::Accepted { output } => {
                 let output = store.path(output);
@@ -184,7 +225,7 @@ pub fn run_task<T>(
         };
     }
     let (mut attempt, mut repair) = (0, None::<String>);
-    if let Some(invocation) = cycle.invocation.clone() {
+    if let Some(invocation) = active.invocation.clone() {
         if invocation.task != task {
             return Err(Error::new(format!(
                 "{} is unresolved, so {task} cannot start",
@@ -194,7 +235,7 @@ pub fn run_task<T>(
         let dir = store.path(&invocation.dir);
         if let Some(live) = agent_launch::liveness(&dir) {
             return Err(Error::new(format!(
-                "{task}: {live}; run the cycle again once it has finished"
+                "{task}: {live}; run the day again once it has finished"
             )));
         }
         attempt = invocation.attempt;
@@ -203,7 +244,7 @@ pub fn run_task<T>(
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok());
         if let Some(facts) = settled.filter(|facts| facts.interrupted_by.is_none()) {
-            if day.bindings.for_role(kind.role()).harness == Harness::Claude {
+            if day.bindings.for_role(role).harness == Harness::Claude {
                 copy_last_result(&dir)?;
             }
             let output = dir.join("output");
@@ -223,12 +264,15 @@ pub fn run_task<T>(
         attempt += 1;
         let (output, facts) = launch_attempt(
             day,
-            kind,
-            task,
-            &task_dir,
-            attempt,
-            repair.as_deref(),
-            inputs,
+            Launch {
+                role,
+                task,
+                task_dir: &task_dir,
+                attempt,
+                repair: repair.as_deref(),
+                inputs,
+                filing,
+            },
         )?;
         let judged = judge(&facts, &output, &accept);
         if let Some(handed) = conclude(day, task, attempt, &mut repair, output, judged)? {
@@ -287,22 +331,34 @@ fn judge<T>(
 
 fn settle(day: &mut Day, task: &str, result: TaskResult) -> Result<()> {
     day.newsroom.update(|record| {
-        if let Some(cycle) = record.cycle.as_mut() {
-            cycle.invocation = None;
-            cycle.tasks.insert(task.to_string(), result);
+        if let Some(active) = record.day.as_mut() {
+            active.invocation = None;
+            active.tasks.insert(task.to_string(), result);
         }
     })
 }
 
-fn launch_attempt(
-    day: &mut Day,
-    kind: TaskKind,
-    task: &str,
-    task_dir: &Ref,
+/// One attempt of a task.
+struct Launch<'a> {
+    role: Role,
+    task: &'a str,
+    task_dir: &'a Ref,
     attempt: u32,
-    repair: Option<&str>,
-    inputs: &Inputs,
-) -> Result<(PathBuf, ExitFacts)> {
+    repair: Option<&'a str>,
+    inputs: &'a Inputs,
+    filing: &'a Filing,
+}
+
+fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)> {
+    let Launch {
+        role,
+        task,
+        task_dir,
+        attempt,
+        repair,
+        inputs,
+        filing,
+    } = launch;
     let store = day.newsroom.store().clone();
     let dir_ref = task_dir.join(&format!("attempt-{attempt}"))?;
     let dir = store.path(&dir_ref);
@@ -314,34 +370,38 @@ fn launch_attempt(
     let mut prompt_inputs = inputs.clone();
     if attempt > 1 {
         let first = store.path(&task_dir.join("attempt-1/output")?);
-        if let Some(command) = prompt_inputs
+        // A render command names files in the first attempt's output; the
+        // repair renders into its own.
+        let escape = |path: &Path| format!("{}/", path.display()).replace('\'', "'\\''");
+        let (previous, current) = (escape(&first), escape(&output));
+        for command in prompt_inputs
             .0
             .iter_mut()
-            .find(|input| input.label == "render command")
+            .filter(|input| input.label.starts_with("render command"))
         {
-            for (flag, name) in [("--article", "article.json"), ("--output", "preview")] {
-                let previous = format!(
-                    "{flag} {}",
-                    crate::day::quote(&first.join(name).display().to_string())
-                );
-                let current = format!(
-                    "{flag} {}",
-                    crate::day::quote(&output.join(name).display().to_string())
-                );
-                command.value = command.value.replacen(&previous, &current, 1);
-            }
+            command.value = command.value.replace(&previous, &current);
         }
     }
-    let craft = craft::text(store.root(), kind.role())?;
-    let skills = craft::skills(store.root())?;
+    let reader = craft::reader(store.root())?;
+    let skills = craft::skills(store.root(), role)?;
+    let memo = craft::memo_before(store.root(), &day.date)?;
     fs::write(
         dir.join("prompt.txt"),
-        prompt(&craft, &skills, kind, &prompt_inputs, &output, repair),
+        prompt(
+            doctrine::CHARTER,
+            &reader,
+            &skills,
+            memo.as_deref(),
+            &prompt_inputs,
+            &output,
+            filing,
+            repair,
+        ),
     )
     .context(|| format!("cannot write the prompt for {task}"))?;
     day.newsroom.update(|record| {
-        if let Some(cycle) = record.cycle.as_mut() {
-            cycle.invocation = Some(Invocation {
+        if let Some(active) = record.day.as_mut() {
+            active.invocation = Some(Invocation {
                 task: task.to_string(),
                 attempt,
                 dir: dir_ref.clone(),
@@ -349,14 +409,14 @@ fn launch_attempt(
             });
         }
     })?;
-    let binding = day.bindings.for_role(kind.role()).clone();
+    let binding = day.bindings.for_role(role).clone();
     let mut spec = launch_spec(
         &day.edges.gazette,
         &binding,
         &dir,
         store.root(),
         serde_json::json!({
-            "role": kind.role().name(),
+            "role": role.name(),
             "task": task,
             "harness": binding.harness,
             "model": binding.model,

@@ -182,7 +182,7 @@ fn the_fake_harness_follows_its_plan_and_journals_each_launch() {
     fs::create_dir_all(&state).unwrap();
     let output = dir
         .path()
-        .join("work/c/tasks/reporter-pitch-1/attempt-1/output");
+        .join("days/2026-10-15/tasks/observer-1/attempt-1/output");
     let prompt = format!(
         "# Charter\n\nx\n\n# Concrete paths\n\n- output directory: {}\n",
         output.display()
@@ -197,13 +197,15 @@ fn the_fake_harness_follows_its_plan_and_journals_each_launch() {
         prompt.as_bytes(),
     );
     assert_eq!(code, 0);
-    assert!(output.join("pitches/pitch-a.md").is_file());
-    assert!(output.join("recommendation.md").is_file());
-    assert!(
-        fs::read_to_string(&last)
-            .unwrap()
-            .contains("reporter-pitch-1")
-    );
+    for file in [
+        "budget.md",
+        "snapshot.md",
+        "notebook.md",
+        "sources/source.json",
+    ] {
+        assert!(output.join(file).is_file(), "{file}");
+    }
+    assert!(fs::read_to_string(&last).unwrap().contains("observer-1"));
     let journal: Value = serde_json::from_str(
         fs::read_to_string(state.join("journal.jsonl"))
             .unwrap()
@@ -212,11 +214,11 @@ fn the_fake_harness_follows_its_plan_and_journals_each_launch() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(journal["task"], "reporter-pitch-1");
+    assert_eq!(journal["task"], "observer-1");
     assert_eq!(journal["program"], "codex");
     fs::write(
         state.join("plan.json"),
-        json!({"reporter-pitch": ["crash", "default"]}).to_string(),
+        json!({"observer": ["crash", "default"]}).to_string(),
     )
     .unwrap();
     let claude = as_program(dir.path(), "claude");
@@ -310,7 +312,7 @@ fn the_fake_harness_reports_journal_and_counter_write_failures() {
     fs::create_dir_all(state.join("journal.jsonl")).unwrap();
     let output = dir
         .path()
-        .join("work/c/tasks/reporter-pitch-1/attempt-1/output");
+        .join("days/2026-10-15/tasks/observer-1/attempt-1/output");
     let prompt = format!(
         "# Charter\n\n# Concrete paths\n\n- output directory: {}\n",
         output.display()

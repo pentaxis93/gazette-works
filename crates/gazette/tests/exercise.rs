@@ -27,8 +27,14 @@ fn the_desk_exercise_runs_the_meeting_on_the_prepared_pitches() {
     assert_eq!(launch["task"], "editor-meeting-exercise");
     assert_eq!(launch["cwd"], out.to_string_lossy().as_ref());
     let prompt = launch["prompt"].as_str().unwrap();
-    assert!(prompt.contains("# Current editor craft"));
+    assert!(prompt.contains("# The reader"));
     assert!(prompt.contains("# Skills"));
+    let desk_shift = gazette::doctrine::SKILLS
+        .iter()
+        .find(|(role, name, _)| *role == gazette::roles::Role::Desk && *name == "shift")
+        .unwrap()
+        .2;
+    assert!(prompt.contains(desk_shift.trim()));
     assert!(
         value(prompt, "pitches")
             .unwrap()
@@ -59,9 +65,6 @@ fn the_desk_exercise_runs_the_meeting_on_the_prepared_pitches() {
         serde_json::from_slice::<serde_json::Value>(&coverage).unwrap(),
         serde_json::json!({"stories": []})
     );
-    let skill = out.join("skills/interview/SKILL.md");
-    assert!(skill.is_file());
-    assert!(prompt.contains(skill.to_str().unwrap()));
 }
 
 #[test]

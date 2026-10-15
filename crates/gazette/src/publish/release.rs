@@ -1,14 +1,13 @@
-//! A release: the previous release's pages and figures, the candidate rendered
-//! with its date, the home page, `feed.json` and the `release.json` manifest.
+//! A release: the previous release's pages and figures, the edition rendered
+//! with its date, the front page, `feed.json` and the `release.json` manifest.
 
-use super::candidate::{Candidate, Edition};
+use super::candidate::Edition;
 use crate::article::Article;
 use crate::error::{Error, Result};
 use crate::ids::EditionDate;
 use crate::json;
 use crate::render;
 use crate::store::Store;
-use maud::{DOCTYPE, html};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -125,65 +124,6 @@ impl Release {
             .unwrap_or_else(|| &self.files[&self.manifest.article]);
         source_urls(page)
     }
-}
-
-pub struct Build<'a> {
-    pub store: &'a Store,
-    pub candidate: &'a Candidate,
-    pub selection_sha256: &'a str,
-    pub previous: Option<&'a Release>,
-    pub base_url: &'a str,
-    pub today: Date,
-}
-
-pub fn build(input: &Build) -> Result<Release> {
-    let candidate = input.candidate;
-    let article = Article::parse(&input.store.read(&candidate.article)?).map_err(Error::new)?;
-    let page = render::page_path(&candidate.story);
-    let url = format!("{}/stories/{}/", input.base_url, candidate.story);
-    let previous_feed = previous_feed(input.previous)?;
-    let published = previous_feed
-        .stories
-        .iter()
-        .find(|entry| entry.url == url)
-        .map_or_else(|| input.today.to_string(), |entry| entry.published.clone());
-    let rendered = render::render(
-        input.store,
-        &article,
-        &candidate.story,
-        input.base_url,
-        candidate.notice.as_deref(),
-        Some(parse_date(&published)?),
-    )
-    .map_err(Error::new)?;
-    let mut files = carried_files(input.previous);
-    let replaceable = if candidate.kind == crate::coverage::VersionKind::Correction {
-        BTreeSet::from([page.clone(), rendered.sources_page.clone()])
-    } else {
-        BTreeSet::new()
-    };
-    merge_rendered(&mut files, rendered.files, &replaceable)?;
-    let mut stories: Vec<FeedEntry> = previous_feed
-        .stories
-        .into_iter()
-        .filter(|entry| entry.url != url)
-        .collect();
-    stories.push(FeedEntry {
-        title: article.title,
-        standfirst: article.standfirst,
-        url,
-        published,
-        edition: None,
-        place: None,
-    });
-    sort_stories(&mut stories);
-    let feed = Feed {
-        stories,
-        editions: previous_feed.editions,
-    };
-    files.insert("index.html".into(), home(&feed, &rendered.stylesheet));
-    files.insert("feed.json".into(), json::to_bytes(&feed));
-    finish(files, page, None, input.selection_sha256, input.previous)
 }
 
 pub struct EditionBuild<'a> {
@@ -448,37 +388,4 @@ fn unescape(value: &str) -> String {
 fn parse_date(value: &str) -> Result<Date> {
     Date::parse(value, format_description!("[year]-[month]-[day]"))
         .map_err(|_| Error::new(format!("{value:?} is not a publication date")))
-}
-
-fn home(feed: &Feed, stylesheet: &str) -> Vec<u8> {
-    let page = html! {
-        (DOCTYPE)
-        html lang="en" {
-            head {
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                title { "Gazette" }
-                link rel="stylesheet" href={ "/" (stylesheet) };
-            }
-            body {
-                main {
-                    h1 { "Gazette" }
-                    @for story in &feed.stories {
-                        article {
-                            h2 { a href=(story.url) { (story.title) } }
-                            p class="standfirst" { (story.standfirst) }
-                            p class="byline" {
-                                time datetime=(story.published) {
-                                    (parse_date(&story.published).map_or_else(|_| story.published.clone(), render::long_date))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    };
-    let mut bytes = page.into_string().into_bytes();
-    bytes.push(b'\n');
-    bytes
 }

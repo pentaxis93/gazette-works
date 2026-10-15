@@ -9,29 +9,35 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const FAMILIES: [&str; 9] = [
-    "interview",
-    "reporter-pitch",
-    "reporter-report",
-    "editor-meeting",
-    "editor-finish",
-    "editor-correction",
-    "writer",
-    "standards",
+/// Task families, matched longest prefix first.
+const FAMILIES: [&str; 11] = [
+    "desk-conference",
     "readers-editor",
+    "editor-meeting",
+    "writer-briefs",
+    "desk-finish",
+    "correction",
+    "interview",
+    "standards",
+    "observer",
+    "reporter",
+    "writer",
 ];
 pub const MEETING_NOTE: &str = "The meeting compared both pitches.";
 pub const MEETING_CHALLENGE: &str =
     "The reporter must compare the public consequences of both pitches.";
-pub const FINISH_NOTE: &str = "The finished page answers the assignment.";
-pub const FINISH_CHALLENGE: &str = "The next version must make the central consequence visible.";
-pub const LEARNED_REPORTER: &str = "# Reporter\n\nA learned fixture lesson.\n";
-pub const LEARNED_SKILL: &str = "# Interview\n\nA learned interview lesson.\n";
+pub const FINISH_NOTE: &str = "The finished page answers the front page.";
+pub const MEMO: &str = "The lead earned the front page; the briefs told whole stories.\n";
+pub const LEARNED_SKILL: &str = "# Walk the beat\n\nA learned walking lesson.\n";
+pub const LEARNED_READER: &str = "# The reader\n\nA learned finding about readers.\n";
 pub const CORRECTION_NOTICE: &str = "A material statement needs correction.\n";
 pub const PUBLIC_NOTICE: &str = "Gazette corrected the material statement.\n";
 pub const SOURCE_BYTES: &[u8] = b"retained public source\n";
 pub const SOURCE_URL: &str = "https://source.invalid/item";
 pub const TITLE: &str = "The code moves house. Its memory stays behind.";
+pub const SECOND_TITLE: &str = "Registration waits three days";
+pub const REVISED_STANDFIRST: &str = "The desk sharpened the standfirst.";
+pub const SNAPSHOT: &str = "Three repositories, no releases yet.\n";
 pub const PLAN: &str = "plan.json";
 pub const JOURNAL: &str = "journal.jsonl";
 pub const RELEASE: &str = "release";
@@ -174,27 +180,19 @@ fn run(
     let out = Out(output);
     match family {
         "interview" => {}
-        "reporter-pitch" => {
-            out.write(
-                "pitches/pitch-a.md",
-                "# The containing story\n\nReport the bounded observation.\n",
-            )?;
-            out.write(
-                "pitches/pitch-b.md",
-                "# The alternate story\n\nReport the visible detail.\n",
-            )?;
-            out.write("recommendation.md", "Recommend pitch-a.md.\n")?;
-        }
+        "observer" => observer(&out)?,
+        "desk-conference" => conference(&out, mode)?,
         "editor-meeting" => meeting(&out, prompt, mode)?,
-        "reporter-report" => report(&out, mode)?,
-        "writer" => writer(&out, &newsroom, prompt, mode)?,
+        "reporter" => report(&out, mode)?,
+        "writer-briefs" => briefs(&out, &newsroom, prompt, mode)?,
+        "writer" => writer(&out, &newsroom, task, prompt, mode)?,
         "standards" => out.write(
             "findings.md",
-            "The page was read first and its source was examined.\n",
+            "Every page was read first and its sources were examined.\n",
         )?,
-        "editor-finish" => finish(&out, prompt, mode)?,
-        "editor-correction" => correction(&out, prompt, mode)?,
-        "readers-editor" => review(&out, prompt, mode)?,
+        "desk-finish" => finish(&out, prompt, mode)?,
+        "correction" => correction(&out, prompt, mode)?,
+        "readers-editor" => memo(&out, prompt, mode)?,
         other => return Err(format!("unknown task family {other}")),
     }
     Ok(0)
@@ -268,6 +266,54 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|error| error.to_string())
 }
 
+fn observer(out: &Out) -> Result<(), String> {
+    out.write(
+        "budget.md",
+        "# Budget\n\n## client-arrives\n\nA downloadable client arrives.\n\n## registration-delay\n\nRegistration waits three days.\n",
+    )?;
+    out.write("snapshot.md", SNAPSHOT)?;
+    out.write(
+        "notebook.md",
+        "The beat: three repositories. Watch the client's first users.\n",
+    )?;
+    source(out, "source")
+}
+
+/// A retained source under `sources/`, described by `sources/<name>.json`.
+fn source(out: &Out, name: &str) -> Result<(), String> {
+    out.write(&format!("sources/{name}.txt"), SOURCE_BYTES)?;
+    out.json(
+        &format!("sources/{name}.json"),
+        &json!({"public_url": SOURCE_URL, "captured_at": "2026-09-23T00:00:00+00:00",
+                "description": "retained public source", "revision": "abc123", "file": format!("sources/{name}.txt")}),
+    )
+}
+
+fn conference(out: &Out, mode: &str) -> Result<(), String> {
+    out.write(
+        "front-page.md",
+        format!("## Front page\n\n{TITLE}\n\n{SECOND_TITLE}\n\nCache rules change\n"),
+    )?;
+    let commission = "Establish what a stranger can now do.\n";
+    match mode {
+        "no-stories" => {}
+        "bad-slug" => out.write("assignments/Bad Slug.md", commission)?,
+        "only-budget" => {
+            out.write("budget-stories/client-arrives.md", commission)?;
+            out.write("budget-stories/registration-delay.md", commission)?;
+        }
+        "two-assignments" => {
+            out.write("assignments/client-arrives.md", commission)?;
+            out.write("assignments/registration-delay.md", commission)?;
+        }
+        _ => {
+            out.write("assignments/client-arrives.md", commission)?;
+            out.write("budget-stories/registration-delay.md", commission)?;
+        }
+    }
+    out.write("briefs/cache-rules.md", "Cache rules change.\n")
+}
+
 fn meeting(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
     let mut note = MEETING_NOTE.to_string();
     let decision = match mode {
@@ -276,26 +322,20 @@ fn meeting(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
             json!({"decision": "send_back"})
         }
         "hold" => json!({"decision": "hold"}),
-        "alternate" => json!({"decision": "assign", "pitch": "pitch-b.md"}),
         "unknown-pitch" => json!({"decision": "assign", "pitch": "absent.md"}),
         "decision-array" => json!({"decision": []}),
         _ => {
             let pitches = Path::new(value(prompt, "pitches").ok_or("no pitches")?);
-            let pitch = if pitches.join("pitch-a.md").is_file() {
-                "pitch-a.md".to_string()
-            } else {
-                let mut names = Vec::new();
-                for entry in fs::read_dir(pitches).map_err(|error| error.to_string())? {
-                    let entry = entry.map_err(|error| error.to_string())?;
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    if name.ends_with(".md") && entry.path().is_file() {
-                        names.push(name);
-                    }
+            let mut names = Vec::new();
+            for entry in fs::read_dir(pitches).map_err(|error| error.to_string())? {
+                let entry = entry.map_err(|error| error.to_string())?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".md") && entry.path().is_file() {
+                    names.push(name);
                 }
-                names.sort();
-                names.into_iter().next().ok_or("no .md pitch")?
-            };
-            json!({"decision": "assign", "pitch": pitch})
+            }
+            names.sort();
+            json!({"decision": "assign", "pitch": names.into_iter().next().ok_or("no .md pitch")?})
         }
     };
     out.write("meeting.md", format!("{note}\n"))?;
@@ -306,10 +346,6 @@ fn report(out: &Out, mode: &str) -> Result<(), String> {
     out.write(
         "reporting.md",
         "The retained source supports the assigned account.\n",
-    )?;
-    out.write(
-        "beat.md",
-        "The beat remembers the bounded observation and its source.\n",
     )?;
     out.write("sources/source.txt", SOURCE_BYTES)?;
     let url = if mode == "bad-source-url" {
@@ -346,11 +382,22 @@ fn report(out: &Out, mode: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn base_article() -> Value {
+fn base_article(title: &str) -> Value {
+    let (standfirst, paragraph) = if title == TITLE {
+        (
+            "A trial export leaves the reasons for code changes on the old host.",
+            "In this hypothetical move between software hosts, every code file arrives, but the review discussions stay behind.",
+        )
+    } else {
+        (
+            "New accounts in this hypothetical service wait three days for approval.",
+            "Each request is read by a person before the account opens.",
+        )
+    };
     json!({
-        "title": TITLE,
-        "standfirst": "A trial export leaves the reasons for code changes on the old host.",
-        "body": [{"type": "paragraph", "text": "In this hypothetical move between software hosts, every code file arrives, but the review discussions stay behind."}],
+        "title": title,
+        "standfirst": standfirst,
+        "body": [{"type": "paragraph", "text": paragraph}],
         "disclosure": "Gazette reports on the forge of which it is a part."
     })
 }
@@ -378,18 +425,19 @@ fn corrupt(article: &mut Value, mode: &str) {
     }
 }
 
-fn writer(out: &Out, newsroom: &Path, prompt: &str, mode: &str) -> Result<(), String> {
-    let mut article = match value(prompt, "current article") {
-        Some(current) => read_json(Path::new(current))?,
-        None => base_article(),
-    };
+/// The held source descriptors the prompt lists, as absolute paths.
+fn held(prompt: &str) -> Result<Vec<PathBuf>, String> {
     let listed = value(prompt, "held source descriptors")
         .ok_or("the prompt lists no held source descriptors")?;
-    let held: Vec<PathBuf> = serde_json::from_str::<Vec<String>>(listed)
+    Ok(serde_json::from_str::<Vec<String>>(listed)
         .map_err(|error| error.to_string())?
         .into_iter()
         .map(PathBuf::from)
-        .collect();
+        .collect())
+}
+
+/// Cites the first held descriptor, newsroom-relative, in the first paragraph.
+fn cite(article: &mut Value, newsroom: &Path, held: &[PathBuf]) {
     if let Some(first) = held.first() {
         let relative = first
             .strip_prefix(newsroom)
@@ -398,8 +446,25 @@ fn writer(out: &Out, newsroom: &Path, prompt: &str, mode: &str) -> Result<(), St
             .into_owned();
         article["body"][0]["citations"] = json!([relative]);
     }
+}
+
+fn writer(out: &Out, newsroom: &Path, task: &str, prompt: &str, mode: &str) -> Result<(), String> {
+    let slug = task
+        .strip_prefix("writer-")
+        .and_then(|rest| rest.rsplit_once('-'))
+        .map(|(slug, _)| slug)
+        .unwrap_or_default();
+    let mut article = match value(prompt, "current article") {
+        Some(current) => read_json(Path::new(current))?,
+        None => base_article(if slug == "client-arrives" {
+            TITLE
+        } else {
+            SECOND_TITLE
+        }),
+    };
+    let held = held(prompt)?;
+    cite(&mut article, newsroom, &held);
     match mode {
-        "note" => out.write("note.md", "The assignment keeps the reader outside.\n")?,
         "figure" => {
             let figure = held
                 .iter()
@@ -421,28 +486,117 @@ fn writer(out: &Out, newsroom: &Path, prompt: &str, mode: &str) -> Result<(), St
     out.json("article.json", &article)
 }
 
+fn briefs(out: &Out, newsroom: &Path, prompt: &str, mode: &str) -> Result<(), String> {
+    let directory = Path::new(value(prompt, "briefs").ok_or("the prompt names no briefs")?);
+    let held = held(prompt)?;
+    for entry in fs::read_dir(directory).map_err(|error| error.to_string())? {
+        let name = entry
+            .map_err(|error| error.to_string())?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        let Some(slug) = name.strip_suffix(".md") else {
+            continue;
+        };
+        let mut article = json!({
+            "title": format!("Brief: {slug}"),
+            "standfirst": "A whole story in a paragraph.",
+            "body": [{"type": "paragraph", "text": "In this hypothetical change, a cache now keeps pages for a day."}],
+            "disclosure": "Gazette reports on the forge of which it is a part."
+        });
+        cite(&mut article, newsroom, &held);
+        corrupt(&mut article, mode);
+        out.json(&format!("briefs/{slug}/article.json"), &article)?;
+    }
+    Ok(())
+}
+
 fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
-    let mut note = FINISH_NOTE.to_string();
-    let decision = match mode {
-        "send_reporter" => {
-            note = format!("{note} {FINISH_CHALLENGE}");
-            json!({"decision": "send_back", "target": "reporter"})
+    out.write("finish.md", format!("{FINISH_NOTE}\n"))?;
+    let edition = read_json(Path::new(
+        value(prompt, "edition").ok_or("the prompt names no edition")?,
+    ))?;
+    let stories: Vec<String> = edition["stories"]
+        .as_object()
+        .ok_or("the edition lists no stories")?
+        .keys()
+        .cloned()
+        .collect();
+    let briefs: Vec<String> = edition["briefs"]
+        .as_object()
+        .ok_or("the edition lists no briefs")?
+        .keys()
+        .cloned()
+        .collect();
+    let returns = |items: Value| json!({"returns": items});
+    match mode {
+        "return-reporter" | "returns-again" => {
+            return out.json(
+                "returns.json",
+                &returns(json!([{"shift": "report", "story": stories[0]}])),
+            );
         }
-        "send_writer" => {
-            note = format!("{note} {FINISH_CHALLENGE}");
-            json!({"decision": "send_back", "target": "writer"})
+        "return-writer" => {
+            return out.json(
+                "returns.json",
+                &returns(json!([{"shift": "write", "story": stories[0]}])),
+            );
         }
-        "spike" => json!({"decision": "spike"}),
-        "decision-array" => json!({"decision": []}),
-        _ => json!({"decision": "approve"}),
-    };
-    out.write("finish.md", format!("{note}\n"))?;
-    let writer_article =
-        value(prompt, "writer article").ok_or("the prompt names no writer article")?;
-    let mut article = read_json(Path::new(writer_article))?;
-    corrupt(&mut article, mode);
-    out.json("article.json", &article)?;
-    out.json("decision.json", &decision)
+        "return-briefs" => {
+            return out.json(
+                "returns.json",
+                &returns(json!([{"shift": "write", "story": "briefs"}])),
+            );
+        }
+        "return-new-assignment" => {
+            out.write(
+                "assignments/late-release.md",
+                "Establish what the late release changes.\n",
+            )?;
+            return out.json(
+                "returns.json",
+                &returns(json!([{"shift": "report", "story": "late-release"}])),
+            );
+        }
+        "return-new-budget-story" => {
+            out.write(
+                "budget-stories/quiet-note.md",
+                "Write the quiet note from the budget.\n",
+            )?;
+            return out.json(
+                "returns.json",
+                &returns(json!([{"shift": "write", "story": "quiet-note"}])),
+            );
+        }
+        _ => {}
+    }
+    let lead = stories.first().ok_or("the edition has no story")?.clone();
+    let mut talker = stories.get(1).cloned();
+    let mut rest: Vec<String> = stories.iter().skip(2).cloned().collect();
+    let mut held = Vec::new();
+    if mode == "hold-second" {
+        held.extend(talker.take());
+    }
+    if mode == "unplaced" {
+        talker = None;
+    }
+    if mode == "twice-placed" {
+        rest.push(lead.clone());
+    }
+    if mode == "revise-lead" {
+        let current = edition["stories"][&lead]["article"]
+            .as_str()
+            .ok_or("the edition names no lead article")?;
+        let mut article = read_json(Path::new(current))?;
+        article["standfirst"] = json!(REVISED_STANDFIRST);
+        out.json(&format!("articles/{lead}/article.json"), &article)?;
+    }
+    let mut makeup =
+        json!({"lead": lead, "talker": talker, "stories": rest, "briefs": briefs, "held": held});
+    if mode == "no-lead" {
+        makeup.as_object_mut().unwrap().remove("lead");
+    }
+    out.json("makeup.json", &makeup)
 }
 
 fn correction(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
@@ -458,77 +612,34 @@ fn correction(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
     out.write("notice.md", PUBLIC_NOTICE)
 }
 
-fn review(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
-    out.write(
-        "critique.md",
-        "The cycle's consequential choices were reviewed.\n",
-    )?;
-    let mut learning = json!({"craft": {}, "corrections": []});
-    let skill = match mode {
-        "revise-skill" => Some(("interview", "skills/interview/SKILL.md", LEARNED_SKILL)),
-        "add-skill" => Some((
-            "newsrack",
-            "skills/newsrack/SKILL.md",
+fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
+    if mode != "missing-memo" {
+        out.write("memo.md", MEMO)?;
+    }
+    match mode {
+        "revise-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", LEARNED_SKILL)?,
+        "add-skill" => out.write(
+            "skills/desk/newsrack/SKILL.md",
             "# Newsrack\n\nA learned newsrack lesson.\n",
-        )),
-        "bad-skill-name" => Some(("Bad Name", "skills/interview/SKILL.md", LEARNED_SKILL)),
-        "slash-skill-name" => Some(("inter/view", "skills/interview/SKILL.md", LEARNED_SKILL)),
-        "uppercase-skill-name" => Some(("Interview", "skills/interview/SKILL.md", LEARNED_SKILL)),
-        "outside-skill-path" => Some(("interview", "../SKILL.md", LEARNED_SKILL)),
-        "absolute-skill-path" => Some(("interview", "/SKILL.md", LEARNED_SKILL)),
-        "symlink-skill-path" => Some(("interview", "skills/interview/SKILL.md", LEARNED_SKILL)),
-        "heading-only-skill" => Some((
-            "interview",
-            "skills/interview/SKILL.md",
-            "# Interview\n\n## Technique\n",
-        )),
-        "empty-skill" => Some(("interview", "skills/interview/SKILL.md", "")),
-        _ => None,
-    };
-    if let Some((name, path, text)) = skill {
-        if mode == "symlink-skill-path" {
-            out.write("../skill-source/SKILL.md", text)?;
-            fs::create_dir_all(out.0.join("skills")).map_err(|error| error.to_string())?;
-            std::os::unix::fs::symlink(
-                out.0.parent().unwrap().join("skill-source"),
-                out.0.join("skills/interview"),
-            )
-            .map_err(|error| error.to_string())?;
-        } else if mode == "add-skill" {
-            out.write(path, text)?;
-        } else {
-            out.write("skills/interview/SKILL.md", text)?;
+        )?,
+        "revise-reader" => out.write("reader.md", LEARNED_READER)?,
+        "bad-role-dir" => out.write("skills/boss/x/SKILL.md", LEARNED_SKILL)?,
+        "bad-skill-name" => out.write("skills/observer/Bad Name/SKILL.md", LEARNED_SKILL)?,
+        "empty-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", "")?,
+        "correct" => {
+            let coverage = read_json(Path::new(
+                value(prompt, "delivered coverage").ok_or("no delivered coverage")?,
+            ))?;
+            let story = coverage["stories"][0]["story_id"]
+                .as_str()
+                .ok_or("no delivered story")?
+                .to_string();
+            out.write(&format!("corrections/{story}.md"), CORRECTION_NOTICE)?;
         }
-        learning["skills"] = json!({name: path});
-        if mode != "revise-skill" && mode != "add-skill" {
-            out.write("craft/reporter.md", LEARNED_REPORTER)?;
-            learning["craft"] = json!({"reporter": "craft/reporter.md"});
+        "unknown-story-correction" => {
+            out.write("corrections/2000-01-01-unknown.md", CORRECTION_NOTICE)?
         }
+        _ => {}
     }
-    if mode == "revise" || mode == "revise-and-correct" {
-        out.write("craft/reporter.md", LEARNED_REPORTER)?;
-        learning["craft"] = json!({"reporter": "craft/reporter.md"});
-    }
-    if mode == "correct" || mode == "revise-and-correct" || mode == "duplicate-correct" {
-        let coverage = read_json(Path::new(
-            value(prompt, "delivered coverage").ok_or("no delivered coverage")?,
-        ))?;
-        let story = coverage["stories"][0]["story_id"]
-            .as_str()
-            .ok_or("no delivered story")?
-            .to_string();
-        out.write("corrections/notice.md", CORRECTION_NOTICE)?;
-        learning["corrections"] = json!([{"story_id": story, "notice": "corrections/notice.md"}]);
-        if mode == "duplicate-correct" {
-            out.write("corrections/again.md", CORRECTION_NOTICE)?;
-            learning["corrections"] = json!([
-                {"story_id": story, "notice": "corrections/notice.md"},
-                {"story_id": story, "notice": "corrections/again.md"}
-            ]);
-        }
-    }
-    if mode == "malformed" {
-        learning["corrections"] = json!([{"story_id": [], "notice": null}]);
-    }
-    out.json("learning.json", &learning)
+    Ok(())
 }

@@ -1,83 +1,68 @@
-use super::{Step, Work, complete};
-use crate::error::{Error, Result};
-use crate::json;
-use crate::observe;
-use crate::record::Done;
-use crate::store::Ref;
-use crate::tasks::Day;
-use serde::{Deserialize, Serialize};
+//! The observer's shift: the budget, the snapshot line and the notebook.
 
-/// Observation's progress in `work/<cycle>/observation.json`, so a restart
-/// reuses a baseline already written instead of observing twice.
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "phase", rename_all = "snake_case", deny_unknown_fields)]
-enum Checkpoint {
-    Capturing { known: Vec<Ref> },
-    Baseline { baseline: Ref },
-    Complete { baseline: Ref, comparison: Ref },
-}
+use super::{
+    Step, Work, complete, held_stories, interview_command, last_edition, need, notebook, reporting,
+};
+use crate::collect::SERIES;
+use crate::error::{Context, Result};
+use crate::handover;
+use crate::record::Done;
+use crate::roles::Role;
+use crate::store::Ref;
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task, saved_inputs};
+use std::fs;
+
+const TASK: &str = "observer-1";
+const FILING: Filing = Filing {
+    write: "budget.md, snapshot.md, notebook.md, sources/",
+    shapes: &[],
+};
 
 pub fn run(day: &mut Day) -> Result<Step> {
+    let work = Work::Observe;
+    let active = day.newsroom.active()?.clone();
+    let collected = need(active.collected(), &work, "the collection")?;
     let store = day.newsroom.store().clone();
-    let id = day.newsroom.active()?.id.clone();
-    let checkpoint_ref = Ref::new(format!("work/{id}/observation.json"))?;
-    let mut checkpoint = if store.exists(&checkpoint_ref)? {
-        store.read_json(&checkpoint_ref)?
-    } else {
-        let fresh = Checkpoint::Capturing {
-            known: observe::baselines(&store)?,
-        };
-        store.replace_json(&checkpoint_ref, &fresh)?;
-        fresh
+    let mut inputs = Inputs::default()
+        .path("capture", &day.at(&collected.baseline))
+        .path("changes", &day.at(&collected.changes));
+    if let Some(site) = &collected.site {
+        let site = day.at(site);
+        inputs = inputs.path("site", site.parent().unwrap_or(&site));
+    }
+    let series = Ref::new(SERIES)?;
+    if store.exists(&series)? {
+        inputs = inputs.path("statistics series", &day.at(&series));
+    }
+    // The shift replaces the notebook, so whether there was one is fixed at
+    // the first launch.
+    let had_notebook = match saved_inputs(day, TASK)? {
+        Some(saved) => saved.get("notebook").is_some(),
+        None => notebook(day).is_file(),
     };
-    if let Checkpoint::Capturing { known } = &checkpoint {
-        let mut unclaimed = Vec::new();
-        for reference in observe::baselines(&store)? {
-            if !known.contains(&reference) {
-                observe::read_baseline(&store, &reference)?;
-                unclaimed.push(reference);
-            }
+    if had_notebook {
+        inputs = inputs.path("notebook", &notebook(day));
+    }
+    if let Some(page) = last_edition(day)? {
+        inputs = inputs.path("last edition", &page);
+    }
+    if let Some(held) = held_stories(day)? {
+        inputs = inputs.path("held stories", &held);
+    }
+    inputs = inputs.text("interview command", interview_command(day));
+    let handed = run_task(day, Role::Observer, TASK, &inputs, &FILING, |output| {
+        for file in ["budget.md", "snapshot.md", "notebook.md"] {
+            handover::prose(&output.join(file), file)?;
         }
-        let baseline = match unclaimed.as_slice() {
-            [] => observe::capture(&day.config, &store, &day.edges.client)?,
-            [one] => one.clone(),
-            _ => {
-                return Err(Error::new(
-                    "observation recovery found more than one unclaimed baseline",
-                ));
-            }
-        };
-        checkpoint = Checkpoint::Baseline { baseline };
-        store.replace_json(&checkpoint_ref, &checkpoint)?;
-    }
-    if let Checkpoint::Baseline { baseline } = &checkpoint {
-        let comparison = observe::compare(&store, baseline)?;
-        let bytes = json::to_bytes(&comparison);
-        let comparison_ref = Ref::new(format!(
-            "work/{id}/changes/{}.json",
-            json::sha256_hex(&bytes)
-        ))?;
-        store.write_once(&comparison_ref, &bytes)?;
-        checkpoint = Checkpoint::Complete {
-            baseline: baseline.clone(),
-            comparison: comparison_ref,
-        };
-        store.replace_json(&checkpoint_ref, &checkpoint)?;
-    }
-    let Checkpoint::Complete {
-        baseline,
-        comparison,
-    } = checkpoint
-    else {
-        return Err(Error::new("the observation checkpoint did not complete"));
+        reporting::accept_sources(output)
+    })?;
+    let (output, sources) = match handed {
+        Handed::Failed(_) => return Ok(Step::Completed),
+        Handed::Accepted { output, value } => (output, value),
     };
-    observe::read_baseline(&store, &baseline)?;
-    complete(
-        day,
-        &Work::Observe,
-        Done::Observe {
-            baseline,
-            comparison,
-        },
-    )
+    let sources = reporting::retain_sources(&store, sources, Vec::new())?;
+    let kept = fs::read(output.join("notebook.md")).context(|| "cannot read notebook.md".into())?;
+    store.replace(&Ref::new("notebook.md")?, &kept)?;
+    let output = day.reference(&output)?;
+    complete(day, &work, Done::Observe { output, sources })
 }

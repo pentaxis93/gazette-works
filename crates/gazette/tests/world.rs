@@ -14,6 +14,21 @@ fn the_world_puts_the_fakes_and_git_on_a_private_path() {
         .output()
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&rad.stdout).trim(), DID);
-    succeeded(&world.gazette(&["--help"]));
+    let help = String::from_utf8(succeeded(&world.gazette(&["--help"])).stdout.clone()).unwrap();
+    for command in ["day", "abandon", "inspect", "capture", "render"] {
+        assert!(
+            help.lines()
+                .any(|line| line.trim_start().starts_with(command)),
+            "{command}: {help}"
+        );
+    }
+    for retired in ["cycle", "decide"] {
+        assert!(
+            !help
+                .lines()
+                .any(|line| line.trim_start().starts_with(retired)),
+            "{retired}: {help}"
+        );
+    }
     assert_eq!(world.config().node_id, gazette_fakes::seed::NODE_ID);
 }

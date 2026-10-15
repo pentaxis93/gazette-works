@@ -1,39 +1,38 @@
-use super::{Work, close};
+use super::{close, day_dir};
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::ids::CycleId;
+use crate::ids::EditionDate;
 use crate::newsroom::Newsroom;
-use crate::record::{CycleResult, Done, Outcome};
-use crate::store::Ref;
+use crate::record::{DayResult, MEMO_TASK, Outcome};
 
-/// Ends an active cycle before its delivery or review is committed.
-pub fn abandon(config: Config, id: CycleId, reason: &str) -> Result<u8> {
+/// Ends an active day before its edition is published or its memo begun.
+pub fn abandon(config: Config, date: EditionDate, reason: &str) -> Result<u8> {
     let reason = reason.trim();
     if reason.is_empty() {
-        return Err(Error::new("--reason must say why the cycle is abandoned"));
+        return Err(Error::new("--reason must say why the day is abandoned"));
     }
     let mut newsroom = Newsroom::open(&config.newsroom)?;
     let active = newsroom
         .record()
-        .cycle
+        .day
         .clone()
-        .filter(|cycle| cycle.id == id)
-        .ok_or_else(|| Error::new(format!("cycle {id} is not active")))?;
+        .filter(|day| day.date == date)
+        .ok_or_else(|| Error::new(format!("day {date} is not active")))?;
     let store = newsroom.store().clone();
     let waiting =
-        || Error::new("run the cycle again to finish recording the delivery before abandoning it");
-    if active.done.contains_key(&Work::Deliver.name()) {
+        || Error::new("run the day again to finish recording the edition before abandoning it");
+    if active.pressed().is_some() {
         return Err(waiting());
     }
-    let reviewing = store.exists(&Ref::new(format!("work/{id}/review-outcome.json"))?)?
-        || active.tasks.contains_key("readers-editor")
+    let reviewing = store.exists(&day_dir(&date)?.join("memo-outcome.json")?)?
+        || active.tasks.contains_key(MEMO_TASK)
         || active
             .invocation
             .as_ref()
-            .is_some_and(|invocation| invocation.task == "readers-editor");
+            .is_some_and(|invocation| invocation.task == MEMO_TASK);
     if reviewing {
         return Err(Error::new(format!(
-            "the reader's editor has started reviewing cycle {id}; its outcome stands"
+            "the reader's editor has started reading the edition of {date}; its memo stands"
         )));
     }
     if let Some(invocation) = &active.invocation
@@ -45,41 +44,23 @@ pub fn abandon(config: Config, id: CycleId, reason: &str) -> Result<u8> {
     }
     if let Some(delivery) = newsroom.record().unresolved_delivery() {
         return Err(Error::new(format!(
-            "delivery {} is {}; an unresolved delivery prevents abandonment; run the cycle again to finish recording the delivery",
+            "delivery {} is {}; an unresolved delivery prevents abandonment; run the day again to finish recording the edition",
             delivery.action, delivery.status
         )));
     }
-    // A candidate this cycle sealed whose verified delivery the cycle has not
-    // yet recorded: the approved story, or a correction still unresolved.
-    let mut undelivered: Vec<&Ref> = active
-        .approved()
-        .map(|sealed| &sealed.reference)
-        .into_iter()
-        .collect();
-    for (name, done) in &active.done {
-        if let (Some(Work::Correct(notice)), Done::Correct { candidate }) =
-            (Work::parse(name), done)
-            && !store.exists(&Ref::new(format!("corrections/resolved/{notice}.json"))?)?
-        {
-            undelivered.push(&candidate.reference);
-        }
-    }
-    if newsroom
-        .record()
-        .publication
-        .as_ref()
-        .is_some_and(|delivery| undelivered.contains(&&delivery.selection))
+    if let (Some(sealed), Some(delivery)) = (active.edition(), &newsroom.record().publication)
+        && delivery.selection == sealed.reference
     {
         return Err(waiting());
     }
-    let result = CycleResult {
-        baseline: active.observed().map(|observed| observed.baseline),
-        cycle: id,
+    let result = DayResult {
+        date,
         outcome: Outcome::Abandoned,
+        baseline: active.collected().map(|collected| collected.baseline),
         receipt: None,
-        reviewed: false,
+        memo: false,
         failure: None,
-        review_failure: None,
+        memo_failure: None,
         reason: Some(reason.to_string()),
     };
     close(&mut newsroom, &result)?;

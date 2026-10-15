@@ -1,4 +1,4 @@
-//! Edition dates, story slugs, and cycle and story identifiers.
+//! Edition dates, story slugs and story identifiers.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -60,7 +60,6 @@ macro_rules! identifier {
     };
 }
 
-identifier!(CycleId, "cycle ID");
 identifier!(StoryId, "story ID");
 
 impl StoryId {
@@ -91,6 +90,10 @@ impl Slug {
         }
         Ok(Self(value.to_owned()))
     }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 impl TryFrom<String> for Slug {
@@ -110,13 +113,6 @@ impl From<Slug> for String {
 impl fmt::Display for Slug {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
-    }
-}
-
-impl From<&CycleId> for StoryId {
-    /// A cycle's story carries the cycle's ID.
-    fn from(cycle: &CycleId) -> Self {
-        StoryId(cycle.0.clone())
     }
 }
 
@@ -223,10 +219,10 @@ mod tests {
     #[test]
     fn identifiers_follow_the_documented_pattern() {
         for good in ["2026-10-01", "a", "A.b_c-9", &"x".repeat(128)] {
-            assert!(good.parse::<CycleId>().is_ok(), "{good}");
+            assert!(good.parse::<StoryId>().is_ok(), "{good}");
         }
         for bad in ["", "-a", ".a", "_a", "a/b", "a b", "é", &"x".repeat(129)] {
-            assert!(bad.parse::<CycleId>().is_err(), "{bad}");
+            assert!(bad.parse::<StoryId>().is_err(), "{bad}");
         }
     }
 
@@ -235,11 +231,5 @@ mod tests {
         let id: StoryId = serde_json::from_str("\"story-1\"").unwrap();
         assert_eq!(serde_json::to_string(&id).unwrap(), "\"story-1\"");
         assert!(serde_json::from_str::<StoryId>("\"../x\"").is_err());
-    }
-
-    #[test]
-    fn a_cycle_names_its_story() {
-        let cycle: CycleId = "2026-10-01".parse().unwrap();
-        assert_eq!(StoryId::from(&cycle).as_str(), "2026-10-01");
     }
 }

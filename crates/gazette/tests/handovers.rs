@@ -1,163 +1,262 @@
-//! Every role receives the charter, its craft, skills, its hand-over and concrete paths.
+//! Every role receives the charter, the reader page, its skills, yesterday's
+//! memo and the concrete paths of its shift.
 
 mod support;
 
-use gazette::doctrine;
-use gazette::roles::{Role, TaskKind};
+use gazette::doctrine::{self, Shape};
+use gazette::roles::Role;
 use gazette_fakes::harness::{TITLE, value};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::fs;
+use std::path::Path;
 use support::{GAZETTE, World, succeeded};
 
-const CYCLE: &str = "2026-10-01";
+const DATE: &str = "2026-10-15";
+
+fn skill(role: Role, name: &str) -> &'static str {
+    doctrine::SKILLS
+        .iter()
+        .find(|(owner, skill, _)| *owner == role && *skill == name)
+        .map(|(_, _, text)| *text)
+        .unwrap()
+}
+
+fn in_order(prompt: &str, parts: &[&str]) {
+    let positions: Vec<usize> = parts
+        .iter()
+        .map(|part| {
+            prompt
+                .find(part)
+                .unwrap_or_else(|| panic!("{part:?} is missing from\n{prompt}"))
+        })
+        .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "{positions:?}"
+    );
+}
 
 #[test]
-fn standards_receives_the_top_of_the_page_before_anything_else() {
+fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
     let world = World::new();
-    world.plan(json!({"standards": "wait"}));
-    let mut coordinator = world.spawn_cycle(CYCLE);
-    world.wait_for_state("standards-1.started");
+    succeeded(&world.day(DATE));
+    let prompt = world.prompt("observer-1");
+    assert!(prompt.starts_with(&format!("# Charter\n\n{}\n\n", doctrine::CHARTER.trim())));
+    in_order(
+        &prompt,
+        &[
+            "# Charter",
+            doctrine::CHARTER.trim(),
+            "# The reader",
+            doctrine::READER.trim(),
+            "# Skills",
+            skill(Role::Observer, "shift").trim(),
+            skill(Role::Observer, "walk-the-beat").trim(),
+            "# Yesterday's memo",
+            "None.",
+            "# Concrete paths",
+            "- capture: ",
+            "- output directory: ",
+            "Write in the output directory: ",
+        ],
+    );
+    assert!(!prompt.contains("# Hand-over"));
+    assert!(!prompt.contains("# Current"));
+    assert!(!prompt.contains(skill(Role::Desk, "shift").trim()));
+    let output = value(&prompt, "output directory").unwrap();
+    assert!(
+        output.ends_with(&format!("days/{DATE}/tasks/observer-1/attempt-1/output")),
+        "{output}"
+    );
+    assert!(
+        world
+            .prompt("readers-editor")
+            .contains(skill(Role::ReadersEditor, "shift").trim())
+    );
+    let launched: Value = serde_json::from_slice(
+        &fs::read(world.newsroom.join(format!(
+            "days/{DATE}/tasks/observer-1/attempt-1/launch.json"
+        )))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(launched["facts"]["role"], "observer");
+    assert_eq!(launched["facts"]["task"], "observer-1");
+}
+
+#[test]
+fn the_finish_receives_the_makeup_and_returns_shapes_and_the_writer_the_article_shape() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["return-writer", "default"]}));
+    succeeded(&world.day(DATE));
+    let [article, makeup, returns] =
+        [Shape::Article, Shape::Makeup, Shape::Returns].map(|shape| doctrine::shape(shape).trim());
+    let first = world.prompt("desk-finish-1");
+    in_order(
+        &first,
+        &["Write in the output directory: ", article, makeup, returns],
+    );
+    let output = world
+        .newsroom
+        .join(format!("days/{DATE}/tasks/desk-finish-1/attempt-1/output"));
+    for slug in ["client-arrives", "registration-delay"] {
+        let command = value(&first, &format!("render command ({slug})")).unwrap();
+        let article = output.join("articles").join(slug);
+        assert_eq!(
+            command,
+            format!(
+                "{GAZETTE} render --newsroom {} --article {} --story {DATE}-{slug} --output {} --base-url {}",
+                world.newsroom.display(),
+                article.join("article.json").display(),
+                article.join("preview").display(),
+                world.target.url()
+            )
+        );
+    }
+    assert!(value(&first, "render command (cache-rules)").is_none());
+    assert!(value(&first, "render command").is_none());
+    let second = world.prompt("desk-finish-2");
+    assert!(
+        value(&second, "render command (client-arrives)")
+            .unwrap()
+            .contains("desk-finish-2/attempt-1/output/articles/client-arrives/preview")
+    );
+    in_order(&second, &[article, makeup]);
+    assert!(!second.contains(returns));
+    let writer = world.prompt("writer-client-arrives-1");
+    assert!(writer.contains(article));
+    assert!(!writer.contains(makeup));
+    assert!(!world.prompt("observer-1").contains(article));
+}
+
+#[test]
+fn standards_receives_the_edition_index_and_each_storys_top() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
     let prompt = world.prompt("standards-1");
     let paths = prompt.split("# Concrete paths").nth(1).unwrap();
+    assert!(paths.trim_start().starts_with("- edition: "), "{paths}");
+    let index = value(&prompt, "edition").unwrap();
     assert!(
-        paths.trim_start().starts_with("- top of the page: "),
-        "{paths}"
+        index.ends_with(&format!("days/{DATE}/tasks/standards-1/edition.json")),
+        "{index}"
     );
-    let path = value(&prompt, "top of the page").unwrap();
-    assert_eq!(
-        std::path::Path::new(path),
-        world
-            .newsroom
-            .join(format!("work/{CYCLE}/tasks/standards-1/top.md"))
-    );
-    let top = fs::read_to_string(path).unwrap();
-    assert!(top.starts_with(&format!("# {TITLE}\n\n")));
+    let index: Value = serde_json::from_slice(&fs::read(index).unwrap()).unwrap();
+    assert_eq!(index["date"], DATE);
+    let lead = &index["stories"]["client-arrives"];
+    let top = fs::read_to_string(lead["top"].as_str().unwrap()).unwrap();
     assert_eq!(
         top,
         format!(
             "# {TITLE}\n\nA trial export leaves the reasons for code changes on the old host.\n\nIn this hypothetical move between software hosts, every code file arrives, but the review discussions stay behind.\n"
         )
     );
-    world.release_agents();
-    assert!(coordinator.wait().unwrap().success());
-}
-
-#[test]
-fn a_prompt_without_skills_says_none() {
-    let prompt = gazette::tasks::prompt(
-        "# Reporter\n\nFind the story.",
-        &[],
-        TaskKind::ReporterPitch,
-        &gazette::tasks::Inputs::default(),
-        std::path::Path::new("output"),
-        None,
-    );
-    assert!(prompt.contains("# Skills\n\nNone.\n\n# Hand-over"));
-}
-
-#[test]
-fn a_prompt_carries_charter_craft_hand_over_and_paths_in_order() {
-    let world = World::new();
-    succeeded(&world.cycle(CYCLE));
-    let prompt = world.prompt("reporter-pitch-1");
-    assert!(prompt.starts_with(&format!("# Charter\n\n{}\n\n", doctrine::CHARTER.trim())));
-    let parts = [
-        "# Current reporter craft",
-        doctrine::craft(Role::Reporter).trim(),
-        "# Skills",
-        "- interview: ",
-        "# Hand-over",
-        doctrine::handover(TaskKind::ReporterPitch).trim(),
-        "# Concrete paths",
-        "- observation: ",
-        "- observation comparison: ",
-        "- beat notes: ",
-        "- delivered coverage: ",
-        "- output directory: ",
-    ];
-    let positions: Vec<usize> = parts
-        .iter()
-        .map(|part| prompt.find(part).unwrap_or_else(|| panic!("{part}")))
-        .collect();
     assert!(
-        positions.windows(2).all(|pair| pair[0] < pair[1]),
-        "{positions:?}"
-    );
-    assert!(
-        prompt
-            .lines()
-            .find(|line| line.starts_with("- interview: "))
+        lead["reporting"]
+            .as_str()
             .unwrap()
-            .ends_with("craft/skills/interview/SKILL.md")
+            .ends_with("reporter-client-arrives-1/attempt-1/output/reporting.md")
     );
     assert!(
-        prompt
-            .trim_end()
-            .lines()
-            .last()
+        lead["assignment"]
+            .as_str()
             .unwrap()
-            .ends_with("tasks/reporter-pitch-1/attempt-1/output")
+            .ends_with("assignments/client-arrives.md")
+    );
+    assert!(lead["budget_story"].is_null());
+    assert!(Path::new(lead["page"].as_str().unwrap()).is_file());
+    assert_eq!(lead["sources"].as_array().unwrap().len(), 1);
+    let budget = &index["stories"]["registration-delay"];
+    assert!(budget["reporting"].is_null());
+    assert!(
+        budget["budget_story"]
+            .as_str()
+            .unwrap()
+            .ends_with("budget-stories/registration-delay.md")
     );
     assert!(
-        world
-            .prompt("standards-1")
-            .contains("# Current standards craft")
+        budget["sources"][0]
+            .as_str()
+            .unwrap()
+            .contains("evidence/sources/")
     );
+    let brief = &index["briefs"]["cache-rules"];
     assert!(
-        world
-            .prompt("readers-editor")
-            .contains("# Current readers-editor craft")
+        brief["brief"]
+            .as_str()
+            .unwrap()
+            .ends_with("briefs/cache-rules.md")
     );
-    let command = value(&world.prompt("writer-1"), "render command")
-        .unwrap()
-        .to_string();
+    assert!(Path::new(brief["article"].as_str().unwrap()).is_file());
+    assert!(index["snapshot"].as_str().unwrap().ends_with("snapshot.md"));
     assert!(
-        command.starts_with(&format!("{GAZETTE} render --newsroom ")),
-        "{command}"
+        index["statistics"]
+            .as_str()
+            .unwrap()
+            .ends_with("statistics.jsonl")
     );
-    assert!(command.contains(&format!("--story {CYCLE} ")));
+    assert_eq!(index["corrections"], json!({}));
+    assert_eq!(
+        index["changed"],
+        json!(["client-arrives", "registration-delay", "briefs"])
+    );
+    assert!(value(&prompt, "first findings").is_none());
+    assert!(
+        value(&prompt, "held evidence")
+            .unwrap()
+            .ends_with("evidence")
+    );
 }
 
 #[test]
 fn a_repair_carries_its_problem() {
     let world = World::new();
     world.plan(json!({"writer": ["bad-citation", "default"]}));
-    succeeded(&world.cycle(CYCLE));
-    let prompts = world.prompts("writer-1");
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("writer-client-arrives-1");
     assert_eq!(prompts.len(), 2);
     assert!(!prompts[0].contains("Problem:"));
-    assert!(prompts[1].contains(doctrine::REPAIR.trim()));
+    assert!(prompts[1].contains(gazette::tasks::REPAIR));
     assert!(
         prompts[1].contains("Problem: ") && prompts[1].contains("evidence/sources/missing.json"),
         "{}",
         prompts[1]
     );
-    assert_eq!(world.result(CYCLE)["outcome"], "approved");
-}
-
-#[test]
-fn a_second_unusable_return_holds_the_cycle() {
-    let world = World::new();
-    world.plan(json!({"writer": ["bad-citation", "bad-citation"]}));
-    succeeded(&world.cycle(CYCLE));
-    let result = world.result(CYCLE);
-    assert_eq!(result["outcome"], "hold");
-    assert!(result["failure"].as_str().unwrap().contains("missing.json"));
-    let tasks = world.tasks();
-    assert!(!tasks.iter().any(|task| task.starts_with("editor-finish")));
-    assert_eq!(tasks.last().unwrap(), "readers-editor");
+    assert!(
+        prompts[1]
+            .trim_end()
+            .ends_with("evidence/sources/missing.json is missing")
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
 #[test]
 fn a_nonzero_exit_is_repaired() {
     let world = World::new();
-    world.plan(json!({"reporter-pitch": ["crash", "default"]}));
-    succeeded(&world.cycle(CYCLE));
+    world.plan(json!({"observer": ["crash", "default"]}));
+    succeeded(&world.day(DATE));
     assert!(
         world
-            .prompt("reporter-pitch-1")
+            .prompt("observer-1")
             .contains("Problem: the agent exited with status 7")
     );
+}
+
+#[test]
+fn a_second_unusable_return_fails_the_day() {
+    let world = World::new();
+    world.plan(json!({"writer": ["bad-citation", "bad-citation"]}));
+    succeeded(&world.day(DATE));
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "failed");
+    assert_eq!(result["memo"], false);
+    assert!(result["receipt"].is_null());
+    assert!(result["failure"].as_str().unwrap().contains("missing.json"));
+    let tasks = world.tasks();
+    assert!(!tasks.contains(&"readers-editor".to_string()), "{tasks:?}");
+    assert_eq!(tasks.last().unwrap(), "writer-client-arrives-1");
+    assert_eq!(world.activations(), 0);
+    assert!(world.record()["day"].is_null());
 }
 
 #[test]
@@ -173,8 +272,8 @@ fn each_malformed_article_receives_its_repair() {
     ] {
         let world = World::new();
         world.plan(json!({"writer": [mode, "default"]}));
-        succeeded(&world.cycle(CYCLE));
-        let prompts = world.prompts("writer-1");
+        succeeded(&world.day(DATE));
+        let prompts = world.prompts("writer-client-arrives-1");
         assert_eq!(prompts.len(), 2, "{mode}");
         assert!(prompts[1].contains("Problem: "), "{mode}");
     }
@@ -189,26 +288,31 @@ fn the_render_command_quotes_a_newsroom_path_with_spaces() {
         &spaced.display().to_string(),
     );
     world.write_config(&text);
-    succeeded(&world.cycle(CYCLE));
-    let command = value(&world.prompt("writer-1"), "render command")
+    succeeded(&world.day(DATE));
+    let command = value(&world.prompt("writer-client-arrives-1"), "render command")
         .unwrap()
         .to_string();
     assert!(
-        command.contains(&format!("--newsroom '{}' ", spaced.display())),
-        "{command}"
-    );
-    assert!(
-        command.contains(&format!(
-            "--article '{}/work/{CYCLE}/tasks/writer-1/attempt-1/output/article.json' ",
+        command.starts_with(&format!(
+            "{GAZETTE} render --newsroom '{}' ",
             spaced.display()
         )),
         "{command}"
     );
+    let output = format!(
+        "{}/days/{DATE}/tasks/writer-client-arrives-1/attempt-1/output",
+        spaced.display()
+    );
     assert!(
-        command.contains(&format!(
-            "--output '{}/work/{CYCLE}/tasks/writer-1/attempt-1/output/preview' ",
-            spaced.display()
-        )),
+        command.contains(&format!("--article '{output}/article.json' ")),
+        "{command}"
+    );
+    assert!(
+        command.contains(&format!("--story {DATE}-client-arrives ")),
+        "{command}"
+    );
+    assert!(
+        command.contains(&format!("--output '{output}/preview' ")),
         "{command}"
     );
 }
@@ -217,13 +321,13 @@ fn the_render_command_quotes_a_newsroom_path_with_spaces() {
 fn a_repaired_render_command_names_the_current_output() {
     let world = World::new();
     world.plan(json!({"writer": ["bad-citation", "default"]}));
-    succeeded(&world.cycle(CYCLE));
-    let prompts = world.prompts("writer-1");
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("writer-client-arrives-1");
     assert_eq!(prompts.len(), 2);
     let command = value(&prompts[1], "render command").unwrap();
-    let output = world
-        .newsroom
-        .join(format!("work/{CYCLE}/tasks/writer-1/attempt-2/output"));
+    let output = world.newsroom.join(format!(
+        "days/{DATE}/tasks/writer-client-arrives-1/attempt-2/output"
+    ));
     assert!(
         command.contains(&format!(
             "--article {} ",
@@ -240,28 +344,17 @@ fn a_repaired_render_command_names_the_current_output() {
 #[test]
 fn a_source_beneath_an_interview_directory_receives_a_repair() {
     let world = World::new();
-    world.plan(json!({"reporter-report": ["interview-source", "default"]}));
-    succeeded(&world.cycle(CYCLE));
-    let prompts = world.prompts("reporter-report-1");
+    world.plan(json!({"reporter": ["interview-source", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("reporter-client-arrives-1");
     assert_eq!(prompts.len(), 2);
     assert!(
         prompts[1].contains("interview material cannot be a source descriptor"),
         "{}",
         prompts[1]
     );
-    assert_eq!(world.result(CYCLE)["outcome"], "approved");
+    assert_eq!(world.result(DATE)["outcome"], "published");
     for entry in fs::read_dir(world.newsroom.join("evidence/held")).unwrap() {
         assert_ne!(fs::read(entry.unwrap().path()).unwrap(), b"An answer.\n");
     }
-}
-
-#[test]
-fn a_finishing_article_with_uncertainty_receives_a_repair() {
-    let world = World::new();
-    world.plan(json!({"editor-finish": ["uncertainty-field", "default"]}));
-    succeeded(&world.cycle(CYCLE));
-    let prompts = world.prompts("editor-finish-1");
-    assert_eq!(prompts.len(), 2);
-    assert!(prompts[1].contains("unknown field `uncertainty`"));
-    assert_eq!(world.result(CYCLE)["outcome"], "approved");
 }

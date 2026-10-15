@@ -1,80 +1,186 @@
-use super::{Step, Work, complete, held_sources, need, render_command};
+//! The writer's shifts: one article per story, and the day's briefs.
+
+use super::{
+    Step, Work, commission, complete, current_story, held_sources, need, notebook, output_of,
+    render_command,
+};
 use crate::article::Article;
+use crate::doctrine::Shape;
 use crate::error::Result;
-use crate::handover;
-use crate::ids::StoryId;
+use crate::ids::{Slug, StoryId};
 use crate::record::Done;
 use crate::render;
-use crate::roles::{Round, TaskKind};
-use crate::tasks::{Day, Handed, Inputs, run_task};
+use crate::roles::{Role, Round};
+use crate::store::Store;
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
+use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 
-pub fn run(day: &mut Day, round: Round) -> Result<Step> {
-    let work = Work::Write(round);
-    let cycle = day.newsroom.active()?.clone();
-    let assignment = need(cycle.assignment(), &work, "the assignment")?;
-    let reporting = need(cycle.latest_reporting(), &work, "the reporting")?;
-    let story = StoryId::from(&cycle.id);
-    let root = day.root();
-    let task = TaskKind::Writer.round(round);
-    let output = root
-        .join("work")
-        .join(cycle.id.as_str())
-        .join("tasks")
-        .join(&task)
+const STORY: Filing = Filing {
+    write: "article.json",
+    shapes: &[Shape::Article],
+};
+
+const BRIEFS: Filing = Filing {
+    write: "briefs/<slug>/article.json",
+    shapes: &[Shape::Article],
+};
+
+pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
+    let work = Work::Write {
+        story: slug.clone(),
+        round,
+    };
+    let active = day.newsroom.active()?.clone();
+    let observed = need(active.observed(), &work, "the observer's budget")?;
+    let conference = need(active.conference(), &work, "the conference")?;
+    let (label, commissioned) = need(commission(day, &active, slug), &work, "the commission")?;
+    let story = StoryId::of(&day.date, slug);
+    let task = format!("writer-{slug}-{}", round.number());
+    let output = day
+        .at(&task_dir(&day.date, &task)?)
         .join("attempt-1/output");
     let mut inputs = Inputs::default()
-        .path("assignment", &day.at(&assignment.pitch))
-        .path("meeting account", &day.at(&assignment.meeting))
-        .path("delivered coverage", &root.join("coverage.json"))
         .path(
-            "reporting",
-            &day.at(&reporting.reporting).join("reporting.md"),
+            "front page",
+            &day.at(&conference.output).join("front-page.md"),
         )
-        .text(
-            "held source descriptors",
-            held_sources(day, &reporting.held_sources),
-        )
+        .path(label, &commissioned);
+    let sources = match active.latest_reporting(slug) {
+        Some(reporting) => {
+            inputs = inputs.path("reporting", &day.at(&reporting.reporting));
+            reporting.sources
+        }
+        None => {
+            inputs = inputs.path("budget", &day.at(&observed.output).join("budget.md"));
+            if notebook(day).is_file() {
+                inputs = inputs.path("notebook", &notebook(day));
+            }
+            observed.sources
+        }
+    };
+    inputs = inputs
+        .text("held source descriptors", held_sources(day, &sources))
         .text("render command", render_command(day, &story, &output));
     if round == Round::Second {
-        let send_back = need(cycle.send_back(), &work, "the first finish's send-back")?;
-        inputs = inputs
-            .path("editor's finishing send-back", &day.at(&send_back.note))
-            .path("current article", &day.at(&send_back.article))
-            .path("current page", &day.at(&send_back.page));
+        let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;
+        inputs = inputs.path("desk's note", &day.at(note));
+        if let Some((article, page)) = current_story(day, &active, slug) {
+            inputs = inputs
+                .path("current article", &article)
+                .path("current page", &page);
+        }
     }
     let store = day.newsroom.store().clone();
     let base_url = day.config.public_base_url.clone();
-    let handed = run_task(day, TaskKind::Writer, &task, &inputs, |output| {
-        let article = fs::read(output.join("article.json"))
-            .map_err(|error| format!("article.json cannot be read: {error}"))?;
-        Article::parse(&article)?;
-        render::render_to_directory(
-            &store,
-            &output.join("article.json"),
-            &story,
-            &output.join("preview"),
-            &base_url,
-            None,
-        )?;
-        let note = output.join("note.md");
-        if fs::symlink_metadata(&note).is_err() {
-            return Ok(false);
-        }
-        handover::prose(&note, "note.md").map(|_| true)
+    let accepted = story.clone();
+    let handed = run_task(day, Role::Writer, &task, &inputs, &STORY, |output| {
+        render_article(&store, output, &accepted, &base_url)
     })?;
-    let (output, has_note) = match handed {
+    let output = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
-        Handed::Accepted { output, value } => (output, value),
+        Handed::Accepted { output, .. } => output,
     };
     let done = Done::Write {
         article: day.reference(&output.join("article.json"))?,
         page: day.reference(&output.join("preview").join(render::page_path(&story)))?,
-        note: if has_note {
-            Some(day.reference(&output.join("note.md"))?)
-        } else {
-            None
-        },
     };
     complete(day, &work, done)
+}
+
+/// `article.json` in `directory` parses and renders into `preview/` beside it.
+pub(crate) fn render_article(
+    store: &Store,
+    directory: &Path,
+    story: &StoryId,
+    base_url: &str,
+) -> std::result::Result<(), String> {
+    let bytes = fs::read(directory.join("article.json"))
+        .map_err(|error| format!("article.json cannot be read: {error}"))?;
+    Article::parse(&bytes)?;
+    render::render_to_directory(
+        store,
+        &directory.join("article.json"),
+        story,
+        &directory.join("preview"),
+        base_url,
+        None,
+    )?;
+    Ok(())
+}
+
+/// The article at `path` parses, and renders in memory with every citation
+/// and figure it names.
+pub(crate) fn check_brief(
+    store: &Store,
+    path: &Path,
+    label: &str,
+    story: &StoryId,
+    base_url: &str,
+) -> std::result::Result<(), String> {
+    let bytes = fs::read(path).map_err(|error| format!("{label} cannot be read: {error}"))?;
+    let article = Article::parse(&bytes).map_err(|problem| format!("{label}: {problem}"))?;
+    render::render(store, &article, story, base_url, None, None)
+        .map_err(|problem| format!("{label}: {problem}"))?;
+    Ok(())
+}
+
+pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
+    let work = Work::WriteBriefs(round);
+    let active = day.newsroom.active()?.clone();
+    let observed = need(active.observed(), &work, "the observer's budget")?;
+    let conference = need(active.conference(), &work, "the conference")?;
+    let output = day.at(&conference.output);
+    let mut inputs = Inputs::default()
+        .path("front page", &output.join("front-page.md"))
+        .path("briefs", &output.join("briefs"))
+        .path("budget", &day.at(&observed.output).join("budget.md"))
+        .text(
+            "held source descriptors",
+            held_sources(day, &observed.sources),
+        );
+    if round == Round::Second {
+        let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;
+        inputs = inputs.path("desk's note", &day.at(note));
+        if let Some(article) = active
+            .briefs_written(Round::First)
+            .and_then(|articles| articles.values().next())
+        {
+            let first = output_of(day, article);
+            let briefs = first.parent().map(Path::to_path_buf).unwrap_or(first);
+            inputs = inputs.path("current briefs", &briefs);
+        }
+    }
+    let briefs = conference.briefs.clone();
+    let store = day.newsroom.store().clone();
+    let base_url = day.config.public_base_url.clone();
+    let date = day.date;
+    let task = format!("writer-briefs-{}", round.number());
+    let handed = run_task(day, Role::Writer, &task, &inputs, &BRIEFS, |output| {
+        for slug in &briefs {
+            let label = format!("briefs/{slug}/article.json");
+            check_brief(
+                &store,
+                &output.join(&label),
+                &label,
+                &StoryId::of(&date, slug),
+                &base_url,
+            )?;
+        }
+        Ok(())
+    })?;
+    let output = match handed {
+        Handed::Failed(_) => return Ok(Step::Completed),
+        Handed::Accepted { output, .. } => output,
+    };
+    let mut articles = BTreeMap::new();
+    for slug in &conference.briefs {
+        let path = output
+            .join("briefs")
+            .join(slug.as_str())
+            .join("article.json");
+        articles.insert(slug.clone(), day.reference(&path)?);
+    }
+    complete(day, &work, Done::WriteBriefs { articles })
 }

@@ -5,23 +5,24 @@ use crate::craft;
 use crate::error::{Context, Error, Result};
 use crate::http;
 use crate::json;
-use crate::record::{ActiveCycle, Record};
+use crate::record::{ActiveDay, Record};
 use crate::store::{Ref, Store, sync_directory};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 use std::path::Path;
 
-pub const FORMAT: &str = "gazette-newsroom/1";
-const LAYOUT: [&str; 8] = [
-    "beats",
-    "sources",
+pub const FORMAT: &str = "gazette-newsroom/2";
+/// The directories a new newsroom starts with. The craft repository is
+/// founded beside them; `notebook.md` and `statistics.jsonl` appear when
+/// first written.
+pub const LAYOUT: [&str; 6] = [
     "baselines",
+    "sources",
     "evidence",
     "publications",
     "corrections",
-    "cycles",
-    "work",
+    "days",
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -104,11 +105,11 @@ impl Newsroom {
         self.save(record)
     }
 
-    pub fn active(&self) -> Result<&ActiveCycle> {
+    pub fn active(&self) -> Result<&ActiveDay> {
         self.record
-            .cycle
+            .day
             .as_ref()
-            .ok_or_else(|| Error::new("no cycle is active"))
+            .ok_or_else(|| Error::new("no day is active"))
     }
 }
 
@@ -143,11 +144,11 @@ pub fn check_seed(config: &Config) -> Result<()> {
 
 fn read_record_file(store: &Store) -> Result<Record> {
     let bytes = store.read(&Ref::new("record.json")?)?;
-    let staged = serde_json::from_slice::<serde_json::Value>(&bytes)
-        .is_ok_and(|record| record["cycle"].get("stage").is_some());
-    if staged {
+    let cycled = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .is_ok_and(|record| record.get("cycle").is_some());
+    if cycled {
         return Err(Error::new(format!(
-            "newsroom {}: record.json holds an active cycle with a stage, which another version of gazette saved; finish or abandon the cycle with that version",
+            "newsroom {}: record.json holds a cycle saved by the gazette that keeps gazette-newsroom/1; finish or abandon that cycle with that version",
             store.root().display()
         )));
     }

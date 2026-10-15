@@ -282,7 +282,11 @@ mod tests {
 
     #[test]
     fn references_are_canonical_relative_paths() {
-        for good in ["a", "evidence/held/abc", "work/2026-10-01/tasks/writer-1"] {
+        for good in [
+            "a",
+            "evidence/held/abc",
+            "days/2026-10-15/tasks/writer-briefs-1",
+        ] {
             assert!(Ref::new(good).is_ok(), "{good}");
         }
         for bad in ["", "/a", "a/", "a//b", "a/./b", "../a", "a/..", "a\0b"] {
@@ -340,12 +344,12 @@ mod tests {
     #[test]
     fn exists_and_reference_describe_newsroom_paths() {
         let (dir, store) = store();
-        assert!(!store.exists(&r("cycles/x.json")).unwrap());
-        store.write_once(&r("cycles/x.json"), b"{}\n").unwrap();
-        assert!(store.exists(&r("cycles/x.json")).unwrap());
+        assert!(!store.exists(&r("days/x.json")).unwrap());
+        store.write_once(&r("days/x.json"), b"{}\n").unwrap();
+        assert!(store.exists(&r("days/x.json")).unwrap());
         assert_eq!(
-            store.reference(&dir.path().join("cycles/x.json")).unwrap(),
-            r("cycles/x.json")
+            store.reference(&dir.path().join("days/x.json")).unwrap(),
+            r("days/x.json")
         );
         assert!(store.reference(Path::new("/elsewhere")).is_err());
     }

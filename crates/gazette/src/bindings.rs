@@ -56,8 +56,9 @@ pub struct Binding {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Bindings {
+    observer: Binding,
+    desk: Binding,
     reporter: Binding,
-    editor: Binding,
     writer: Binding,
     standards: Binding,
     readers_editor: Binding,
@@ -91,8 +92,9 @@ impl Bindings {
 
     pub fn for_role(&self, role: Role) -> &Binding {
         match role {
+            Role::Observer => &self.observer,
+            Role::Desk => &self.desk,
             Role::Reporter => &self.reporter,
-            Role::Editor => &self.editor,
             Role::Writer => &self.writer,
             Role::Standards => &self.standards,
             Role::ReadersEditor => &self.readers_editor,
@@ -174,12 +176,16 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    const FIVE: &str = r#"
-[reporter]
+    const SIX: &str = r#"
+[observer]
 harness = "codex"
 model = "gpt-6-astra"
 effort = "high"
-[editor]
+[desk]
+harness = "codex"
+model = "gpt-6-astra"
+effort = "high"
+[reporter]
 harness = "codex"
 model = "gpt-6-astra"
 effort = "high"
@@ -202,7 +208,7 @@ effort = "high"
 "#;
 
     #[test]
-    fn the_compiled_bindings_bind_all_five_roles() {
+    fn the_compiled_bindings_bind_all_six_roles() {
         let bindings = Bindings::compiled().unwrap();
         assert!(!bindings.interview().model.is_empty());
         for role in Role::ALL {
@@ -211,24 +217,35 @@ effort = "high"
     }
 
     #[test]
+    fn the_desk_and_the_readers_editor_run_on_different_families() {
+        let bindings = Bindings::compiled().unwrap();
+        let desk = bindings.for_role(Role::Desk);
+        let readers_editor = bindings.for_role(Role::ReadersEditor);
+        assert_ne!(desk.harness, readers_editor.harness);
+        let family = |model: &str| model.split('-').take(2).collect::<Vec<_>>().join("-");
+        assert_ne!(family(&desk.model), family(&readers_editor.model));
+    }
+
+    #[test]
     fn each_role_binds_exactly_a_harness_a_model_and_an_effort() {
-        let bindings = Bindings::parse(FIVE).unwrap();
+        let bindings = Bindings::parse(SIX).unwrap();
         assert_eq!(bindings.for_role(Role::Standards).harness, Harness::Claude);
         assert_eq!(bindings.for_role(Role::ReadersEditor).effort, Effort::Low);
         let refusals = [
-            (FIVE.replace("[writer]", "[boss]"), "boss"),
-            (FIVE.replace("effort = \"low\"\n", ""), "effort"),
+            (SIX.replace("[writer]", "[boss]"), "boss"),
+            (SIX.replace("[desk]", "[editor]"), "editor"),
+            (SIX.replace("effort = \"low\"\n", ""), "effort"),
             (
-                FIVE.replace("effort = \"low\"", "effort = \"low\"\nextra = 1"),
+                SIX.replace("effort = \"low\"", "effort = \"low\"\nextra = 1"),
                 "extra",
             ),
             (
-                FIVE.replace("harness = \"claude\"", "harness = \"gemini\""),
+                SIX.replace("harness = \"claude\"", "harness = \"gemini\""),
                 "gemini",
             ),
-            (FIVE.replace("\"xhigh\"", "\"max\""), "max"),
-            (FIVE.replace("\"claude-opus-5-5\"", "\"opus 5\""), "model"),
-            (FIVE.replace("\"claude-opus-5-5\"", "\"-x\""), "model"),
+            (SIX.replace("\"xhigh\"", "\"max\""), "max"),
+            (SIX.replace("\"claude-opus-5-5\"", "\"opus 5\""), "model"),
+            (SIX.replace("\"claude-opus-5-5\"", "\"-x\""), "model"),
         ];
         for (text, named) in refusals {
             let error = Bindings::parse(&text).unwrap_err().to_string();
@@ -238,16 +255,16 @@ effort = "high"
 
     #[test]
     fn an_interview_binding_is_required() {
-        Bindings::parse(FIVE).unwrap();
-        let missing = FIVE.split("[interview]").next().unwrap();
+        Bindings::parse(SIX).unwrap();
+        let missing = SIX.split("[interview]").next().unwrap();
         let error = Bindings::parse(missing).unwrap_err();
         assert!(error.to_string().contains("interview"), "{error}");
     }
 
     #[test]
     fn the_harness_argv_follows_the_documented_shape() {
-        let bindings = Bindings::parse(FIVE).unwrap();
-        let dir = Path::new("/n/work/c/tasks/writer-1/attempt-1");
+        let bindings = Bindings::parse(SIX).unwrap();
+        let dir = Path::new("/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1");
         let codex: Vec<_> = bindings.for_role(Role::Writer).argv(dir);
         assert_eq!(
             codex,
@@ -261,7 +278,7 @@ effort = "high"
                 "model_reasoning_effort=\"medium\"",
                 "--json",
                 "--output-last-message",
-                "/n/work/c/tasks/writer-1/attempt-1/last-message.txt",
+                "/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1/last-message.txt",
             ]
         );
         let claude: Vec<_> = bindings.for_role(Role::Standards).argv(dir);
@@ -298,7 +315,7 @@ effort = "high"
             Some(dir.path().join("codex"))
         );
         assert_eq!(find_on_path("claude", Some(path)), None);
-        let error = Bindings::parse(FIVE)
+        let error = Bindings::parse(SIX)
             .unwrap()
             .require_harnesses(Some(path))
             .unwrap_err();

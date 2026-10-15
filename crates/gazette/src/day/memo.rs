@@ -1,0 +1,282 @@
+//! The reader's editor's shift: the memo, any revised skills or reader page,
+//! and correction notices for later days. It closes the day.
+
+use super::{Step, Work, complete, conclude, day_dir, need};
+use crate::corrections;
+use crate::coverage::Coverage;
+use crate::craft;
+use crate::doctrine;
+use crate::error::{Error, Result};
+use crate::handover;
+use crate::ids::{EditionDate, StoryId};
+use crate::publish;
+use crate::record::{Done, MEMO_TASK};
+use crate::roles::Role;
+use crate::store::Store;
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use time::OffsetDateTime;
+
+const FILING: Filing = Filing {
+    write: "memo.md, reader.md, skills/<role>/<name>/SKILL.md, corrections/<story-id>.md",
+    shapes: &[],
+};
+
+/// Written before the reader's editor is launched, so a restart queues the
+/// same corrections.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemoOutcome {
+    date: EditionDate,
+    #[serde(with = "time::serde::rfc3339")]
+    started_at: OffsetDateTime,
+}
+
+/// What the reader's editor filed beyond the memo.
+struct Filed {
+    reader: Option<PathBuf>,
+    skills: BTreeMap<(Role, String), PathBuf>,
+    corrections: Vec<(StoryId, String)>,
+}
+
+pub fn run(day: &mut Day) -> Result<Step> {
+    let work = Work::Memo;
+    let store = day.newsroom.store().clone();
+    let active = day.newsroom.active()?.clone();
+    let collected = need(active.collected(), &work, "the collection")?;
+    let observed = need(active.observed(), &work, "the observer's budget")?;
+    let conference = need(active.conference(), &work, "the conference")?;
+    let (_, makeup) = need(active.made_up(), &work, "the makeup")?;
+    let receipt = need(active.pressed().cloned(), &work, "the published edition")?;
+    let directory = day_dir(&day.date)?;
+    let outcome_ref = directory.join("memo-outcome.json")?;
+    let saved = if store.exists(&outcome_ref)? {
+        let saved: MemoOutcome = store.read_json(&outcome_ref)?;
+        if saved.date != day.date {
+            return Err(Error::new("the saved memo outcome names another day"));
+        }
+        saved
+    } else {
+        let fresh = MemoOutcome {
+            date: day.date,
+            started_at: OffsetDateTime::now_utc(),
+        };
+        store.replace_json(&outcome_ref, &fresh)?;
+        fresh
+    };
+    let page = publish::edition_page(&store, &receipt)?
+        .ok_or_else(|| Error::new(format!("{receipt} published no edition page")))?;
+    let inputs = Inputs::default()
+        .text(
+            "edition",
+            format!("{}/editions/{}/", day.config.public_base_url, day.date),
+        )
+        .path("edition page", &page)
+        .path("day folder", &store.path(&directory))
+        .path("budget", &day.at(&observed.output).join("budget.md"))
+        .path(
+            "front page",
+            &day.at(&conference.output).join("front-page.md"),
+        )
+        .path("makeup", &day.at(makeup))
+        .path("capture", &day.at(&collected.baseline))
+        .path("changes", &day.at(&collected.changes))
+        .path("craft repository", &day.root().join("craft"))
+        .path("delivered coverage", &day.root().join("coverage.json"));
+    let handed = run_task(
+        day,
+        Role::ReadersEditor,
+        MEMO_TASK,
+        &inputs,
+        &FILING,
+        |output| accept(&store, output),
+    )?;
+    let memo = match handed {
+        Handed::Failed(problem) => {
+            let diagnostic =
+                format!("The reader's editor's hand-over failed after its repair: {problem}\n");
+            store.write_once(&directory.join("memo-failure.txt")?, diagnostic.as_bytes())?;
+            None
+        }
+        Handed::Accepted { output, value } => {
+            let proposals = craft::Proposals {
+                memo: Some((day.date, output.join("memo.md"))),
+                reader: value.reader,
+                skills: value.skills,
+            };
+            craft::apply(&day.root(), &proposals)?;
+            for (position, (story, notice)) in value.corrections.iter().enumerate() {
+                corrections::queue(&store, &day.date, story, notice, saved.started_at, position)?;
+            }
+            Some(day.reference(&output.join("memo.md"))?)
+        }
+    };
+    complete(day, &work, Done::Memo { memo })?;
+    conclude(day)?;
+    Ok(Step::Completed)
+}
+
+/// `memo.md` is prose; each `skills/<role>/<name>/SKILL.md` names a role and
+/// a skill and opens with a description; `reader.md` is prose; each
+/// `corrections/<story-id>.md` is a prose notice for a delivered story.
+fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, String> {
+    handover::prose(&output.join("memo.md"), "memo.md")?;
+    let reader = output.join("reader.md");
+    let reader = if fs::symlink_metadata(&reader).is_ok() {
+        handover::prose(&reader, "reader.md")?;
+        Some(reader)
+    } else {
+        None
+    };
+    let mut skills = BTreeMap::new();
+    for role_name in entries(&output.join("skills"), "skills")? {
+        let role = Role::parse(&role_name).ok_or_else(|| {
+            format!("skills/{role_name}/ names no role; the roles are observer, desk, reporter, writer, standards and readers-editor")
+        })?;
+        for name in entries(
+            &output.join("skills").join(&role_name),
+            &format!("skills/{role_name}"),
+        )? {
+            let valid = name.starts_with(|c: char| c.is_ascii_lowercase())
+                && name
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+            if !valid {
+                return Err(format!(
+                    "skills/{role_name}/{name}/ must be named with lowercase letters, digits and hyphens"
+                ));
+            }
+            let label = format!("skills/{role_name}/{name}/SKILL.md");
+            let path = output.join(&label);
+            let text = handover::prose(&path, &label)?;
+            if doctrine::skill_description(&text).is_empty() {
+                return Err(format!("{label} has no description line"));
+            }
+            skills.insert((role, name), path);
+        }
+    }
+    let coverage = Coverage::load(store).map_err(|error| error.to_string())?;
+    let mut corrections = Vec::new();
+    for name in entries(&output.join("corrections"), "corrections")? {
+        let label = format!("corrections/{name}");
+        let story: StoryId = name
+            .strip_suffix(".md")
+            .ok_or_else(|| format!("{label} is not a .md notice"))?
+            .parse()
+            .map_err(|problem| format!("{label}: {problem}"))?;
+        if coverage.current(&story).is_none() {
+            return Err(format!(
+                "{label} corrects {story}, which has not been delivered"
+            ));
+        }
+        let notice = handover::prose(&output.join(&label), &label)?;
+        corrections.push((story, notice));
+    }
+    Ok(Filed {
+        reader,
+        skills,
+        corrections,
+    })
+}
+
+/// The sorted names in `directory`, which may be absent.
+fn entries(directory: &Path, label: &str) -> std::result::Result<Vec<String>, String> {
+    let listing = match fs::read_dir(directory) {
+        Ok(listing) => listing,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return match fs::symlink_metadata(directory) {
+                Err(_) => Ok(Vec::new()),
+                Ok(_) => Err(format!("{label}/ is not a directory")),
+            };
+        }
+        Err(error) => return Err(format!("cannot read {label}/: {error}")),
+    };
+    let mut names = Vec::new();
+    for entry in listing {
+        let entry = entry.map_err(|error| format!("cannot read {label}/: {error}"))?;
+        names.push(
+            entry
+                .file_name()
+                .into_string()
+                .map_err(|_| format!("a name in {label}/ is not UTF-8"))?,
+        );
+    }
+    names.sort();
+    Ok(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Ref;
+
+    fn write(output: &Path, name: &str, text: &str) {
+        let path = output.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_memo_files_skills_by_role_and_name_and_notices_for_delivered_stories() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("newsroom")).unwrap();
+        let store = Store::new(dir.path().join("newsroom"));
+        store
+            .replace_json(
+                &Ref::new("coverage.json").unwrap(),
+                &serde_json::json!({"stories": []}),
+            )
+            .unwrap();
+        let output = dir.path().join("output");
+        fs::create_dir(&output).unwrap();
+        assert_eq!(accept(&store, &output).err().unwrap(), "memo.md is missing");
+        write(&output, "memo.md", "The lead earned its place.\n");
+        write(
+            &output,
+            "skills/observer/walk-the-beat/SKILL.md",
+            "# Walk\n\nRead the release first.\n",
+        );
+        write(&output, "reader.md", "# The reader\n\nA stranger.\n");
+        let filed = accept(&store, &output).unwrap();
+        assert_eq!(filed.reader, Some(output.join("reader.md")));
+        assert_eq!(
+            filed.skills.keys().collect::<Vec<_>>(),
+            [&(Role::Observer, "walk-the-beat".to_string())]
+        );
+        for (index, (name, text, problem)) in [
+            (
+                "skills/boss/x/SKILL.md",
+                "# X\n\nY.\n",
+                "skills/boss/ names no role",
+            ),
+            (
+                "skills/desk/Bad Name/SKILL.md",
+                "# X\n\nY.\n",
+                "skills/desk/Bad Name/ must be named",
+            ),
+            (
+                "skills/desk/newsrack/SKILL.md",
+                "# Newsrack\n",
+                "skills/desk/newsrack/SKILL.md has no description line",
+            ),
+            (
+                "corrections/2026-10-15-client-arrives.md",
+                "Wrong.\n",
+                "corrects 2026-10-15-client-arrives, which has not been delivered",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let attempt = dir.path().join(format!("attempt-{index}"));
+            fs::create_dir(&attempt).unwrap();
+            write(&attempt, "memo.md", "A memo.\n");
+            write(&attempt, name, text);
+            let refused = accept(&store, &attempt).err().unwrap();
+            assert!(refused.contains(problem), "{name}: {refused}");
+        }
+    }
+}

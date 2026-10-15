@@ -1,21 +1,23 @@
-//! The five newsroom roles, the tasks they are handed and the day's rounds.
+//! The six newsroom roles and the day's two rounds.
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Role {
+    Observer,
+    Desk,
     Reporter,
-    Editor,
     Writer,
     Standards,
     ReadersEditor,
 }
 
 impl Role {
-    pub const ALL: [Role; 5] = [
+    pub const ALL: [Role; 6] = [
+        Role::Observer,
+        Role::Desk,
         Role::Reporter,
-        Role::Editor,
         Role::Writer,
         Role::Standards,
         Role::ReadersEditor,
@@ -23,72 +25,35 @@ impl Role {
 
     pub fn name(self) -> &'static str {
         match self {
+            Role::Observer => "observer",
+            Role::Desk => "desk",
             Role::Reporter => "reporter",
-            Role::Editor => "editor",
             Role::Writer => "writer",
             Role::Standards => "standards",
             Role::ReadersEditor => "readers-editor",
         }
     }
-}
 
-/// A kind of hand-over; each has one note under `gazette/handover/`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TaskKind {
-    ReporterPitch,
-    EditorMeeting,
-    ReporterReport,
-    Writer,
-    Standards,
-    EditorFinish,
-    EditorCorrection,
-    ReadersEditor,
-}
+    /// The role a name denotes.
+    pub fn parse(name: &str) -> Option<Role> {
+        Role::ALL.into_iter().find(|role| role.name() == name)
+    }
 
-impl TaskKind {
-    pub const ALL: [TaskKind; 8] = [
-        TaskKind::ReporterPitch,
-        TaskKind::EditorMeeting,
-        TaskKind::ReporterReport,
-        TaskKind::Writer,
-        TaskKind::Standards,
-        TaskKind::EditorFinish,
-        TaskKind::EditorCorrection,
-        TaskKind::ReadersEditor,
-    ];
-
-    pub fn name(self) -> &'static str {
+    /// The role as a sentence names its own: `the observer's`, `standards'`,
+    /// `the reader's editor's`.
+    pub fn possessive(self) -> &'static str {
         match self {
-            TaskKind::ReporterPitch => "reporter-pitch",
-            TaskKind::EditorMeeting => "editor-meeting",
-            TaskKind::ReporterReport => "reporter-report",
-            TaskKind::Writer => "writer",
-            TaskKind::Standards => "standards",
-            TaskKind::EditorFinish => "editor-finish",
-            TaskKind::EditorCorrection => "editor-correction",
-            TaskKind::ReadersEditor => "readers-editor",
+            Role::Observer => "the observer's",
+            Role::Desk => "the desk's",
+            Role::Reporter => "the reporter's",
+            Role::Writer => "the writer's",
+            Role::Standards => "standards'",
+            Role::ReadersEditor => "the reader's editor's",
         }
     }
-
-    pub fn role(self) -> Role {
-        match self {
-            TaskKind::ReporterPitch | TaskKind::ReporterReport => Role::Reporter,
-            TaskKind::EditorMeeting | TaskKind::EditorFinish | TaskKind::EditorCorrection => {
-                Role::Editor
-            }
-            TaskKind::Writer => Role::Writer,
-            TaskKind::Standards => Role::Standards,
-            TaskKind::ReadersEditor => Role::ReadersEditor,
-        }
-    }
-
-    /// The task ID of a round: `reporter-pitch-1`, `editor-finish-2`.
-    pub fn round(self, round: Round) -> String {
-        format!("{}-{}", self.name(), round.number())
-    }
 }
 
-/// A piece of work's first pass, or its one return after a send-back.
+/// A piece of work's first pass, or its one return after the first finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Round {
@@ -103,6 +68,15 @@ impl Round {
             Round::Second => 2,
         }
     }
+
+    /// The round a number denotes.
+    pub fn parse(number: &str) -> Option<Round> {
+        match number {
+            "1" => Some(Round::First),
+            "2" => Some(Round::Second),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -110,29 +84,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn roles_use_their_newsroom_names() {
+    fn roles_use_their_newsroom_names_and_are_read_back_by_them() {
         let names: Vec<_> = Role::ALL.iter().map(|role| role.name()).collect();
         assert_eq!(
             names,
             [
+                "observer",
+                "desk",
                 "reporter",
-                "editor",
                 "writer",
                 "standards",
                 "readers-editor"
             ]
         );
-        assert_eq!(
-            serde_json::to_string(&Role::ReadersEditor).unwrap(),
-            "\"readers-editor\""
-        );
+        for role in Role::ALL {
+            assert_eq!(Role::parse(role.name()), Some(role));
+            assert_eq!(
+                serde_json::to_string(&role).unwrap(),
+                format!("\"{}\"", role.name())
+            );
+        }
+        for name in ["editor", "boss", "Desk", ""] {
+            assert_eq!(Role::parse(name), None, "{name}");
+        }
+        assert_eq!(Role::ReadersEditor.possessive(), "the reader's editor's");
     }
 
     #[test]
-    fn each_task_belongs_to_one_role() {
-        assert_eq!(TaskKind::ReporterPitch.role(), Role::Reporter);
-        assert_eq!(TaskKind::EditorCorrection.role(), Role::Editor);
-        assert_eq!(TaskKind::ReadersEditor.name(), "readers-editor");
+    fn rounds_are_numbered_and_read_back() {
         assert_eq!(Round::Second.number(), 2);
+        assert_eq!(Round::parse("1"), Some(Round::First));
+        assert_eq!(Round::parse("2"), Some(Round::Second));
+        assert_eq!(Round::parse("3"), None);
     }
 }

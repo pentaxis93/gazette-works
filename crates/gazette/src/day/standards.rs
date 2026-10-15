@@ -1,35 +1,38 @@
-use super::{Step, Work, complete, need};
+//! Standards' shift: the facts of the whole edition, read from an index the
+//! runtime writes of every story, brief, snapshot and corrected page.
+
+use super::{Step, Work, commission, complete, current_brief, current_story, held_sources, need};
 use crate::article::Article;
+use crate::collect::SERIES;
+use crate::corrections;
+use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
 use crate::handover;
-use crate::record::Done;
-use crate::roles::{Round, TaskKind};
+use crate::record::{ActiveDay, Done};
+use crate::roles::{Role, Round};
 use crate::store::Ref;
-use crate::tasks::{Day, Handed, Inputs, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
+use serde_json::{Map, Value, json};
 use std::fs;
+use std::path::{Path, PathBuf};
+
+const FILING: Filing = Filing {
+    write: "findings.md",
+    shapes: &[],
+};
 
 pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let work = Work::Check(round);
-    let cycle = day.newsroom.active()?.clone();
-    let written = need(cycle.written(round), &work, "the draft")?;
-    let reporting = need(cycle.latest_reporting(), &work, "the reporting")?;
-    let task = TaskKind::Standards.round(round);
-    let bytes = fs::read(day.at(&written.article))
-        .context(|| "cannot read the writer's article".to_string())?;
-    let article = Article::parse(&bytes).map_err(Error::new)?;
-    let top = Ref::new(format!("work/{}/tasks/{task}/top.md", cycle.id))?;
-    day.newsroom
-        .store()
-        .replace(&top, article.top().as_bytes())?;
-    let inputs = Inputs::default()
-        .path("top of the page", &day.at(&top))
-        .path("page", &day.at(&written.page))
-        .path(
-            "reporting",
-            &day.at(&reporting.reporting).join("reporting.md"),
-        )
-        .path("held evidence", &day.root().join("evidence"));
-    let handed = run_task(day, TaskKind::Standards, &task, &inputs, |output| {
+    let active = day.newsroom.active()?.clone();
+    let task = format!("standards-{}", round.number());
+    let index = write_index(day, &active, &task, round)?;
+    let mut inputs = Inputs::default().path("edition", &index);
+    if round == Round::Second {
+        let first = need(active.findings(Round::First), &work, "the first findings")?;
+        inputs = inputs.path("first findings", &day.at(first));
+    }
+    inputs = inputs.path("held evidence", &day.root().join("evidence"));
+    let handed = run_task(day, Role::Standards, &task, &inputs, &FILING, |output| {
         handover::prose(&output.join("findings.md"), "findings.md").map(|_| ())
     })?;
     match handed {
@@ -39,4 +42,108 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             complete(day, &work, Done::Check { findings })
         }
     }
+}
+
+fn path(path: &Path) -> Value {
+    Value::String(path.display().to_string())
+}
+
+fn paths(day: &Day, sources: &[Ref]) -> Value {
+    serde_json::from_str(&held_sources(day, sources)).expect("a list of paths")
+}
+
+/// Writes `days/<date>/tasks/standards-<n>/edition.json` and the top of each
+/// story's page beside it, and returns the index's path.
+fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Result<PathBuf> {
+    let work = Work::Check(round);
+    let store = day.newsroom.store();
+    let directory = task_dir(&day.date, task)?;
+    let observed = need(active.observed(), &work, "the observer's budget")?;
+    let conference = need(active.conference(), &work, "the conference")?;
+    let mut stories = Map::new();
+    let mut changed = Vec::new();
+    for slug in active.stories() {
+        let Some((article, page)) = current_story(day, active, &slug) else {
+            continue;
+        };
+        if active.written(&slug, round).is_some() {
+            changed.push(Value::String(slug.to_string()));
+        }
+        let bytes = fs::read(&article).context(|| format!("cannot read the article of {slug}"))?;
+        let parsed = Article::parse(&bytes).map_err(Error::new)?;
+        let top = directory.join(&format!("stories/{slug}/top.md"))?;
+        store.replace(&top, parsed.top().as_bytes())?;
+        let reporting = active.latest_reporting(&slug);
+        let sources = reporting
+            .as_ref()
+            .map_or(&observed.sources, |reporting| &reporting.sources);
+        let commissioned = commission(day, active, &slug);
+        let file = |label: &str| match &commissioned {
+            Some((kind, file)) if *kind == label => path(file),
+            _ => Value::Null,
+        };
+        stories.insert(
+            slug.to_string(),
+            json!({
+                "top": path(&day.at(&top)),
+                "article": path(&article),
+                "page": path(&page),
+                "reporting": reporting.as_ref().map_or(Value::Null, |reporting| path(&day.at(&reporting.reporting))),
+                "assignment": file("assignment"),
+                "budget_story": file("budget story"),
+                "sources": paths(day, sources),
+            }),
+        );
+    }
+    let mut briefs = Map::new();
+    for slug in &conference.briefs {
+        let Some(article) = current_brief(day, active, slug) else {
+            continue;
+        };
+        briefs.insert(
+            slug.to_string(),
+            json!({
+                "article": path(&article),
+                "brief": path(&day.at(&conference.output).join("briefs").join(format!("{slug}.md"))),
+                "sources": paths(day, &observed.sources),
+            }),
+        );
+    }
+    if active.briefs_written(round).is_some() {
+        changed.push(Value::String("briefs".into()));
+    }
+    let mut corrected = Map::new();
+    let coverage = Coverage::load(store)?;
+    for (notice, article, _, _) in active.corrections() {
+        let queued = corrections::queued(store, notice)?;
+        let published = coverage
+            .current(&queued.story_id)
+            .ok_or_else(|| Error::new(format!("{} has no delivered version", queued.story_id)))?;
+        let article = day.at(article);
+        let notice_file = article
+            .parent()
+            .map(|output| output.join("notice.md"))
+            .unwrap_or_default();
+        corrected.insert(
+            notice.to_string(),
+            json!({
+                "article": path(&article),
+                "notice": path(&notice_file),
+                "published": path(&day.at(&published.article)),
+            }),
+        );
+    }
+    let series = Ref::new(SERIES)?;
+    let index = json!({
+        "date": day.date,
+        "stories": stories,
+        "briefs": briefs,
+        "snapshot": path(&day.at(&observed.output).join("snapshot.md")),
+        "statistics": if store.exists(&series)? { path(&day.at(&series)) } else { Value::Null },
+        "corrections": corrected,
+        "changed": changed,
+    });
+    let reference = directory.join("edition.json")?;
+    store.replace_json(&reference, &index)?;
+    Ok(day.at(&reference))
 }

@@ -1,19 +1,25 @@
-//! The newsroom record. An active cycle stores what each completed piece of
-//! work produced, under the work's name; the work that is eligible next is
-//! derived from those outcomes.
+//! The newsroom record. An active day stores what each completed shift
+//! produced, under the work's name; the clock derives the next shift from
+//! those outcomes.
 
-use crate::handover::SendBackTarget;
-use crate::ids::CycleId;
-use crate::roles::{Round, TaskKind};
+use crate::collect::Statistics;
+use crate::handover::{Return, Shift};
+use crate::ids::{EditionDate, Slug};
+use crate::roles::Round;
 use crate::store::Ref;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
+
+/// The task name of the reader's editor's shift, whose failure leaves the
+/// day published.
+pub const MEMO_TASK: &str = "readers-editor";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
-    pub cycle: Option<ActiveCycle>,
+    pub day: Option<ActiveDay>,
     /// The unresolved or last delivery action.
     pub publication: Option<Delivery>,
     /// The receipt of the latest verified delivery.
@@ -30,8 +36,10 @@ impl Record {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ActiveCycle {
-    pub id: CycleId,
+pub struct ActiveDay {
+    pub date: EditionDate,
+    /// The retained capture the day collects from instead of the live seed.
+    pub capture: Option<PathBuf>,
     pub invocation: Option<Invocation>,
     /// Each settled task's accepted output or failure.
     pub tasks: BTreeMap<String, TaskResult>,
@@ -39,105 +47,193 @@ pub struct ActiveCycle {
     pub done: BTreeMap<String, Done>,
 }
 
-impl ActiveCycle {
-    pub fn new(id: CycleId) -> Self {
+impl ActiveDay {
+    pub fn new(date: EditionDate, capture: Option<PathBuf>) -> Self {
         Self {
-            id,
+            date,
+            capture,
             invocation: None,
             tasks: BTreeMap::new(),
             done: BTreeMap::new(),
         }
     }
 
-    fn outcome(&self, name: &str, round: Round) -> Option<&Done> {
-        self.done.get(&format!("{name}-{}", round.number()))
+    fn get(&self, name: &str) -> Option<&Done> {
+        self.done.get(name)
     }
 
-    /// The baseline and its comparison, once the cycle has observed.
-    pub fn observed(&self) -> Option<Observed> {
-        match self.done.get("observe")? {
-            Done::Observe {
-                baseline,
-                comparison,
-            } => Some(Observed {
-                baseline: baseline.clone(),
-                comparison: comparison.clone(),
-            }),
-            _ => None,
-        }
+    fn rounds(round: Round) -> String {
+        round.number().to_string()
     }
 
-    /// A round's pitch output and the pitch files in it.
-    pub fn pitches(&self, round: Round) -> Option<Pitches> {
-        match self.outcome("pitch", round)? {
-            Done::Pitch { output, files } => Some(Pitches {
-                output: output.clone(),
-                files: files.clone(),
-            }),
-            _ => None,
-        }
+    /// The correction of a notice, once the desk has corrected the page.
+    pub fn corrected(&self, notice: &str) -> Option<&Done> {
+        self.get(&format!("correct-{notice}"))
     }
 
-    /// A round's meeting account and what the meeting decided.
-    pub fn meeting(&self, round: Round) -> Option<(&Ref, &MeetingOutcome)> {
-        match self.outcome("meet", round)? {
-            Done::Meet { meeting, decision } => Some((meeting, decision)),
-            _ => None,
-        }
-    }
-
-    /// The meeting that assigned the story, and the pitch it assigned.
-    pub fn assignment(&self) -> Option<Assignment> {
-        [Round::First, Round::Second]
-            .into_iter()
-            .find_map(|round| match self.meeting(round)? {
-                (meeting, MeetingOutcome::Assign { pitch }) => Some(Assignment {
-                    meeting: meeting.clone(),
-                    pitch: pitch.clone(),
-                }),
+    /// Every correction made today: the notice and what the desk returned.
+    pub fn corrections(&self) -> Vec<(&str, &Ref, &[Ref], &str)> {
+        self.done
+            .iter()
+            .filter_map(|(name, done)| match done {
+                Done::Correct {
+                    article,
+                    sources,
+                    notice,
+                } => Some((
+                    name.strip_prefix("correct-")?,
+                    article,
+                    sources.as_slice(),
+                    notice.as_str(),
+                )),
                 _ => None,
             })
+            .collect()
     }
 
-    /// A round's reporting and every source descriptor held up to it.
-    pub fn reporting(&self, round: Round) -> Option<Reporting> {
-        match self.outcome("report", round)? {
-            Done::Report {
-                reporting,
-                held_sources,
-            } => Some(Reporting {
-                reporting: reporting.clone(),
-                held_sources: held_sources.clone(),
+    pub fn collected(&self) -> Option<Collected> {
+        match self.get("collect")? {
+            Done::Collect {
+                baseline,
+                changes,
+                site,
+                statistics,
+            } => Some(Collected {
+                baseline: baseline.clone(),
+                changes: changes.clone(),
+                site: site.clone(),
+                statistics: statistics.clone(),
             }),
             _ => None,
         }
     }
 
-    /// The latest recorded reporting.
-    pub fn latest_reporting(&self) -> Option<Reporting> {
-        self.reporting(Round::Second)
-            .or_else(|| self.reporting(Round::First))
+    pub fn observed(&self) -> Option<Observed> {
+        match self.get("observe")? {
+            Done::Observe { output, sources } => Some(Observed {
+                output: output.clone(),
+                sources: sources.clone(),
+            }),
+            _ => None,
+        }
     }
 
-    /// A round's article, page and writer's note.
-    pub fn written(&self, round: Round) -> Option<Written> {
-        match self.outcome("write", round)? {
-            Done::Write {
-                article,
-                page,
-                note,
-            } => Some(Written {
+    pub fn conference(&self) -> Option<Conference> {
+        match self.get("conference")? {
+            Done::Conference {
+                output,
+                assignments,
+                budget_stories,
+                briefs,
+            } => Some(Conference {
+                output: output.clone(),
+                assignments: assignments.clone(),
+                budget_stories: budget_stories.clone(),
+                briefs: briefs.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// The new assignments and budget stories the first finish added.
+    fn additions(&self) -> (Vec<Slug>, Vec<Slug>) {
+        match self.finish(Round::First) {
+            Some((
+                _,
+                FinishOutcome::Returns {
+                    assignments,
+                    budget_stories,
+                    ..
+                },
+            )) => (assignments.clone(), budget_stories.clone()),
+            _ => (Vec::new(), Vec::new()),
+        }
+    }
+
+    /// The day's full stories: the conference's assignments, then its budget
+    /// stories, then the first finish's additions.
+    pub fn stories(&self) -> Vec<Slug> {
+        let (assignments, budget_stories) = self.additions();
+        let mut stories = Vec::new();
+        if let Some(conference) = self.conference() {
+            stories.extend(conference.assignments);
+            stories.extend(conference.budget_stories);
+        }
+        stories.extend(assignments);
+        stories.extend(budget_stories);
+        stories
+    }
+
+    /// The stories commissioned for reporting, the first finish's last.
+    pub fn assignments(&self) -> Vec<Slug> {
+        let mut assignments = self
+            .conference()
+            .map(|conference| conference.assignments)
+            .unwrap_or_default();
+        assignments.extend(self.additions().0);
+        assignments
+    }
+
+    /// The stories written from the budget, the first finish's last.
+    pub fn budget_stories(&self) -> Vec<Slug> {
+        let mut stories = self
+            .conference()
+            .map(|conference| conference.budget_stories)
+            .unwrap_or_default();
+        stories.extend(self.additions().1);
+        stories
+    }
+
+    pub fn briefs(&self) -> Vec<Slug> {
+        self.conference()
+            .map(|conference| conference.briefs)
+            .unwrap_or_default()
+    }
+
+    pub fn reporting(&self, slug: &Slug, round: Round) -> Option<Reporting> {
+        match self.get(&format!("report-{slug}-{}", Self::rounds(round)))? {
+            Done::Report { reporting, sources } => Some(Reporting {
+                reporting: reporting.clone(),
+                sources: sources.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn latest_reporting(&self, slug: &Slug) -> Option<Reporting> {
+        self.reporting(slug, Round::Second)
+            .or_else(|| self.reporting(slug, Round::First))
+    }
+
+    pub fn written(&self, slug: &Slug, round: Round) -> Option<Written> {
+        match self.get(&format!("write-{slug}-{}", Self::rounds(round)))? {
+            Done::Write { article, page } => Some(Written {
                 article: article.clone(),
                 page: page.clone(),
-                note: note.clone(),
             }),
             _ => None,
         }
     }
 
-    /// A round's standards findings.
+    pub fn latest_written(&self, slug: &Slug) -> Option<Written> {
+        self.written(slug, Round::Second)
+            .or_else(|| self.written(slug, Round::First))
+    }
+
+    pub fn briefs_written(&self, round: Round) -> Option<&BTreeMap<Slug, Ref>> {
+        match self.get(&format!("write-briefs-{}", Self::rounds(round)))? {
+            Done::WriteBriefs { articles } => Some(articles),
+            _ => None,
+        }
+    }
+
+    pub fn latest_briefs(&self) -> Option<&BTreeMap<Slug, Ref>> {
+        self.briefs_written(Round::Second)
+            .or_else(|| self.briefs_written(Round::First))
+    }
+
     pub fn findings(&self, round: Round) -> Option<&Ref> {
-        match self.outcome("check", round)? {
+        match self.get(&format!("check-{}", Self::rounds(round)))? {
             Done::Check { findings } => Some(findings),
             _ => None,
         }
@@ -145,39 +241,61 @@ impl ActiveCycle {
 
     /// A round's finishing note and what the finish decided.
     pub fn finish(&self, round: Round) -> Option<(&Ref, &FinishOutcome)> {
-        match self.outcome("finish", round)? {
+        match self.get(&format!("finish-{}", Self::rounds(round)))? {
             Done::Finish { note, decision } => Some((note, decision)),
             _ => None,
         }
     }
 
-    /// The first finish's send-back: its note and the article and page it
-    /// sent back.
-    pub fn send_back(&self) -> Option<SendBack> {
+    /// The work the first finish returned.
+    pub fn returned(&self) -> Option<&[Return]> {
         match self.finish(Round::First)? {
-            (note, FinishOutcome::SendBack { article, page, .. }) => Some(SendBack {
-                note: note.clone(),
-                article: article.clone(),
-                page: page.clone(),
-            }),
+            (_, FinishOutcome::Returns { returns, .. }) => Some(returns),
             _ => None,
         }
     }
 
-    /// The candidate sealed by the finish that approved the story.
-    pub fn approved(&self) -> Option<&Sealed> {
+    /// Whether the first finish returned a story to the given shift.
+    pub fn returned_to(&self, shift: Shift, story: &str) -> bool {
+        self.returned().is_some_and(|returns| {
+            returns
+                .iter()
+                .any(|item| item.shift == shift && item.story == story)
+        })
+    }
+
+    /// The edition sealed by the finish that made it up.
+    pub fn edition(&self) -> Option<&Sealed> {
         [Round::First, Round::Second]
             .into_iter()
             .find_map(|round| match self.finish(round)? {
-                (_, FinishOutcome::Approve { candidate }) => Some(candidate),
+                (_, FinishOutcome::Makeup { candidate, .. }) => Some(candidate),
                 _ => None,
             })
     }
 
-    /// The candidate sealed by the correction of a notice.
-    pub fn corrected(&self, notice: &str) -> Option<&Sealed> {
-        match self.done.get(&format!("correct-{notice}"))? {
-            Done::Correct { candidate } => Some(candidate),
+    /// The finish that made up the edition: its note and makeup.
+    pub fn made_up(&self) -> Option<(&Ref, &Ref)> {
+        [Round::First, Round::Second]
+            .into_iter()
+            .find_map(|round| match self.finish(round)? {
+                (note, FinishOutcome::Makeup { makeup, .. }) => Some((note, makeup)),
+                _ => None,
+            })
+    }
+
+    /// The receipt of the published edition.
+    pub fn pressed(&self) -> Option<&Ref> {
+        match self.get("press")? {
+            Done::Press { receipt } => Some(receipt),
+            _ => None,
+        }
+    }
+
+    /// The reader's editor's accepted memo, once the shift has settled.
+    pub fn memo(&self) -> Option<Option<&Ref>> {
+        match self.get("memo")? {
+            Done::Memo { memo } => Some(memo.as_ref()),
             _ => None,
         }
     }
@@ -186,11 +304,17 @@ impl ActiveCycle {
     /// other than the reader's editor's did.
     pub fn failure(&self) -> Option<&str> {
         self.tasks.iter().find_map(|(task, result)| match result {
-            TaskResult::Failed { problem, .. } if task != TaskKind::ReadersEditor.name() => {
-                Some(problem.as_str())
-            }
+            TaskResult::Failed { problem, .. } if task != MEMO_TASK => Some(problem.as_str()),
             _ => None,
         })
+    }
+
+    /// The reader's editor's failed hand-over, when it failed.
+    pub fn memo_failure(&self) -> Option<&str> {
+        match self.tasks.get(MEMO_TASK)? {
+            TaskResult::Failed { problem, .. } => Some(problem),
+            TaskResult::Accepted { .. } => None,
+        }
     }
 }
 
@@ -199,66 +323,66 @@ impl ActiveCycle {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "work", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Done {
-    /// `correct-<notice>`: the delivery candidate for the corrected article.
-    Correct { candidate: Sealed },
-    /// `observe`: the baseline and its comparison.
-    Observe { baseline: Ref, comparison: Ref },
-    /// `pitch-1`, `pitch-2`: the pitch output and the pitch files in it.
-    Pitch { output: Ref, files: Vec<String> },
-    /// `meet-1`, `meet-2`: the meeting account and what it decided.
-    Meet {
-        meeting: Ref,
-        decision: MeetingOutcome,
-    },
-    /// `report-1`, `report-2`: the reporting and every source descriptor held
-    /// so far, in the order they were held.
-    Report {
-        reporting: Ref,
-        held_sources: Vec<Ref>,
-    },
-    /// `write-1`, `write-2`: the article, its page and the writer's note.
-    Write {
+    /// `correct-<notice>`: the corrected article, the sources it cites and
+    /// the public notice.
+    Correct {
         article: Ref,
-        page: Ref,
-        note: Option<Ref>,
+        sources: Vec<Ref>,
+        notice: String,
     },
-    /// `check-1`, `check-2`: the findings.
+    /// `collect`: the seed's baseline, the day's changes, the site and the
+    /// published statistics.
+    Collect {
+        baseline: Ref,
+        changes: Ref,
+        site: Option<Ref>,
+        statistics: Option<Statistics>,
+    },
+    /// `observe`: the observer's output and the sources it retained.
+    Observe { output: Ref, sources: Vec<Ref> },
+    /// `conference`: the desk's output and the slugs it commissioned, sorted.
+    Conference {
+        output: Ref,
+        assignments: Vec<Slug>,
+        budget_stories: Vec<Slug>,
+        briefs: Vec<Slug>,
+    },
+    /// `report-<slug>-<n>`: the reporting and every source held for the story.
+    Report { reporting: Ref, sources: Vec<Ref> },
+    /// `write-<slug>-<n>`: the article and its rendered page.
+    Write { article: Ref, page: Ref },
+    /// `write-briefs-<n>`: each brief's article.
+    WriteBriefs { articles: BTreeMap<Slug, Ref> },
+    /// `check-<n>`: the findings.
     Check { findings: Ref },
-    /// `finish-1`, `finish-2`: the finishing note and what it decided.
+    /// `finish-<n>`: the finishing note and what the finish decided.
     Finish { note: Ref, decision: FinishOutcome },
-    /// `deliver`: the receipt.
-    Deliver { receipt: Ref },
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "decision", rename_all = "snake_case", deny_unknown_fields)]
-pub enum MeetingOutcome {
-    /// The assigned pitch.
-    Assign {
-        pitch: Ref,
-    },
-    SendBack {},
-    Hold {},
+    /// `press`: the receipt of the published edition.
+    Press { receipt: Ref },
+    /// `memo`: the reader's editor's memo, absent when the hand-over failed.
+    Memo { memo: Option<Ref> },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "decision", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FinishOutcome {
-    /// The delivery candidate sealed from the approved article.
-    Approve {
+    /// The makeup, the sealed edition and the stories held for tomorrow.
+    Makeup {
+        makeup: Ref,
         candidate: Sealed,
+        held: Vec<Slug>,
     },
-    /// The article and page sent back with the note.
-    SendBack {
-        target: SendBackTarget,
-        article: Ref,
-        page: Ref,
+    /// The returned work and the new assignments and budget stories the
+    /// finish added.
+    Returns {
+        returns: Vec<Return>,
+        assignments: Vec<Slug>,
+        budget_stories: Vec<Slug>,
     },
-    Spike {},
 }
 
-/// A delivery candidate and the SHA-256 of its `candidate.json`, so the bytes
-/// an approval covers stay tied to the approval.
+/// A sealed candidate and the SHA-256 of its stored bytes, so the bytes a
+/// makeup covers stay tied to it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sealed {
@@ -285,46 +409,36 @@ pub enum TaskResult {
     Failed { attempt: u32, problem: String },
 }
 
-/// The baseline and its comparison.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Collected {
+    pub baseline: Ref,
+    pub changes: Ref,
+    pub site: Option<Ref>,
+    pub statistics: Option<Statistics>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Observed {
-    pub baseline: Ref,
-    pub comparison: Ref,
-}
-
-/// The reporter's pitch output and the pitch file names in it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Pitches {
     pub output: Ref,
-    pub files: Vec<String>,
+    pub sources: Vec<Ref>,
 }
 
-/// The meeting account that assigned the story, and the assigned pitch.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Assignment {
-    pub meeting: Ref,
-    pub pitch: Ref,
+pub struct Conference {
+    pub output: Ref,
+    pub assignments: Vec<Slug>,
+    pub budget_stories: Vec<Slug>,
+    pub briefs: Vec<Slug>,
 }
 
-/// The reporter's output directory and the source descriptors held so far,
-/// in the order they were held.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reporting {
     pub reporting: Ref,
-    pub held_sources: Vec<Ref>,
+    pub sources: Vec<Ref>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Written {
-    pub article: Ref,
-    pub page: Ref,
-    pub note: Option<Ref>,
-}
-
-/// A finishing send-back: the editor's note and the article and page it sent back.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SendBack {
-    pub note: Ref,
     pub article: Ref,
     pub page: Ref,
 }
@@ -332,21 +446,9 @@ pub struct SendBack {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
-    Approved,
-    Hold,
-    Spike,
+    Published,
+    Failed,
     Abandoned,
-}
-
-impl Outcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Outcome::Approved => "approved",
-            Outcome::Hold => "hold",
-            Outcome::Spike => "spike",
-            Outcome::Abandoned => "abandoned",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -384,51 +486,61 @@ impl fmt::Display for DeliveryStatus {
     }
 }
 
-/// A finished cycle, stored at `cycles/<cycle>.json`.
+/// A finished day, stored at `days/<date>/result.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CycleResult {
-    pub cycle: CycleId,
+pub struct DayResult {
+    pub date: EditionDate,
     pub outcome: Outcome,
     pub baseline: Option<Ref>,
     pub receipt: Option<Ref>,
-    pub reviewed: bool,
-    /// The task failure that held the cycle.
+    /// Whether the reader's editor's memo was accepted.
+    pub memo: bool,
+    /// The task failure that ended the day.
     pub failure: Option<String>,
-    pub review_failure: Option<String>,
-    /// Why the cycle was abandoned.
+    pub memo_failure: Option<String>,
+    /// Why the day was abandoned.
     pub reason: Option<String>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handover::Shift;
 
     fn r(value: &str) -> Ref {
         Ref::new(value).unwrap()
+    }
+
+    fn slug(value: &str) -> Slug {
+        Slug::new(value).unwrap()
     }
 
     #[test]
     fn an_outcome_round_trips_under_its_works_name() {
         let done = BTreeMap::from([
             (
-                "meet-1".to_string(),
-                Done::Meet {
-                    meeting: r("work/c/tasks/editor-meeting-1/attempt-1/output/meeting.md"),
-                    decision: MeetingOutcome::Assign {
-                        pitch: r("work/c/tasks/reporter-pitch-1/attempt-1/output/pitches/a.md"),
-                    },
+                "conference".to_string(),
+                Done::Conference {
+                    output: r("days/2026-10-15/tasks/desk-conference-1/attempt-1/output"),
+                    assignments: vec![slug("client-arrives")],
+                    budget_stories: vec![],
+                    briefs: vec![slug("cache-rules")],
                 },
             ),
             (
                 "finish-1".to_string(),
                 Done::Finish {
-                    note: r("work/c/tasks/editor-finish-1/attempt-1/output/finish.md"),
-                    decision: FinishOutcome::Approve {
+                    note: r("days/2026-10-15/tasks/desk-finish-1/attempt-1/output/finish.md"),
+                    decision: FinishOutcome::Makeup {
+                        makeup: r(
+                            "days/2026-10-15/tasks/desk-finish-1/attempt-1/output/makeup.json",
+                        ),
                         candidate: Sealed {
-                            reference: r("publications/candidates/story-0a1b/candidate.json"),
+                            reference: r("publications/candidates/edition-2026-10-15/edition.json"),
                             sha256: "ab".repeat(32),
                         },
+                        held: vec![],
                     },
                 },
             ),
@@ -436,7 +548,7 @@ mod tests {
         let bytes = crate::json::to_bytes(&done);
         let text = String::from_utf8_lossy(&bytes);
         assert!(text.contains("\"work\": \"finish\""), "{text}");
-        assert!(text.contains("\"decision\": \"approve\""), "{text}");
+        assert!(text.contains("\"decision\": \"makeup\""), "{text}");
         assert!(
             text.contains("\"ref\": \"publications/candidates/"),
             "{text}"
@@ -447,7 +559,71 @@ mod tests {
         );
         assert!(serde_json::from_str::<Done>(r#"{"work":"check"}"#).is_err());
         assert!(
-            serde_json::from_str::<Done>(r#"{"work":"deliver","receipt":"r.json","x":1}"#).is_err()
+            serde_json::from_str::<Done>(r#"{"work":"press","receipt":"r.json","x":1}"#).is_err()
         );
+    }
+
+    #[test]
+    fn the_first_finish_adds_its_new_stories_after_the_conferences() {
+        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None);
+        day.done.insert(
+            "conference".into(),
+            Done::Conference {
+                output: r("o"),
+                assignments: vec![slug("client-arrives")],
+                budget_stories: vec![slug("registration-delay")],
+                briefs: vec![slug("cache-rules")],
+            },
+        );
+        day.done.insert(
+            "finish-1".into(),
+            Done::Finish {
+                note: r("o/finish.md"),
+                decision: FinishOutcome::Returns {
+                    returns: vec![Return {
+                        shift: Shift::Report,
+                        story: "late-release".into(),
+                    }],
+                    assignments: vec![slug("late-release")],
+                    budget_stories: vec![slug("quiet-note")],
+                },
+            },
+        );
+        assert_eq!(
+            day.stories(),
+            [
+                "client-arrives",
+                "registration-delay",
+                "late-release",
+                "quiet-note"
+            ]
+            .map(slug)
+        );
+        assert_eq!(
+            day.assignments(),
+            ["client-arrives", "late-release"].map(slug)
+        );
+        assert_eq!(
+            day.budget_stories(),
+            ["registration-delay", "quiet-note"].map(slug)
+        );
+        assert_eq!(day.briefs(), [slug("cache-rules")]);
+        assert!(day.returned_to(Shift::Report, "late-release"));
+        assert!(!day.returned_to(Shift::Write, "late-release"));
+        assert_eq!(day.edition(), None);
+    }
+
+    #[test]
+    fn only_a_failure_outside_the_memo_fails_the_day() {
+        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None);
+        let failed = TaskResult::Failed {
+            attempt: 2,
+            problem: "memo.md is missing".into(),
+        };
+        day.tasks.insert(MEMO_TASK.into(), failed.clone());
+        assert_eq!(day.failure(), None);
+        assert_eq!(day.memo_failure(), Some("memo.md is missing"));
+        day.tasks.insert("observer-1".into(), failed);
+        assert_eq!(day.failure(), Some("memo.md is missing"));
     }
 }

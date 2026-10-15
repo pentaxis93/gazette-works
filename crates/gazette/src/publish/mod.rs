@@ -8,11 +8,12 @@ pub mod release;
 
 use self::host::{Activation, Host, Inspection};
 use self::readback::Readback;
-use self::release::{Build, Release};
+use self::release::Release;
 use crate::config::Config;
 use crate::coverage::{Coverage, Version, VersionKind};
 use crate::error::{Context, Error, Result};
 use crate::http;
+use crate::ids::EditionDate;
 use crate::json;
 use crate::newsroom::Newsroom;
 use crate::record::{Delivery, DeliveryStatus};
@@ -22,7 +23,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use time::{Date, OffsetDateTime};
+use time::OffsetDateTime;
 
 pub struct Publisher {
     pub host: Host,
@@ -59,16 +60,16 @@ impl DeliveryResult {
         match self {
             DeliveryResult::Delivered(receipted) => format!("delivered {}", receipted.release),
             DeliveryResult::Pending(reason) => {
-                format!("delivery is pending: {reason}; run the cycle again to resolve it")
+                format!("delivery is pending: {reason}; run the day again to resolve it")
             }
             DeliveryResult::Uncertain(reason) => {
-                format!("delivery is uncertain: {reason}; run the cycle again to read it back")
+                format!("delivery is uncertain: {reason}; run the day again to read it back")
             }
             DeliveryResult::Blocked(reason) => format!(
-                "delivery is blocked: {reason}; examine the intent, the local release, the target and the public bytes, then run the cycle again"
+                "delivery is blocked: {reason}; examine the intent, the local release, the target and the public bytes, then run the day again"
             ),
             DeliveryResult::InFlight => {
-                "another action holds the publication target; run the cycle again".to_string()
+                "another action holds the publication target; run the day again".to_string()
             }
         }
     }
@@ -160,13 +161,14 @@ impl Prepared {
     }
 }
 
-/// Delivers the candidate at `selection` and returns what the target shows.
+/// Delivers the sealed edition at `selection`, dated `date`, and returns what
+/// the target shows.
 pub fn deliver(
     newsroom: &mut Newsroom,
     config: &Config,
     publisher: &Publisher,
     selection: &Ref,
-    today: Date,
+    date: EditionDate,
 ) -> Result<DeliveryResult> {
     if let Some(saved) = newsroom.record().publication.clone() {
         if saved.status == DeliveryStatus::Delivered && saved.selection == *selection {
@@ -185,10 +187,10 @@ pub fn deliver(
                     saved.action, saved.status
                 )));
             }
-            return reconcile(newsroom, config, publisher, &saved, today);
+            return reconcile(newsroom, config, publisher, &saved, date);
         }
     }
-    let prepared = prepare(newsroom, config, selection, today)?;
+    let prepared = prepare(newsroom, config, selection, date)?;
     let Inspection::Target {
         initialized,
         current,
@@ -245,9 +247,9 @@ fn reconcile(
     config: &Config,
     publisher: &Publisher,
     saved: &Delivery,
-    today: Date,
+    date: EditionDate,
 ) -> Result<DeliveryResult> {
-    let prepared = prepare(newsroom, config, &saved.selection, today)?;
+    let prepared = prepare(newsroom, config, &saved.selection, date)?;
     if prepared.action != saved.action {
         return Err(Error::new(format!(
             "delivery action {} does not match its prepared release; examine publications/{}/",
@@ -308,24 +310,6 @@ fn reconcile(
     }
 }
 
-/// Adds the delivered candidate to coverage.
-pub fn record_coverage(store: &Store, selection: &Ref, receipted: &Receipted) -> Result<()> {
-    let (candidate, _) = candidate::load(store, selection)?;
-    let mut coverage = Coverage::load(store)?;
-    coverage.record(
-        &candidate.story,
-        Version {
-            kind: candidate.kind,
-            article: candidate.article,
-            sources: candidate.sources,
-            receipt: receipted.receipt.clone(),
-            release: receipted.release.clone(),
-            page: receipted.page.clone(),
-        },
-    );
-    coverage.save(store)
-}
-
 /// Records every full story and corrected page under the edition's receipt.
 pub fn record_edition_coverage(
     store: &Store,
@@ -369,14 +353,20 @@ pub fn record_edition_coverage(
     coverage.save(store)
 }
 
-fn prepare(newsroom: &Newsroom, config: &Config, selection: &Ref, today: Date) -> Result<Prepared> {
+fn prepare(
+    newsroom: &Newsroom,
+    config: &Config,
+    selection: &Ref,
+    date: EditionDate,
+) -> Result<Prepared> {
     let store = newsroom.store();
-    let edition = selection.file_name() == "edition.json";
-    let selection_sha256 = if edition {
-        candidate::load_edition(store, selection)?.1
-    } else {
-        candidate::load(store, selection)?.1
-    };
+    let (edition, selection_sha256) = candidate::load_edition(store, selection)?;
+    if edition.date != date {
+        return Err(Error::new(format!(
+            "{selection} is the edition of {}, not of {date}",
+            edition.date
+        )));
+    }
     let predecessor = match &newsroom.record().last_receipt {
         Some(receipt) => Some(receipted_release(store, receipt)?),
         None => None,
@@ -390,26 +380,13 @@ fn prepare(newsroom: &Newsroom, config: &Config, selection: &Ref, today: Date) -
     let release = match load_release(store, &action)? {
         Some(release) => release,
         None => {
-            let built = if edition {
-                let (edition, _) = candidate::load_edition(store, selection)?;
-                release::build_edition(&release::EditionBuild {
-                    store,
-                    edition: &edition,
-                    selection_sha256: &selection_sha256,
-                    previous: predecessor.as_ref(),
-                    base_url: &config.public_base_url,
-                })?
-            } else {
-                let (candidate, _) = candidate::load(store, selection)?;
-                release::build(&Build {
-                    store,
-                    candidate: &candidate,
-                    selection_sha256: &selection_sha256,
-                    previous: predecessor.as_ref(),
-                    base_url: &config.public_base_url,
-                    today,
-                })?
-            };
+            let built = release::build_edition(&release::EditionBuild {
+                store,
+                edition: &edition,
+                selection_sha256: &selection_sha256,
+                previous: predecessor.as_ref(),
+                base_url: &config.public_base_url,
+            })?;
             write_release(store, &action, &built)?;
             built
         }
@@ -420,6 +397,21 @@ fn prepare(newsroom: &Newsroom, config: &Config, selection: &Ref, today: Date) -
         release,
         predecessor,
     })
+}
+
+/// The edition page of the release a receipt verified, in the newsroom's
+/// local copy of that release.
+pub fn edition_page(store: &Store, receipt: &Ref) -> Result<Option<PathBuf>> {
+    let release = receipted_release(store, receipt)?;
+    let Some(date) = &release.manifest.edition else {
+        return Ok(None);
+    };
+    let verified: Receipt = store.read_json(receipt)?;
+    let page = Ref::new(format!(
+        "publications/{}/release/editions/{date}/index.html",
+        verified.action
+    ))?;
+    Ok(Some(store.path(&page)))
 }
 
 fn activate_and_verify(
