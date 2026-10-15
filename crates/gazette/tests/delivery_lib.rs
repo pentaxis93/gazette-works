@@ -746,6 +746,117 @@ fn edition_correction(edition: &mut candidate::Edition, story: &str) -> BTreeMap
 }
 
 #[test]
+fn an_edition_refuses_conflicting_story_addresses_on_every_publication_path() {
+    let mut failures = Vec::new();
+    for (first, second) in [
+        ("lead", "talker"),
+        ("lead", "stories[0]"),
+        ("talker", "stories[0]"),
+        ("stories[0]", "stories[1]"),
+        ("lead", "corrections[0]"),
+        ("talker", "corrections[0]"),
+        ("stories[0]", "corrections[0]"),
+        ("corrections[0]", "corrections[1]"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = &Store::new(dir.path());
+        let previous = edition_built(
+            store,
+            &edition_for(store, "2026-10-14", "old", None, &[]),
+            None,
+        );
+        let (mut edition, mut articles) =
+            edition_material(store, "2026-10-15", "lead", Some("talker"), &["brief"]);
+        for name in ["one", "two"] {
+            let slug = Slug::new(name).unwrap();
+            articles.insert(slug.clone(), articles[&edition.lead.slug].clone());
+            edition.stories.push(candidate::Placed {
+                story: StoryId::of(&edition.date, &slug),
+                slug,
+                ..edition.lead.clone()
+            });
+        }
+        let mut corrected = edition_correction(&mut edition, "2026-10-14-old");
+        edition.corrections.push(candidate::Corrected {
+            notice_id: "second".into(),
+            story: "2026-10-13-another".parse().unwrap(),
+            ..edition.corrections[0].clone()
+        });
+        corrected.insert("second".into(), corrected["host"].clone());
+        let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+        let (mut edition, _) = candidate::load_edition(store, &selection).unwrap();
+        let story = if second == "corrections[0]" {
+            let story = edition.corrections[0].story.clone();
+            match first {
+                "lead" => edition.lead.story = story.clone(),
+                "talker" => edition.talker.as_mut().unwrap().story = story.clone(),
+                "stories[0]" => edition.stories[0].story = story.clone(),
+                _ => unreachable!(),
+            }
+            story
+        } else {
+            match first {
+                "lead" => edition.lead.story.clone(),
+                "talker" => edition.talker.as_ref().unwrap().story.clone(),
+                "stories[0]" => edition.stories[0].story.clone(),
+                "corrections[0]" => edition.corrections[0].story.clone(),
+                _ => unreachable!(),
+            }
+        };
+        match second {
+            "talker" => edition.talker.as_mut().unwrap().story = story.clone(),
+            "stories[0]" => edition.stories[0].story = story.clone(),
+            "stories[1]" => edition.stories[1].story = story.clone(),
+            "corrections[0]" => edition.corrections[0].story = story.clone(),
+            "corrections[1]" => edition.corrections[1].story = story.clone(),
+            _ => unreachable!(),
+        }
+        let recorded = candidate::record_edition(store, &edition, &articles, &corrected);
+        store.replace_json(&selection, &edition).unwrap();
+        let sha256 = gazette::json::sha256_hex(&store.read(&selection).unwrap());
+        let sealed = gazette::record::Sealed {
+            reference: selection.clone(),
+            sha256: sha256.clone(),
+        };
+        let results = [
+            ("record", recorded.map(|_| ())),
+            (
+                "load",
+                candidate::load_edition(store, &selection).map(|_| ()),
+            ),
+            (
+                "verify",
+                candidate::verify_edition(store, &sealed).map(|_| ()),
+            ),
+            (
+                "build",
+                release::build_edition(&release::EditionBuild {
+                    store,
+                    edition: &edition,
+                    selection_sha256: &sha256,
+                    previous: Some(&previous),
+                    base_url: "https://gazette.example.invalid",
+                })
+                .map(|_| ()),
+            ),
+        ];
+        failures.extend(results.into_iter().filter_map(|(path, result)| {
+            match result {
+                Err(error)
+                    if [story.as_str(), first, second]
+                        .iter()
+                        .all(|part| error.to_string().contains(part)) =>
+                {
+                    None
+                }
+                other => Some(format!("{first} and {second}, {path}: {other:?}")),
+            }
+        }));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
 fn an_edition_release_is_deterministic() {
     let desk = desk();
     let store = desk.newsroom.store();

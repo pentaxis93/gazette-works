@@ -19,6 +19,7 @@ pub fn render_edition(
     base_url: &str,
     earlier_editions: &[EditionDate],
 ) -> Result<Rendered, String> {
+    edition.validate().map_err(|error| error.to_string())?;
     let mut files = BTreeMap::new();
     let mut source_urls = Vec::new();
     for placed in std::iter::once(&edition.lead)
@@ -352,6 +353,46 @@ mod tests {
             corrections: vec![],
         };
         (dir, store, edition, articles)
+    }
+
+    #[test]
+    fn an_edition_refuses_conflicting_story_addresses_before_rendering() {
+        let mut failures = Vec::new();
+        for correction in [false, true] {
+            let (_dir, store, mut edition, articles) = fixture();
+            let mut corrected = BTreeMap::new();
+            let second = if correction {
+                edition.corrections.push(Corrected {
+                    notice_id: "host".into(),
+                    story: edition.lead.story.clone(),
+                    article: Ref::new("corrected.json").unwrap(),
+                    article_sha256: String::new(),
+                    sources: vec![],
+                    notice: "The host was misnamed.".into(),
+                });
+                corrected.insert("host".into(), articles[&edition.lead.slug].clone());
+                "corrections[0]"
+            } else {
+                edition.talker.as_mut().unwrap().story = edition.lead.story.clone();
+                "talker"
+            };
+            let result = render_edition(
+                &store,
+                &edition,
+                &articles,
+                &corrected,
+                "https://gazette.example.invalid",
+                &[],
+            );
+            match result {
+                Err(error)
+                    if [edition.lead.story.as_str(), "lead", second]
+                        .iter()
+                        .all(|part| error.contains(part)) => {}
+                other => failures.push(format!("lead and {second}: {:?}", other.map(|_| ()))),
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     #[test]

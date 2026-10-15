@@ -153,6 +153,35 @@ pub struct Edition {
     pub corrections: Vec<Corrected>,
 }
 
+impl Edition {
+    /// Each permanent story address belongs to one place in the edition.
+    pub fn validate(&self) -> Result<()> {
+        let places = std::iter::once((&self.lead.story, "lead".to_string()))
+            .chain(self.talker.iter().map(|p| (&p.story, "talker".into())))
+            .chain(
+                self.stories
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| (&p.story, format!("stories[{i}]"))),
+            )
+            .chain(
+                self.corrections
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| (&c.story, format!("corrections[{i}]"))),
+            );
+        let mut seen = BTreeMap::new();
+        for (story, place) in places {
+            if let Some(first) = seen.insert(story, place.clone()) {
+                return Err(Error::new(format!(
+                    "story {story} appears in both {first} and {place}"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Stores the approved articles in canonical form and seals their references
 /// and hashes into the dated edition.
 pub fn record_edition(
@@ -161,6 +190,7 @@ pub fn record_edition(
     articles: &BTreeMap<Slug, Vec<u8>>,
     corrected: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Ref> {
+    edition.validate()?;
     let base = Ref::new(format!("publications/candidates/edition-{}", edition.date))?;
     let mut edition = edition.clone();
     for placed in std::iter::once(&mut edition.lead)
@@ -206,6 +236,7 @@ pub fn load_edition(store: &Store, selection: &Ref) -> Result<(Edition, String)>
 
 fn validate_edition(store: &Store, selection: &Ref, bytes: &[u8]) -> Result<Edition> {
     let edition: Edition = json::parse(bytes, selection.as_str()).map_err(Error::new)?;
+    edition.validate()?;
     let articles = std::iter::once(&edition.lead)
         .chain(edition.talker.iter())
         .chain(&edition.stories)

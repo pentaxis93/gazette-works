@@ -196,6 +196,7 @@ pub struct EditionBuild<'a> {
 
 pub fn build_edition(input: &EditionBuild) -> Result<Release> {
     let edition = input.edition;
+    edition.validate()?;
     let mut feed = previous_feed(input.previous)?;
     let earlier_editions: Vec<EditionDate> = feed
         .editions
