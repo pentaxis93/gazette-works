@@ -115,6 +115,13 @@ impl Seed {
         head
     }
 
+    /// Creates a tag at the published main head and refreshes HTTP metadata.
+    pub fn tag(&self, rid: &str, name: &str) {
+        let bare = self.git.join(format!("{rid}.git"));
+        git(&bare, &["tag", name, "main"]);
+        refresh(&bare);
+    }
+
     /// Adds a commit to the repository and returns the new head.
     pub fn commit(&self, rid: &str) -> String {
         let work = self.git.join(".work").join(rid);

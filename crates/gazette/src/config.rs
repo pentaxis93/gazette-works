@@ -9,12 +9,14 @@ use std::path::{Path, PathBuf};
 pub struct Config {
     pub seed_url: String,
     pub node_id: String,
+    pub site_url: String,
     pub rad_home: PathBuf,
     pub public_key: String,
     pub alias: String,
     pub newsroom: PathBuf,
     pub public_base_url: String,
     pub ssh_destination: String,
+    pub trial: bool,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +33,7 @@ struct Raw {
 struct RawSeed {
     base_url: String,
     node_id: String,
+    site_url: String,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +55,7 @@ struct RawNewsroom {
 struct RawPublication {
     public_base_url: String,
     ssh_destination: String,
+    trial: Option<bool>,
 }
 
 pub fn load(path: &Path) -> Result<Config> {
@@ -63,7 +67,9 @@ pub fn load(path: &Path) -> Result<Config> {
 pub fn parse(text: &str) -> Result<Config> {
     let raw: Raw = toml::from_str(text).map_err(|error| Error::new(error.message().to_string()))?;
     Ok(Config {
-        seed_url: seed_url(&raw.seed.base_url)?,
+        seed_url: http_url(&raw.seed.base_url, "seed.base_url")?,
+        site_url: http_url(&raw.seed.site_url, "seed.site_url")?,
+        trial: raw.publication.trial.unwrap_or(false),
         node_id: nonblank(raw.seed.node_id, "seed.node_id")?,
         rad_home: absolute(raw.identity.rad_home, "identity.rad_home")?,
         public_key: nonblank(raw.identity.public_key, "identity.public_key")?,
@@ -91,11 +97,11 @@ fn absolute(value: PathBuf, key: &str) -> Result<PathBuf> {
     Ok(value)
 }
 
-fn seed_url(value: &str) -> Result<String> {
+pub(crate) fn http_url(value: &str, key: &str) -> Result<String> {
     let url = reqwest::Url::parse(value)
-        .map_err(|_| Error::new("seed.base_url must be an HTTP or HTTPS URL"))?;
+        .map_err(|_| Error::new(format!("{key} must be an HTTP or HTTPS URL")))?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        return Err(Error::new("seed.base_url must be an HTTP or HTTPS URL"));
+        return Err(Error::new(format!("{key} must be an HTTP or HTTPS URL")));
     }
     Ok(value.trim_end_matches('/').to_string())
 }
@@ -141,6 +147,7 @@ mod tests {
     const VALID: &str = r#"
 [seed]
 base_url = "https://seed.example.invalid/"
+site_url = "https://weforge.example.invalid/"
 node_id = "z6MkReplaceWithExpectedSeedNode"
 
 [identity]

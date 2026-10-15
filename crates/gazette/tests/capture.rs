@@ -1,0 +1,486 @@
+mod support;
+
+use gazette::collect::{self, SiteCapture, Statistics};
+use gazette::ids::EditionDate;
+use gazette::newsroom::Newsroom;
+use gazette::observe;
+use gazette::store::{Ref, Store};
+use gazette_fakes::seed::{NODE_ID, RID};
+use serde_json::json;
+use std::fs;
+use std::sync::{Arc, Mutex};
+use support::{World, stderr};
+
+fn r(value: &str) -> Ref {
+    Ref::new(value).unwrap()
+}
+
+fn statistics() -> serde_json::Value {
+    json!({"version":1,"generatedAt":"2026-10-14T23:56:54Z","stats":{
+        "identities":3,"repositories":3,"issues":25,"commits":2764,"patches":54,"releases":0
+    }})
+}
+
+#[test]
+fn the_collector_keeps_statistics_pages_and_changes_for_the_day() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    world.site.set_statistics(statistics());
+    world.site.set_page("/", "<a href=\"/about/\">About</a>");
+    world.site.set_page("/about/", "About the project");
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let store = newsroom.store();
+    let client = gazette::http::client().unwrap();
+    observe::capture(&config, store, &client).unwrap();
+    let head = world.seed.commit(RID);
+    let baseline = observe::capture(&config, store, &client).unwrap();
+    let site =
+        collect::capture_site(&client, &world.site.url(), store, &r("days/2026-10-15")).unwrap();
+    assert_eq!(site.as_str(), "days/2026-10-15/site/site.json");
+    let captured: SiteCapture = store.read_json(&site).unwrap();
+    assert!(captured.problems.is_empty(), "{:?}", captured.problems);
+    assert_eq!(captured.base_url, world.site.url());
+    let pages: Vec<_> = captured
+        .pages
+        .iter()
+        .map(|p| {
+            (
+                reqwest::Url::parse(&p.url).unwrap().path().to_string(),
+                p.status,
+            )
+        })
+        .collect();
+    assert_eq!(pages, [("/".into(), 200), ("/about/".into(), 200)]);
+    assert_eq!(
+        store
+            .read(&r("days/2026-10-15/site/pages/about/index.html"))
+            .unwrap(),
+        b"About the project"
+    );
+    assert_eq!(
+        store.read(&r("days/2026-10-15/site/stats.json")).unwrap(),
+        statistics().to_string().as_bytes()
+    );
+    let stats = captured.statistics.unwrap();
+    assert_eq!(
+        (
+            stats.identities,
+            stats.repositories,
+            stats.issues,
+            stats.commits,
+            stats.patches,
+            stats.releases
+        ),
+        (3, 3, 25, 2764, 54, 0)
+    );
+    assert_eq!(stats.generated_at, "2026-10-14T23:56:54Z");
+    let date: EditionDate = "2026-10-15".parse().unwrap();
+    collect::append_statistics(store, &date, &stats).unwrap();
+    let mut changed = stats.clone();
+    changed.commits = 9000;
+    collect::append_statistics(store, &date, &changed).unwrap();
+    let lines = store.read(&r(collect::SERIES)).unwrap();
+    let line: serde_json::Value = serde_json::from_slice(&lines).unwrap();
+    assert_eq!(line["date"], "2026-10-15");
+    assert_eq!(line["commits"], 2764);
+    assert_eq!(line["generated_at"], "2026-10-14T23:56:54Z");
+    assert_eq!(
+        collect::previous_statistics(store, &"2026-10-16".parse().unwrap()).unwrap(),
+        Some((date, stats.clone()))
+    );
+    let changes = collect::changes(store, &baseline, Some(&stats), &date).unwrap();
+    assert!(changes.statistics.unwrap().previous.is_none());
+    let commits = &changes.commits[RID]["refs/heads/main"];
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].sha, head);
+    assert_eq!(commits[0].subject, "Continue the fixture");
+    assert!(
+        time::OffsetDateTime::parse(
+            &commits[0].authored_at,
+            &time::format_description::well_known::Rfc3339
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn the_site_capture_fetches_each_page_file_once_without_queries_or_fragments() {
+    use gazette_fakes::http::{Response, Server};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::new(directory.path());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let received = Arc::clone(&requests);
+    let html = r#"<a href="/about/?lang=en#details">About</a>
+        <a href="/about/">About</a><a href="/about/index.html">About file</a>
+        <a href="/?lang=fr">Home</a><a href="/index.html">Home file</a>
+        <a href="/story.html?lang=fr#read">Story</a><a href="/story.html">Story</a>"#;
+    let server = Server::start(
+        None,
+        Arc::new(move |request| {
+            received
+                .lock()
+                .unwrap()
+                .push((request.path.clone(), request.query.clone()));
+            if !request.query.is_empty() {
+                return Response::ok("A different language");
+            }
+            match request.path.as_str() {
+                "/stats.json" => Response::json(&statistics()),
+                "/" => Response::ok(html),
+                "/about/" => Response::ok("About the project"),
+                "/about/index.html" => Response::ok("A different about page"),
+                "/index.html" => Response::ok("A different home page"),
+                "/story.html" => Response::ok("The story"),
+                _ => Response::status(404),
+            }
+        }),
+    );
+    let site_url = format!("http://127.0.0.1:{}", server.port());
+    let reference = collect::capture_site(
+        &gazette::http::client().unwrap(),
+        &site_url,
+        &store,
+        &r("days/aliases"),
+    )
+    .unwrap();
+    let site: SiteCapture = store.read_json(&reference).unwrap();
+    assert!(site.problems.is_empty(), "{:?}", site.problems);
+    assert_eq!(site.pages.len(), 3);
+    for (page, (path, file, body)) in site.pages.iter().zip([
+        ("/", "index.html", html),
+        ("/about/", "about/index.html", "About the project"),
+        ("/story.html", "story.html", "The story"),
+    ]) {
+        assert_eq!(page.url, format!("{site_url}{path}"));
+        assert_eq!(page.status, 200);
+        assert_eq!(
+            page.file.as_str(),
+            format!("days/aliases/site/pages/{file}")
+        );
+        assert_eq!(store.read(&page.file).unwrap(), body.as_bytes());
+    }
+    assert_eq!(
+        *requests.lock().unwrap(),
+        ["/stats.json", "/", "/about/", "/story.html"]
+            .map(|path| (path.to_string(), String::new()))
+    );
+}
+
+#[test]
+fn the_site_capture_records_pages_it_cannot_retain_and_keeps_collecting() {
+    let world = World::new();
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::new(directory.path());
+    world.site.set_page(
+        "/",
+        r#"<a href="/about/">About</a><a href="/bad//page.html">Bad path</a><a href="/story.html">Story</a>"#,
+    );
+    world.site.set_page("/about/", "About the project");
+    world
+        .site
+        .set_page("/bad//page.html", "A page with a bad path");
+    world.site.set_page("/story.html", "The story");
+    let held = r("days/blocked/site/pages/about/index.html");
+    store.write_once(&held, b"Already retained").unwrap();
+    let reference = collect::capture_site(
+        &gazette::http::client().unwrap(),
+        &world.site.url(),
+        &store,
+        &r("days/blocked"),
+    )
+    .unwrap();
+    let site: SiteCapture = store.read_json(&reference).unwrap();
+    assert_eq!(site.pages.len(), 2);
+    assert_eq!(site.problems.len(), 2);
+    for path in ["/about/", "/bad//page.html"] {
+        assert!(
+            site.problems
+                .iter()
+                .any(|problem| problem.contains(&format!("{}{path}", world.site.url()))),
+            "{:?}",
+            site.problems
+        );
+    }
+    assert_eq!(store.read(&held).unwrap(), b"Already retained");
+    assert_eq!(
+        store
+            .read(&r("days/blocked/site/pages/story.html"))
+            .unwrap(),
+        b"The story"
+    );
+}
+
+#[test]
+fn a_capture_exports_from_a_newsroom_and_imports_into_another() {
+    let world = World::new();
+    let head = world.seed.publish_repository(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let client = gazette::http::client().unwrap();
+    let baseline = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let site = collect::capture_site(
+        &client,
+        &world.site.url(),
+        newsroom.store(),
+        &r("days/2026-10-15"),
+    )
+    .unwrap();
+    fs::create_dir(world.newsroom.join("sources").join(RID).join("empty")).unwrap();
+    let output = world.root().join("capture");
+    collect::export(newsroom.store(), &baseline, Some(&site), &output).unwrap();
+    assert!(output.join("sources").join(RID).join("empty").is_dir());
+    let exported: SiteCapture =
+        serde_json::from_slice(&fs::read(output.join("site/site.json")).unwrap()).unwrap();
+    assert_eq!(exported.pages[0].file.as_str(), "pages/index.html");
+    let other = world.root().join("other");
+    fs::create_dir(&other).unwrap();
+    let store = Store::new(&other);
+    for _ in 0..2 {
+        let imported = collect::import(&output, &store, &r("days/2026-10-16")).unwrap();
+        assert_eq!(imported.baseline, baseline);
+        assert_eq!(
+            store.read(&baseline).unwrap(),
+            newsroom.store().read(&baseline).unwrap()
+        );
+        let read = observe::read_baseline(&store, &baseline).unwrap();
+        for response in &read.manifest.responses {
+            assert_eq!(
+                store.read(&response.evidence).unwrap(),
+                newsroom.store().read(&response.evidence).unwrap()
+            );
+        }
+        let mirror = other.join("sources").join(RID);
+        assert_eq!(
+            gazette::git::git(&mirror, &["rev-parse", "--is-bare-repository"]).unwrap(),
+            b"true\n"
+        );
+        assert_eq!(
+            String::from_utf8(gazette::git::git(&mirror, &["rev-parse", "HEAD"]).unwrap())
+                .unwrap()
+                .trim(),
+            head
+        );
+        let site: SiteCapture = store.read_json(&imported.site.unwrap()).unwrap();
+        assert_eq!(
+            site.pages[0].file.as_str(),
+            "days/2026-10-16/site/pages/index.html"
+        );
+        assert!(store.exists(&site.pages[0].file).unwrap());
+    }
+    let read = observe::read_baseline(newsroom.store(), &baseline).unwrap();
+    let evidence = &read.manifest.responses[0].evidence;
+    fs::write(output.join(evidence.as_str()), b"changed").unwrap();
+    let error = collect::import(&output, &store, &r("days/2026-10-17"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(evidence.as_str()), "{error}");
+}
+
+#[test]
+fn gazette_capture_writes_a_capture_directory_from_a_seed_or_a_newsroom() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let output = world.root().join("from-seed");
+    let result = world.gazette(&[
+        "capture",
+        "--seed-url",
+        &world.seed.url(),
+        "--node-id",
+        NODE_ID,
+        "--site-url",
+        &world.site.url(),
+        "--output",
+        output.to_str().unwrap(),
+    ]);
+    assert!(result.status.success(), "{}", stderr(&result));
+    for path in [
+        "baseline.json",
+        "site/stats.json",
+        &format!("sources/{RID}"),
+    ] {
+        assert!(output.join(path).exists(), "{path}");
+    }
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let reference =
+        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+    let baseline = observe::read_baseline(newsroom.store(), &reference).unwrap();
+    fs::remove_file(world.newsroom.join("newsroom.json")).unwrap();
+    let output = world.root().join("from-newsroom");
+    let result = world.gazette(&[
+        "capture",
+        "--newsroom",
+        world.newsroom.to_str().unwrap(),
+        "--baseline",
+        &baseline.id,
+        "--output",
+        output.to_str().unwrap(),
+    ]);
+    assert!(result.status.success(), "{}", stderr(&result));
+    assert_eq!(
+        fs::read(output.join("baseline.json")).unwrap(),
+        newsroom.store().read(&reference).unwrap()
+    );
+    let result = world.gazette(&[
+        "capture",
+        "--seed-url",
+        &world.seed.url(),
+        "--newsroom",
+        world.newsroom.to_str().unwrap(),
+        "--output",
+        output.to_str().unwrap(),
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+    let result = world.gazette(&[
+        "capture",
+        "--newsroom",
+        world.newsroom.to_str().unwrap(),
+        "--baseline",
+        &baseline.id,
+        "--site-url",
+        &world.site.url(),
+        "--output",
+        output.to_str().unwrap(),
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+}
+
+#[test]
+fn edition_dates_and_statistics_refuse_malformed_values() {
+    let date: EditionDate = "2026-10-15".parse().unwrap();
+    assert_eq!(date.to_string(), "2026-10-15");
+    assert_eq!(date.date(), time::macros::date!(2026 - 10 - 15));
+    assert_eq!(serde_json::to_string(&date).unwrap(), "\"2026-10-15\"");
+    assert_eq!(
+        serde_json::from_str::<EditionDate>("\"2026-10-15\"").unwrap(),
+        date
+    );
+    for bad in [
+        "2026-1-15",
+        "2026-10-5",
+        "2026-02-30",
+        "2026-10-15Z",
+        " 2026-10-15",
+        "+2026-10-15",
+    ] {
+        assert!(bad.parse::<EditionDate>().is_err(), "{bad}");
+    }
+    assert!(Statistics::parse(br#"{"version":1,"stats":{"identities":3}}"#).is_err());
+    let mut value = statistics();
+    value["stats"]["issues"] = json!(-1);
+    assert!(Statistics::parse(value.to_string().as_bytes()).is_err());
+}
+
+#[test]
+fn the_site_capture_bounds_links_and_records_fetch_problems() {
+    let world = World::new();
+    let root = world.root().join("store");
+    fs::create_dir(&root).unwrap();
+    let store = Store::new(root);
+    let client = gazette::http::client().unwrap();
+    let mut html = String::from(
+        "<a href=\"https://elsewhere.example.invalid/\">away</a><a href=\"/\">home</a><a href=\"mailto:editor@example.invalid\">mail</a>",
+    );
+    for n in 0..60 {
+        html.push_str(&format!("<a href=\"/page-{n}.html\">page</a>"));
+        world.site.set_page(&format!("/page-{n}.html"), "Page");
+    }
+    world.site.set_page("/", &html);
+    let site = collect::capture_site(&client, &world.site.url(), &store, &r("days/links")).unwrap();
+    let site: SiteCapture = store.read_json(&site).unwrap();
+    assert_eq!(site.pages.len(), 51);
+    assert!(
+        site.pages
+            .iter()
+            .all(|p| p.status == 200 && p.url.starts_with(&world.site.url()))
+    );
+    assert!(
+        !store
+            .exists(&r("days/links/site/pages/page-50.html"))
+            .unwrap()
+    );
+    world.site.set_statistics(json!({"invalid": true}));
+    let site =
+        collect::capture_site(&client, &world.site.url(), &store, &r("days/invalid")).unwrap();
+    let site: SiteCapture = store.read_json(&site).unwrap();
+    assert!(site.statistics.is_none());
+    assert!(site.problems.iter().any(|p| p.contains("stats.json")));
+    // Port zero cannot accept a connection.
+    let site =
+        collect::capture_site(&client, "http://127.0.0.1:0", &store, &r("days/offline")).unwrap();
+    let site: SiteCapture = store.read_json(&site).unwrap();
+    assert!(site.statistics.is_none());
+    assert!(site.pages.is_empty());
+    assert!(!site.problems.is_empty());
+}
+
+#[test]
+fn captures_refuse_symlinked_sources() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let reference =
+        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+    let mirror = world.newsroom.join("sources").join(RID);
+    std::os::unix::fs::symlink(world.config.as_path(), mirror.join("linked-file")).unwrap();
+    let output = world.root().join("export");
+    let error = collect::export(newsroom.store(), &reference, None, &output)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("symlink"), "{error}");
+    fs::remove_file(mirror.join("linked-file")).unwrap();
+    collect::export(newsroom.store(), &reference, None, &output).unwrap();
+    std::os::unix::fs::symlink(
+        world.config.as_path(),
+        output.join("sources").join(RID).join("linked-file"),
+    )
+    .unwrap();
+    let target = world.root().join("import");
+    fs::create_dir(&target).unwrap();
+    let error = collect::import(&output, &Store::new(target), &r("days/import"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("symlink"), "{error}");
+}
+
+#[test]
+fn initial_heads_have_commits_and_the_series_uses_the_latest_earlier_date() {
+    let world = World::new();
+    let head = world.seed.publish_repository(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let store = newsroom.store();
+    let client = gazette::http::client().unwrap();
+    let baseline = observe::capture(&config, store, &client).unwrap();
+    let day: EditionDate = "2026-10-15".parse().unwrap();
+    let changes = collect::changes(store, &baseline, None, &day).unwrap();
+    assert!(changes.statistics.is_none());
+    assert_eq!(changes.commits[RID]["refs/heads/main"][0].sha, head);
+    let steady = observe::capture(&config, store, &client).unwrap();
+    assert!(
+        collect::changes(store, &steady, None, &day)
+            .unwrap()
+            .commits
+            .is_empty()
+    );
+    let stats = Statistics::parse(statistics().to_string().as_bytes()).unwrap();
+    for date in ["2026-10-14", "2026-10-12", "2026-10-16"] {
+        collect::append_statistics(store, &date.parse().unwrap(), &stats).unwrap();
+    }
+    assert_eq!(
+        collect::previous_statistics(store, &day)
+            .unwrap()
+            .unwrap()
+            .0
+            .to_string(),
+        "2026-10-14"
+    );
+    assert!(
+        collect::previous_statistics(store, &"2026-10-12".parse().unwrap())
+            .unwrap()
+            .is_none()
+    );
+}

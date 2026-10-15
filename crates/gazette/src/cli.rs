@@ -20,6 +20,22 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Retain the seed and site, or export a stored observation.
+    #[command(group(clap::ArgGroup::new("capture_source").args(["seed_url", "newsroom"]).required(true)))]
+    Capture {
+        #[arg(long, requires_all = ["node_id", "site_url"], conflicts_with_all = ["newsroom", "baseline"])]
+        seed_url: Option<String>,
+        #[arg(long, requires = "seed_url", conflicts_with_all = ["newsroom", "baseline"])]
+        node_id: Option<String>,
+        #[arg(long, requires = "seed_url", conflicts_with_all = ["newsroom", "baseline"])]
+        site_url: Option<String>,
+        #[arg(long, requires = "baseline", conflicts_with_all = ["seed_url", "node_id", "site_url"])]
+        newsroom: Option<PathBuf>,
+        #[arg(long, requires = "newsroom")]
+        baseline: Option<String>,
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Run or resume a newspaper day.
     Cycle {
         #[arg(long)]
@@ -89,6 +105,68 @@ pub enum Command {
 /// Runs one command and returns its exit status.
 pub fn run(cli: Cli) -> Result<u8> {
     match cli.command {
+        Command::Capture {
+            seed_url,
+            node_id,
+            site_url,
+            newsroom,
+            baseline,
+            output,
+        } => {
+            match (seed_url, node_id, site_url, newsroom, baseline) {
+                (Some(seed_url), Some(node_id), Some(site_url), None, None) => {
+                    let temporary =
+                        tempfile::tempdir().context(|| "cannot create capture store".into())?;
+                    std::fs::create_dir(temporary.path().join("sources"))
+                        .context(|| "cannot create capture sources".into())?;
+                    let config = config::Config {
+                        seed_url: config::http_url(&seed_url, "--seed-url")?,
+                        node_id,
+                        site_url: config::http_url(&site_url, "--site-url")?,
+                        rad_home: temporary.path().join("radicle"),
+                        public_key: String::new(),
+                        alias: String::new(),
+                        newsroom: temporary.path().to_path_buf(),
+                        public_base_url: String::new(),
+                        ssh_destination: String::new(),
+                        trial: false,
+                    };
+                    let store = Store::new(temporary.path());
+                    let client = crate::http::client()?;
+                    let baseline = crate::observe::capture(&config, &store, &client)?;
+                    let captured = crate::observe::read_baseline(&store, &baseline)?;
+                    if !captured.manifest.usable {
+                        return Err(Error::new(
+                            captured
+                                .manifest
+                                .blocker
+                                .unwrap_or_else(|| "the seed observation is unusable".into()),
+                        ));
+                    }
+                    let site = crate::collect::capture_site(
+                        &client,
+                        &config.site_url,
+                        &store,
+                        &Ref::new("capture")?,
+                    )?;
+                    crate::collect::export(&store, &baseline, Some(&site), &output)?;
+                }
+                (None, None, None, Some(newsroom), Some(baseline)) => {
+                    crate::collect::export(
+                        &Store::new(newsroom),
+                        &Ref::new(format!("baselines/{baseline}.json"))?,
+                        None,
+                        &output,
+                    )?;
+                }
+                _ => {
+                    return Err(Error::new(
+                        "capture needs either --seed-url, --node-id and --site-url, or --newsroom and --baseline",
+                    ));
+                }
+            }
+            Ok(0)
+        }
         Command::Cycle { config, cycle } => crate::day::run_cycle(config::load(&config)?, cycle),
         Command::Abandon {
             config,

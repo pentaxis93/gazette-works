@@ -1,0 +1,517 @@
+//! The day's statistics, public pages, commit changes and portable captures.
+
+use crate::error::{Context, Error, Result};
+use crate::git::git;
+use crate::http;
+use crate::ids::EditionDate;
+use crate::observe::{self, Baseline};
+use crate::store::{Ref, Store};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+use time::OffsetDateTime;
+
+pub const SERIES: &str = "statistics.jsonl";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Statistics {
+    pub generated_at: String,
+    pub identities: u64,
+    pub repositories: u64,
+    pub issues: u64,
+    pub commits: u64,
+    pub patches: u64,
+    pub releases: u64,
+}
+
+impl Statistics {
+    pub fn parse(bytes: &[u8]) -> Result<Self, String> {
+        #[derive(Deserialize)]
+        struct Published {
+            version: u64,
+            #[serde(rename = "generatedAt")]
+            generated_at: String,
+            stats: Counts,
+        }
+        #[derive(Deserialize)]
+        struct Counts {
+            identities: u64,
+            repositories: u64,
+            issues: u64,
+            commits: u64,
+            patches: u64,
+            releases: u64,
+        }
+        let value: Published = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+        if value.version != 1 {
+            return Err(format!(
+                "statistics version {} is unsupported",
+                value.version
+            ));
+        }
+        Ok(Self {
+            generated_at: value.generated_at,
+            identities: value.stats.identities,
+            repositories: value.stats.repositories,
+            issues: value.stats.issues,
+            commits: value.stats.commits,
+            patches: value.stats.patches,
+            releases: value.stats.releases,
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct StatisticsLine {
+    date: EditionDate,
+    #[serde(flatten)]
+    statistics: Statistics,
+}
+
+fn statistics_lines(store: &Store) -> Result<Vec<StatisticsLine>> {
+    let bytes = store
+        .read_if_present(&Ref::new(SERIES)?)?
+        .unwrap_or_default();
+    bytes
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).context(|| format!("cannot read {SERIES}")))
+        .collect()
+}
+
+pub fn append_statistics(store: &Store, date: &EditionDate, statistics: &Statistics) -> Result<()> {
+    if statistics_lines(store)?
+        .iter()
+        .any(|line| line.date == *date)
+    {
+        return Ok(());
+    }
+    let reference = Ref::new(SERIES)?;
+    let mut bytes = store.read_if_present(&reference)?.unwrap_or_default();
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+        bytes.push(b'\n');
+    }
+    bytes.extend(
+        serde_json::to_vec(&StatisticsLine {
+            date: *date,
+            statistics: statistics.clone(),
+        })
+        .context(|| format!("cannot serialize {SERIES}"))?,
+    );
+    bytes.push(b'\n');
+    store.replace(&reference, &bytes)
+}
+
+pub fn previous_statistics(
+    store: &Store,
+    date: &EditionDate,
+) -> Result<Option<(EditionDate, Statistics)>> {
+    Ok(statistics_lines(store)?
+        .into_iter()
+        .filter(|line| line.date < *date)
+        .max_by_key(|line| line.date)
+        .map(|line| (line.date, line.statistics)))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SiteCapture {
+    pub base_url: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub captured_at: OffsetDateTime,
+    pub statistics: Option<Statistics>,
+    pub pages: Vec<SitePage>,
+    pub problems: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SitePage {
+    pub url: String,
+    pub status: u16,
+    pub file: Ref,
+}
+
+pub fn capture_site(
+    client: &reqwest::blocking::Client,
+    site_url: &str,
+    store: &Store,
+    day_dir: &Ref,
+) -> Result<Ref> {
+    let site_dir = day_dir.join("site")?;
+    let mut site = SiteCapture {
+        base_url: site_url.trim_end_matches('/').into(),
+        captured_at: OffsetDateTime::now_utc(),
+        statistics: None,
+        pages: Vec::new(),
+        problems: Vec::new(),
+    };
+    let stats_url = format!("{}/stats.json", site.base_url);
+    match http::get(client, &stats_url) {
+        Ok(fetched) => {
+            store.write_once(&site_dir.join("stats.json")?, &fetched.body)?;
+            if fetched.status == 200 {
+                match Statistics::parse(&fetched.body) {
+                    Ok(statistics) => site.statistics = Some(statistics),
+                    Err(error) => site.problems.push(format!("{stats_url}: {error}")),
+                }
+            } else {
+                site.problems
+                    .push(format!("{stats_url} returned HTTP {}", fetched.status));
+            }
+        }
+        Err(error) => site.problems.push(format!("{stats_url}: {error}")),
+    }
+    let root_url = format!("{}/", site.base_url);
+    if let Some(body) = capture_page(client, store, &site_dir, &root_url, &mut site)
+        && let Ok(base) = reqwest::Url::parse(&root_url)
+    {
+        let html = String::from_utf8_lossy(&body);
+        let mut seen: BTreeSet<_> = site.pages.iter().map(|page| page.file.clone()).collect();
+        let links = html
+            .split("href=\"")
+            .skip(1)
+            .filter_map(|part| part.split_once('"').map(|(href, _)| href));
+        let mut urls = Vec::new();
+        for href in links {
+            let Ok(mut url) = base.join(href) else {
+                continue;
+            };
+            if url.origin() != base.origin() || !matches!(url.scheme(), "http" | "https") {
+                continue;
+            }
+            url.set_query(None);
+            url.set_fragment(None);
+            let file = match page_file(&site_dir, url.as_str()) {
+                Ok(file) => file,
+                Err(error) => {
+                    site.problems.push(format!("{url}: {error}"));
+                    continue;
+                }
+            };
+            if seen.insert(file) {
+                urls.push(url.to_string());
+                if urls.len() == 50 {
+                    break;
+                }
+            }
+        }
+        for url in urls {
+            capture_page(client, store, &site_dir, &url, &mut site);
+        }
+    }
+    let reference = site_dir.join("site.json")?;
+    store.write_json_once(&reference, &site)?;
+    Ok(reference)
+}
+
+fn capture_page(
+    client: &reqwest::blocking::Client,
+    store: &Store,
+    site_dir: &Ref,
+    url: &str,
+    site: &mut SiteCapture,
+) -> Option<Vec<u8>> {
+    let fetched = match http::get(client, url) {
+        Ok(fetched) => fetched,
+        Err(error) => {
+            site.problems.push(format!("{url}: {error}"));
+            return None;
+        }
+    };
+    let retain = || -> Result<Ref> {
+        let file = page_file(site_dir, url)?;
+        store.write_once(&file, &fetched.body)?;
+        Ok(file)
+    };
+    let file = match retain() {
+        Ok(file) => file,
+        Err(error) => {
+            site.problems.push(format!("{url}: {error}"));
+            return None;
+        }
+    };
+    site.pages.push(SitePage {
+        url: url.into(),
+        status: fetched.status,
+        file,
+    });
+    if fetched.status != 200 {
+        site.problems
+            .push(format!("{url} returned HTTP {}", fetched.status));
+    }
+    Some(fetched.body)
+}
+
+fn page_file(site_dir: &Ref, url: &str) -> Result<Ref> {
+    let parsed = reqwest::Url::parse(url).map_err(|error| Error::new(error.to_string()))?;
+    let path = parsed.path().trim_start_matches('/');
+    let path = if path.is_empty() || path.ends_with('/') {
+        format!("{path}index.html")
+    } else {
+        path.into()
+    };
+    site_dir.join(&format!("pages/{path}"))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Commit {
+    pub sha: String,
+    pub subject: String,
+    pub authored_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StatisticsChange {
+    pub previous: Option<(EditionDate, Statistics)>,
+    pub current: Statistics,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Changes {
+    pub comparison: observe::compare::Comparison,
+    pub commits: BTreeMap<String, BTreeMap<String, Vec<Commit>>>,
+    pub statistics: Option<StatisticsChange>,
+}
+
+pub fn changes(
+    store: &Store,
+    baseline: &Ref,
+    statistics: Option<&Statistics>,
+    date: &EditionDate,
+) -> Result<Changes> {
+    let comparison = observe::compare(store, baseline)?;
+    let current = observe::read_baseline(store, baseline)?;
+    let previous = comparison
+        .previous
+        .as_ref()
+        .map(|reference| observe::read_baseline(store, reference))
+        .transpose()?;
+    let mut commits = BTreeMap::new();
+    for (rid, repo) in &current.manifest.repositories {
+        let Some(source) = &repo.retrieval.source else {
+            continue;
+        };
+        for head in &repo.heads {
+            if head.authored_at.is_none() {
+                continue;
+            }
+            let prior = previous
+                .as_ref()
+                .and_then(|baseline| baseline.manifest.repositories.get(rid))
+                .and_then(|repo| repo.heads.iter().find(|prior| prior.name == head.name));
+            if prior.is_some_and(|prior| prior.commit == head.commit) {
+                continue;
+            }
+            let (limit, revision) = match prior {
+                Some(prior) => ("200", format!("{}..{}", prior.commit, head.commit)),
+                None => ("50", head.commit.clone()),
+            };
+            let bytes = git(
+                &store.path(source),
+                &[
+                    "log",
+                    "--format=%H%x00%s%x00%aI",
+                    "-n",
+                    limit,
+                    "--end-of-options",
+                    &revision,
+                    "--",
+                ],
+            )?;
+            let entries = String::from_utf8_lossy(&bytes)
+                .lines()
+                .map(|line| {
+                    let mut fields = line.splitn(3, '\0');
+                    let sha = fields.next().unwrap_or_default().to_string();
+                    let subject = fields.next().unwrap_or_default().to_string();
+                    let authored_at = fields.next().unwrap_or_default().to_string();
+                    Commit {
+                        sha,
+                        subject,
+                        authored_at,
+                    }
+                })
+                .collect();
+            commits
+                .entry(rid.clone())
+                .or_insert_with(BTreeMap::new)
+                .insert(head.name.clone(), entries);
+        }
+    }
+    Ok(Changes {
+        comparison,
+        commits,
+        statistics: statistics
+            .map(|current| {
+                Ok(StatisticsChange {
+                    previous: previous_statistics(store, date)?,
+                    current: current.clone(),
+                })
+            })
+            .transpose()?,
+    })
+}
+
+/// Copies regular files and directories, refusing symlinks at any depth.
+fn copy_tree(source: &Path, target: &Store, destination: &Ref) -> Result<()> {
+    check_path(source)?;
+    let metadata =
+        fs::symlink_metadata(source).context(|| format!("cannot inspect {}", source.display()))?;
+    if metadata.is_dir() {
+        let directory = target.path(destination);
+        check_path(&directory)?;
+        fs::create_dir_all(&directory)
+            .context(|| format!("cannot create {}", directory.display()))?;
+        for entry in fs::read_dir(source).context(|| format!("cannot list {}", source.display()))? {
+            let entry = entry.context(|| format!("cannot list {}", source.display()))?;
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| Error::new("capture path is not UTF-8"))?;
+            copy_tree(&entry.path(), target, &destination.join(&name)?)?;
+        }
+    } else if metadata.is_file() {
+        let bytes = fs::read(source).context(|| format!("cannot read {}", source.display()))?;
+        target.write_once(destination, &bytes)?;
+    } else {
+        return Err(Error::new(format!(
+            "{} is not a regular capture file",
+            source.display()
+        )));
+    }
+    Ok(())
+}
+
+fn check_path(path: &Path) -> Result<()> {
+    for component in path.ancestors() {
+        if fs::symlink_metadata(component).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(Error::new(format!("{} is a symlink", component.display())));
+        }
+    }
+    Ok(())
+}
+
+pub fn export(store: &Store, baseline: &Ref, site: Option<&Ref>, output: &Path) -> Result<()> {
+    let captured = observe::read_baseline(store, baseline)?;
+    check_path(output)?;
+    fs::create_dir_all(output).context(|| format!("cannot create capture {}", output.display()))?;
+    let target = Store::new(output);
+    target.write_once(&Ref::new("baseline.json")?, &store.read(baseline)?)?;
+    for response in &captured.manifest.responses {
+        target.write_once(&response.evidence, &store.read(&response.evidence)?)?;
+    }
+    for (rid, repo) in &captured.manifest.repositories {
+        if let Some(source) = &repo.retrieval.source {
+            copy_tree(
+                &store.path(source),
+                &target,
+                &Ref::new(format!("sources/{rid}"))?,
+            )?;
+        }
+    }
+    if let Some(site) = site {
+        let mut capture: SiteCapture = store.read_json(site)?;
+        let parent = site
+            .as_str()
+            .strip_suffix("/site.json")
+            .ok_or_else(|| Error::new(format!("{site} does not name a site capture")))?;
+        // Copy the tree without its manifest: the portable manifest uses local paths.
+        copy_site_files(&store.path(&Ref::new(parent)?), &target, &Ref::new("site")?)?;
+        for page in &mut capture.pages {
+            let local = page
+                .file
+                .as_str()
+                .strip_prefix(&format!("{parent}/"))
+                .ok_or_else(|| Error::new(format!("{} is outside {parent}", page.file)))?;
+            page.file = Ref::new(local)?;
+        }
+        target.write_json_once(&Ref::new("site/site.json")?, &capture)?;
+    }
+    Ok(())
+}
+
+fn copy_site_files(source: &Path, target: &Store, destination: &Ref) -> Result<()> {
+    check_path(source)?;
+    for entry in fs::read_dir(source).context(|| format!("cannot list {}", source.display()))? {
+        let entry = entry.context(|| format!("cannot list {}", source.display()))?;
+        if entry.file_name() == "site.json" {
+            continue;
+        }
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| Error::new("capture path is not UTF-8"))?;
+        copy_tree(&entry.path(), target, &destination.join(&name)?)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug)]
+pub struct Imported {
+    pub baseline: Ref,
+    pub site: Option<Ref>,
+}
+
+pub fn import(dir: &Path, store: &Store, day_dir: &Ref) -> Result<Imported> {
+    check_path(dir)?;
+    let input = Store::new(dir);
+    let bytes = input.read(&Ref::new("baseline.json")?)?;
+    let baseline: Baseline = crate::json::parse(&bytes, "baseline.json").map_err(Error::new)?;
+    let reference = Ref::new(format!("baselines/{}.json", baseline.id))?;
+    // Validate in a temporary store before changing the newsroom.
+    let staged = tempfile::tempdir().context(|| "cannot stage capture".into())?;
+    let staging = Store::new(staged.path());
+    staging.write_once(&reference, &bytes)?;
+    for response in &baseline.manifest.responses {
+        staging.write_once(&response.evidence, &input.read(&response.evidence)?)?;
+    }
+    observe::read_baseline(&staging, &reference)?;
+    for (rid, repo) in &baseline.manifest.repositories {
+        if !observe::valid_rid(rid) {
+            return Err(Error::new(format!("invalid repository ID {rid}")));
+        }
+        if let Some(source) = &repo.retrieval.source {
+            let expected = Ref::new(format!("sources/{rid}"))?;
+            if source != &expected {
+                return Err(Error::new(format!("{source} does not name {rid}'s mirror")));
+            }
+            copy_tree(&input.path(source), &staging, source)?;
+        }
+    }
+    let site = if input.exists(&Ref::new("site/site.json")?)? {
+        let mut capture: SiteCapture = input.read_json(&Ref::new("site/site.json")?)?;
+        let site_dir = day_dir.join("site")?;
+        copy_site_files(&dir.join("site"), &staging, &site_dir)?;
+        for page in &mut capture.pages {
+            input.read(&Ref::new("site")?.join(page.file.as_str())?)?;
+            page.file = site_dir.join(page.file.as_str())?;
+        }
+        let site = site_dir.join("site.json")?;
+        staging.write_json_once(&site, &capture)?;
+        Some(site)
+    } else {
+        None
+    };
+    for response in &baseline.manifest.responses {
+        store.write_once(&response.evidence, &staging.read(&response.evidence)?)?;
+    }
+    store.write_once(&reference, &bytes)?;
+    for repo in baseline.manifest.repositories.values() {
+        if let Some(source) = &repo.retrieval.source {
+            let target = store.path(source);
+            check_path(&target)?;
+            if target.exists() {
+                fs::remove_dir_all(&target).context(|| format!("cannot replace {source}"))?;
+            }
+            copy_tree(&staging.path(source), store, source)?;
+        }
+    }
+    if site.is_some() {
+        let site_dir = day_dir.join("site")?;
+        copy_tree(&staging.path(&site_dir), store, &site_dir)?;
+    }
+    Ok(Imported {
+        baseline: reference,
+        site,
+    })
+}

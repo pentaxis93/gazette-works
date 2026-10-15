@@ -70,3 +70,27 @@ fn a_cycle_id_outside_the_pattern_is_refused() {
     assert!(stderr(&output).contains("../escape"), "{}", stderr(&output));
     assert!(stderr(&output).contains("cycle ID"), "{}", stderr(&output));
 }
+
+#[test]
+fn the_site_url_and_trial_flag_are_read() {
+    let world = World::new();
+    let text = world
+        .config_text()
+        .replace(&world.site.url(), "https://weforge.example.invalid/");
+    let config = gazette::config::parse(&text.replace("trial = false\n", "")).unwrap();
+    assert_eq!(config.site_url, "https://weforge.example.invalid");
+    assert!(!config.trial);
+    world.write_config_with(true);
+    assert!(world.config().trial);
+    let missing = text
+        .lines()
+        .filter(|line| !line.starts_with("site_url"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        gazette::config::parse(&missing)
+            .unwrap_err()
+            .to_string()
+            .contains("site_url")
+    );
+}

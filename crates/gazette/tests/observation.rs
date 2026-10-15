@@ -22,6 +22,7 @@ fn capture(config: &gazette::config::Config, newsroom: &Newsroom) -> gazette::st
 fn a_usable_baseline_mirrors_each_repository_and_dates_its_heads() {
     let world = World::new();
     let head = world.seed.publish_repository(RID);
+    world.seed.tag(RID, "v1");
     let (config, newsroom) = open(&world);
     let reference = capture(&config, &newsroom);
     let baseline = observe::read_baseline(newsroom.store(), &reference).unwrap();
@@ -31,6 +32,7 @@ fn a_usable_baseline_mirrors_each_repository_and_dates_its_heads() {
     let repository = &manifest.repositories[RID];
     assert_eq!(repository.retrieval.outcome, RetrievalOutcome::Fetched);
     assert_eq!(repository.retrieval.heads["refs/heads/main"], head);
+    assert_eq!(repository.retrieval.tags["refs/tags/v1"], head);
     assert_eq!(repository.heads[0].commit, head);
     assert!(repository.heads[0].authored_at.is_some());
     assert!(repository.activity["issues"].complete);
@@ -200,4 +202,64 @@ fn a_failed_current_listing_makes_earlier_repository_changes_unavailable() {
     );
     assert_ne!(repository.membership, Change::NoLongerObserved);
     assert!(comparison.limits.contains("503"));
+}
+
+#[test]
+fn a_comparison_lists_tags_new_since_the_earlier_baseline() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    world.seed.tag(RID, "v1");
+    let (config, newsroom) = open(&world);
+    let earlier = capture(&config, &newsroom);
+    assert_eq!(
+        observe::compare(newsroom.store(), &earlier)
+            .unwrap()
+            .repositories[0]
+            .new_tags,
+        ["refs/tags/v1"]
+    );
+    world.seed.tag(RID, "v2");
+    let later = capture(&config, &newsroom);
+    assert_eq!(
+        observe::compare(newsroom.store(), &later)
+            .unwrap()
+            .repositories[0]
+            .new_tags,
+        ["refs/tags/v2"]
+    );
+}
+
+#[test]
+fn a_baseline_without_tags_keeps_its_original_content_hash() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let reference = capture(&config, &newsroom);
+    let baseline = observe::read_baseline(newsroom.store(), &reference).unwrap();
+    let without_tags = |bytes: Vec<u8>| {
+        String::from_utf8(bytes)
+            .unwrap()
+            .lines()
+            .filter(|line| line.trim() != "\"tags\": {},")
+            .map(|line| format!("{line}\n"))
+            .collect::<String>()
+    };
+    let manifest = without_tags(gazette::json::to_bytes(&baseline.manifest));
+    let old_id = gazette::json::sha256_hex(manifest.as_bytes());
+    let bytes =
+        without_tags(newsroom.store().read(&reference).unwrap()).replace(&baseline.id, &old_id);
+    let old_ref = gazette::store::Ref::new(format!("baselines/{old_id}.json")).unwrap();
+    newsroom
+        .store()
+        .write_once(&old_ref, bytes.as_bytes())
+        .unwrap();
+    assert!(
+        observe::read_baseline(newsroom.store(), &old_ref)
+            .unwrap()
+            .manifest
+            .repositories[RID]
+            .retrieval
+            .tags
+            .is_empty()
+    );
 }

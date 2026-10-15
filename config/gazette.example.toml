@@ -1,6 +1,7 @@
 # Replace every placeholder with absolute runtime paths and public IDs.
 [seed]
 base_url = "https://seed.example.invalid"
+site_url = "https://weforge.example.invalid"
 node_id = "z6MkReplaceWithExpectedSeedNode"
 
 [identity]
@@ -14,3 +15,4 @@ path = "/srv/gazette/newsroom"
 [publication]
 public_base_url = "https://gazette.example.invalid"
 ssh_destination = "gazette-delivery@example.invalid"
+trial = false

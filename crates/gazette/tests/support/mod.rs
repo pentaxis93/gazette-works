@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use gazette_fakes::seed::{NODE_ID, Seed};
+use gazette_fakes::site::Site;
 use gazette_fakes::target::Target;
 use gazette_fakes::tls::Authority;
 use serde_json::Value;
@@ -25,6 +26,7 @@ pub struct World {
     pub newsroom: PathBuf,
     pub config: PathBuf,
     pub seed: Seed,
+    pub site: Site,
     pub target: Target,
     pub authority: Authority,
 }
@@ -58,6 +60,7 @@ impl World {
             state,
             rad_home,
             seed,
+            site: Site::start(),
             target,
             authority,
         };
@@ -125,12 +128,21 @@ impl World {
 
     pub fn config_text(&self) -> String {
         format!(
-            "[seed]\nbase_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\nssh_destination = \"gazette-publication\"\n",
+            "[seed]\nbase_url = \"{}\"\nsite_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\nssh_destination = \"gazette-publication\"\ntrial = false\n",
             self.seed.url(),
+            self.site.url(),
             self.rad_home.display(),
             self.newsroom.display(),
             self.target.url(),
         )
+    }
+
+    pub fn write_config_with(&self, trial: bool) {
+        self.write_config(
+            &self
+                .config_text()
+                .replace("trial = false", &format!("trial = {trial}")),
+        );
     }
 
     pub fn write_config(&self, text: &str) {

@@ -70,6 +70,58 @@ impl From<&CycleId> for StoryId {
     }
 }
 
+/// The calendar date printed on an edition, serialized as YYYY-MM-DD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct EditionDate(time::Date);
+
+impl EditionDate {
+    pub fn date(&self) -> time::Date {
+        self.0
+    }
+}
+
+impl std::str::FromStr for EditionDate {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, String> {
+        let format = time::macros::format_description!("[year]-[month]-[day]");
+        let date = time::Date::parse(value, format)
+            .map_err(|_| format!("edition date {value:?} must be YYYY-MM-DD"))?;
+        let parsed = Self(date);
+        if value.len() != 10 || parsed.to_string() != value {
+            return Err(format!("edition date {value:?} must be YYYY-MM-DD"));
+        }
+        Ok(parsed)
+    }
+}
+
+impl fmt::Display for EditionDate {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{:04}-{:02}-{:02}",
+            self.0.year(),
+            u8::from(self.0.month()),
+            self.0.day()
+        )
+    }
+}
+
+impl TryFrom<String> for EditionDate {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, String> {
+        value.parse()
+    }
+}
+
+impl From<EditionDate> for String {
+    fn from(value: EditionDate) -> String {
+        value.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,6 +7,7 @@ pub mod host;
 pub mod http;
 pub mod rad;
 pub mod seed;
+pub mod site;
 pub mod target;
 pub mod tls;
 

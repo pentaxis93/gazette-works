@@ -103,6 +103,8 @@ pub struct Retrieval {
     pub source: Option<Ref>,
     /// The mirror's heads after the fetch.
     pub heads: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags: BTreeMap<String, String>,
     pub error: Option<String>,
 }
 
@@ -558,13 +560,23 @@ impl Capture<'_> {
                     "for-each-ref",
                     "--format=%(refname) %(objectname)",
                     "refs/heads",
+                    "refs/tags",
                 ],
             )?;
-            Ok(String::from_utf8_lossy(&listed)
+            let delivered: BTreeMap<String, String> = String::from_utf8_lossy(&listed)
                 .lines()
                 .filter_map(|line| line.split_once(' '))
                 .map(|(name, commit)| (name.to_string(), commit.to_string()))
-                .collect())
+                .collect();
+            // A freshly initialized mirror may name a branch the seed lacks.
+            if git(&path, &["rev-parse", "--verify", "HEAD"]).is_err()
+                && let Some(name) = delivered
+                    .keys()
+                    .find(|name| name.starts_with("refs/heads/"))
+            {
+                git(&path, &["symbolic-ref", "HEAD", name])?;
+            }
+            Ok(delivered)
         })();
         let delivered = match fetched {
             Ok(delivered) => delivered,
@@ -577,6 +589,7 @@ impl Capture<'_> {
                     outcome: RetrievalOutcome::Failed,
                     source: None,
                     heads: BTreeMap::new(),
+                    tags: BTreeMap::new(),
                     error: Some(error.to_string()),
                 };
                 return Ok((heads, retrieval));
@@ -625,7 +638,15 @@ impl Capture<'_> {
             Retrieval {
                 outcome,
                 source: Some(source),
-                heads: delivered,
+                heads: delivered
+                    .iter()
+                    .filter(|(name, _)| name.starts_with("refs/heads/"))
+                    .map(|(name, commit)| (name.clone(), commit.clone()))
+                    .collect(),
+                tags: delivered
+                    .into_iter()
+                    .filter(|(name, _)| name.starts_with("refs/tags/"))
+                    .collect(),
                 error: None,
             },
         ))

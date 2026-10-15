@@ -3,6 +3,7 @@
 pub mod article;
 pub mod bindings;
 pub mod cli;
+pub mod collect;
 pub mod config;
 pub mod corrections;
 pub mod coverage;

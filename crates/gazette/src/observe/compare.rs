@@ -45,6 +45,8 @@ pub struct RepositoryChange {
     pub membership: Change,
     pub heads: HeadsChange,
     pub activity: BTreeMap<String, ActivityChange>,
+    #[serde(default)]
+    pub new_tags: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -205,6 +207,12 @@ fn change(
         membership,
         heads,
         activity,
+        new_tags: after
+            .into_iter()
+            .flat_map(|repo| repo.retrieval.tags.keys())
+            .filter(|name| prior.is_none_or(|repo| !repo.retrieval.tags.contains_key(*name)))
+            .cloned()
+            .collect(),
     }
 }
 
