@@ -1,0 +1,4 @@
+version = "0.8.2"
+segment_manifests = 920
+compact_pending = true
+compaction_interval_minutes = 20

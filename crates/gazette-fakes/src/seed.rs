@@ -2,6 +2,7 @@
 //! served over Git's static ("dumb") HTTP protocol.
 
 use crate::http::{Request, Response, Server};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
@@ -12,7 +13,7 @@ use std::sync::{Arc, Mutex};
 pub const RID: &str = "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5";
 pub const NODE_ID: &str = "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SeedState {
     pub node_id: String,
     pub inventory: Value,
@@ -22,8 +23,10 @@ pub struct SeedState {
     /// Activity pages keyed `<rid>/<issues|patches>`.
     pub activity: BTreeMap<String, Vec<Value>>,
     /// Paths answered with HTTP 503.
+    #[serde(skip)]
     pub failing: Vec<String>,
     /// Answers every listing page with 100 entries.
+    #[serde(skip)]
     pub endless_listing: bool,
 }
 

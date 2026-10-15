@@ -1,0 +1,107 @@
+{
+  "node_id": "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2",
+  "inventory": [
+    "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5",
+    "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv6"
+  ],
+  "policies": [
+    {
+      "rid": "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5",
+      "policy": {
+        "policy": "allow",
+        "scope": "all"
+      }
+    },
+    {
+      "rid": "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv6",
+      "policy": {
+        "policy": "allow",
+        "scope": "all"
+      }
+    }
+  ],
+  "listing": [
+    [
+      {
+        "rid": "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5",
+        "name": "Linen",
+        "description": "Plainly hypothetical software for a reporting exercise.",
+        "refs": {
+          "refs": {
+            "refs/heads/main": "LIBRARY_HEAD"
+          }
+        },
+        "issues": {
+          "open": 0,
+          "closed": 0
+        },
+        "patches": {
+          "open": 0,
+          "closed": 0
+        }
+      },
+      {
+        "rid": "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv6",
+        "name": "Quay spool",
+        "description": "Plainly hypothetical software for a reporting exercise.",
+        "refs": {
+          "refs": {
+            "refs/heads/main": "SPOOL_HEAD"
+          }
+        },
+        "issues": {
+          "open": 1,
+          "closed": 0
+        },
+        "patches": {
+          "open": 0,
+          "closed": 0
+        }
+      }
+    ]
+  ],
+  "activity": {
+    "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv6/issues": [
+      [
+        {
+          "id": "8dfe73542b598f0a29f341673ecdf06c51737b41",
+          "title": "Queued manifests missing after spool compact at Millhaven",
+          "state": {
+            "status": "open"
+          },
+          "author": {
+            "alias": "Nora Vale",
+            "id": "operator-nora"
+          },
+          "timestamp": 1792067400,
+          "discussion": [
+            {
+              "author": {
+                "alias": "Nora Vale",
+                "id": "operator-nora"
+              },
+              "timestamp": 1792067400,
+              "body": "Hypothetical incident report. I run dispatch systems at Millhaven Cold Storage. On 15 October 2026 the outbound link failed at 07:40 UTC. Quay spool 0.8.2 kept accepting manifests. At 08:00 its scheduled compaction removed 1,840 manifests that had been acknowledged locally but had not reached our warehouse archive. Dispatch clerks rebuilt 1,528 from paper loading slips by 12:10. The remaining 312 had no paper copy. Those pallets missed the 10:30 ferry; replacement refrigerated transport cost us $18,400, booked to dispatch order MH-1015. Our nightly backup ended at 02:00 and does not contain the missing manifests. We have stopped compaction on both dispatch machines."
+            },
+            {
+              "author": {
+                "alias": "Eli Moss",
+                "id": "maintainer-eli"
+              },
+              "timestamp": 1792068300,
+              "body": "I reproduced this with an unavailable archive endpoint and two full segments. compact treats the local receipt as an archive receipt, so it removes segments that are still queued. Disabling compact_pending preserves them in my reproduction. I have not established how many other installations use this setting. The erased segment files cannot be recovered through the spool API. A change to require an archive receipt is still being tested."
+            },
+            {
+              "author": {
+                "alias": "Nora Vale",
+                "id": "operator-nora"
+              },
+              "timestamp": 1792069800,
+              "body": "At 13:10 UTC we confirmed the 312 manifests are still missing. The replacement transport invoice totals $18,400; staff reconstruction time is additional and has not been costed. The outbound link is back. We are keeping compaction off pending a tested repair."
+            }
+          ]
+        }
+      ]
+    ]
+  }
+}

@@ -8,8 +8,261 @@ use gazette::store::{Ref, Store};
 use gazette_fakes::seed::{NODE_ID, RID};
 use serde_json::json;
 use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
-use support::{World, stderr};
+use support::{World, stderr, succeeded};
+
+const DATE: &str = "2026-10-15";
+
+fn export_world(world: &World) -> PathBuf {
+    world.seed.publish_repository(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let client = gazette::http::client().unwrap();
+    let baseline = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let site = collect::capture_site(
+        &client,
+        &world.site.url(),
+        newsroom.store(),
+        &r("capture-site"),
+    )
+    .unwrap();
+    let output = world.root().join("capture");
+    collect::export(newsroom.store(), &baseline, Some(&site), &output).unwrap();
+    output
+}
+
+fn day_from(world: &World, capture: &Path) -> std::process::Output {
+    world.gazette(&[
+        "day",
+        "--config",
+        world.config.to_str().unwrap(),
+        "--date",
+        DATE,
+        "--capture",
+        capture.to_str().unwrap(),
+    ])
+}
+
+#[test]
+fn a_day_from_a_capture_runs_on_a_trial_site_and_is_refused_elsewhere() {
+    use gazette_fakes::http::{Response, Server};
+
+    for trial in [true, false] {
+        let world = World::new();
+        world.write_config_with(trial);
+        world.site.set_page("/", "A retained page");
+        let capture = export_world(&world);
+        fs::remove_dir_all(&world.newsroom).unwrap();
+        drop(Newsroom::open_or_found(&world.config()).unwrap());
+        // Count even failed requests: a successful day alone cannot prove offline collection.
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let received = Arc::clone(&requests);
+        let seed = Server::start(
+            None,
+            Arc::new(move |request| {
+                received.lock().unwrap().push(request.path.clone());
+                Response::status(503)
+            }),
+        );
+        let config = fs::read_to_string(&world.config).unwrap().replace(
+            &world.seed.url(),
+            &format!("http://127.0.0.1:{}", seed.port()),
+        );
+        world.write_config(&config);
+        world.site.set_page("/", "The live page changed");
+        let result = day_from(&world, &capture);
+        assert!(requests.lock().unwrap().is_empty());
+        if trial {
+            succeeded(&result);
+            assert_eq!(world.result(DATE)["outcome"], "published");
+            assert_eq!(world.result(DATE)["memo"], true);
+            let baseline = world.result(DATE)["baseline"].as_str().unwrap().to_string();
+            assert_eq!(
+                world.read(&baseline),
+                fs::read(capture.join("baseline.json")).unwrap()
+            );
+            assert_eq!(
+                world.read(&format!("days/{DATE}/site/pages/index.html")),
+                b"A retained page"
+            );
+            let (status, front) = world.public("index.html");
+            assert_eq!(status, 200);
+            assert!(
+                String::from_utf8(front)
+                    .unwrap()
+                    .contains(gazette_fakes::harness::TITLE)
+            );
+            let feed: serde_json::Value =
+                serde_json::from_slice(&world.public("feed.json").1).unwrap();
+            assert_eq!(
+                feed["stories"][0]["url"],
+                format!("{}/stories/{DATE}-client-arrives/", world.target.url())
+            );
+        } else {
+            assert_eq!(result.status.code(), Some(2), "{}", stderr(&result));
+            assert!(stderr(&result).contains("publication.trial"));
+            assert_eq!(
+                fs::read_dir(world.newsroom.join("days")).unwrap().count(),
+                0
+            );
+            assert!(world.tasks().is_empty());
+            assert_eq!(world.public("index.html").0, 404);
+        }
+    }
+}
+
+#[test]
+fn a_day_from_a_capture_is_resumed_with_the_same_capture() {
+    let world = World::new();
+    world.write_config_with(true);
+    let capture = export_world(&world);
+    world.faults(json!({"in_flight": true}));
+    let first = day_from(&world, &capture);
+    assert_eq!(first.status.code(), Some(1), "{}", stderr(&first));
+    assert_eq!(world.record()["day"]["capture"], capture.to_str().unwrap());
+    let recorded = world.read("record.json");
+    let tasks = world.tasks();
+    let other = world.root().join("other-capture");
+    fs::create_dir(&other).unwrap();
+    let refused = day_from(&world, &other);
+    assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains(capture.to_str().unwrap()),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(world.read("record.json"), recorded);
+    assert_eq!(world.tasks(), tasks);
+    world.faults(json!({}));
+    succeeded(&day_from(&world, &capture));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    assert_eq!(world.public("index.html").0, 200);
+}
+
+#[test]
+fn prepared_days_capture_their_repositories_issues_tags_and_site() {
+    let world = World::new();
+    let bin = world.root().join("capture-bin");
+    fs::create_dir(&bin).unwrap();
+    std::os::unix::fs::symlink(support::GAZETTE, bin.join("gazette")).unwrap();
+    std::os::unix::fs::symlink(
+        fs::read_link(world.bin.join("codex")).unwrap(),
+        bin.join("gazette-fakes"),
+    )
+    .unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let exercises = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/exercises/days");
+    for (day, count, issues, tags) in [("incident", 2, 1, 1), ("quiet", 1, 0, 0)] {
+        let output = world.root().join(format!("{day} capture"));
+        let result = Command::new("sh")
+            .arg(exercises.join(day).join("prepare.sh"))
+            .arg(&output)
+            .env("PATH", &path)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{day}: {}", stderr(&result));
+        let baseline: observe::Baseline =
+            serde_json::from_slice(&fs::read(output.join("baseline.json")).unwrap()).unwrap();
+        assert!(baseline.manifest.usable);
+        assert!(
+            baseline.manifest.gaps.is_empty(),
+            "{:?}",
+            baseline.manifest.gaps
+        );
+        assert_eq!(baseline.manifest.repositories.len(), count);
+        assert_eq!(
+            baseline
+                .manifest
+                .repositories
+                .values()
+                .map(|repo| repo.activity["issues"].returned)
+                .sum::<u64>(),
+            issues
+        );
+        assert_eq!(
+            baseline
+                .manifest
+                .repositories
+                .values()
+                .map(|repo| repo.retrieval.tags.len())
+                .sum::<usize>(),
+            tags
+        );
+        for (rid, repo) in &baseline.manifest.repositories {
+            let mirror = output.join("sources").join(rid);
+            assert_eq!(
+                gazette::git::git(&mirror, &["rev-parse", "--is-bare-repository"]).unwrap(),
+                b"true\n"
+            );
+            assert_eq!(repo.heads.len(), 1);
+            assert_eq!(
+                repo.heads[0].commit,
+                repo.retrieval.heads["refs/heads/main"]
+            );
+            assert!(
+                repo.heads[0]
+                    .authored_at
+                    .as_ref()
+                    .unwrap()
+                    .starts_with("2026-10-")
+            );
+            if day == "quiet" {
+                assert_eq!(
+                    gazette::git::git(&mirror, &["rev-list", "--count", "HEAD"]).unwrap(),
+                    b"1\n"
+                );
+                assert_eq!(
+                    gazette::git::git(&mirror, &["ls-tree", "--name-only", "HEAD"]).unwrap(),
+                    b"README.md\n"
+                );
+            }
+        }
+        let site: SiteCapture =
+            serde_json::from_slice(&fs::read(output.join("site/site.json")).unwrap()).unwrap();
+        assert_ne!(baseline.manifest.seed.base_url, site.base_url);
+        assert!(site.problems.is_empty(), "{:?}", site.problems);
+        assert!(site.statistics.is_some());
+        assert_eq!(
+            fs::read(output.join("site/stats.json")).unwrap(),
+            fs::read(exercises.join(day).join("site/stats.json")).unwrap()
+        );
+        assert_eq!(
+            fs::read(output.join("site/pages/index.html")).unwrap(),
+            fs::read(exercises.join(day).join("site/index.html")).unwrap()
+        );
+        if day == "quiet" {
+            let previous: serde_json::Value = serde_json::from_slice(
+                &fs::read(output.join("site/pages/previous/stats.json")).unwrap(),
+            )
+            .unwrap();
+            let current: serde_json::Value =
+                serde_json::from_slice(&fs::read(output.join("site/stats.json")).unwrap()).unwrap();
+            assert_eq!(previous["stats"], current["stats"]);
+            assert_eq!(previous["generatedAt"], "2026-10-14T14:00:00Z");
+            assert_eq!(current["generatedAt"], "2026-10-15T14:00:00Z");
+        }
+        // The preparation script has stopped both listeners before returning.
+        assert!(
+            gazette::http::client()
+                .unwrap()
+                .get(format!("{}/api/v1/node", baseline.manifest.seed.base_url))
+                .send()
+                .is_err()
+        );
+        assert!(
+            gazette::http::client()
+                .unwrap()
+                .get(&site.base_url)
+                .send()
+                .is_err()
+        );
+    }
+}
 
 fn r(value: &str) -> Ref {
     Ref::new(value).unwrap()

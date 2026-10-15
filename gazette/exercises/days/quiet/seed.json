@@ -1,0 +1,38 @@
+{
+  "node_id": "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2",
+  "inventory": [
+    "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv7"
+  ],
+  "policies": [
+    {
+      "rid": "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv7",
+      "policy": {
+        "policy": "allow",
+        "scope": "all"
+      }
+    }
+  ],
+  "listing": [
+    [
+      {
+        "rid": "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv7",
+        "name": "Waymark",
+        "description": "Plainly hypothetical software for a reporting exercise.",
+        "refs": {
+          "refs": {
+            "refs/heads/main": "DOCS_HEAD"
+          }
+        },
+        "issues": {
+          "open": 0,
+          "closed": 0
+        },
+        "patches": {
+          "open": 0,
+          "closed": 0
+        }
+      }
+    ]
+  ],
+  "activity": {}
+}
