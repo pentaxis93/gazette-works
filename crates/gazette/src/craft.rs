@@ -103,6 +103,18 @@ pub struct Proposals {
     pub skills: BTreeMap<(Role, String), PathBuf>,
 }
 
+/// Restores the craft worktree to `HEAD`, discarding uncommitted changes and
+/// untracked files, and reports whether there was anything to discard.
+pub(crate) fn restore(root: &Path) -> Result<bool> {
+    let craft = root.join("craft");
+    if git(&craft, &["status", "--porcelain", "--ignored"])?.is_empty() {
+        return Ok(false);
+    }
+    git(&craft, &["reset", "--quiet", "--hard", "HEAD"])?;
+    git(&craft, &["clean", "--quiet", "-d", "-f", "-f", "-x"])?;
+    Ok(true)
+}
+
 /// Refuses uncommitted changes to the craft worktree.
 pub(crate) fn require_clean(root: &Path) -> Result<()> {
     if !git(&root.join("craft"), &["status", "--porcelain"])?.is_empty() {

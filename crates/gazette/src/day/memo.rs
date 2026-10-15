@@ -25,6 +25,8 @@ const FILING: Filing = Filing {
     shapes: &[],
 };
 
+const DIRTY: &str = "the craft repository was edited in place, and those edits are discarded; file the memo and any revision in the output directory";
+
 /// Written before the reader's editor is launched, so a restart queues the
 /// same corrections.
 #[derive(Serialize, Deserialize)]
@@ -86,6 +88,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .path("changes", &day.at(&collected.changes))
         .path("craft repository", &day.root().join("craft"))
         .path("delivered coverage", &day.root().join("coverage.json"));
+    // The committed HEAD is the craft; a stray edit in the worktree is
+    // discarded before the reader's editor is launched or an accepted
+    // hand-over is replayed.
+    craft::restore(store.root())?;
     let already_accepted = matches!(
         active.tasks.get(MEMO_TASK),
         Some(TaskResult::Accepted { .. })
@@ -97,10 +103,12 @@ pub fn run(day: &mut Day) -> Result<Step> {
         &inputs,
         &FILING,
         |output| {
-            // An accepted hand-over can resume after its commit, before its
-            // files are materialized. Apply settles that replay from HEAD.
-            if !already_accepted {
-                craft::require_clean(store.root()).map_err(|error| error.to_string())?;
+            // An attempt that edited the craft worktree in place is repaired
+            // from a restored worktree, so the repair starts clean.
+            if !already_accepted
+                && craft::restore(store.root()).map_err(|error| error.to_string())?
+            {
+                return Err(DIRTY.into());
             }
             accept(&store, output)
         },

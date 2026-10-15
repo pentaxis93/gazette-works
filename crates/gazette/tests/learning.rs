@@ -210,25 +210,43 @@ fn a_missing_memo_fails_the_review_and_the_edition_stands() {
 }
 
 #[test]
-fn a_dirty_craft_worktree_receives_one_repair_and_the_edition_stands() {
+fn a_stray_edit_to_the_craft_worktree_is_discarded_and_the_memo_commits() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["dirty-craft", "default"]}));
     succeeded(&world.day(DATE));
     let prompts = world.prompts("readers-editor");
     assert_eq!(prompts.len(), 2);
     assert!(
-        prompts[1].contains("Problem: the craft worktree has uncommitted changes"),
+        prompts[1].contains("Problem: the craft repository was edited in place"),
         "{}",
         prompts[1]
     );
-    failed_memo(&world, "the craft worktree has uncommitted changes");
+    assert_eq!(world.result(DATE)["memo"], true);
     assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/reader.md")).unwrap(),
-        LEARNED_READER
+        world.craft_log(),
+        ["File the memo for 2026-10-15", "Founding craft"]
     );
-    succeeded(&world.day(DATE));
-    assert_eq!(world.prompts("readers-editor").len(), 2);
-    assert_eq!(world.activations(), 1);
+    let reader = world.newsroom.join("craft/reader.md");
+    assert_ne!(fs::read_to_string(&reader).unwrap(), LEARNED_READER);
+
+    fs::write(&reader, LEARNED_READER).unwrap();
+    let stray = world.newsroom.join("craft/skills/desk/stray/SKILL.md");
+    fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    fs::write(&stray, LEARNED_SKILL).unwrap();
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.prompts("readers-editor").len(), 3);
+    assert_eq!(world.result(NEXT)["memo"], true);
+    assert_eq!(
+        world.craft_log(),
+        [
+            "File the memo for 2026-10-16",
+            "File the memo for 2026-10-15",
+            "Founding craft"
+        ]
+    );
+    assert_ne!(fs::read_to_string(&reader).unwrap(), LEARNED_READER);
+    assert!(!stray.exists());
+    assert_eq!(world.activations(), 2);
 }
 
 #[test]
