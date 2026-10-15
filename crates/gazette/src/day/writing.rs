@@ -131,15 +131,21 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
     let active = day.newsroom.active()?.clone();
     let observed = need(active.observed(), &work, "the observer's budget")?;
     let conference = need(active.conference(), &work, "the conference")?;
-    let output = day.at(&conference.output);
+    let briefs = active.briefs();
     let mut inputs = Inputs::default()
-        .path("front page", &output.join("front-page.md"))
-        .path("briefs", &output.join("briefs"))
+        .path(
+            "front page",
+            &day.at(&conference.output).join("front-page.md"),
+        )
         .path("budget", &day.at(&observed.output).join("budget.md"))
         .text(
             "held source descriptors",
             held_sources(day, &observed.sources),
         );
+    for slug in &briefs {
+        let (_, commissioned) = need(commission(day, &active, slug), &work, "the brief")?;
+        inputs = inputs.path(&format!("brief ({slug})"), &commissioned);
+    }
     if round == Round::Second {
         let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;
         inputs = inputs.path("desk's note", &day.at(note));
@@ -148,17 +154,17 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
             .and_then(|articles| articles.values().next())
         {
             let first = output_of(day, article);
-            let briefs = first.parent().map(Path::to_path_buf).unwrap_or(first);
-            inputs = inputs.path("current briefs", &briefs);
+            let written = first.parent().map(Path::to_path_buf).unwrap_or(first);
+            inputs = inputs.path("current briefs", &written);
         }
     }
-    let briefs = conference.briefs.clone();
     let store = day.newsroom.store().clone();
     let base_url = day.config.public_base_url.clone();
     let date = day.date;
     let task = format!("writer-briefs-{}", round.number());
+    let accepted = briefs.clone();
     let handed = run_task(day, Role::Writer, &task, &inputs, &BRIEFS, |output| {
-        for slug in &briefs {
+        for slug in &accepted {
             let label = format!("briefs/{slug}/article.json");
             check_brief(
                 &store,
@@ -175,7 +181,7 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
         Handed::Accepted { output, .. } => output,
     };
     let mut articles = BTreeMap::new();
-    for slug in &conference.briefs {
+    for slug in &briefs {
         let path = output
             .join("briefs")
             .join(slug.as_str())

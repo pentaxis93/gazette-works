@@ -135,25 +135,26 @@ impl ActiveDay {
         }
     }
 
-    /// The new assignments and budget stories the first finish added.
-    fn additions(&self) -> (Vec<Slug>, Vec<Slug>) {
+    /// The new assignments, budget stories and briefs the first finish added.
+    fn additions(&self) -> (Vec<Slug>, Vec<Slug>, Vec<Slug>) {
         match self.finish(Round::First) {
             Some((
                 _,
                 FinishOutcome::Returns {
                     assignments,
                     budget_stories,
+                    briefs,
                     ..
                 },
-            )) => (assignments.clone(), budget_stories.clone()),
-            _ => (Vec::new(), Vec::new()),
+            )) => (assignments.clone(), budget_stories.clone(), briefs.clone()),
+            _ => (Vec::new(), Vec::new(), Vec::new()),
         }
     }
 
     /// The day's full stories: the conference's assignments, then its budget
     /// stories, then the first finish's additions.
     pub fn stories(&self) -> Vec<Slug> {
-        let (assignments, budget_stories) = self.additions();
+        let (assignments, budget_stories, _) = self.additions();
         let mut stories = Vec::new();
         if let Some(conference) = self.conference() {
             stories.extend(conference.assignments);
@@ -184,10 +185,14 @@ impl ActiveDay {
         stories
     }
 
+    /// The day's briefs: the conference's, then the first finish's additions.
     pub fn briefs(&self) -> Vec<Slug> {
-        self.conference()
+        let mut briefs = self
+            .conference()
             .map(|conference| conference.briefs)
-            .unwrap_or_default()
+            .unwrap_or_default();
+        briefs.extend(self.additions().2);
+        briefs
     }
 
     pub fn reporting(&self, slug: &Slug, round: Round) -> Option<Reporting> {
@@ -372,12 +377,13 @@ pub enum FinishOutcome {
         candidate: Sealed,
         held: Vec<Slug>,
     },
-    /// The returned work and the new assignments and budget stories the
-    /// finish added.
+    /// The returned work and the new assignments, budget stories and briefs
+    /// the finish added.
     Returns {
         returns: Vec<Return>,
         assignments: Vec<Slug>,
         budget_stories: Vec<Slug>,
+        briefs: Vec<Slug>,
     },
 }
 
@@ -564,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_finish_adds_its_new_stories_after_the_conferences() {
+    fn the_first_finish_adds_its_new_stories_and_briefs_after_the_conferences() {
         let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None);
         day.done.insert(
             "conference".into(),
@@ -586,6 +592,7 @@ mod tests {
                     }],
                     assignments: vec![slug("late-release")],
                     budget_stories: vec![slug("quiet-note")],
+                    briefs: vec![slug("late-note")],
                 },
             },
         );
@@ -607,7 +614,7 @@ mod tests {
             day.budget_stories(),
             ["registration-delay", "quiet-note"].map(slug)
         );
-        assert_eq!(day.briefs(), [slug("cache-rules")]);
+        assert_eq!(day.briefs(), ["cache-rules", "late-note"].map(slug));
         assert!(day.returned_to(Shift::Report, "late-release"));
         assert!(!day.returned_to(Shift::Write, "late-release"));
         assert_eq!(day.edition(), None);

@@ -2,7 +2,7 @@
 
 mod support;
 
-use gazette_fakes::harness::{MEMO, TITLE, value};
+use gazette_fakes::harness::{MEMO, SECOND_TITLE, TITLE, value};
 use serde_json::{Value, json};
 use std::fs;
 use support::{World, stderr, succeeded};
@@ -194,6 +194,86 @@ fn a_new_assignment_from_the_budget_is_reported_and_written_in_the_second_round(
         "{front}"
     );
     text(&world, &format!("stories/{DATE}-late-release/index.html"));
+}
+
+#[test]
+fn the_makeup_promotes_a_brief_to_talker_and_runs_a_story_as_a_brief() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": "promote-brief"}));
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    let front = text(&world, "index.html");
+    let talker = front.find(r#"<article class="talker">"#).unwrap();
+    let briefs = front.find("In brief").unwrap();
+    assert!(talker < briefs, "{front}");
+    assert!(
+        front[talker..briefs].contains("Brief: cache-rules"),
+        "{front}"
+    );
+    assert!(front[briefs..].contains(SECOND_TITLE), "{front}");
+    text(&world, &format!("stories/{DATE}-cache-rules/index.html"));
+    assert_eq!(
+        world
+            .public(&format!("stories/{DATE}-registration-delay/index.html"))
+            .0,
+        404
+    );
+    let feed = feed(&world);
+    let promoted = feed["stories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|story| {
+            story["url"]
+                .as_str()
+                .unwrap()
+                .ends_with(&format!("/stories/{DATE}-cache-rules/"))
+        })
+        .unwrap();
+    assert_eq!(promoted["place"], "talker");
+}
+
+#[test]
+fn a_brief_the_first_finish_commissions_is_written_with_the_others() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["return-new-brief", "default"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.tasks()[8..],
+        names(&[
+            "writer-briefs-2",
+            "standards-2",
+            "desk-finish-2",
+            "readers-editor"
+        ])
+    );
+    let writer = world.prompt("writer-briefs-2");
+    assert!(
+        value(&writer, "brief (late-note)")
+            .unwrap()
+            .ends_with("tasks/desk-finish-1/attempt-1/output/briefs/late-note.md"),
+        "{writer}"
+    );
+    assert!(
+        value(&writer, "brief (cache-rules)")
+            .unwrap()
+            .ends_with("tasks/desk-conference-1/attempt-1/output/briefs/cache-rules.md"),
+        "{writer}"
+    );
+    let index = value(&world.prompt("standards-2"), "edition")
+        .unwrap()
+        .to_string();
+    let index: Value = serde_json::from_slice(&fs::read(index).unwrap()).unwrap();
+    assert!(
+        index["briefs"]["late-note"]["brief"]
+            .as_str()
+            .unwrap()
+            .ends_with("desk-finish-1/attempt-1/output/briefs/late-note.md")
+    );
+    let front = text(&world, "index.html");
+    assert!(front.contains("Brief: late-note"), "{front}");
+    assert!(front.contains("Brief: cache-rules"), "{front}");
+    assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
 #[test]

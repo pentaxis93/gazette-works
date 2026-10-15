@@ -59,7 +59,6 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
     let store = day.newsroom.store();
     let directory = task_dir(&day.date, task)?;
     let observed = need(active.observed(), &work, "the observer's budget")?;
-    let conference = need(active.conference(), &work, "the conference")?;
     let mut stories = Map::new();
     let mut changed = Vec::new();
     for slug in active.stories() {
@@ -96,15 +95,16 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
         );
     }
     let mut briefs = Map::new();
-    for slug in &conference.briefs {
-        let Some(article) = current_brief(day, active, slug) else {
+    for slug in active.briefs() {
+        let Some(article) = current_brief(day, active, &slug) else {
             continue;
         };
+        let brief = commission(day, active, &slug).map_or(Value::Null, |(_, file)| path(&file));
         briefs.insert(
             slug.to_string(),
             json!({
                 "article": path(&article),
-                "brief": path(&day.at(&conference.output).join("briefs").join(format!("{slug}.md"))),
+                "brief": brief,
                 "sources": paths(day, &observed.sources),
             }),
         );

@@ -24,7 +24,7 @@ use crate::error::{Error, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::newsroom::Newsroom;
 use crate::preflight;
-use crate::record::{ActiveDay, DayResult, Done, Outcome};
+use crate::record::{ActiveDay, DayResult, Done, FinishOutcome, Outcome};
 use crate::roles::Round;
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Edges};
@@ -343,43 +343,43 @@ pub(crate) fn held_stories(day: &Day) -> Result<Option<PathBuf>> {
         .filter(|held| held.is_dir()))
 }
 
-/// The file a story was commissioned with: its assignment or its budget
-/// story, from the conference or from the first finish that added it.
+/// The file a story or brief was commissioned with, and its kind
+/// (`assignment`, `budget story` or `brief`), from the conference or from the
+/// first finish that added it.
 pub(crate) fn commission(
     day: &Day,
     active: &ActiveDay,
     slug: &Slug,
 ) -> Option<(&'static str, PathBuf)> {
     let conference = active.conference()?;
-    let added = active
-        .finish(Round::First)
-        .map(|(note, _)| output_of(day, note));
-    let output = day.at(&conference.output);
-    let mut found = None;
-    for (label, directory, conferred) in [
-        ("assignment", "assignments", &conference.assignments),
-        ("budget story", "budget-stories", &conference.budget_stories),
-    ] {
-        if conferred.contains(slug) {
-            found = Some((label, output.join(directory).join(format!("{slug}.md"))));
-        }
-    }
-    if found.is_none()
-        && let Some(added) = added
-    {
-        if active.assignments().contains(slug) {
-            found = Some((
-                "assignment",
-                added.join("assignments").join(format!("{slug}.md")),
-            ));
-        } else if active.budget_stories().contains(slug) {
-            found = Some((
-                "budget story",
-                added.join("budget-stories").join(format!("{slug}.md")),
-            ));
-        }
-    }
-    found
+    let find = |output: PathBuf, assignments: &[Slug], stories: &[Slug], briefs: &[Slug]| {
+        [
+            ("assignment", "assignments", assignments),
+            ("budget story", "budget-stories", stories),
+            ("brief", "briefs", briefs),
+        ]
+        .into_iter()
+        .find(|(_, _, slugs)| slugs.contains(slug))
+        .map(|(kind, directory, _)| (kind, output.join(directory).join(format!("{slug}.md"))))
+    };
+    find(
+        day.at(&conference.output),
+        &conference.assignments,
+        &conference.budget_stories,
+        &conference.briefs,
+    )
+    .or_else(|| match active.finish(Round::First)? {
+        (
+            note,
+            FinishOutcome::Returns {
+                assignments,
+                budget_stories,
+                briefs,
+                ..
+            },
+        ) => find(output_of(day, note), assignments, budget_stories, briefs),
+        _ => None,
+    })
 }
 
 /// The current version of a story: the latest of the writer's articles and

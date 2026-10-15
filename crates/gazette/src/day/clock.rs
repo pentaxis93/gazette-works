@@ -195,6 +195,7 @@ mod tests {
                     ],
                     assignments: vec![],
                     budget_stories: vec![],
+                    briefs: vec![],
                 },
             },
             Work::Finish(Round::Second) => Done::Finish {

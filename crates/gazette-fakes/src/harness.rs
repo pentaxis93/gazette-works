@@ -453,18 +453,22 @@ fn writer(out: &Out, newsroom: &Path, task: &str, prompt: &str, mode: &str) -> R
     out.json("article.json", &article)
 }
 
+/// The slugs of the prompt's `- brief (<slug>): <path>` lines.
+fn brief_slugs(prompt: &str) -> Vec<&str> {
+    prompt
+        .lines()
+        .filter_map(|line| line.strip_prefix("- brief ("))
+        .filter_map(|rest| rest.split_once("): ").map(|(slug, _)| slug))
+        .collect()
+}
+
 fn briefs(out: &Out, newsroom: &Path, prompt: &str, mode: &str) -> Result<(), String> {
-    let directory = Path::new(value(prompt, "briefs").ok_or("the prompt names no briefs")?);
+    let slugs = brief_slugs(prompt);
+    if slugs.is_empty() {
+        return Err("the prompt names no briefs".into());
+    }
     let held = held(prompt)?;
-    for entry in fs::read_dir(directory).map_err(|error| error.to_string())? {
-        let name = entry
-            .map_err(|error| error.to_string())?
-            .file_name()
-            .to_string_lossy()
-            .into_owned();
-        let Some(slug) = name.strip_suffix(".md") else {
-            continue;
-        };
+    for slug in slugs {
         let mut article = json!({
             "title": format!("Brief: {slug}"),
             "standfirst": "A whole story in a paragraph.",
@@ -489,7 +493,7 @@ fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
         .keys()
         .cloned()
         .collect();
-    let briefs: Vec<String> = edition["briefs"]
+    let mut briefs: Vec<String> = edition["briefs"]
         .as_object()
         .ok_or("the edition lists no briefs")?
         .keys()
@@ -525,6 +529,13 @@ fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
                 &returns(json!([{"shift": "report", "story": "late-release"}])),
             );
         }
+        "return-new-brief" => {
+            out.write("briefs/late-note.md", "Note the late release in brief.\n")?;
+            return out.json(
+                "returns.json",
+                &returns(json!([{"shift": "write", "story": "briefs"}])),
+            );
+        }
         "return-new-budget-story" => {
             out.write(
                 "budget-stories/quiet-note.md",
@@ -557,6 +568,10 @@ fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
         let mut article = read_json(Path::new(current))?;
         article["standfirst"] = json!(REVISED_STANDFIRST);
         out.json(&format!("articles/{lead}/article.json"), &article)?;
+    }
+    if mode == "promote-brief" {
+        briefs.extend(talker.take());
+        talker = Some(briefs.remove(0));
     }
     let mut makeup =
         json!({"lead": lead, "talker": talker, "stories": rest, "briefs": briefs, "held": held});

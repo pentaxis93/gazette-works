@@ -21,34 +21,29 @@ pub struct Makeup {
 }
 
 impl Makeup {
-    pub fn parse(bytes: &[u8], stories: &[Slug], briefs: &[Slug]) -> Result<Makeup, String> {
+    /// Parses `makeup.json`, which places every written article of the day,
+    /// story or brief, exactly once in any of its places. A brief placed as
+    /// the lead, the talker or among the stories gets a story page; a story
+    /// placed among the briefs runs as a brief.
+    pub fn parse(bytes: &[u8], articles: &[Slug]) -> Result<Makeup, String> {
         let makeup: Self = json::parse(bytes, "makeup.json")?;
         let mut placed = BTreeSet::new();
-        let mut place = |slug: &Slug, eligible: bool| {
-            if !eligible {
+        let everywhere = std::iter::once(&makeup.lead)
+            .chain(&makeup.talker)
+            .chain(&makeup.stories)
+            .chain(&makeup.briefs)
+            .chain(&makeup.held);
+        for slug in everywhere {
+            if !articles.contains(slug) {
                 return Err(format!(
-                    "makeup.json names \"{slug}\", which is not a story of the day"
+                    "makeup.json names \"{slug}\", which is not a story or brief written today"
                 ));
             }
-            if !placed.insert(slug.clone()) {
+            if !placed.insert(slug) {
                 return Err(format!("makeup.json places \"{slug}\" twice"));
             }
-            Ok(())
-        };
-        for (slugs, eligible) in [
-            (std::slice::from_ref(&makeup.lead), stories),
-            (makeup.talker.as_slice(), stories),
-            (makeup.stories.as_slice(), stories),
-            (makeup.briefs.as_slice(), briefs),
-        ] {
-            for slug in slugs {
-                place(slug, eligible.contains(slug))?;
-            }
         }
-        for slug in &makeup.held {
-            place(slug, stories.contains(slug) || briefs.contains(slug))?;
-        }
-        for slug in stories.iter().chain(briefs) {
+        for slug in articles {
             if !placed.contains(slug) {
                 return Err(format!("makeup.json leaves \"{slug}\" unplaced"));
             }
@@ -77,47 +72,70 @@ pub struct Returns {
     pub returns: Vec<Return>,
 }
 
+/// What the first finish can return: the assignments for reporting, the
+/// full stories for writing and the briefs, each including the new
+/// commissions the finish filed beside `returns.json`.
+pub struct Returnable<'a> {
+    pub assignments: &'a [Slug],
+    pub stories: &'a [Slug],
+    pub briefs: &'a [Slug],
+}
+
 impl Returns {
-    pub fn parse(
-        bytes: &[u8],
-        assignments: &[Slug],
-        stories: &[Slug],
-        briefs_exist: bool,
-    ) -> Result<Returns, String> {
+    pub fn parse(bytes: &[u8], returnable: &Returnable) -> Result<Returns, String> {
         let returns: Self = json::parse(bytes, "returns.json")?;
         if returns.returns.is_empty() {
             return Err("returns.json must name at least one return".into());
         }
         let mut seen = BTreeSet::new();
         for item in &returns.returns {
-            let eligible = if item.story == "briefs" {
-                item.shift == Shift::Write && briefs_exist
-            } else {
-                let slug =
-                    Slug::new(&item.story).map_err(|error| format!("returns.json: {error}"))?;
-                match item.shift {
-                    Shift::Report => assignments.contains(&slug),
-                    Shift::Write => stories.contains(&slug),
-                }
-            };
+            let story = item.story.as_str();
             let shift = match item.shift {
                 Shift::Report => "report",
                 Shift::Write => "write",
             };
-            if !eligible {
-                return Err(format!(
-                    "returns.json names {:?}, which is not available for a {shift} return",
-                    item.story
-                ));
-            }
-            if !seen.insert((item.shift, &item.story)) {
-                return Err(format!(
-                    "returns.json returns {shift} on {:?} twice",
-                    item.story
-                ));
+            check_return(item.shift, story, returnable)?;
+            if !seen.insert((item.shift, story)) {
+                return Err(format!("returns.json returns {shift} on {story:?} twice"));
             }
         }
         Ok(returns)
+    }
+}
+
+/// Whether one return names work the first finish can send back.
+fn check_return(shift: Shift, story: &str, returnable: &Returnable) -> Result<(), String> {
+    let briefs = r#"{"shift":"write","story":"briefs"}"#;
+    if story == "briefs" {
+        return match shift {
+            Shift::Write if returnable.briefs.is_empty() => {
+                Err("returns.json returns the briefs, but the day has no briefs".into())
+            }
+            Shift::Write => Ok(()),
+            Shift::Report => Err(format!(
+                "returns.json sends the briefs to report; the briefs return to writing as {briefs}"
+            )),
+        };
+    }
+    let slug = Slug::new(story).map_err(|error| format!("returns.json: {error}"))?;
+    if returnable.briefs.contains(&slug) {
+        return Err(format!(
+            "returns.json names the brief \"{slug}\"; the briefs return to writing together as {briefs}"
+        ));
+    }
+    if !returnable.stories.contains(&slug) && !returnable.assignments.contains(&slug) {
+        return Err(format!(
+            "returns.json names \"{slug}\", which is not a story of the day"
+        ));
+    }
+    match shift {
+        Shift::Report if !returnable.assignments.contains(&slug) => Err(format!(
+            "returns.json sends \"{slug}\" to report, but it is a budget story; only an assignment returns to reporting"
+        )),
+        Shift::Write if !returnable.stories.contains(&slug) => Err(format!(
+            "returns.json sends \"{slug}\" to write; send it to report, and its writer follows"
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -208,21 +226,21 @@ mod tests {
     use crate::ids::Slug;
 
     #[test]
-    fn a_makeup_places_every_story_and_brief_once() {
-        let stories = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
-        let briefs = [Slug::new("cache-rules").unwrap()];
+    fn a_makeup_places_every_story_and_brief_once_anywhere() {
+        let articles =
+            ["client-arrives", "registration-delay", "cache-rules"].map(|s| Slug::new(s).unwrap());
         let example = serde_json::json!({
             "lead": "client-arrives", "talker": "registration-delay",
             "stories": [], "briefs": ["cache-rules"], "held": []
         });
         let parse = |value: &serde_json::Value| {
-            Makeup::parse(&serde_json::to_vec(value).unwrap(), &stories, &briefs)
+            Makeup::parse(&serde_json::to_vec(value).unwrap(), &articles)
         };
         let makeup = parse(&example).unwrap();
-        assert_eq!(makeup.lead, stories[0]);
-        assert_eq!(makeup.talker.as_ref(), Some(&stories[1]));
+        assert_eq!(makeup.lead, articles[0]);
+        assert_eq!(makeup.talker.as_ref(), Some(&articles[1]));
         assert!(makeup.stories.is_empty());
-        assert_eq!(makeup.briefs, briefs);
+        assert_eq!(makeup.briefs, [articles[2].clone()]);
         assert!(makeup.held.is_empty());
 
         for (field, replacement, error) in [
@@ -239,12 +257,7 @@ mod tests {
             (
                 "lead",
                 serde_json::json!("unknown"),
-                "makeup.json names \"unknown\", which is not a story of the day",
-            ),
-            (
-                "stories",
-                serde_json::json!(["cache-rules"]),
-                "makeup.json names \"cache-rules\", which is not a story of the day",
+                "makeup.json names \"unknown\", which is not a story or brief written today",
             ),
             (
                 "briefs",
@@ -264,7 +277,7 @@ mod tests {
             (
                 "held",
                 serde_json::json!(["unknown"]),
-                "makeup.json names \"unknown\", which is not a story of the day",
+                "makeup.json names \"unknown\", which is not a story or brief written today",
             ),
         ] {
             let mut value = example.clone();
@@ -274,33 +287,47 @@ mod tests {
         for (field, replacement) in [
             ("extra", serde_json::json!(true)),
             ("lead", serde_json::json!("briefs")),
-            ("briefs", serde_json::json!(["registration-delay"])),
         ] {
             let mut value = example.clone();
             value[field] = replacement;
             assert!(parse(&value).is_err(), "{value}");
         }
-        let mut held = example.clone();
-        held["talker"] = serde_json::Value::Null;
-        held["briefs"] = serde_json::json!([]);
-        held["held"] = serde_json::json!(["registration-delay", "cache-rules"]);
-        assert_eq!(parse(&held).unwrap().held.len(), 2);
-        held["held"] = serde_json::json!(["cache-rules"]);
-        held["stories"] = serde_json::json!(["registration-delay"]);
-        assert_eq!(parse(&held).unwrap().stories, vec![stories[1].clone()]);
+        let promoted = serde_json::json!({
+            "lead": "client-arrives", "talker": "cache-rules",
+            "stories": [], "briefs": ["registration-delay"], "held": []
+        });
+        let makeup = parse(&promoted).unwrap();
+        assert_eq!(makeup.talker.as_ref(), Some(&articles[2]));
+        assert_eq!(makeup.briefs, [articles[1].clone()]);
+        let led = serde_json::json!({
+            "lead": "cache-rules", "talker": null,
+            "stories": ["registration-delay"], "briefs": [], "held": ["client-arrives"]
+        });
+        assert_eq!(parse(&led).unwrap().lead, articles[2]);
     }
 
     #[test]
     fn returns_name_assignments_stories_or_the_briefs() {
-        let assignments = [Slug::new("client-arrives").unwrap()];
-        let stories = ["client-arrives", "cache-rules"].map(|s| Slug::new(s).unwrap());
-        let parse = |text: &str, briefs_exist| {
-            Returns::parse(text.as_bytes(), &assignments, &stories, briefs_exist)
+        let slugs =
+            |names: &[&str]| -> Vec<Slug> { names.iter().map(|s| Slug::new(s).unwrap()).collect() };
+        let assignments = slugs(&["client-arrives", "late-release"]);
+        let stories = slugs(&["client-arrives", "registration-delay"]);
+        let briefs = slugs(&["cache-rules"]);
+        let parse = |text: &str, briefs: &[Slug]| {
+            Returns::parse(
+                text.as_bytes(),
+                &Returnable {
+                    assignments: &assignments,
+                    stories: &stories,
+                    briefs,
+                },
+            )
         };
         let returns = parse(
             r#"{"returns":[{"shift":"report","story":"client-arrives"},{"shift":"write","story":"briefs"}]}"#,
-            true,
-        ).unwrap();
+            &briefs,
+        )
+        .unwrap();
         assert_eq!(
             returns.returns,
             vec![
@@ -315,32 +342,59 @@ mod tests {
             ]
         );
         assert!(parse(
-            r#"{"returns":[{"shift":"report","story":"client-arrives"},{"shift":"write","story":"client-arrives"},{"shift":"write","story":"cache-rules"}]}"#,
-            false,
-        ).is_ok());
-        for (text, briefs_exist) in [
-            (r#"{"returns":[]}"#, true),
+            r#"{"returns":[{"shift":"report","story":"late-release"},{"shift":"write","story":"client-arrives"},{"shift":"write","story":"registration-delay"}]}"#,
+            &[],
+        )
+        .is_ok());
+        for (text, briefs, error) in [
             (
-                r#"{"returns":[{"shift":"report","story":"cache-rules"}]}"#,
-                true,
+                r#"{"returns":[]}"#,
+                &briefs[..],
+                "returns.json must name at least one return",
             ),
-            (r#"{"returns":[{"shift":"write","story":"unknown"}]}"#, true),
-            (r#"{"returns":[{"shift":"write","story":"briefs"}]}"#, false),
-            (r#"{"returns":[{"shift":"report","story":"briefs"}]}"#, true),
+            (
+                r#"{"returns":[{"shift":"report","story":"registration-delay"}]}"#,
+                &briefs,
+                "returns.json sends \"registration-delay\" to report, but it is a budget story; only an assignment returns to reporting",
+            ),
+            (
+                r#"{"returns":[{"shift":"write","story":"late-release"}]}"#,
+                &briefs,
+                "returns.json sends \"late-release\" to write; send it to report, and its writer follows",
+            ),
+            (
+                r#"{"returns":[{"shift":"write","story":"unknown"}]}"#,
+                &briefs,
+                "returns.json names \"unknown\", which is not a story of the day",
+            ),
+            (
+                r#"{"returns":[{"shift":"write","story":"cache-rules"}]}"#,
+                &briefs,
+                r#"returns.json names the brief "cache-rules"; the briefs return to writing together as {"shift":"write","story":"briefs"}"#,
+            ),
+            (
+                r#"{"returns":[{"shift":"write","story":"briefs"}]}"#,
+                &[],
+                "returns.json returns the briefs, but the day has no briefs",
+            ),
+            (
+                r#"{"returns":[{"shift":"report","story":"briefs"}]}"#,
+                &briefs,
+                r#"returns.json sends the briefs to report; the briefs return to writing as {"shift":"write","story":"briefs"}"#,
+            ),
             (
                 r#"{"returns":[{"shift":"report","story":"client-arrives"},{"shift":"report","story":"client-arrives"}]}"#,
-                true,
-            ),
-            (
-                r#"{"returns":[{"shift":"check","story":"client-arrives"}]}"#,
-                true,
-            ),
-            (
-                r#"{"returns":[{"shift":"write","story":"../client-arrives"}]}"#,
-                true,
+                &briefs,
+                "returns.json returns report on \"client-arrives\" twice",
             ),
         ] {
-            assert!(parse(text, briefs_exist).is_err(), "{text}");
+            assert_eq!(parse(text, briefs).unwrap_err(), error, "{text}");
+        }
+        for text in [
+            r#"{"returns":[{"shift":"check","story":"client-arrives"}]}"#,
+            r#"{"returns":[{"shift":"write","story":"../client-arrives"}]}"#,
+        ] {
+            assert!(parse(text, &briefs).is_err(), "{text}");
         }
     }
 

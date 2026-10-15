@@ -11,7 +11,7 @@ use crate::collect;
 use crate::corrections;
 use crate::doctrine::Shape;
 use crate::error::{Context, Error, Result};
-use crate::handover::{self, Makeup, Return, Returns, Shift};
+use crate::handover::{self, Makeup, Return, Returnable, Returns, Shift};
 use crate::ids::{Slug, StoryId};
 use crate::publish::candidate::{self, Corrected, Edition, Placed, Snapshot};
 use crate::record::{ActiveDay, Done, FinishOutcome};
@@ -23,7 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const FIRST: Filing = Filing {
-    write: "finish.md, articles/<slug>/article.json, makeup.json or returns.json, assignments/<slug>.md, budget-stories/<slug>.md",
+    write: "finish.md, articles/<slug>/article.json, makeup.json or returns.json, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
     shapes: &[Shape::Article, Shape::Makeup, Shape::Returns],
 };
 
@@ -39,6 +39,7 @@ enum Finished {
         returns: Vec<Return>,
         assignments: Vec<Slug>,
         budget_stories: Vec<Slug>,
+        briefs: Vec<Slug>,
     },
 }
 
@@ -117,23 +118,44 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
                 Err("the second finish makes up the edition".into())
             }
             (false, true) => {
-                let added = commissions(output, "assignments")?;
-                let written = commissions(output, "budget-stories")?;
-                for slug in added.iter().chain(&written) {
-                    if stories.contains(slug) || briefs.contains(slug) {
-                        return Err(format!("\"{slug}\" is already commissioned today"));
+                let mut new: BTreeMap<Slug, &str> = BTreeMap::new();
+                let mut found = Vec::new();
+                for directory in ["assignments", "budget-stories", "briefs"] {
+                    let slugs = commissions(output, directory)?;
+                    for slug in &slugs {
+                        if stories.contains(slug) || briefs.contains(slug) {
+                            return Err(format!("\"{slug}\" is already commissioned today"));
+                        }
+                        if let Some(first) = new.insert(slug.clone(), directory) {
+                            return Err(format!(
+                                "\"{slug}\" is commissioned in both {first}/ and {directory}/"
+                            ));
+                        }
                     }
+                    found.push(slugs);
                 }
-                if let Some(slug) = added.iter().find(|slug| written.contains(slug)) {
-                    return Err(format!(
-                        "\"{slug}\" is commissioned in both assignments/ and budget-stories/"
-                    ));
-                }
+                let new_briefs = found.pop().unwrap_or_default();
+                let written = found.pop().unwrap_or_default();
+                let added = found.pop().unwrap_or_default();
                 let bytes = fs::read(&returns)
                     .map_err(|error| format!("returns.json cannot be read: {error}"))?;
                 let eligible: Vec<Slug> = assignments.iter().chain(&added).cloned().collect();
                 let writable: Vec<Slug> = stories.iter().chain(&written).cloned().collect();
-                let parsed = Returns::parse(&bytes, &eligible, &writable, !briefs.is_empty())?;
+                let all_briefs: Vec<Slug> = briefs.iter().chain(&new_briefs).cloned().collect();
+                let parsed = Returns::parse(
+                    &bytes,
+                    &Returnable {
+                        assignments: &eligible,
+                        stories: &writable,
+                        briefs: &all_briefs,
+                    },
+                )?;
+                let returned = |shift: Shift, story: &str| {
+                    parsed
+                        .returns
+                        .iter()
+                        .any(|item| item.shift == shift && item.story == story)
+                };
                 for (slug, shift, file) in added
                     .iter()
                     .map(|slug| (slug, Shift::Report, "assignments"))
@@ -143,26 +165,31 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
                             .map(|slug| (slug, Shift::Write, "budget-stories")),
                     )
                 {
-                    let named = parsed
-                        .returns
-                        .iter()
-                        .any(|item| item.shift == shift && item.story == slug.as_str());
-                    if !named {
+                    if !returned(shift, slug.as_str()) {
                         return Err(format!(
                             "{file}/{slug}.md is new, and returns.json does not return it"
                         ));
                     }
                 }
+                if let Some(slug) = new_briefs.first()
+                    && !returned(Shift::Write, "briefs")
+                {
+                    return Err(format!(
+                        "briefs/{slug}.md is new, and returns.json does not return the briefs as {{\"shift\":\"write\",\"story\":\"briefs\"}}"
+                    ));
+                }
                 Ok(Finished::Returns {
                     returns: parsed.returns,
                     assignments: added,
                     budget_stories: written,
+                    briefs: new_briefs,
                 })
             }
             (true, false) => {
                 let bytes = fs::read(&makeup)
                     .map_err(|error| format!("makeup.json cannot be read: {error}"))?;
-                Makeup::parse(&bytes, &stories, &briefs).map(Finished::Makeup)
+                let articles: Vec<Slug> = stories.iter().chain(&briefs).cloned().collect();
+                Makeup::parse(&bytes, &articles).map(Finished::Makeup)
             }
             (false, false) => Err("makeup.json is missing".into()),
         }
@@ -177,10 +204,12 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             returns,
             assignments,
             budget_stories,
+            briefs,
         } => FinishOutcome::Returns {
             returns,
             assignments,
             budget_stories,
+            briefs,
         },
         Finished::Makeup(makeup) => {
             let articles = finals(day, &active, &output, &makeup)?;
@@ -201,8 +230,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
                 })
                 .collect::<Result<BTreeMap<_, _>>>()?;
             let selection = candidate::record_edition(&store, &edition, &articles, &corrected)?;
-            let briefs = day.at(&conference.output).join("briefs");
-            hold(day, &active, &briefs, &makeup, &articles)?;
+            hold(day, &active, &makeup, &articles)?;
             FinishOutcome::Makeup {
                 makeup: day.reference(&output.join("makeup.json"))?,
                 candidate: candidate::sealed_edition(&store, &selection)?,
@@ -369,12 +397,11 @@ fn snapshot_line(text: &str) -> String {
         .to_string()
 }
 
-/// Keeps each held story's commission, latest reporting and latest article
-/// in `days/<date>/held/<slug>/` for tomorrow's budget.
+/// Keeps each held story's or brief's commission, latest reporting and
+/// latest article in `days/<date>/held/<slug>/` for tomorrow's budget.
 fn hold(
     day: &Day,
     active: &ActiveDay,
-    briefs: &Path,
     makeup: &Makeup,
     articles: &BTreeMap<Slug, Vec<u8>>,
 ) -> Result<()> {
@@ -384,8 +411,9 @@ fn hold(
         let mut files: Vec<(&str, PathBuf)> = Vec::new();
         match commission(day, active, slug) {
             Some(("assignment", file)) => files.push(("assignment.md", file)),
+            Some(("brief", file)) => files.push(("brief.md", file)),
             Some((_, file)) => files.push(("budget-story.md", file)),
-            None => files.push(("brief.md", briefs.join(format!("{slug}.md")))),
+            None => return Err(Error::new(format!("{slug} has no commission"))),
         }
         if let Some(reporting) = active.latest_reporting(slug) {
             files.push(("reporting.md", day.at(&reporting.reporting)));
