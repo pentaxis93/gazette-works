@@ -15,6 +15,43 @@ it meaning. For a decision, establish who could act, who acted and what the
 decision changed. Bring a finding that could change the front page to the
 desk as soon as you establish it.
 
+Time magazine had called Linux “volunteer-created”, and in LWN.net’s “Who
+wrote 2.6.20?”, posted 21 February 2007, Jonathan Corbet set the word
+against the kernel’s own repository. His scripts read the 4,983 non-merge
+changesets of the 2.6.20 release and credited each to the developer named
+as its author. Corporate email addresses placed authors with companies;
+Corbet filled in affiliations he knew and asked some developers for theirs.
+Patches whose employer he could not determine stayed in his tables as
+“(Unknown)”, beside a line for developers known to work on their own time.
+Counted by changesets or by lines changed, the result came out about the
+same, and the page claimed what the count could carry: “at least 65% of the
+code which went into 2.6.20 was created by people working for companies.”
+Even counting every unknown patch as a volunteer’s, volunteers wrote at
+most a little over a third. A stranger who had read that volunteers built
+Linux learned that companies paid for most of it, and that unpaid work was
+still a significant share. The claim came from outside the project; the
+repository and the reporting behind it tested the claim, with the unknowns
+in plain view.
+
+Wikinews reported “GNU Hurd operating system: first user program run using
+L4 microkernel” (5 February 2005, Creative Commons Attribution 2.5): Marcus
+Brinkmann had finished the process initialization code, and a program
+called banner became the first user application to run on the GNU Hurd over
+the L4 microkernel. The story quoted his message to the project’s mailing
+list, “The dinner is prepared!”, and stated the limit in its next sentence:
+“However, the kernel’s current feature set is very limited.” Then it quoted
+Brinkmann’s later posting: “With my glibc port, I can already build simple
+applications, but most won’t run because they need a filesystem or other
+gimmicks (like, uhm, fork and exec)”. A stranger learned that a kernel the
+GNU Project had been developing since 1983 had run its first program on a
+new foundation, and how little ran on it yet. The developer’s own record
+gave the milestone its size. Suppose, hypothetically, a password manager’s
+announcement calls it community-built and says its first browser extension
+fills in a login. Count the repository’s commits by author and employer,
+and read the maintainer’s later posts for the sites the extension handles
+today. The headline claims what that record establishes: the verb and its
+reach.
+
 Keep the records in `sources/`, preserving their origin and enough context
 to check the account. In `reporting.md`, connect each consequential finding
 to those records and describe each source as a reader would name it. Keep
