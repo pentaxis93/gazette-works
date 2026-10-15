@@ -6,7 +6,9 @@ Trace the repeated fault to the choice that made it. Read the responsible
 role’s skill beside the work. Establish whether the useful question is
 missing, unclear or left unused. Rewrite the passage to help that role
 find a stronger story or make a sharper decision, with the reason beside
-the technique and a worked example that carries it.
+the technique and a worked example that carries it. Take that example
+from a Gazette edition, naming the edition, and keep each skill to at most
+three worked examples.
 
 Use the craft repository’s history to understand earlier guidance. File a
 complete replacement at `skills/<role>/<name>/SKILL.md` under your output

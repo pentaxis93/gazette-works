@@ -24,3 +24,27 @@ newly available download belongs. Tell the writer to open with what readers
 can obtain, and tell the desk which retained finding supports that opening.
 The short judgment earns its force by pointing the newsroom toward a
 concrete better page.
+
+On 28 June 2017 The Guardian published its readers’ editor Paul Chadwick’s
+column on the paper’s own story about WhatsApp, under the headline “Flawed
+reporting about WhatsApp”. The column opens on the verdict: the Guardian
+was wrong to report in January that the messaging service had a flaw grave
+enough to threaten free speech. The next sentence says what the story got
+right, bringing to wide public notice an aspect of the service that could
+expose some messages to someone they were never meant for. Then the column
+finds the fault in the copy. The claim that WhatsApp had a backdoor was
+withdrawn within eight hours of publication online, and the story kept the
+material built on it: the concerns about threats to freedom, betrayal of
+trust and benefits for governments that surveil. One sentence names the
+whole failure: “having dialled back the cause for alarm, the Guardian
+failed to dial back expressions of alarm”. A reader of the column learns
+which claim fell, which passages outlived it and what still stands. A memo
+does the same work when it gives the verdict first, credits what the story
+got right and points at the passage and the edit that left it standing.
+Suppose, hypothetically, a story reports that a code host’s new default
+exposes private repositories. The service’s notice shows that only
+repository names appear in a public listing, and the headline is corrected
+that day, but a later paragraph still tells teams to move their code
+elsewhere. The memo opens on that verdict, credits the story for noticing
+the listing, quotes the paragraph and tells the desk that a corrected claim
+takes with it every passage built on it.
