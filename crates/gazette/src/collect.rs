@@ -302,12 +302,29 @@ pub fn changes(
             if prior.is_some_and(|prior| prior.commit == head.commit) {
                 continue;
             }
+            let mirror = store.path(source);
+            // A prior commit the mirror no longer holds, after a force-push or
+            // a replaced mirror, is read like a newly observed head.
+            let prior = prior.filter(|prior| {
+                let commit = format!("{}^{{commit}}", prior.commit);
+                git(
+                    &mirror,
+                    &[
+                        "rev-parse",
+                        "--verify",
+                        "--quiet",
+                        "--end-of-options",
+                        &commit,
+                    ],
+                )
+                .is_ok()
+            });
             let (limit, revision) = match prior {
                 Some(prior) => ("200", format!("{}..{}", prior.commit, head.commit)),
                 None => ("50", head.commit.clone()),
             };
             let bytes = git(
-                &store.path(source),
+                &mirror,
                 &[
                     "log",
                     "--format=%H%x00%s%x00%aI",

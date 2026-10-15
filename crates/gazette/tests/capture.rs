@@ -737,3 +737,27 @@ fn initial_heads_have_commits_and_the_series_uses_the_latest_earlier_date() {
             .is_none()
     );
 }
+
+#[test]
+fn changes_read_the_head_alone_when_the_prior_commit_is_gone_from_the_mirror() {
+    let world = World::new();
+    let first = world.seed.publish_repository(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let store = newsroom.store();
+    let client = gazette::http::client().unwrap();
+    observe::capture(&config, store, &client).unwrap();
+    let head = world.seed.commit(RID);
+    let baseline = observe::capture(&config, store, &client).unwrap();
+    let mirror = world.newsroom.join("sources").join(RID);
+    let git = |args: &[&str]| gazette::git::git(&mirror, args);
+    fs::write(mirror.join("shallow"), format!("{head}\n")).unwrap();
+    git(&["reflog", "expire", "--expire=now", "--all"]).unwrap();
+    git(&["gc", "--quiet", "--prune=now"]).unwrap();
+    assert!(git(&["cat-file", "-e", &format!("{first}^{{commit}}")]).is_err());
+    let day: EditionDate = DATE.parse().unwrap();
+    let changes = collect::changes(store, &baseline, None, &day).unwrap();
+    let commits = &changes.commits[RID]["refs/heads/main"];
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].sha, head);
+}
