@@ -26,7 +26,8 @@ use std::path::{Path, PathBuf};
 
 /// The file in the invocation directory that tells the server its shift.
 pub const CONTEXT: &str = "tools.json";
-/// The file in the invocation directory recording every message served.
+/// The file in the invocation directory recording every message served, each
+/// answer with its method, tool, outcome and duration.
 pub const LOG: &str = "tools.jsonl";
 
 /// Which shift the server serves; the kind decides how an article is placed
@@ -83,6 +84,8 @@ pub(crate) fn answer(result: std::result::Result<String, Problems>) -> CallResul
 pub struct Server {
     context: ToolContext,
     log: PathBuf,
+    /// The last failure to write the log, for the next tool answer to name.
+    log_failure: Option<String>,
 }
 
 impl Server {
@@ -90,6 +93,7 @@ impl Server {
         Server {
             context,
             log: invocation.join(LOG),
+            log_failure: None,
         }
     }
 
@@ -151,12 +155,26 @@ impl Handler for Server {
                 }
                 other => Err(vec![format!("no tool named {other} in this shift")]),
             };
-        answer(result)
+        let mut answer = answer(result);
+        if let Some(failure) = self.log_failure.take() {
+            answer.text.push_str(&format!("\n{failure}"));
+        }
+        answer
     }
 
+    /// Appends a line to the log. A failure is written to standard error and
+    /// named in the next tool answer: the log is how the runtime knows the
+    /// server started.
     fn log(&mut self, line: &Value) {
-        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&self.log) {
-            let _ = writeln!(file, "{line}");
+        let written = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log)
+            .and_then(|mut file| writeln!(file, "{line}"));
+        if let Err(error) = written {
+            let failure = format!("cannot write the tool log {}: {error}", self.log.display());
+            eprintln!("gazette tools: {failure}");
+            self.log_failure = Some(failure);
         }
     }
 }
@@ -269,6 +287,26 @@ mod tests {
         assert!(started(&invocation));
         let log = fs::read_to_string(invocation.join(LOG)).unwrap();
         assert_eq!(log.lines().count(), 4);
+        drop(dir);
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_written_is_named_in_the_answer() {
+        let (dir, context) = context(ShiftKind::Observe);
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        fs::create_dir_all(invocation.join(LOG)).unwrap();
+        fs::write(context.output.join("a.txt"), b"a").unwrap();
+        let mut server = Server::new(context, &invocation);
+        let replies = drive(
+            &mut server,
+            &[
+                initialize(),
+                json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record_source", "arguments": {"public_url": "https://example.org/a", "description": "A", "file": "a.txt"}}}),
+            ],
+        );
+        let text = replies[1]["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.starts_with("recorded A as "), "{text}");
+        assert!(text.contains("cannot write the tool log"), "{text}");
         drop(dir);
     }
 

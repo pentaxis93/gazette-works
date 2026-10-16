@@ -5,6 +5,7 @@
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
+use std::time::{Duration, Instant};
 
 /// The protocol versions the server speaks, latest first. The subset served
 /// is the same in each.
@@ -32,7 +33,8 @@ pub trait Handler {
 }
 
 /// Reads one message per line until the input ends, answering each request
-/// and logging every message in both directions.
+/// and logging every message in both directions, each answer with its
+/// outcome and duration.
 pub fn serve(
     input: impl BufRead,
     mut output: impl Write,
@@ -43,24 +45,55 @@ pub fn serve(
         if line.trim().is_empty() {
             continue;
         }
-        let reply = match serde_json::from_str::<Value>(&line) {
+        let started = Instant::now();
+        let (message, reply) = match serde_json::from_str::<Value>(&line) {
             Ok(message) => {
                 handler.log(&json!({"direction": "in", "message": message}));
-                answer(&message, handler)
+                let reply = answer(&message, handler);
+                (message, reply)
             }
-            Err(error) => Some(error_reply(
+            Err(error) => (
                 Value::Null,
-                -32700,
-                &format!("the line is not JSON: {error}"),
-            )),
+                Some(error_reply(
+                    Value::Null,
+                    -32700,
+                    &format!("the line is not JSON: {error}"),
+                )),
+            ),
         };
         if let Some(reply) = reply {
-            handler.log(&json!({"direction": "out", "message": reply}));
+            handler.log(&answered(&message, &reply, started.elapsed()));
             writeln!(output, "{reply}")?;
             output.flush()?;
         }
     }
     Ok(())
+}
+
+/// The log line of an answer: the reply with the method and tool it
+/// answers, its outcome and how long it took.
+fn answered(message: &Value, reply: &Value, duration: Duration) -> Value {
+    let method = message["method"].as_str();
+    let outcome = if reply.get("error").is_some() {
+        "error"
+    } else if method != Some("tools/call") {
+        "answered"
+    } else if reply["result"]["isError"] == true {
+        "refused"
+    } else {
+        "accepted"
+    };
+    let mut line = json!({
+        "direction": "out",
+        "message": reply,
+        "method": method,
+        "outcome": outcome,
+        "duration_ms": u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
+    });
+    if method == Some("tools/call") {
+        line["tool"] = message["params"]["name"].clone();
+    }
+    line
 }
 
 fn answer(message: &Value, handler: &mut impl Handler) -> Option<Value> {
@@ -307,5 +340,27 @@ mod tests {
         assert_eq!(directions, ["in", "out", "in"]);
         assert_eq!(handler.lines[0]["message"]["method"], "ping");
         assert_eq!(handler.lines[1]["message"]["id"], 0);
+    }
+
+    #[test]
+    fn each_answer_is_logged_with_its_outcome_and_duration() {
+        let (_, handler) = run(&[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "echo", "arguments": {}}}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "nope", "arguments": {}}}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "bar"}),
+        ]);
+        let answers: Vec<&Value> = handler
+            .lines
+            .iter()
+            .filter(|line| line["direction"] == "out")
+            .collect();
+        let outcomes: Vec<&str> = answers
+            .iter()
+            .map(|line| line["outcome"].as_str().unwrap())
+            .collect();
+        assert_eq!(outcomes, ["accepted", "refused", "error"]);
+        assert!(answers.iter().all(|line| line["duration_ms"].is_number()));
+        assert_eq!(answers[0]["tool"], "echo");
+        assert_eq!(answers[2]["method"], "bar");
     }
 }
