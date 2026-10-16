@@ -52,9 +52,10 @@ and read the maintainer’s later posts for the sites the extension handles
 today. The headline claims what that record establishes: the verb and its
 reach.
 
-Keep the records in `sources/`, preserving their origin and enough context
-to check the account. In `reporting.md`, connect each consequential finding
-to those records and describe each source as a reader would name it. Keep
+Record each source with `record_source`, which keeps the copy and stamps the
+time. Give it the public address a reader can follow and what the source is,
+named as a reader would name it, so anyone can check the account against it.
+In `reporting.md`, connect each consequential finding to those sources. Keep
 the interview transcript as notes, with the sources it led you to distinct.
 
 Suppose, hypothetically, a database release promises easier upgrades. An

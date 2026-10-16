@@ -13,14 +13,16 @@ write from the budget to `budget-stories/<slug>.md` and briefs to
 `briefs/<slug>.md`, written as `commission-the-writing` describes and carrying
 their retained sources with them. After reporting and writing, read the pages
 against standards’ findings. Answer the findings, finish the words and explain
-consequential choices in `finish.md`. File any article you change at
-`articles/<slug>/article.json`.
+consequential choices in `finish.md`. File each story or brief you change by
+its slug with `revise_article`.
 
-File `returns.json` when further reporting or writing is needed, naming the
-work in the supplied shape. There is one round of returns; standards then
-reads what changed and the second finish makes up. File `makeup.json` when
-the edition is ready. Put unfinished stories back on tomorrow’s budget with
-their reporting and unanswered question.
+When existing work needs further reporting or writing, send it back with
+`return_work`; a new commission reaches its reporter or writer without being
+named there. There is one round of returns; standards then reads what changed
+and the second finish makes up. When the edition is ready, make it up with
+`make_up`. In the first finish the desk either returns work or makes up the
+edition, and the later of the two calls stands. Put unfinished stories back on
+tomorrow’s budget with their reporting and unanswered question.
 
 Suppose a library’s recovery initially earns a brief, but reporting establishes
 that it recovered years of missing local history. Move it to the lead,

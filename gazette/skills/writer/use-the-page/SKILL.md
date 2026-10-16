@@ -14,10 +14,11 @@ text for the reader who cannot see it. Read the crop, scale and caption as
 claims about what happened. Keep the source and its context with the
 captured material.
 
-Put these elements in the body of `article.json`, or the brief’s article,
-using the supplied shape. Cite the retained sources as data and give a table
-or figure a source line that names its evidence as a reader would recognise
-it. Standards should be able to follow the comparison back to the record.
+Put these elements in the body of the story you file with `file_article`, or
+the brief you file with `file_brief`. Cite the recorded source behind each
+table and figure, and give each a source line that names its evidence as a
+reader would recognise it. Standards should be able to follow the comparison
+back to the record.
 
 Wikinews sized a launch-day crash in “Biological Encyclopedia website too
 popular on first day, crashes” (27 February 2008, Creative Commons Attribution

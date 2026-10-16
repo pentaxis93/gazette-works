@@ -17,10 +17,11 @@ the first paragraph says what the thing is and what it makes possible, as the
 news itself, and the test, figure or person that shows it follows as the
 detail that bears it out. Use the page when a table, box or captured figure
 makes a relationship clearer. Keep source references with the body elements
-they support and attribution in the sentences that need it. File
-`article.json` in the supplied article shape; for the briefs shift, file each
-brief at `briefs/<slug>/article.json`. Include headline, standfirst, body and
-disclosure, with the retained sources available to standards.
+they support and attribution in the sentences that need it. File the story
+with `file_article`, then read the preview it returns as a reader will meet
+the page. In the briefs shift, file each brief by its slug with `file_brief`;
+its answer names the briefs still to file. The filed article is what standards
+checks and the desk finishes.
 
 The front page, the observer’s notebook and the desk’s note can each carry the
 newsroom’s account of its own work: what it read, what it ran and what it left

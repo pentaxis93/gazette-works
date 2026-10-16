@@ -36,8 +36,8 @@ first finish returns the receiving story for writing, with `finish.md` naming
 the companion’s facts and the source descriptor path behind each. The returned
 writer works from its own commission and record, so the note is where the
 companion’s facts reach it. Either finish can instead revise the receiving
-article itself and cite the companion’s sources. The makeup then places the
-companion in `folded`, and `finish.md` names the story that carries its news.
+article itself and cite the companion’s sources. The makeup then folds the
+companion into the receiving story, and `finish.md` names where its news went.
 
 Suppose, hypothetically, the budget offers an open patch that lets a subtitle
 editor translate a film’s subtitles on the laptop itself, with no connection
@@ -62,9 +62,10 @@ writer with a sharper question, change an assignment, commission a new story
 or brief from the budget, or move a story between places. When the lead
 changes, commission the writing the new lead needs, opening with the story at
 its size as `commission-the-writing` describes. File new commissions in
-`assignments/<slug>.md`, `budget-stories/<slug>.md` or `briefs/<slug>.md`
-beside `returns.json`, and name their shifts in that file using the supplied
-shape. New briefs join the day’s other briefs in the second writing round.
+`assignments/<slug>.md`, `budget-stories/<slug>.md` or `briefs/<slug>.md`;
+each reaches its reporter or writer in the second round. Return existing work
+with `return_work`, naming each story or brief and the shift that takes it up
+again. New briefs join the day’s other briefs in the second writing round.
 One round of returns is available; standards reads the changed work before
 the second finish makes up. The makeup can promote a brief or run a story as
 a brief.
@@ -76,8 +77,9 @@ to cite. Keep the desk’s reasons under a heading of their own, standards’
 unexamined claims and the newsroom’s procedure among them, so the second round
 carries out the instructions and leaves the reasons with the desk.
 
-File articles you change at `articles/<slug>/article.json`, keeping their
+Revise each article you change by its slug with `revise_article`, keeping its
 source references intact. A story not ready to run returns to tomorrow’s
 budget with its reporting and the question still to answer. Record that
-disposition in `finish.md`. When the edition is ready, make up and file
-`makeup.json`.
+disposition in `finish.md`. When the edition is ready, make it up with
+`make_up`. In the first finish the desk either returns work or makes up the
+edition, and the later of the two calls stands.

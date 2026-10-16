@@ -16,9 +16,10 @@ release. Read the entries behind it.
 
 Begin `snapshot.md` with one line saying what moved. The page supplies the
 source line naming WeForge’s published statistics and their `generated_at`.
-Retain the relevant captures in `sources/` and record comparisons and
-promising leads in `notebook.md`. Put a discovery that deserves its own
-account into `budget.md`.
+Record the captures behind the comparison with `record_source`, which keeps
+the copy and stamps the time; give each its public address and what it is to
+a reader. Keep comparisons and promising leads in `notebook.md`, and put a
+discovery that deserves its own account into `budget.md`.
 
 Suppose, hypothetically, the release total rises from twelve to thirteen while
 the repository total stays at eight. The release records show a translation

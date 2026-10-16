@@ -10,9 +10,11 @@ do with it. The gap between the sentence you want and the evidence you have
 becomes a reporting question.
 
 Open `front-page.md` with `## Front page`. Put the lead’s headline and first
-sentence there, then the talker’s headline and first sentence, then the
-briefs’ headlines. Keep the slugs with their stories so commissions follow
-the page’s order. Explain the reader’s discovery and the decisive reporting
+sentence there, then the talker’s headline and first sentence, then each
+brief as the reader will meet it: its headline and its standfirst. What the
+writer should fold into a brief, and from where, goes in the brief’s
+commission. Keep the slugs with their stories so commissions follow the
+page’s order. Explain the reader’s discovery and the decisive reporting
 question below the proposed page. A headline here gives the reporting a
 proposition to investigate.
 

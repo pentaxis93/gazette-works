@@ -157,6 +157,30 @@ fn the_filing_line_names_each_shifts_tools() {
 }
 
 #[test]
+fn no_prompt_describes_a_field() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    for task in world.tasks() {
+        let prompt = world.prompt(&task);
+        for word in [
+            "captured_at",
+            "public_url",
+            "\"citations\"",
+            "\"standfirst\"",
+            "sources/<name>.json",
+            "supplied shape",
+            "supplied article shape",
+            "makeup.json",
+            "returns.json",
+            "article.json",
+        ] {
+            let skills = prompt.split("# Yesterday's memo").next().unwrap_or("");
+            assert!(!skills.contains(word), "{task}'s skills say {word}");
+        }
+    }
+}
+
+#[test]
 fn a_missing_hand_over_names_its_tool() {
     let world = World::new();
     world.plan(json!({"writer": ["missing", "default"]}));

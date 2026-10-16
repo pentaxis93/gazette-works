@@ -8,10 +8,10 @@ paragraph saying what happened, why it matters, where it stands and what is
 known. Put the strongest news in that line. Let the paragraph distinguish
 what can be written now from what a reporter still needs to establish.
 
-File the entries in `budget.md`. Retain each entry’s sources as the reporter
-retains sources: keep the records in `sources/`, with their origin and enough
-context to check the claim, and describe and link them under the entry’s slug
-in `notebook.md`. Name them as a reader would. A story written straight from
+File the entries in `budget.md`. Record each entry’s sources as the reporter
+does, with `record_source`, which keeps the copy and stamps the time: give
+each its public address and what it is, named as a reader would name it. Link
+them under the entry’s slug in `notebook.md`. A story written straight from
 the budget must carry those sources to the writer and standards. Keep a held
 story’s reporting attached to its entry when it returns for another day.
 

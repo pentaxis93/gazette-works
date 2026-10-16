@@ -25,12 +25,16 @@ about the subject, such as a preview release, a single platform or a patch not
 yet merged, placed with the claim it limits. The retained sources let the
 writer cite every fact and standards follow it.
 
-Each instruction names something to put on the page. The newsroom’s own
-account of what it read, ran or left unchecked shapes the desk’s choices and
-stays with the desk: among the reasons below the proposed page in
-`front-page.md`, or among the reasons in `finish.md` when the finish files the
-commission. Where that account leaves a doubt, find the fact in the record
-that answers it, and commission that fact.
+Each instruction names something to put on the page. A commission says what
+the piece says and where its facts come from, and every sentence in it does
+one or the other. The record’s limits are stated once, as facts about the
+subject, in the commission’s account of its sources, such as a migration log
+that covers one hospital’s move. The newsroom’s own account of what it read,
+ran or left unchecked shapes the desk’s choices and stays with the desk: among
+the reasons below the proposed page in `front-page.md`, or among the reasons
+in `finish.md` when the finish files the commission. Where that account leaves
+a doubt, find the fact in the record that answers it, and commission that
+fact.
 
 Suppose, hypothetically, a budget entry reports a code editor’s release that
 lets blind programmers move through a file by its structure, function by

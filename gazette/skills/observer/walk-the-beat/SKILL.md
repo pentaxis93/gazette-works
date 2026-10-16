@@ -39,6 +39,8 @@ beside the messages and follow it into the documentation and the discussion.
 The record can show a change coming before anyone announces it; the budget
 can offer what it shows, with the release still an open question.
 
-Keep those records in `sources/` and describe them in `notebook.md`. Give
-`budget.md` the capability, its availability and the strongest question still
-open. The desk should meet the discovery as the reader would.
+Record what you read with `record_source`, which keeps the copy and stamps
+the time; give each source its public address and what it is to a reader, and
+describe the sources in `notebook.md`. Give `budget.md` the capability, its
+availability and the strongest question still open. The desk should meet the
+discovery as the reader would.
