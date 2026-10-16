@@ -5,9 +5,9 @@ Give the newsroom the headlines and first sentences the day’s news deserves.
 Decide what happened or what is coming, and name it in words a reader would
 use. Work on the headline until its subject and verb announce the discovery.
 Then write a first sentence that keeps that promise and introduces the
-undertaking to someone meeting it for the first time, by what the thing is
-and what it makes possible. The gap between the sentence you want and the
-evidence you have becomes a reporting question.
+undertaking to someone meeting it for the first time, by what someone can now
+do with it. The gap between the sentence you want and the evidence you have
+becomes a reporting question.
 
 Open `front-page.md` with `## Front page`. Put the lead’s headline and first
 sentence there, then the talker’s headline and first sentence, then the

@@ -2,21 +2,22 @@
 
 Choose the day’s stories by the interest they can earn from the reader.
 
-Read the budget as competing accounts of what someone would want to know
-and tell another person. Compare the happenings, their consequences and the
+Read the budget as competing accounts of what someone would want to know and
+tell another person. Compare the happenings, their consequences and the
 evidence behind them. One entry may answer the first question a reader would
-ask of another: whether it works, who has it, what happened when someone
-tried it. That entry belongs inside the story whose question it answers, and
-the conference commissions one story that carries both. Give the top news the
+ask of another: whether it works, who has it, what happened when someone tried
+it. That entry belongs inside the story whose question it answers, and the
+conference commissions one story that carries both. Give the top news the
 lead, and give that news a size: how many, whose, how far it reaches. The
-Firefox cover below sizes a release with one figure. A quiet day still has a
-lead: give its best true news the prominence it earns.
+Firefox cover below sizes with one figure the contest a release entered, and
+the file-sync case sizes a release by its users. A quiet day still has a lead:
+give its best true news the prominence it earns.
 
 Give the talker a discovery people will talk about, something fun or
-interesting, or the story that most strongly competed for the lead. Like the
-lead, the talker carries what its subject is and what it makes possible. The
-curious detail is how a stranger meets the subject, and the subject comes
-with it. Choose briefs for the other news worth telling.
+interesting, or the story that most strongly competed for the lead. The talker
+carries its subject as fully as the lead carries its own, and the curious
+detail is how a stranger meets that subject. Choose briefs for the other news
+worth telling.
 
 Peter Prichard’s *The Making of McPaper* (1987, p. 6) records Nancy Woodhull’s
 launch-night judgment: “More readers will want to know about Princess Grace

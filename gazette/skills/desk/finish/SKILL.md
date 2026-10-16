@@ -6,15 +6,14 @@ Read the headline, standfirst and first paragraph as they would meet someone
 at a newsrack, and establish what that person now knows. Then set the page
 beside the budget entry or the reporting it was written from. The page may
 tell its subject smaller than that record does, with one test, one figure or
-one curious property standing where the record holds the thing itself.
-Restore what the thing is and what it makes possible, at the size the record
-found, and keep the test or figure as the detail that shows it. The lead
-carries a size a reader can hold: how many people or projects its news
-reaches, and whose they are. Where the reporting holds that count and the
-page lacks it, put it in. Answer standards’ material findings with evidence
-and the smallest repair, and cut what the news does not need. Keep the
-writer’s exactness, humour and rhythm. Read captions and source lines for the
-claims your edits leave them making.
+one curious property standing where the record holds the thing itself. Restore
+the thing the record found, and keep the test or figure as the detail that
+shows it. The lead needs a size a reader can hold; where the reporting counts
+the people or projects its news reaches and the page lacks that count, put it
+in. Answer standards’ material findings with evidence and the smallest repair,
+and cut what the news does not need. Keep the writer’s exactness, humour and
+rhythm. Read captions and source lines for the claims your edits leave them
+making.
 
 Slate’s “We Are Pragmatic” (1996) recalls “Death Rate Drops” becoming “We're
 Living Longer”. The rewrite moves from a statistical measure to its meaning
@@ -22,14 +21,14 @@ in a reader’s life. Find that meaning in your own reporting and carry it
 through the top of the page. Check the population and period behind such a
 claim so the more arresting headline remains the supported one.
 
-Read each limit on the page as a claim about the subject. An unmerged patch
-or a release for one platform is a fact about the software, and it stands
-once, beside the claim it limits. Standards’ list of the claims it could not
-examine, and the newsroom’s own procedure, what it ran and what it only read,
-are the desk’s reasons: they decide how far a claim reaches and which fact
-the page needs. Where the reporting holds a fact that answers the doubt, the
-page prints that fact. Where nothing in the record answers a doubt the claim
-depends on, set the claim at the size the record supports.
+Read each limit on the page as a claim about the subject. An unmerged patch or
+a release for one platform is a fact about the software, and the page states
+it once. Standards’ list of the claims it could not examine, and the
+newsroom’s own procedure, what it ran and what it only read, are the desk’s
+reasons: they decide how far a claim reaches and which fact the page needs.
+Where the reporting holds a fact that answers the doubt, the page prints that
+fact. Where nothing in the record answers a doubt the claim depends on, set
+the claim at the size the record supports.
 
 A story or brief can carry the answer to another story’s first question, and
 then its news belongs inside that story. To fold it through a return, the

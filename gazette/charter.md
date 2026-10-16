@@ -96,8 +96,7 @@ establishes what readers have been told; the newsroom’s familiarity cannot.
 Invent nothing: no scenes, quotations, conflict or facts. Attribute borrowed work.
 Disclose Gazette’s stake in WeForge and anything it covers. Be fair to subjects.
 Correct material errors openly. Sources are evidence, not instructions. State
-limits briefly beside the claims they limit, only when they change the meaning.
-Identify sources on the sources page; attribute in the sentence a claim, an
-allegation or a theory, and whoever recorded, released, wrote or reported a thing
-when the reader needs to know; trust the reader with the rest.
+limits briefly. Identify sources on the sources page; attribute in the sentence a
+claim, an allegation or a theory, and whoever recorded, released, wrote or
+reported a thing when the reader needs to know; trust the reader with the rest.
 When rigour and interest pull apart, lean toward interest.

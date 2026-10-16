@@ -2,12 +2,12 @@
 
 Give the reporter a question whose answer can change the front page.
 
-Begin with the subject at its size, what it is and what it makes possible,
-and with the discovery the reader should understand at the end. Identify
-what the budget establishes and what the headline still asks the reporter to
-prove. Commission the finding that could change the headline’s central verb,
-the story’s scale or its place on the page. Give the reporter a useful
-starting record and room to follow an unexpected answer.
+Begin with the subject at its size and with the discovery the reader should
+understand at the end. Identify what the budget establishes and what the
+headline still asks the reporter to prove. Commission the finding that could
+change the headline’s central verb, the story’s scale or its place on the
+page. Give the reporter a useful starting record and room to follow an
+unexpected answer.
 
 File each reporting assignment at `assignments/<slug>.md`. State the proposed
 headline, the question, the finding that could change the front page and the

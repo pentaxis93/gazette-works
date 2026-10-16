@@ -5,11 +5,11 @@ Turn the desk’s commission and its reporting into a finished story or brief.
 Read the front page, the commission or assignment, and the reporting. For a
 story written from the budget, read the observer’s entry and its retained
 sources. Establish what the headline promises and which finding supports it.
-The observer’s entry and the reporting set the story’s size: what the subject
-is, what it makes possible and how far it reaches. Where the commission tells
-the subject smaller than they do, write at the size they support and keep the
-commission’s shape: the story’s place on the page, its length and the detail
-the desk chose to show it. If the reporting changes the promise, carry the stronger or corrected
+The observer’s entry and the reporting set the story’s size: the thing they
+found and how far it reaches. Where the commission tells the subject smaller
+than they do, write at the size they support and keep the commission’s shape:
+the story’s place on the page, its length and the detail the desk chose to
+show it. If the reporting changes the promise, carry the stronger or corrected
 finding into the article the desk will finish.
 
 Choose one idea and write its news first. When the news is a new capability,

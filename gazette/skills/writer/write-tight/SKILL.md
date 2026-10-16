@@ -2,13 +2,12 @@
 
 Keep the news in view from the headline through the last sentence.
 
-Decide what the reader will understand at the end and choose one idea to
-carry it. The headline is a promise the first paragraph keeps. Make the
-headline, standfirst and first paragraph tell a stranger what happened and
-why it matters, with each adding something. When the news is a new thing,
-what happened is that it exists: what it is and what it lets someone do go
-at the top, as the news. Order the rest by what that reader will want to
-understand next.
+Decide what the reader will understand at the end and choose one idea to carry
+it. The headline is a promise the first paragraph keeps. Make the headline,
+standfirst and first paragraph tell a stranger what happened and why it
+matters, with each adding something. When the news is a new thing, what
+happened is that it exists, and the thing itself goes at the top. Order the
+rest by what that reader will want to understand next.
 
 A lead or talker runs as long as its news and rarely past six hundred words;
 a brief is a paragraph. Keep the detail that reveals a consequence or makes a
@@ -19,15 +18,15 @@ reader with the rest.
 
 USA Today’s writing guide, quoted by Katharine Seelye in “Neuharth’s
 technicolor baby” (*Columbia Journalism Review*, March/April 1983), says:
-“Don’t prattle on for several grafs explaining what happened at Love Canal,
-or spend an entire graf telling who Phyllis Schlafly is.” The edit cuts what
+“Don’t prattle on for several grafs explaining what happened at Love Canal, or
+spend an entire graf telling who Phyllis Schlafly is.” The edit cuts what
 readers already carry: a disaster they have heard about for years, a public
 figure they can place. Work it through a draft. Keep the new happening in the
 opening, identify the subject enough to understand it, and cut the familiar
-history that delays the news. A reader meets a new thing for the first
-time, and what it is and what it does is the news itself; it stays in the
-opening. Keep background where a particular new fact needs it to make sense.
-The cut should bring the discovery nearer.
+history that delays the news. A reader meets a new thing for the first time,
+so what it is and does is the news, never familiar history, and it stays in
+the opening. Keep background where a particular new fact needs it to make
+sense. The cut should bring the discovery nearer.
 
 Steve Lohr’s obituary in The New York Times, “Dennis Ritchie, Trailblazer in
 Digital Era, Dies at 70”, posted on 13 October 2011 and printed on 14 October,
