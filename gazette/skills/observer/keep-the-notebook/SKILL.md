@@ -8,10 +8,8 @@ observable development that could answer a question. Give a lead its reason
 for being interesting. A date and a source let tomorrow’s observer judge
 whether the lead has ripened.
 
-Write this memory in `notebook.md`. Record each source with `record_source`,
-which keeps the copy and stamps the time, giving its public address and what
-it is to a reader. Link the recorded sources under the budget slugs they
-support, with descriptions a reader would recognise. Keep interview
+Write this memory in `notebook.md`. Link the recorded sources under the
+budget slugs they support, with descriptions a reader would recognise. Keep interview
 transcripts where the interview command writes them and link them as notes.
 Separate what the record establishes, what a subject promises and what the
 paper has published; cite the edition for the last of these. Tomorrow’s

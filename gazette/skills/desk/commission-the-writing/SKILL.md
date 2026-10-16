@@ -2,11 +2,8 @@
 
 Hand the writer the story at the size the budget or the reporting found.
 
-A story written from the budget is commissioned at `budget-stories/<slug>.md`
-and a brief at `briefs/<slug>.md`; a finish that commissions new writing files
-it in the same places. The writer takes the commission as its instructions for
-the page and gives back what it asks for, so write it as the story you want to
-run.
+The writer takes the commission as its instructions for the page and gives
+back what it asks for, so write it as the story you want to run.
 
 Open with the story as you would tell it to someone at dinner: what the
 subject is, what it makes possible and how big it is. Take that size from the
@@ -27,14 +24,11 @@ writer cite every fact and standards follow it.
 
 Each instruction names something to put on the page. A commission says what
 the piece says and where its facts come from, and every sentence in it does
-one or the other. The record’s limits are stated once, as facts about the
-subject, in the commission’s account of its sources, such as a migration log
-that covers one hospital’s move. The newsroom’s own account of what it read,
-ran or left unchecked shapes the desk’s choices and stays with the desk: among
-the reasons below the proposed page in `front-page.md`, or among the reasons
-in `finish.md` when the finish files the commission. Where that account leaves
-a doubt, find the fact in the record that answers it, and commission that
-fact.
+one or the other. The newsroom’s own account of what it read, ran or left
+unchecked shapes the desk’s choices and stays with the desk: among the reasons
+below the proposed page in `front-page.md`, or among the reasons in
+`finish.md` when the finish files the commission. Where that account leaves a
+doubt, find the fact in the record that answers it, and commission that fact.
 
 Suppose, hypothetically, a budget entry reports a code editor’s release that
 lets blind programmers move through a file by its structure, function by

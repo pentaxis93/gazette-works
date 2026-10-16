@@ -10,12 +10,10 @@ it meets the work it took to find it.
 
 Build the body from what establishes that account. Give the writer enough
 understanding to select and explain the revealing details, including the
-relationships a stranger needs, and connect each claim to its source. Record
-each source with `record_source`, which keeps the copy and stamps the time;
-give it the public address and what the source is as a reader would name it:
-the migration guide, the hospital’s migration log, the release record.
-Standards checks each claim against the copy kept and the address it came
-from.
+relationships a stranger needs, and connect each claim to its source, named
+as a reader would name it: the migration guide, the hospital’s migration log,
+the release record. Standards checks each claim against the copy kept and the
+address it came from.
 
 Close with one section, `## What the record does not establish`. State the
 remaining questions as facts about the record and show which would change

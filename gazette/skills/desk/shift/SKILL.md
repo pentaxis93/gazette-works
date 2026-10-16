@@ -2,27 +2,31 @@
 
 Choose the front page, commission its stories and carry its promise through the finish.
 
-Read the reader page, the budget, the last edition and the memo. Handle pending
-correction notices by establishing what must be repaired and where readers
-met the error. At the news conference choose the lead, talker and briefs.
-File `front-page.md`, opening with `## Front page`, and write the headlines
-and opening sentences you want to run.
+Read the reader page, the budget, the last edition and the memo. At the news
+conference choose the lead, talker and briefs. File `front-page.md`, opening
+with `## Front page`, and write the headlines and opening sentences you want
+to run. Commission reporting in `assignments/<slug>.md`, stories ready to
+write from the budget in `budget-stories/<slug>.md` and briefs in
+`briefs/<slug>.md`, each carrying its retained sources. A finish files new
+commissions in the same places.
 
-Give reporting commissions to `assignments/<slug>.md`. Give stories ready to
-write from the budget to `budget-stories/<slug>.md` and briefs to
-`briefs/<slug>.md`, written as `commission-the-writing` describes and carrying
-their retained sources with them. After reporting and writing, read the pages
-against standards’ findings. Answer the findings, finish the words and explain
-consequential choices in `finish.md`. File each story or brief you change by
-its slug with `revise_article`.
+After reporting and writing, read the pages against standards’ findings.
+Answer the findings, finish the words and explain consequential choices in
+`finish.md`. Revise each story or brief you change by its slug with
+`revise_article`, keeping its source references. Send existing work back with
+`return_work`, naming each story by its slug, or `briefs` for all the day’s
+briefs together, and the shift that takes it up; an assignment returns to
+reporting, and its writer follows. A new commission reaches its reporter or
+writer without being named there. There is one round of returns; standards
+then reads what changed and the second finish makes up. When the edition is
+ready, make it up with `make_up`. In the first finish the desk either returns
+work or makes up the edition, and the later of the two calls stands. Put
+unfinished stories back on tomorrow’s budget with their reporting and
+unanswered question.
 
-When existing work needs further reporting or writing, send it back with
-`return_work`; a new commission reaches its reporter or writer without being
-named there. There is one round of returns; standards then reads what changed
-and the second finish makes up. When the edition is ready, make it up with
-`make_up`. In the first finish the desk either returns work or makes up the
-edition, and the later of the two calls stands. Put unfinished stories back on
-tomorrow’s budget with their reporting and unanswered question.
+A notice from the reader’s editor gets a correction shift of its own before
+the day’s observing begins. File the corrected article with `file_article`
+and the notice readers will see in `notice.md`, as `correct` describes.
 
 Suppose a library’s recovery initially earns a brief, but reporting establishes
 that it recovered years of missing local history. Move it to the lead,

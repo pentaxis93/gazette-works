@@ -9,13 +9,14 @@ work before following its changes into the repositories.
 
 Walk the beat and read the statistics series. Use an interview when a
 repository or artifact needs explaining, then follow its answers into the
-record. File the stories worth choosing between in `budget.md`. Record the
-sources behind each entry with `record_source`, which keeps the copy and
-stamps the time; give each its public address and what it is to a reader.
-Describe and link them from `notebook.md`, so a writer can use an entry
-directly. File the snapshot line in `snapshot.md`, naming the statistics and
-their date. Finish `notebook.md` with the relationships, pending questions and
-next things to watch.
+record. File the stories worth choosing between in `budget.md`. Record each
+source you rely on with `record_source`: give its public address and what it
+is, named as a reader would name it, and the tool keeps the copy and stamps
+the time. Describe and link the recorded sources from `notebook.md`, so a
+writer can use an entry directly. Begin `snapshot.md` with one line saying
+what moved; the front page prints it under the table of statistics, above
+their source and date. Finish `notebook.md` with the relationships, pending
+questions and next things to watch.
 
 Suppose a mapping project’s release page announces printable maps while its
 commit log describes a refactor. Read the release and the printing instructions,

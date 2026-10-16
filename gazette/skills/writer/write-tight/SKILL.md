@@ -68,6 +68,5 @@ and carries the nine years and the beta; the next says what a user can do
 with it. One later sentence says what remains unfinished, and beside it the
 reporting’s count of the people who already keep their notes with it.
 
-File the result with `file_article`, or with `file_brief` for a brief.
 Retain the body’s references to its sources through the cuts so standards
 can follow the facts that remain.

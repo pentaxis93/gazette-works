@@ -8,12 +8,12 @@ behind the entry. Follow those records, read the surrounding world and check
 what a reader could check. Interview a repository or artifact when its
 answers can sharpen the inquiry, then establish the answer in the record.
 
-Record each source with `record_source`, which keeps the copy and stamps the
-time; give it the public address and what the source is to a reader, so the
-writer can cite it and standards can check it. File `reporting.md` with the
-news in one paragraph, the headline it supports and the evidence that
-establishes it. Name each source as a reader would and connect it to the
-finding it supports. Close with one section on what the record does not
+Record each source you rely on with `record_source`: give its public address
+and what it is, named as a reader would name it, and the tool keeps the copy
+and stamps the time, so the writer can cite it and standards can check it.
+File `reporting.md` with the news in one paragraph, the headline it supports
+and the evidence that establishes it, each source connected to the finding it
+supports. Close with one section on what the record does not
 establish. Bring a finding that changes the front page to the desk plainly at
 the top.
 

@@ -50,9 +50,8 @@ describe a new structure for merging edits, and its tests show two laptops
 that edited the same file offline reconciling it directly with each other,
 with no server anywhere in the test. The headline and the first sentence say
 what a team can now do without a server, and the structure’s name follows.
-The tests are the evidence the page gives for that capability. A limit goes
-on the page as a fact about the library, such as that the structure ships as
-a preview.
+The tests are the evidence the page gives for that capability, and the
+structure ships as a preview, a fact the page sets beside it.
 
 Work the same turn through the facts available today: find the development
 that changes what the reader knows, give it the headline, and use the first

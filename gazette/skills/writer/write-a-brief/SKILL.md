@@ -50,6 +50,5 @@ hypothetically, a package mirror network opens in three more regions: one
 sentence says what a user there gets, and the regions follow with their
 servers and the new total.
 
-File the brief by its slug with `file_brief`; its answer names the briefs
-still to file. Cite the records behind its sentences, so the desk and
-standards can follow each one to its evidence.
+Cite the records behind its sentences, so the desk and standards can follow
+each one to its evidence.
