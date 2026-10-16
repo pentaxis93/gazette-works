@@ -328,6 +328,35 @@ fn a_nonzero_exit_is_relaunched_once_without_repair_text() {
 }
 
 #[test]
+fn a_repair_whose_harness_failed_is_relaunched_with_the_same_repair() {
+    let world = World::new();
+    world.plan(json!({"writer": ["bad-citation", "crash", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("writer-client-arrives-1");
+    assert_eq!(prompts.len(), 3);
+    assert!(prompts[1].contains("evidence/sources/missing.json is missing"));
+    assert_eq!(prompts[1], prompts[2].replace("attempt-3", "attempt-2"));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_relaunch_that_files_unacceptably_receives_a_repair_that_may_be_relaunched() {
+    let world = World::new();
+    world.plan(json!({"writer": ["crash", "bad-citation", "crash", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("writer-client-arrives-1");
+    assert_eq!(prompts.len(), 4);
+    assert!(!prompts[1].contains("Problem"), "{}", prompts[1]);
+    assert!(prompts[2].contains("evidence/sources/missing.json is missing"));
+    assert_eq!(prompts[2], prompts[3].replace("attempt-4", "attempt-3"));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    let world = World::new();
+    world.plan(json!({"writer": ["crash", "bad-citation", "crash", "crash"]}));
+    assert_eq!(world.day(DATE).status.code(), Some(3));
+    assert_eq!(world.prompts("writer-client-arrives-1").len(), 4);
+}
+
+#[test]
 fn two_launch_failures_fail_the_day_with_the_failed_exit_code() {
     let world = World::new();
     world.plan(json!({"observer": ["crash", "crash"]}));

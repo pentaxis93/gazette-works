@@ -226,8 +226,9 @@ pub fn task_dir(date: &EditionDate, task: &str) -> Result<Ref> {
     Ref::new(format!("days/{date}/tasks/{task}"))
 }
 
-/// What the attempts so far allow: the one repair, once, and the one
-/// relaunch of a harness that never finished.
+/// What the attempts so far allow: the one repair, once, and one relaunch of
+/// each prompt whose harness never finished. `relaunched` says whether the
+/// current prompt, the first or the repair, has had its relaunch.
 #[derive(Clone, Debug, Default)]
 struct Retry {
     repair: Option<Vec<String>>,
@@ -399,7 +400,7 @@ fn conclude<T>(
         }
         Judged::ServerMissing(problem) => fail(day, problem),
         Judged::LaunchFailed(problem) => {
-            if !retry.relaunched && retry.repair.is_none() {
+            if !retry.relaunched {
                 retry.relaunched = true;
                 return Ok(None);
             }
@@ -419,6 +420,7 @@ fn conclude<T>(
         Judged::Unacceptable(problems) => {
             if retry.repair.is_none() {
                 retry.repair = Some(problems);
+                retry.relaunched = false;
                 return Ok(None);
             }
             fail(day, problems.join("\n"))

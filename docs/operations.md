@@ -187,8 +187,9 @@ Recovery uses those facts:
 - An attempt without exit facts, or stopped by Gazette's own signal handler,
   runs again in a fresh attempt directory with the saved inputs. A repair
   attempt stays a repair, and a relaunch stays a relaunch.
-- A harness that exits non-zero is relaunched once with the same prompt. A
-  second launch failure ends the day as `failed`.
+- A harness that exits non-zero is relaunched once with the same prompt, the
+  repair prompt included. A second launch failure of the same prompt ends the
+  day as `failed`.
 - An unusable hand-over gets one repair attempt in a new output directory,
   with a prompt listing every problem and naming the tool that files what is
   missing. A second failure ends the day as `failed` before publication.

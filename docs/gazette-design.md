@@ -129,8 +129,9 @@ judges what those sources establish.
 
 A shift that ends with an unacceptable hand-over gets one repair whose prompt
 lists every problem and names the tool that files what is missing. A harness
-that never finished is relaunched once with the same prompt. A shift that ran
-without its tool server, or a second failure of either kind, fails the day,
+that never finished is relaunched once with the same prompt, the repair's
+included. A shift that ran without its tool server, a second unacceptable
+hand-over or a second launch failure of the same prompt fails the day,
 and `gazette day` then exits 3, on that run and on every rerun for the date.
 
 The story body prints no citation marks. Cited comparisons and figures carry

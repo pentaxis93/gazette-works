@@ -172,8 +172,8 @@ interruption.
 The **mailroom** saves concrete inputs, composes the five prompt sections and
 launches the bound harness through the agent gate, with the shift's tool
 server started by the harness. It accepts complete, parseable files, gives an
-unusable hand-over one repair that lists every problem, and relaunches a
-harness that never finished once. It retains process facts so recovery can
+unusable hand-over one repair that lists every problem, and relaunches once
+a harness that never finished, on the first prompt or the repair's. It retains process facts so recovery can
 recognise a live or completed invocation.
 
 The **press** reads the sealed edition and articles. It renders the dated
