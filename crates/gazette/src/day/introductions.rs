@@ -43,7 +43,7 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
     ),
     (
         "failed corrections",
-        "The corrections the desk could not make today, as JSON: each notice, the story it corrects, the notice's file, the problem that stopped it and the task folder holding the attempts. Each notice stays pending and is tried again on the next day.",
+        "The corrections the desk could not make today, as JSON: each notice, the story it corrects, the notice's file, the problem that stopped it and the task folder holding the attempts. Each notice stays pending for the next day; a new notice for its story replaces it.",
     ),
     (
         "held source descriptors",
