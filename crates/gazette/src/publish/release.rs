@@ -9,7 +9,6 @@ use crate::json;
 use crate::render;
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use time::Date;
 use time::macros::format_description;
@@ -376,6 +375,12 @@ fn merge_rendered(
     Ok(())
 }
 
+#[derive(Serialize)]
+struct ReleaseIdentity<'a> {
+    files: &'a BTreeMap<String, String>,
+    selection: &'a str,
+}
+
 fn finish(
     mut files: BTreeMap<String, Vec<u8>>,
     page: String,
@@ -389,9 +394,10 @@ fn finish(
         .collect();
     let id = format!(
         "release-{}",
-        json::sha256_hex(&json::to_bytes(
-            &json!({"selection": selection_sha256, "files": hashes})
-        ))
+        json::sha256_hex(&json::to_bytes(&ReleaseIdentity {
+            files: &hashes,
+            selection: selection_sha256,
+        }))
     );
     let manifest = Manifest {
         release_id: id.clone(),
@@ -408,17 +414,33 @@ fn finish(
     })
 }
 
+#[derive(Serialize)]
+struct ActionIdentity<'a> {
+    predecessor: Option<&'a str>,
+    selection: &'a str,
+    target: TargetIdentity<'a>,
+}
+
+#[derive(Serialize)]
+struct TargetIdentity<'a> {
+    public_base_url: &'a str,
+    ssh_destination: &'a str,
+}
+
 pub fn action_id(
     selection_sha256: &str,
     public_base_url: &str,
     ssh_destination: &str,
     predecessor: Option<&str>,
 ) -> String {
-    let value = json!({
-        "selection": selection_sha256,
-        "target": {"public_base_url": public_base_url, "ssh_destination": ssh_destination},
-        "predecessor": predecessor,
-    });
+    let value = ActionIdentity {
+        predecessor,
+        selection: selection_sha256,
+        target: TargetIdentity {
+            public_base_url,
+            ssh_destination,
+        },
+    };
     format!("action-{}", json::sha256_hex(&json::to_bytes(&value)))
 }
 
@@ -463,4 +485,38 @@ fn unescape(value: &str) -> String {
 fn parse_date(value: &str) -> Result<Date> {
     Date::parse(value, format_description!("[year]-[month]-[day]"))
         .map_err(|_| Error::new(format!("{value:?} is not a publication date")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_action_id_keeps_its_bytes() {
+        assert_eq!(
+            action_id(
+                "abc",
+                "https://gazette.example",
+                "gazette-publication",
+                Some("release-1")
+            ),
+            "action-b4de2ba5fda076c2173a43ae7cf53c5a81a84225f64f6de0ca257175164db234"
+        );
+    }
+
+    #[test]
+    fn the_release_id_keeps_its_bytes() {
+        let release = finish(
+            BTreeMap::from([("a".into(), b"a".to_vec())]),
+            "p".into(),
+            None,
+            "abc",
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            release.id,
+            "release-bbac5d2645fa5949847da6f6780d39c0a81acc4091ce36a482245fb297de5a48"
+        );
+    }
 }

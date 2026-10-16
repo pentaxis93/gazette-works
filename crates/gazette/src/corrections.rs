@@ -8,7 +8,6 @@ use crate::json;
 use crate::publish::Receipted;
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use time::OffsetDateTime;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -22,6 +21,13 @@ pub struct PendingCorrection {
     pub queued_at: OffsetDateTime,
     /// The notice's place among the memo's corrections.
     pub position: usize,
+}
+
+#[derive(Serialize)]
+struct Identity<'a> {
+    date: &'a EditionDate,
+    notice: &'a str,
+    story_id: &'a StoryId,
 }
 
 /// Stores the notice at `corrections/notices/<id>.md` and its pending record
@@ -40,7 +46,11 @@ pub fn queue(
     queued_at: OffsetDateTime,
     position: usize,
 ) -> Result<String> {
-    let identity = json!({"date": date, "story_id": story, "notice": notice});
+    let identity = Identity {
+        date,
+        notice,
+        story_id: story,
+    };
     let id = json::sha256_hex(&json::to_bytes(&identity))[..24].to_string();
     let notice_ref = Ref::new(format!("corrections/notices/{id}.md"))?;
     store.write_once(&notice_ref, notice.as_bytes())?;
@@ -117,4 +127,25 @@ pub fn resolve(store: &Store, id: &str, receipted: &Receipted) -> Result<()> {
         &Ref::new(format!("corrections/resolved/{id}.json"))?,
         &resolution,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notice_id_keeps_its_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        let id = queue(
+            &store,
+            &"2026-10-15".parse().unwrap(),
+            &"2026-10-15-x".parse().unwrap(),
+            "Wrong.\n",
+            OffsetDateTime::UNIX_EPOCH,
+            0,
+        )
+        .unwrap();
+        assert_eq!(id, "df3bfa8451dbd90838345bf8");
+    }
 }

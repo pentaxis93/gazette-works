@@ -92,7 +92,7 @@ pub fn schema_for<T: JsonSchema>() -> serde_json::Value {
     let mut schema =
         serde_json::to_value(generator.into_root_schema_for::<T>()).expect("a schema serializes");
     if let Some(object) = schema.as_object_mut() {
-        object.remove("$schema");
+        object.shift_remove("$schema");
     }
     schema
 }
@@ -111,6 +111,13 @@ mod tests {
 
     fn names(items: &[&str]) -> BTreeSet<String> {
         items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_schema_lists_properties_in_declaration_order() {
+        let schema = schema_for::<RecordSource>();
+        let keys: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["public_url", "description", "file", "revision"]);
     }
 
     #[test]

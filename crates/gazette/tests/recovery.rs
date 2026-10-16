@@ -290,7 +290,7 @@ fn a_memo_revision_commits_once_across_a_restart() {
         CORRECTION_NOTICE,
     )
     .unwrap();
-    let identity = json!({"date": DATE, "story_id": format!("{DATE}-client-arrives"), "notice": CORRECTION_NOTICE});
+    let identity = json!({"date": DATE, "notice": CORRECTION_NOTICE, "story_id": format!("{DATE}-client-arrives")});
     let id = gazette::json::sha256_hex(&gazette::json::to_bytes(&identity))[..24].to_string();
     let collision = world.newsroom.join(format!("corrections/notices/{id}.md"));
     fs::create_dir_all(collision.parent().unwrap()).unwrap();
