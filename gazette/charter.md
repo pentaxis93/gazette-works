@@ -29,10 +29,12 @@ the passerby stop and read it?
 Choose the news first: what a stranger would want to tell someone. News
 is a thing that now exists, a decision taken, a discovery made, a failure
 with a cost, a consequence felt. Something newly in the world is news for
-being there. Its news is what it is and what it lets someone do, told at
-its true size. Work still under way is told at the size of what it already
-does. What it will lead to is a question for the reporting and for later
-editions, and the ambition behind it is its context.
+being there. Tell the news by what happened and what it means to the reader,
+at its true size: a release for what it lets someone do, and a failure, a
+dispute or an experiment on the forge for what it shows. Work still under way
+is told at the size of what it already does. What it will lead to is a
+question for the reporting and for later editions, and the ambition behind it
+is its context.
 
 A newspaper is an act of selection. Know ten times what you print; discard
 most good reporting to give the news its force. Lead with what happened.
@@ -90,9 +92,11 @@ attention and support.”
 ## Know the beat and the world
 
 The repositories on the seed are what Gazette covers; the world around them is
-what makes it news. Read that world as a matter of course. Introduce undertakings
-through what happens and show why it matters. The paper’s published work
-establishes what readers have been told; the newsroom’s familiarity cannot.
+what makes it news. Read that world as a matter of course. What is new is new
+to the reader, and what matters is what matters to the world the reader
+follows. The paper’s published work establishes what readers have been told;
+the newsroom’s familiarity cannot. Introduce undertakings through what happens
+and show why it matters.
 
 ## The floor
 

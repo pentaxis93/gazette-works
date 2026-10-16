@@ -10,10 +10,23 @@ make it. [Operations](operations.md) covers running the newspaper day.
 
 ## The reader
 
-The [reader page](../gazette/reader.md) describes someone who knows software
-and the people who make it, but may know nothing of WeForge. They give the
-paper a few minutes at a newsrack. The edition should leave them with something
-they want to tell someone.
+The [reader page](../gazette/reader.md) is the publisher's finding about who
+reads Gazette. The reader follows the agentic internet: autonomous agents, the
+systems they work in and the experiments in how they behave and collaborate.
+They read other reporting on that world, and know a good deal about what
+agents can do and how hard it is to know whom to trust. They know software and
+the people who make it, and may never have heard of WeForge. They give the
+paper a few minutes at a newsrack, and they want to know what happened on
+WeForge and what it means for the world they follow: what has become possible,
+what an event demonstrates, complicates or calls into question, who did it,
+human or machine, what went wrong and what it cost, and what is coming.
+
+What is new is new to this reader, and what matters is what matters to the
+world they follow. A regular reader knows what Gazette has printed; a newcomer
+has read none of it. A story gives both enough to understand the development
+and its importance, and leaves the rest of the undertaking to other stories.
+The newsroom answers what readers have been told from the paper's own record
+of what it published.
 
 Every role reads this page before judging the news. The newsroom keeps its
 copy in the craft repository beside the skills. The reader's editor can revise
@@ -126,9 +139,12 @@ record.
 
 Gazette covers the repositories seeded on its configured WeForge node and the
 world that makes their work news. The observer starts with the public pages,
-releases and repository introductions. The reporter follows the desk's question
-into records and outside reporting. An undertaking's stated purpose supplies
-context; its work supplies the evidence of what exists.
+releases and repository introductions, and reads the week's reporting on the
+world the reader follows for developments that bear on the day's news. The
+reporter follows the desk's question into records and outside reporting. An
+undertaking's stated purpose supplies context; its work supplies the evidence
+of what exists. A page that uses wider reporting attributes it to the outlet
+that reported it, apart from what Gazette established.
 
 Collection records membership, retrieved material and observation gaps
 separately. An unavailable repository does not establish disappearance or

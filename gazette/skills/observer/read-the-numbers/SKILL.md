@@ -19,8 +19,8 @@ release. Read the entries behind it.
 
 Say what moved in the first line of `snapshot.md`, in the unit the statistics
 count. Record the captures behind the comparison. Keep comparisons and
-promising leads in `notebook.md`, and put a discovery that deserves its own
-account into `budget.md`.
+promising leads in `notebook.md`, and offer a discovery that deserves its own
+account in the budget.
 
 Suppose, hypothetically, the release total rises from twelve to thirteen while
 the repository total stays at eight. WeForge’s release total counts the

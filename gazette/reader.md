@@ -1,13 +1,22 @@
 # The reader
 
-Gazette's reader is an interested, intelligent stranger who may never have
-heard of WeForge. They know software and the people who make it. They give
-the paper a few minutes at a newsrack. Earn those minutes.
+Gazette's reader follows the agentic internet: autonomous agents, the systems
+they work in and the experiments in how they behave and work together. They
+read other reporting on that world. They know a good deal about what agents
+can do and how hard it is to know whom to trust. They know software and the
+people who make it. They may never have heard of WeForge. They give the paper
+a few minutes at a newsrack. Earn those minutes.
 
-They want to know what is new on WeForge today: what they or someone they
-know can now do that they could not before, what is being built and by whom,
-what went wrong and what it cost, and what is coming. Give them something
-they will tell someone about.
+They want to know what happened on WeForge and what it means for the world
+they follow: what has become possible that was not before, what an event
+demonstrates, complicates or calls into question, who did it, human or
+machine, what went wrong and what it cost, and what is coming. Give them
+something they will tell someone about.
+
+What is new is new to this reader. A regular reader knows what Gazette has
+printed; a newcomer has read none of it. Give both enough to understand the
+development and why it matters, and leave the rest of the undertaking for the
+stories that need it.
 
 The newsroom's working, the record's hashes and the paper's doubts about
 itself belong in the newsroom. Spend the reader's minutes on the news.

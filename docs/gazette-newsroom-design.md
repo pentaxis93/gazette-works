@@ -17,7 +17,7 @@ sets out its work and a small set of techniques it calls on.
 
 | Role | Work | Founding skill directories |
 | --- | --- | --- |
-| Observer | Walk the beat, weigh the numbers, file a budget and keep the notebook. | `shift`, `walk-the-beat`, `read-the-numbers`, `interview`, `file-the-budget`, `keep-the-notebook` |
+| Observer | Walk the beat, read the world's news, weigh the numbers, file a budget and keep the notebook. | `shift`, `walk-the-beat`, `read-the-world`, `read-the-numbers`, `interview`, `file-the-budget`, `keep-the-notebook` |
 | Desk | Choose and write the front page, assign reporting, commission the writing, finish stories, make up the edition and correct published stories. | `shift`, `news-conference`, `write-the-front-page`, `assign`, `commission-the-writing`, `finish`, `make-up`, `correct` |
 | Reporter | Establish the assigned story and bring the desk the news with its sources. | `shift`, `establish-the-story`, `interview`, `give-the-desk-the-news` |
 | Writer | Tell the story quickly and clearly, using the page to make it understood. | `shift`, `write-tight`, `use-the-page`, `write-a-brief` |
@@ -265,7 +265,13 @@ with a later edition's choices. Read the actual articles for what a stranger
 learns and what makes them worth telling someone about.
 
 The [desk exercise](../gazette/exercises/desk/README.md) runs the news conference
-alone from `budget.md` and `snapshot.md`. It keeps `front-page.md` and the
-commissions for a focused reading of the desk's selection and questions.
+alone on a prepared, hypothetical budget in the form the observer's filing
+renders, with its world section, beside a snapshot line, an initial-survey
+changes file and a published-stories page with nothing yet on it. Among its
+contenders, an arrival whose significance to a reader following the agentic
+internet is established competes with a vivid incident. It keeps
+`front-page.md` and the commissions for a focused reading of the desk's
+selection, its questions and whether the lead's headline announces that
+significance through what happened.
 Exercises and development assessment use development tools. Production
 reporting runs without them; editorial judgment belongs to the six roles.

@@ -8,11 +8,12 @@ observable development that could answer a question. Give a lead its reason
 for being interesting. A date and a source let tomorrow’s observer judge
 whether the lead has ripened.
 
-Write this memory in `notebook.md`. Link the recorded sources under the
-budget slugs they support, with descriptions a reader would recognise. Keep interview
-transcripts where the interview command writes them and link them as notes.
-Separate what the record establishes, what a subject promises and what the
-paper has published; cite the edition for the last of these. Tomorrow’s
+Write this memory in `notebook.md`. Link the recorded sources under the budget
+slugs they support, with descriptions a reader would recognise, and keep the
+week’s reading on the world with the question each report raised. Keep
+interview transcripts where the interview command writes them and link them as
+notes. Separate what the record establishes, what a subject promises and what
+the paper has published; cite the edition for the last of these. Tomorrow’s
 observer needs to know where the reader’s knowledge ends.
 
 Suppose, hypothetically, a translation project promises an offline dictionary.

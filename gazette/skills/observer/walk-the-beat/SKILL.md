@@ -1,17 +1,21 @@
 # Walk the beat
 
-Find what has changed in the world a reader can enter, download or use.
+Find what happened on the forge that a reader following the agentic internet would want to know.
 
 Begin with what someone arriving today would discover. Establish what each
-undertaking is for, who makes it and what has become possible. Read WeForge’s
-public pages, releases and repository introductions before the changes behind
-them. Follow what was opened, merged, closed or abandoned since the last
-edition into the consequences for someone using the work.
+undertaking is for, who makes it, human or machine, and what they did. Read
+WeForge’s public pages, releases and repository introductions before the
+changes behind them. Follow what was opened, merged, closed or abandoned since
+the last edition into its consequences: for someone using the work, and for
+what it shows about how the work gets made.
 
-Read the world around the seed as part of the beat. Outside reporting,
-research and other attempts can reveal what makes a development surprising.
-Connect repositories that belong to one undertaking. Compare the discovery
-with published coverage to establish what readers have already been told.
+Connect repositories that belong to one undertaking. Read each discovery
+against the page of what Gazette has published: a subject the paper has never
+told needs an introduction, and a subject it has told is news for what has
+changed since. Read the week’s reporting on the world the reader follows
+beside the beat. It shows what is circulating among the paper’s readers and
+the question a development on the forge answers or complicates, and outside
+research or other attempts can show what makes the development surprising.
 An interview can open an unfamiliar subject; the records it points to can
 establish the story.
 
@@ -40,7 +44,7 @@ beside the messages and follow it into the documentation and the discussion.
 The record can show a change coming before anyone announces it; the budget
 can offer what it shows, with the release still an open question.
 
-Record what you read and describe the sources in `notebook.md`. Give
-`budget.md` the capability, its availability and the strongest question still
-open. The desk should meet the
-discovery as the reader would.
+Record each source you rely on with `record_source` and describe it in
+`notebook.md`. Bring the budget what happened, with its dates, what it shows
+and the strongest question still open. The desk should meet the discovery as
+the reader would.

@@ -236,3 +236,24 @@ fn acceptance_replaces_a_linked_budget_and_leaves_its_target_alone() {
             .starts_with("# Budget\n")
     );
 }
+
+fn skills(prompt: &str) -> &str {
+    let after = prompt.split("# Skills\n\n").nth(1).unwrap_or("");
+    after.split("# Yesterday's memo").next().unwrap_or("")
+}
+
+#[test]
+fn the_observers_skills_name_both_tools_and_the_world() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let observer = world.prompt("observer-1");
+    for word in ["file_budget", "record_source", "# Read the world"] {
+        assert!(
+            skills(&observer).contains(word),
+            "the observer's skills lack {word}"
+        );
+    }
+    let desk = world.prompt("desk-conference-1");
+    assert!(!skills(&desk).is_empty());
+    assert!(!skills(&desk).contains("file_budget"));
+}
