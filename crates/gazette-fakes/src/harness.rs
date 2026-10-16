@@ -568,8 +568,12 @@ fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
     let mut talker = stories.get(1).cloned();
     let mut rest: Vec<String> = stories.iter().skip(2).cloned().collect();
     let mut held = Vec::new();
+    let mut folded = Vec::new();
     if mode == "hold-second" {
         held.extend(talker.take());
+    }
+    if mode == "fold-second" {
+        folded.extend(talker.take());
     }
     if mode == "unplaced" {
         talker = None;
@@ -589,8 +593,10 @@ fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
         briefs.extend(talker.take());
         talker = Some(briefs.remove(0));
     }
-    let mut makeup =
-        json!({"lead": lead, "talker": talker, "stories": rest, "briefs": briefs, "held": held});
+    let mut makeup = json!({
+        "lead": lead, "talker": talker, "stories": rest, "briefs": briefs, "held": held,
+        "folded": folded,
+    });
     if mode == "no-lead" {
         makeup.as_object_mut().unwrap().remove("lead");
     }

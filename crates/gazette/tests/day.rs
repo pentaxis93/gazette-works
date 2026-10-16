@@ -325,6 +325,44 @@ fn a_held_story_returns_to_tomorrows_observer() {
 }
 
 #[test]
+fn a_folded_story_is_neither_published_nor_held() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["fold-second", "default"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    let front = text(&world, "index.html");
+    assert!(front.contains(TITLE), "{front}");
+    assert!(!front.contains(SECOND_TITLE), "{front}");
+    text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    assert_eq!(
+        world
+            .public(&format!("stories/{DATE}-registration-delay/index.html"))
+            .0,
+        404
+    );
+    let feed = feed(&world);
+    assert!(
+        feed["stories"].as_array().unwrap().iter().all(|story| {
+            !story["url"]
+                .as_str()
+                .unwrap()
+                .contains("registration-delay")
+        }),
+        "{feed}"
+    );
+    assert!(
+        !world
+            .newsroom
+            .join(format!("days/{DATE}/held/registration-delay"))
+            .exists()
+    );
+    world.plan(json!({}));
+    succeeded(&world.day(NEXT));
+    let observer = world.prompt("observer-1");
+    assert!(value(&observer, "held stories").is_none(), "{observer}");
+}
+
+#[test]
 fn held_work_passes_over_a_failed_day_until_a_day_publishes() {
     let world = World::new();
     world.plan(json!({"desk-finish": ["hold-second", "default"]}));

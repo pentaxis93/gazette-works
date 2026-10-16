@@ -283,6 +283,16 @@ mod tests {
                 serde_json::json!(["unknown"]),
                 "makeup.json names \"unknown\", which is not a story or brief written today",
             ),
+            (
+                "folded",
+                serde_json::json!(["client-arrives"]),
+                "makeup.json places \"client-arrives\" twice",
+            ),
+            (
+                "folded",
+                serde_json::json!(["unknown"]),
+                "makeup.json names \"unknown\", which is not a story or brief written today",
+            ),
         ] {
             let mut value = example.clone();
             value[field] = replacement;
