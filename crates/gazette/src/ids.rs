@@ -104,6 +104,20 @@ impl TryFrom<String> for Slug {
     }
 }
 
+impl schemars::JsonSchema for Slug {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Slug".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "description": "A story's name on the day: lowercase letters, digits and hyphens, at most 64 characters, never the word briefs."
+        })
+    }
+}
+
 impl From<Slug> for String {
     fn from(value: Slug) -> String {
         value.0

@@ -5,19 +5,32 @@
 use crate::ids::Slug;
 use crate::json;
 use crate::store::Ref;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The edition's makeup: the place of every story and brief written today,
+/// each named exactly once. A brief placed as the lead, the talker or among
+/// the stories gets a story page; a story placed among the briefs runs as a
+/// brief.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Makeup {
+    /// The top news of the day, which every edition has.
     pub lead: Slug,
+    /// The story people will be talking about today, or null when the day
+    /// has none.
     pub talker: Option<Slug>,
+    /// The other full stories of the edition, in page order.
     pub stories: Vec<Slug>,
+    /// The articles that run as briefs on the front page, with no story page.
     pub briefs: Vec<Slug>,
+    /// The articles held back for another day's budget.
     pub held: Vec<Slug>,
+    /// The articles whose news now runs inside another story of the edition,
+    /// so they are neither published nor held.
     #[serde(default)]
     pub folded: Vec<Slug>,
 }
@@ -56,23 +69,36 @@ impl Makeup {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+/// The shift a piece of work goes back to.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Shift {
+    /// More reporting on an assignment; its writer follows automatically.
     Report,
+    /// Another writing pass on a full story, or on every brief together.
     Write,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// One return: a shift and the work it gets back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Return {
+    /// Whether the work goes back to reporting or to writing.
     pub shift: Shift,
+    /// The story's name on the day, or the word briefs to return every
+    /// brief to writing together.
     pub story: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The work the first finish sends back for a second round, before the
+/// edition is made up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Returns {
+    /// Each pair of shift and story once; the returns a new commission
+    /// implies are added by the runtime.
     pub returns: Vec<Return>,
 }
 
@@ -157,13 +183,21 @@ pub fn prose(path: &Path, label: &str) -> Result<String, String> {
     Ok(text)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A retained source: where a reader can see it, when Gazette captured it,
+/// what it is, and the copy Gazette keeps.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SourceDescriptor {
+    /// The HTTPS address where a reader can see the source.
     pub public_url: String,
+    /// When Gazette captured the copy, in RFC 3339 UTC.
     pub captured_at: String,
+    /// The source as a reader would name it, such as the migration guide or
+    /// the release record.
     pub description: String,
+    /// The retained copy, relative to the directory holding the descriptor.
     pub file: String,
+    /// The commit or revision the copy was taken at, when the source has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
 }

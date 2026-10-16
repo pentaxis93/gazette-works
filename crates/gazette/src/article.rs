@@ -2,64 +2,102 @@
 
 use crate::json;
 use crate::store::Ref;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// An article as the page prints it: the headline, the standfirst, the body
+/// in order, and the disclosure that closes it. Every text is plain; markup
+/// is printed as written.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Article {
+    /// The headline.
     pub title: String,
+    /// The sentence under the headline that gives the news its size.
     pub standfirst: String,
+    /// The body, element by element, in reading order; at least one element.
     pub body: Vec<Element>,
+    /// The sentence that tells the reader Gazette's relation to its subject.
     pub disclosure: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// One element of the body. A citation is the newsroom-relative path of a
+/// held source descriptor, such as evidence/sources/<sha256>.json.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Element {
+    /// A paragraph of prose.
     Paragraph {
+        /// The paragraph's text.
         text: String,
+        /// The held sources the paragraph rests on.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         citations: Vec<String>,
     },
+    /// A heading inside the body, at level 2, 3 or 4.
     Heading {
+        /// The heading's text.
         text: String,
+        /// The heading's level: 2, 3 or 4.
         level: u8,
+        /// The held sources the heading rests on.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         citations: Vec<String>,
     },
+    /// A list of items, each a cell of text with its own citations.
     List {
+        /// Whether the items are numbered or bulleted.
         style: ListStyle,
+        /// The items, at least one.
         items: Vec<Cell>,
+        /// The held sources the list as a whole rests on.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         citations: Vec<String>,
     },
+    /// A table that sets things side by side, with one cell per header in
+    /// every row.
     Comparison {
+        /// The column headers, at least one.
         headers: Vec<Cell>,
+        /// The rows, at least one, each as long as the headers.
         rows: Vec<Vec<Cell>>,
+        /// The held sources the comparison as a whole rests on.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         citations: Vec<String>,
     },
+    /// A retained PNG image with its caption.
     Figure {
+        /// The held image's newsroom-relative path, the file value of a
+        /// retained descriptor ending in .png.
         asset: String,
+        /// What the image shows, for a reader who cannot see it.
         alt: String,
+        /// The caption printed under the image.
         caption: String,
+        /// The held sources the figure rests on.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         citations: Vec<String>,
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A cell of text in a list or a comparison.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Cell {
+    /// The cell's text.
     pub text: String,
+    /// The held sources the cell rests on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub citations: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// How a list is marked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ListStyle {
+    /// Numbered items.
     Ordered,
+    /// Bulleted items.
     Unordered,
 }
 
