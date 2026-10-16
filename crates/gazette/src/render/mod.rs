@@ -360,7 +360,11 @@ fn resolve_source(store: &Store, reference: &str) -> Result<SourceDescriptor, St
     Ok(descriptor)
 }
 
-fn resolve_figures(store: &Store, article: &Article) -> Result<BTreeMap<String, Vec<u8>>, String> {
+/// Each figure the article prints, read from held evidence and checked.
+pub(crate) fn resolve_figures(
+    store: &Store,
+    article: &Article,
+) -> Result<BTreeMap<String, Vec<u8>>, String> {
     article
         .figures()
         .into_iter()

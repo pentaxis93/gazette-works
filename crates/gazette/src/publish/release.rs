@@ -164,23 +164,52 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             ))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
+    let mut files = carried_files(input.previous);
+    // A brief has no story page or feed entry; its dated page carries it.
+    let mut corrected_briefs = BTreeMap::new();
+    for correction in &edition.corrections {
+        let path = story_path(&correction.story);
+        if !feed.stories.iter().any(|entry| entry.url.ends_with(&path))
+            && let Some(date) = brief_page(&files, &correction.story)?
+        {
+            corrected_briefs.insert(correction.story.clone(), date);
+        }
+    }
     let mut rendered = render::edition::render_edition(
         input.store,
         edition,
         &articles,
+        &corrected_briefs,
         input.base_url,
         &earlier_editions,
     )
     .map_err(Error::new)?;
-    let mut files = carried_files(input.previous);
     let mut replaceable = BTreeSet::new();
     for correction in &edition.corrections {
+        let article = &corrected[&correction.notice_id];
+        if let Some(date) = corrected_briefs.get(&correction.story) {
+            let path = format!("editions/{date}/index.html");
+            let page = render::edition::correct_edition_page(
+                input.store,
+                &files[&path],
+                *date,
+                edition.date,
+                &correction.story,
+                article,
+                &correction.notice,
+            )
+            .map_err(Error::new)?;
+            files.insert(path, page);
+            rendered
+                .files
+                .extend(render::resolve_figures(input.store, article).map_err(Error::new)?);
+            continue;
+        }
         let url = story_url(input.base_url, &correction.story);
         let path = story_path(&correction.story);
         let previous = feed.stories.iter().find(|entry| entry.url.ends_with(&path));
         let published =
             previous.map_or_else(|| edition.date.to_string(), |entry| entry.published.clone());
-        let article = &corrected[&correction.notice_id];
         if let Some(date) = previous.and_then(|entry| entry.edition.as_deref()) {
             let path = format!("editions/{date}/index.html");
             let page = files.get(&path).ok_or_else(|| {
@@ -262,6 +291,23 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         input.selection_sha256,
         input.previous,
     )
+}
+
+/// The date of the carried edition page that prints `story` as a brief.
+fn brief_page(files: &BTreeMap<String, Vec<u8>>, story: &StoryId) -> Result<Option<EditionDate>> {
+    let marker = format!(r#"<article class="brief" id="{story}">"#);
+    for (path, bytes) in files {
+        let Some(date) = path
+            .strip_prefix("editions/")
+            .and_then(|rest| rest.strip_suffix("/index.html"))
+        else {
+            continue;
+        };
+        if String::from_utf8_lossy(bytes).contains(&marker) {
+            return date.parse().map(Some).map_err(Error::new);
+        }
+    }
+    Ok(None)
 }
 
 fn story_path(story: &StoryId) -> String {

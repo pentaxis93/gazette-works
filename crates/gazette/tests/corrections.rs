@@ -338,3 +338,62 @@ fn a_correction_repeated_by_a_restart_writes_the_same_notice_once() {
     assert_eq!(world.activations(), 1);
     assert_eq!(world.result(DATE)["memo"], true);
 }
+
+#[test]
+fn a_correction_to_a_brief_reaches_the_dated_page_that_printed_it() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "wait"}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    let output = world
+        .newsroom
+        .join("days/2026-10-15/tasks/readers-editor/attempt-1/output/corrections");
+    fs::create_dir_all(&output).unwrap();
+    fs::write(
+        output.join("2026-10-15-cache-rules.md"),
+        gazette_fakes::harness::CORRECTION_NOTICE,
+    )
+    .unwrap();
+    world.release_agents();
+    succeeded(&coordinator.wait_with_output().unwrap());
+    let notices = pending(&world);
+    assert_eq!(notices.len(), 1);
+    let id = notices[0]
+        .file_stem()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    world.plan(json!({}));
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+    let (status, dated) = world.public("editions/2026-10-15/index.html");
+    assert_eq!(status, 200);
+    let dated = String::from_utf8(dated).unwrap();
+    let start = dated
+        .find(r#"<article class="brief" id="2026-10-15-cache-rules">"#)
+        .unwrap_or_else(|| panic!("{dated}"));
+    let block = dated[start..].split_once("</article>").unwrap().0;
+    assert!(
+        block.contains(&format!(
+            r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>{}</p></aside>"#,
+            PUBLIC_NOTICE.trim()
+        )),
+        "{block}"
+    );
+    assert_eq!(
+        world.public("stories/2026-10-15-cache-rules/index.html").0,
+        404
+    );
+    let edition = String::from_utf8(world.public("editions/2026-10-16/index.html").1).unwrap();
+    assert!(
+        edition.contains("/editions/2026-10-15/#2026-10-15-cache-rules"),
+        "{edition}"
+    );
+    assert!(
+        world
+            .newsroom
+            .join(format!("corrections/resolved/{id}.json"))
+            .is_file()
+    );
+}

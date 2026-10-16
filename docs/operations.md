@@ -145,7 +145,7 @@ refused.
 | `baselines/` | Seed observation manifests. |
 | `sources/` | Retained bare repositories. |
 | `evidence/` | Captured records, durable source descriptors and figure assets. |
-| `coverage.json` | Verified published stories and their retained versions. |
+| `coverage.json` | Verified published stories and briefs, their retained versions and the page that prints each. |
 | `corrections/` | Queued notices and their resolutions. |
 | `days/<date>/` | Collection, task inputs, attempts, outputs, held work and result. |
 | `publications/candidates/edition-<date>/` | Sealed edition and article JSON. |
@@ -304,5 +304,5 @@ release. Recovery preserves the edition's identity and content.
 `feed.json` keeps each story's `title`, `standfirst`, `url` and `published`.
 It also carries `edition` and `place` on story entries, and an `editions` array
 of `date` and `url` entries. Full stories enter the story feed; briefs live in
-the edition. Future feed fields are additive. Publication dates stay attached
+the edition, which the `editions` array links. Future feed fields are additive. Publication dates stay attached
 to stories through corrections.

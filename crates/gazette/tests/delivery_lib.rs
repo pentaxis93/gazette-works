@@ -1065,7 +1065,11 @@ fn edition_coverage_records_every_story_under_one_receipt() {
     publish::record_edition_coverage(store, &selection, &receipted).unwrap();
     publish::record_edition_coverage(store, &selection, &receipted).unwrap();
     let coverage = Coverage::load(store).unwrap();
-    assert_eq!(coverage.stories.len(), 4);
+    assert_eq!(coverage.stories.len(), 5);
+    let brief = coverage.current(&edition.briefs[0].story).unwrap();
+    assert_eq!(brief.kind, VersionKind::Article);
+    assert_eq!(brief.article, edition.briefs[0].article);
+    assert_eq!(brief.page, "editions/2026-10-15/index.html");
     for placed in std::iter::once(&edition.lead)
         .chain(edition.talker.iter())
         .chain(&edition.stories)
@@ -1168,4 +1172,74 @@ fn an_edition_checks_every_article_source_and_the_sealed_selection() {
             .to_string()
             .contains("changed after")
     );
+}
+
+#[test]
+fn a_corrected_brief_is_reprinted_on_its_dated_page_and_stays_out_of_the_feed() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first_selection = edition_for(store, "2026-10-14", "one", None, &["short"]);
+    let first = edition_built(store, &first_selection, None);
+    let receipted = publish::Receipted {
+        receipt: Ref::new("publications/action-first/receipt.json").unwrap(),
+        release: first.id.clone(),
+        page: "stories/2026-10-14-one/index.html".into(),
+    };
+    publish::record_edition_coverage(store, &first_selection, &receipted).unwrap();
+    let story: StoryId = "2026-10-14-short".parse().unwrap();
+    let printed = Coverage::load(store)
+        .unwrap()
+        .current(&story)
+        .unwrap()
+        .clone();
+    assert_eq!(printed.page, "editions/2026-10-14/index.html");
+    let (mut edition, articles) = edition_material(store, "2026-10-15", "two", None, &[]);
+    let corrected = edition_correction(&mut edition, "2026-10-14-short");
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let second = edition_built(store, &selection, Some(&first));
+    let dated = String::from_utf8(second.files["editions/2026-10-14/index.html"].clone()).unwrap();
+    let start = dated
+        .find(r#"<article class="brief" id="2026-10-14-short">"#)
+        .unwrap();
+    let block = dated[start..].split_once("</article>").unwrap().0;
+    assert!(block.contains("<h3>Corrected title</h3>"), "{block}");
+    assert!(block.contains("Corrected paragraph."), "{block}");
+    assert!(
+        block.contains(r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-15">October 15, 2026</time></h2><p>The page misnamed the host.</p></aside>"#),
+        "{block}"
+    );
+    assert!(!dated.contains("Story short"), "{dated}");
+    assert!(
+        !second
+            .files
+            .keys()
+            .any(|path| path.starts_with("stories/2026-10-14-short/"))
+    );
+    assert!(
+        !feed(&second)
+            .stories
+            .iter()
+            .any(|entry| entry.url.contains("2026-10-14-short"))
+    );
+    let front = String::from_utf8(second.files["index.html"].clone()).unwrap();
+    assert!(
+        front.contains(
+            r#"<a href="/editions/2026-10-14/#2026-10-14-short">Read the corrected brief</a>"#
+        ),
+        "{front}"
+    );
+    Release::from_files(second.files.clone()).unwrap();
+    let receipted = publish::Receipted {
+        receipt: Ref::new("publications/action-second/receipt.json").unwrap(),
+        release: second.id.clone(),
+        page: "stories/2026-10-15-two/index.html".into(),
+    };
+    publish::record_edition_coverage(store, &selection, &receipted).unwrap();
+    let version = Coverage::load(store)
+        .unwrap()
+        .current(&story)
+        .unwrap()
+        .clone();
+    assert_eq!(version.kind, VersionKind::Correction);
+    assert_eq!(version.page, "editions/2026-10-14/index.html");
 }

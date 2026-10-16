@@ -310,7 +310,9 @@ fn reconcile(
     }
 }
 
-/// Records every full story and corrected page under the edition's receipt.
+/// Records every story, brief and corrected page under the edition's
+/// receipt. A full story's page is its permanent address; a brief's is the
+/// dated edition page that prints it, and its corrections stay there.
 pub fn record_edition_coverage(
     store: &Store,
     selection: &Ref,
@@ -318,26 +320,39 @@ pub fn record_edition_coverage(
 ) -> Result<()> {
     let (edition, _) = candidate::load_edition(store, selection)?;
     let mut coverage = Coverage::load(store)?;
-    let versions = std::iter::once(&edition.lead)
+    let dated = format!("editions/{}/index.html", edition.date);
+    let full = std::iter::once(&edition.lead)
         .chain(edition.talker.iter())
         .chain(&edition.stories)
-        .map(|placed| {
+        .map(|placed| (placed, crate::render::page_path(&placed.story)));
+    let briefs = edition.briefs.iter().map(|placed| (placed, dated.clone()));
+    let mut versions: Vec<_> = full
+        .chain(briefs)
+        .map(|(placed, page)| {
             (
                 &placed.story,
                 &placed.article,
                 &placed.sources,
                 VersionKind::Article,
+                page,
             )
         })
-        .chain(edition.corrections.iter().map(|correction| {
-            (
-                &correction.story,
-                &correction.article,
-                &correction.sources,
-                VersionKind::Correction,
-            )
-        }));
-    for (story, article, sources, kind) in versions {
+        .collect();
+    for correction in &edition.corrections {
+        let page = coverage
+            .current(&correction.story)
+            .map(|version| version.page.clone())
+            .filter(|page| page.starts_with("editions/"))
+            .unwrap_or_else(|| crate::render::page_path(&correction.story));
+        versions.push((
+            &correction.story,
+            &correction.article,
+            &correction.sources,
+            VersionKind::Correction,
+            page,
+        ));
+    }
+    for (story, article, sources, kind, page) in versions {
         coverage.record(
             story,
             Version {
@@ -346,7 +361,7 @@ pub fn record_edition_coverage(
                 sources: sources.clone(),
                 receipt: receipted.receipt.clone(),
                 release: receipted.release.clone(),
-                page: crate::render::page_path(story),
+                page,
             },
         );
     }

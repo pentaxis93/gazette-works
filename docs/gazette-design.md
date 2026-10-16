@@ -110,9 +110,15 @@ page that printed the story, the press prints the corrected story and its
 notice in the story's block, keeping the other stories, briefs and snapshot
 intact. The build refuses a correction when the feed names a dated page that
 is missing or carries no block for the story. A story whose feed entry names
-no edition receives its correction on the story page alone. The earlier
-release keeps the page as first published; immutable releases and retained
-articles preserve the publication record.
+no edition receives its correction on the story page alone.
+
+A brief is corrected where it ran. Each brief's block on the dated page
+carries its story ID, as in `<article class="brief" id="2026-10-15-map-export">`
+for a hypothetical brief, and the press reprints the corrected brief there
+with its notice. The day's corrections place links that block, and the brief
+gains no story page or feed entry. The earlier release keeps the page as first
+published; immutable releases and retained articles preserve the publication
+record.
 
 ## Sources and territory
 

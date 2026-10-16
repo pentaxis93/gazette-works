@@ -16,11 +16,13 @@ use std::collections::BTreeMap;
 
 /// The front page, the dated edition page, the archive and the lead's,
 /// talker's and additional stories' pages. Corrected stories' pages are the
-/// release's to render, with their first publication dates.
+/// release's to render, with their first publication dates;
+/// `corrected_briefs` names the dated page that carries each corrected brief.
 pub fn render_edition(
     store: &Store,
     edition: &Edition,
     articles: &BTreeMap<Slug, Article>,
+    corrected_briefs: &BTreeMap<StoryId, EditionDate>,
     base_url: &str,
     earlier_editions: &[EditionDate],
 ) -> Result<Rendered, String> {
@@ -74,18 +76,14 @@ pub fn render_edition(
     let mut briefs = Vec::new();
     for placed in &edition.briefs {
         let article = article_for(articles, placed)?;
-        let sources = resolve_sources(store, &article.citations())?;
         files.extend(resolve_figures(store, article)?);
-        let blocks = article_blocks(article, &sources);
-        briefs.push(html! {
-            article {
-                h3 { (article.title) }
-                @for block in &blocks { (block) }
-                @if article.disclosure != lead_article.disclosure {
-                    p class="disclosure" { (article.disclosure) }
-                }
-            }
-        });
+        briefs.push(brief(
+            store,
+            &placed.story,
+            article,
+            None,
+            article.disclosure != lead_article.disclosure,
+        )?);
     }
     let mut stories = Vec::new();
     for placed in &edition.stories {
@@ -120,7 +118,14 @@ pub fn render_edition(
             @if !edition.corrections.is_empty() {
                 section class="corrections" { h2 { "Corrections" }
                     @for correction in &edition.corrections {
-                        p { (correction.notice) " " a href={ "/stories/" (correction.story) "/" } { "Read the corrected story" } }
+                        p {
+                            (correction.notice) " "
+                            @if let Some(date) = corrected_briefs.get(&correction.story) {
+                                a href={ "/editions/" (date) "/#" (correction.story) } { "Read the corrected brief" }
+                            } @else {
+                                a href={ "/stories/" (correction.story) "/" } { "Read the corrected story" }
+                            }
+                        }
                     }
                 }
             }
@@ -225,6 +230,7 @@ pub fn correct_edition_page(
     let page = std::str::from_utf8(page)
         .map_err(|error| format!("the edition page for {story} on {date} is not UTF-8: {error}"))?;
     let target = format!(r#"<a href="/stories/{story}/">"#);
+    let brief_marker = format!(r#"<article class="brief" id="{story}">"#);
     let mut cursor = 0;
     while let Some(offset) = page[cursor..].find("<article") {
         let start = cursor + offset;
@@ -233,14 +239,15 @@ pub fn correct_edition_page(
         };
         let end = start + offset + "</article>".len();
         let block = &page[start..end];
-        if block.contains(&target) {
+        if block.starts_with(&brief_marker) || block.contains(&target) {
             let lead = block.starts_with(r#"<article class="lead">"#);
-            let replacement = if lead || block.starts_with(r#"<article class="talker">"#) {
-                let disclosure =
-                    html! { p class="disclosure" { (article.disclosure) } }.into_string();
-                let footer_has_disclosure = page
-                    .split_once("<footer>")
-                    .is_some_and(|(_, footer)| footer.contains(&disclosure));
+            let disclosure = html! { p class="disclosure" { (article.disclosure) } }.into_string();
+            let footer_has_disclosure = page
+                .split_once("<footer>")
+                .is_some_and(|(_, footer)| footer.contains(&disclosure));
+            let replacement = if block.starts_with(&brief_marker) {
+                brief(store, story, article, Some(notice), !footer_has_disclosure)?
+            } else if lead || block.starts_with(r#"<article class="talker">"#) {
                 full_story(
                     store,
                     story,
@@ -284,6 +291,26 @@ fn article_for<'a>(
     articles
         .get(&placed.slug)
         .ok_or_else(|| format!("the article for {} is missing", placed.slug))
+}
+
+/// A brief, whole, in the block its dated page can find again by its story.
+fn brief(
+    store: &Store,
+    story: &StoryId,
+    article: &Article,
+    notice: Option<Notice>,
+    disclosure: bool,
+) -> Result<Markup, String> {
+    let sources = resolve_sources(store, &article.citations())?;
+    let blocks = article_blocks(article, &sources);
+    Ok(html! {
+        article class="brief" id=(story) {
+            h3 { (article.title) }
+            @if let Some(notice) = notice { (super::correction(notice.text, notice.corrected)) }
+            @for block in &blocks { (block) }
+            @if disclosure { p class="disclosure" { (article.disclosure) } }
+        }
+    })
 }
 
 fn full_story(
@@ -522,6 +549,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -572,6 +600,7 @@ mod tests {
                 &store,
                 &edition,
                 &articles,
+                &BTreeMap::new(),
                 "https://gazette.example.invalid",
                 &[],
             )
@@ -645,6 +674,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -687,6 +717,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -728,6 +759,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -769,6 +801,7 @@ mod tests {
                 &store,
                 &edition,
                 &articles,
+                &BTreeMap::new(),
                 "https://gazette.example.invalid",
                 &[],
             );
@@ -790,6 +823,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -873,6 +907,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -939,6 +974,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -964,6 +1000,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -986,6 +1023,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1008,6 +1046,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1032,6 +1071,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1046,6 +1086,100 @@ mod tests {
         assert!(page.contains("<section class=\"corrections\"><h2>Corrections</h2>"));
         assert!(page.contains("href=\"/stories/2026-10-14-old/\""));
         assert!(page.contains("The host was &lt;misnamed&gt;."));
+    }
+
+    #[test]
+    fn a_brief_carries_its_story_marker_and_its_correction_replaces_it_in_place() {
+        let (_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let original = &rendered.files["editions/2026-10-15/index.html"];
+        let text = std::str::from_utf8(original).unwrap();
+        assert!(
+            text.contains(
+                r#"<article class="brief" id="2026-10-15-cache-rules"><h3>Cache &lt;rules&gt;</h3>"#
+            ),
+            "{text}"
+        );
+        let brief = &edition.briefs[0].story;
+        let page = String::from_utf8(
+            correct_edition_page(
+                &store,
+                original,
+                edition.date,
+                "2026-10-16".parse().unwrap(),
+                brief,
+                &corrected_article(),
+                "The brief misnamed the <host>.",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let block = page_part(&page, r#"<article class="brief""#, "</article>");
+        assert!(
+            block.starts_with(r#"<article class="brief" id="2026-10-15-cache-rules"><h3>Corrected &lt;title&gt;</h3><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The brief misnamed the &lt;host&gt;.</p></aside><p>Corrected &lt;text&gt;.</p>"#),
+            "{block}"
+        );
+        assert!(!block.contains("class=\"disclosure\""), "{block}");
+        for (opening, closing) in [
+            (r#"<article class="lead">"#, "</article>"),
+            (r#"<article class="talker">"#, "</article>"),
+            (r#"<section class="snapshot">"#, "</section>"),
+            ("<footer>", "</footer>"),
+        ] {
+            assert_eq!(
+                page_part(&page, opening, closing),
+                page_part(text, opening, closing)
+            );
+        }
+    }
+
+    #[test]
+    fn the_front_page_links_a_corrected_brief_on_its_dated_page() {
+        let (_dir, store, mut edition, articles) = fixture();
+        for story in ["2026-10-14-old", "2026-10-14-short"] {
+            edition.corrections.push(Corrected {
+                notice_id: story.into(),
+                story: story.parse().unwrap(),
+                article: Ref::new("corrected.json").unwrap(),
+                article_sha256: String::new(),
+                sources: vec![],
+                notice: "The host was misnamed.".into(),
+            });
+        }
+        let briefs = BTreeMap::from([(
+            "2026-10-14-short".parse().unwrap(),
+            "2026-10-14".parse().unwrap(),
+        )]);
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &briefs,
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
+        let corrections = page_part(&page, r#"<section class="corrections">"#, "</section>");
+        assert!(
+            corrections
+                .contains(r#"<a href="/stories/2026-10-14-old/">Read the corrected story</a>"#),
+            "{corrections}"
+        );
+        assert!(
+            corrections.contains(
+                r#"<a href="/editions/2026-10-14/#2026-10-14-short">Read the corrected brief</a>"#
+            ),
+            "{corrections}"
+        );
     }
 
     #[test]
@@ -1065,6 +1199,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1081,6 +1216,7 @@ mod tests {
             &store,
             &edition,
             &articles,
+            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
