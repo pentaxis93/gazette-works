@@ -60,11 +60,23 @@ pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> R
         })
         .transpose()?;
     let bindings = Bindings::compiled()?;
-    preflight::check(&config, &bindings)?;
-    let mut newsroom = Newsroom::open_or_found(&config)?;
-    if let Some(outcome) = settle_completed(&mut newsroom, &date)? {
+    // A closed day reports its outcome before anything a new run needs is
+    // checked.
+    let mut newsroom = if crate::newsroom::vacant(&config.newsroom)? {
+        None
+    } else {
+        Some(Newsroom::open(&config.newsroom)?)
+    };
+    if let Some(newsroom) = newsroom.as_mut()
+        && let Some(outcome) = settle_completed(newsroom, &date)?
+    {
         return Ok(exit_code(outcome));
     }
+    preflight::check(&config, &bindings)?;
+    let mut newsroom = match newsroom {
+        Some(newsroom) => newsroom,
+        None => Newsroom::open_or_found(&config)?,
+    };
     claim(&mut newsroom, &date, capture)?;
     let edges = Edges::production(&config)?;
     let interrupt = Interrupt::register()

@@ -156,7 +156,8 @@ fn read_record_file(store: &Store) -> Result<Record> {
         .map_err(|problem| Error::new(format!("newsroom {}: {problem}", store.root().display())))
 }
 
-fn vacant(path: &Path) -> Result<bool> {
+/// Whether `path` is missing or an empty directory, where a newsroom is founded.
+pub(crate) fn vacant(path: &Path) -> Result<bool> {
     match fs::symlink_metadata(path) {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
         Err(error) => Err(Error::new(format!(

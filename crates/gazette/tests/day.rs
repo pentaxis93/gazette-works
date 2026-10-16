@@ -514,6 +514,21 @@ fn a_completed_day_is_reported_complete_without_running_again() {
 }
 
 #[test]
+fn a_closed_day_reports_its_outcome_without_rad_or_a_harness() {
+    let world = World::new();
+    world.plan(json!({"observer": ["crash", "crash"]}));
+    assert_eq!(world.day(DATE).status.code(), Some(3));
+    world.plan(json!({}));
+    succeeded(&world.day(NEXT));
+    for name in ["rad", "claude", "codex"] {
+        fs::remove_file(world.bin.join(name)).unwrap();
+    }
+    let failed = world.day(DATE);
+    assert_eq!(failed.status.code(), Some(3), "{}", stderr(&failed));
+    succeeded(&world.day(NEXT));
+}
+
+#[test]
 fn a_day_at_or_before_the_latest_closed_day_is_refused() {
     let world = World::new();
     succeeded(&world.day(NEXT));

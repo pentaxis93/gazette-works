@@ -44,7 +44,8 @@ these values:
 TOML paths do not expand `~`. Unknown tables and keys are refused. Before
 claiming a day, Gazette checks the identity with `rad self --did` and
 `rad self --alias` using the configured `RAD_HOME`. It also checks that all
-bound harnesses, including the interview's, are on `PATH`.
+bound harnesses, including the interview's, are on `PATH`. A date whose day
+has closed reports its outcome before these checks run.
 
 Run a day with a calendar date in `YYYY-MM-DD` form:
 
