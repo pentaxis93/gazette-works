@@ -327,3 +327,143 @@ fn questions_already_beside_the_transcript_are_preserved() {
     ]));
     assert_eq!(fs::read(questions).unwrap(), b"  What is this?\n\n");
 }
+
+#[test]
+fn an_interview_resolves_each_link_through_the_links_it_passes() {
+    let world = World::new();
+    let subject = world.root().join("artifact");
+    fs::create_dir_all(subject.join("a/b/c")).unwrap();
+    fs::write(world.root().join("outside.txt"), "outside\n").unwrap();
+    symlink("../../..", subject.join("a/b/c/k")).unwrap();
+    symlink("a/b/c/k/../outside.txt", subject.join("escape")).unwrap();
+    let output = interview(&world, subject.to_str().unwrap(), "copy", &[]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("outside the subject"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(world.launches().is_empty());
+}
+
+#[test]
+fn an_interview_keeps_a_link_that_reaches_inside_through_a_symlinked_parent() {
+    let world = World::new();
+    let real = world.root().join("var-home-real");
+    fs::create_dir_all(real.join("artifact/nested")).unwrap();
+    let home = world.root().join("home-link");
+    symlink("var-home-real", &home).unwrap();
+    fs::write(real.join("artifact/nested/notes.txt"), "captured\n").unwrap();
+    symlink(
+        home.join("artifact/nested/notes.txt"),
+        real.join("artifact/link.txt"),
+    )
+    .unwrap();
+    symlink("k/notes.txt", real.join("artifact/relative.txt")).unwrap();
+    symlink("nested", real.join("artifact/k")).unwrap();
+    succeeded(&interview(
+        &world,
+        home.join("artifact").to_str().unwrap(),
+        "copy",
+        &[],
+    ));
+    let checkout = world.root().join("copy/checkout");
+    for name in ["link.txt", "relative.txt"] {
+        assert_eq!(
+            fs::read_to_string(checkout.join(name)).unwrap(),
+            "captured\n",
+            "{name}"
+        );
+        let target = fs::canonicalize(checkout.join(name)).unwrap();
+        assert!(
+            target.starts_with(fs::canonicalize(&checkout).unwrap()),
+            "{name}: {}",
+            target.display()
+        );
+    }
+    assert_eq!(
+        fs::read_link(checkout.join("relative.txt")).unwrap(),
+        std::path::Path::new("k/notes.txt")
+    );
+}
+
+#[test]
+fn an_interview_refuses_a_bare_subject_whose_committed_link_leaves_the_checkout() {
+    let world = World::new();
+    let bare = world.bare_repository("subject", &[("README.md", "A backup tool.\n")]);
+    let work = world.root().join("subject-work");
+    symlink("../../outside.txt", work.join("escape")).unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.org",
+            ])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&work)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+    };
+    git(&["add", "escape"]);
+    git(&["commit", "-q", "-m", "Link outside"]);
+    git(&["push", "-q", "origin", "main"]);
+    let output = interview(&world, &bare, "linked", &[]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("outside the subject"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(world.launches().is_empty());
+}
+
+#[test]
+fn an_interview_writes_its_files_beside_links_without_writing_through_them() {
+    let world = World::new();
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    fs::write(subject.join("notes.txt"), "captured\n").unwrap();
+    for linked in ["symlink", "hard-link"] {
+        let out = world.root().join(linked);
+        fs::create_dir(&out).unwrap();
+        let questions = world.root().join("q.md");
+        let victim = world.root().join(format!("{linked}-victim.md"));
+        fs::write(&victim, "Keep me.\n").unwrap();
+        if linked == "symlink" {
+            symlink(&questions, out.join("questions.md")).unwrap();
+            symlink(&victim, out.join("transcript.md")).unwrap();
+        } else {
+            fs::write(&questions, "What is this?\n").unwrap();
+            fs::hard_link(&questions, out.join("questions.md")).unwrap();
+            fs::hard_link(&victim, out.join("transcript.md")).unwrap();
+        }
+        succeeded(&interview(&world, subject.to_str().unwrap(), linked, &[]));
+        assert_eq!(
+            fs::read(&questions).unwrap(),
+            b"What is this?\n",
+            "{linked}"
+        );
+        assert_eq!(
+            fs::read(out.join("questions.md")).unwrap(),
+            b"What is this?\n",
+            "{linked}"
+        );
+        assert_eq!(fs::read(&victim).unwrap(), b"Keep me.\n", "{linked}");
+        for name in ["questions.md", "transcript.md"] {
+            assert!(
+                fs::symlink_metadata(out.join(name)).unwrap().is_file(),
+                "{linked}: {name}"
+            );
+        }
+        assert!(
+            fs::read_to_string(out.join("transcript.md"))
+                .unwrap()
+                .starts_with("Examined: "),
+            "{linked}"
+        );
+    }
+}

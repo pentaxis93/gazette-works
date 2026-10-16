@@ -5,6 +5,7 @@ use crate::doctrine;
 use crate::error::{Context, Error, Result};
 use crate::{git, newsroom, tasks};
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -63,15 +64,13 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         None
     };
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
-    fs::write(output.join(MARKER), "gazette.interview/1\n")
+    replace_file(&output, MARKER, b"gazette.interview/1\n")
         .context(|| "cannot mark the interview output".to_string())?;
     let retained_questions = output.join("questions.md");
-    let questions_path = fs::canonicalize(&request.questions)
-        .context(|| format!("cannot resolve questions {}", request.questions.display()))?;
-    if questions_path != retained_questions {
-        fs::copy(&questions_path, &retained_questions)
-            .context(|| "cannot keep the interview questions".to_string())?;
-    }
+    let question_bytes = fs::read(&request.questions)
+        .context(|| format!("cannot read questions {}", request.questions.display()))?;
+    replace_file(&output, "questions.md", &question_bytes)
+        .context(|| "cannot keep the interview questions".to_string())?;
     let checkout = output.join("checkout");
     let examined = if let Some(sha) = revision {
         git::git(
@@ -86,6 +85,10 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         )
         .context(|| format!("cannot clone {}", repository.display()))?;
         git::git(&checkout, &["checkout", "--quiet", &sha])?;
+        check_links(
+            &fs::canonicalize(&checkout)
+                .context(|| format!("cannot resolve {}", checkout.display()))?,
+        )?;
         format!("Examined: {} at revision {sha}\n\n", repository.display())
     } else {
         copy_directory(&repository, &checkout, &repository, &checkout)
@@ -134,9 +137,22 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
     let message = tasks::last_message(&agent, binding.harness)?
         .filter(|message| !message.trim().is_empty())
         .ok_or_else(|| Error::new("the interview agent returned no closing message"))?;
-    fs::write(output.join("transcript.md"), format!("{examined}{message}"))
-        .context(|| "cannot write the interview transcript".to_string())?;
+    replace_file(
+        &output,
+        "transcript.md",
+        format!("{examined}{message}").as_bytes(),
+    )
+    .context(|| "cannot write the interview transcript".to_string())?;
     Ok(0)
+}
+
+/// Writes `name` in `directory` through a new file renamed into place, so a
+/// link already standing at that name is replaced rather than written through.
+fn replace_file(directory: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let mut staged = tempfile::NamedTempFile::new_in(directory)?;
+    staged.write_all(bytes)?;
+    staged.persist(directory.join(name))?;
+    Ok(())
 }
 
 fn output_path(path: &Path) -> Result<PathBuf> {
@@ -169,24 +185,18 @@ fn copy_directory(source: &Path, destination: &Path, root: &Path, checkout: &Pat
             .file_type()
             .context(|| format!("cannot inspect {}", source.display()))?;
         if kind.is_symlink() {
-            let link = fs::read_link(&source)
-                .context(|| format!("cannot read symlink {}", source.display()))?;
-            let target = lexical_path(&source.parent().unwrap().join(&link));
-            let outside = || {
-                Error::new(format!(
-                    "symlink {} points outside the subject",
-                    source.display()
-                ))
-            };
-            let relative = target.strip_prefix(root).map_err(|_| outside())?;
-            let resolved = output_path(&target)?;
-            let resolved_relative = resolved.strip_prefix(root).map_err(|_| outside())?;
-            let copied_target = if target.exists() {
-                checkout.join(resolved_relative)
-            } else if link.is_absolute() {
-                checkout.join(relative)
-            } else {
+            let (link, resolved) = inside_link(&source, root)?;
+            // A relative link whose every step stays inside the subject reaches
+            // the same file in the copy; any other link names its copy there.
+            let copied_target = if link.is_relative() && resolved.inside {
                 link
+            } else {
+                checkout.join(
+                    resolved
+                        .path
+                        .strip_prefix(root)
+                        .expect("an inside link is under the root"),
+                )
             };
             std::os::unix::fs::symlink(copied_target, &destination)
                 .context(|| format!("cannot copy symlink {}", source.display()))?;
@@ -205,16 +215,94 @@ fn copy_directory(source: &Path, destination: &Path, root: &Path, checkout: &Pat
     Ok(())
 }
 
-fn lexical_path(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::ParentDir => {
-                normalized.pop();
+/// Refuses a checkout holding a link that leads outside it.
+fn check_links(directory: &Path) -> Result<()> {
+    fn walk(directory: &Path, root: &Path) -> Result<()> {
+        let entries =
+            fs::read_dir(directory).context(|| format!("cannot read {}", directory.display()))?;
+        for entry in entries {
+            let entry = entry.context(|| format!("cannot read {}", directory.display()))?;
+            let kind = entry
+                .file_type()
+                .context(|| format!("cannot inspect {}", entry.path().display()))?;
+            if kind.is_symlink() {
+                inside_link(&entry.path(), root)?;
+            } else if kind.is_dir() && entry.file_name() != ".git" {
+                walk(&entry.path(), root)?;
             }
-            Component::CurDir => {}
-            _ => normalized.push(component.as_os_str()),
         }
+        Ok(())
     }
-    normalized
+    walk(directory, directory)
+}
+
+/// The symlink at `source` and where it leads, refused unless that is inside
+/// `root`. `source` lies in a directory free of symlinks under `root`.
+fn inside_link(source: &Path, root: &Path) -> Result<(PathBuf, Resolved)> {
+    let link =
+        fs::read_link(source).context(|| format!("cannot read symlink {}", source.display()))?;
+    let parent = source.parent().expect("a listed entry has a parent");
+    let resolved = resolve(parent, &link, root, &mut 0)?;
+    if !resolved.path.starts_with(root) {
+        return Err(Error::new(format!(
+            "symlink {} points outside the subject",
+            source.display()
+        )));
+    }
+    Ok((link, resolved))
+}
+
+/// Where a link leads, resolved step by step through the real filesystem.
+struct Resolved {
+    path: PathBuf,
+    /// Every step of the walk stayed under the root.
+    inside: bool,
+}
+
+/// Follows `link` from the real directory `directory` the way the kernel
+/// does: each named component that is itself a symlink is followed before
+/// the next `..`. Past a missing component the rest is read as written.
+fn resolve(directory: &Path, link: &Path, root: &Path, hops: &mut usize) -> Result<Resolved> {
+    let mut path = if link.is_absolute() {
+        PathBuf::from("/")
+    } else {
+        directory.to_path_buf()
+    };
+    let mut inside = path.starts_with(root);
+    let mut missing = false;
+    for component in link.components() {
+        match component {
+            Component::RootDir | Component::Prefix(_) | Component::CurDir => {}
+            Component::ParentDir => {
+                path.pop();
+            }
+            Component::Normal(name) => {
+                path.push(name);
+                if !missing {
+                    match fs::symlink_metadata(&path) {
+                        Ok(meta) if meta.file_type().is_symlink() => {
+                            *hops += 1;
+                            if *hops > 40 {
+                                return Err(Error::new(format!(
+                                    "symlink {} passes through too many links",
+                                    path.display()
+                                )));
+                            }
+                            let target = fs::read_link(&path)
+                                .context(|| format!("cannot read symlink {}", path.display()))?;
+                            let parent = path.parent().unwrap_or(Path::new("/")).to_path_buf();
+                            let followed = resolve(&parent, &target, root, hops)?;
+                            inside &= followed.inside;
+                            missing = fs::symlink_metadata(&followed.path).is_err();
+                            path = followed.path;
+                        }
+                        Ok(_) => {}
+                        Err(_) => missing = true,
+                    }
+                }
+            }
+        }
+        inside &= path.starts_with(root);
+    }
+    Ok(Resolved { path, inside })
 }

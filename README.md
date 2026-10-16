@@ -115,6 +115,9 @@ gazette interview \
 The newsroom must be founded. Relative repository paths start at its root.
 A bare repository is cloned at `--revision`, or `HEAD` when omitted. A working
 repository or other directory is copied as it stands and accepts no revision.
+The copy refuses a symlink that leads outside the subject, following each link
+the path passes the way the system would; a clone refuses one that leads
+outside the checkout.
 The output retains `questions.md`, `checkout/`, the invocation in `agent/`,
 and `transcript.md`. Transcripts are notes to check against the underlying
 record. The `.gazette-interview` marker prevents their use as retained sources.
