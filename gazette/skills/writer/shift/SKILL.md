@@ -2,18 +2,32 @@
 
 Turn the desk’s commission and its reporting into a finished story or brief.
 
-Read the front page, the assignment and the reporting. For a story written
-from the budget, read the observer’s entry and its retained sources. Establish
-what the headline promises and which finding supports it. If the reporting
-changes that promise, carry the stronger or corrected finding into the
-article the desk will finish.
+Read the front page, the commission or assignment, and the reporting. For a
+story written from the budget, read the observer’s entry and its retained
+sources. Establish what the headline promises and which finding supports it.
+The observer’s entry and the reporting set the story’s size: what the subject
+is, what it makes possible and how far it reaches. Where the commission tells
+the subject smaller than they do, write at the size they support and keep the
+commission’s shape: the story’s place on the page, its length and the detail
+the desk chose to show it. If the reporting changes the promise, carry the stronger or corrected
+finding into the article the desk will finish.
 
-Choose one idea and write its news first. Use the page when a table, box or
-captured figure makes a relationship clearer. Keep source references with
-the body elements they support and attribution in the sentences that need
-it. File `article.json` in the supplied article shape; for the briefs shift,
-file each brief at `briefs/<slug>/article.json`. Include headline, standfirst,
-body and disclosure, with the retained sources available to standards.
+Choose one idea and write its news first. When the news is a new capability,
+the first paragraph says what the thing is and what it makes possible, as the
+news itself, and the test, figure or person that shows it follows as the
+detail that bears it out. Use the page when a table, box or captured figure
+makes a relationship clearer. Keep source references with the body elements
+they support and attribution in the sentences that need it. File
+`article.json` in the supplied article shape; for the briefs shift, file each
+brief at `briefs/<slug>/article.json`. Include headline, standfirst, body and
+disclosure, with the retained sources available to standards.
+
+In the second round, the desk’s note holds the finish’s instructions for the
+page and, under their own heading, the desk’s reasons. Carry out the
+instructions in the article. The reasons, among them standards’ unexamined
+claims and the newsroom’s account of what it ran or only read, explain the
+desk’s choices and stay with the desk; the page carries the facts about the
+subject that the instructions name.
 
 Suppose a mapping project hands feature decisions to an elected contributor
 council. Its adopted rules establish the vote and the council’s powers. Open
