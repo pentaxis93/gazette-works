@@ -49,7 +49,7 @@ are the whole of `gazette/handover/`:
 | Shape | Filed as | What the runtime reads |
 | --- | --- | --- |
 | [Article](gazette/handover/article.md) | `article.json` | Exactly `title`, `standfirst`, `body` and `disclosure`. |
-| [Makeup](gazette/handover/makeup.md) | `makeup.json` | `lead`, `talker`, `stories`, `briefs` and `held`; each commissioned item has one place. |
+| [Makeup](gazette/handover/makeup.md) | `makeup.json` | `lead`, `talker`, `stories`, `briefs`, `held` and `folded`; each commissioned item has one place. |
 | [Returns](gazette/handover/returns.md) | `returns.json` | A `returns` array naming `report` or `write` shifts and their `story`. |
 
 The article supports paragraphs, headings, lists, comparisons and PNG figures.

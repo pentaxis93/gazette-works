@@ -18,13 +18,16 @@ pub struct Makeup {
     pub stories: Vec<Slug>,
     pub briefs: Vec<Slug>,
     pub held: Vec<Slug>,
+    #[serde(default)]
+    pub folded: Vec<Slug>,
 }
 
 impl Makeup {
     /// Parses `makeup.json`, which places every written article of the day,
     /// story or brief, exactly once in any of its places. A brief placed as
     /// the lead, the talker or among the stories gets a story page; a story
-    /// placed among the briefs runs as a brief.
+    /// placed among the briefs runs as a brief. A folded article's news runs
+    /// inside another story, so it is neither published nor held.
     pub fn parse(bytes: &[u8], articles: &[Slug]) -> Result<Makeup, String> {
         let makeup: Self = json::parse(bytes, "makeup.json")?;
         let mut placed = BTreeSet::new();
@@ -32,7 +35,8 @@ impl Makeup {
             .chain(&makeup.talker)
             .chain(&makeup.stories)
             .chain(&makeup.briefs)
-            .chain(&makeup.held);
+            .chain(&makeup.held)
+            .chain(&makeup.folded);
         for slug in everywhere {
             if !articles.contains(slug) {
                 return Err(format!(
@@ -231,7 +235,7 @@ mod tests {
             ["client-arrives", "registration-delay", "cache-rules"].map(|s| Slug::new(s).unwrap());
         let example = serde_json::json!({
             "lead": "client-arrives", "talker": "registration-delay",
-            "stories": [], "briefs": ["cache-rules"], "held": []
+            "stories": [], "briefs": ["cache-rules"], "held": [], "folded": []
         });
         let parse = |value: &serde_json::Value| {
             Makeup::parse(&serde_json::to_vec(value).unwrap(), &articles)
@@ -304,6 +308,33 @@ mod tests {
             "stories": ["registration-delay"], "briefs": [], "held": ["client-arrives"]
         });
         assert_eq!(parse(&led).unwrap().lead, articles[2]);
+    }
+
+    #[test]
+    fn a_makeup_folds_a_brief_into_another_story() {
+        let articles = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
+        let bytes = br#"{"lead":"client-arrives","talker":null,"stories":[],"briefs":[],"held":[],"folded":["registration-delay"]}"#;
+        let makeup = Makeup::parse(bytes, &articles).unwrap();
+        assert_eq!(makeup.folded, [articles[1].clone()]);
+    }
+
+    #[test]
+    fn a_makeup_without_folded_still_parses() {
+        let articles = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
+        let bytes = br#"{"lead":"client-arrives","talker":null,"stories":[],"briefs":["registration-delay"],"held":[]}"#;
+        let makeup = Makeup::parse(bytes, &articles).unwrap();
+        assert!(makeup.folded.is_empty());
+    }
+
+    #[test]
+    fn a_folded_article_has_no_other_place() {
+        let articles = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
+        let bytes = br#"{"lead":"client-arrives","talker":null,"stories":[],"briefs":["registration-delay"],"held":[],"folded":["registration-delay"]}"#;
+        assert!(
+            Makeup::parse(bytes, &articles)
+                .unwrap_err()
+                .contains("places \"registration-delay\" twice")
+        );
     }
 
     #[test]

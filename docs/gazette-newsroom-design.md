@@ -95,10 +95,14 @@ to that output unless a newsroom path is given.
 
 The [article, makeup and returns shapes](../gazette/handover/) are the
 runtime's three filing references. The makeup places every story and brief
-written today once in `lead`, `talker`, `stories`, `briefs` or `held`. A brief
-in a story place gets a permanent story page; a story in `briefs` runs as a
-brief on the front page, with no story page. The lead is required; the talker
-may be `null`. The snapshot and corrections take their standing places.
+written today exactly once among `lead`, `talker`, `stories`, `briefs`, `held`
+and `folded`. An article whose news runs inside another story of the edition
+goes in `folded`; it is not published and does not return to the budget, and
+`finish.md` says where its news went. The `folded` list defaults to empty when
+omitted. A brief in a story place gets a permanent story page; a story in
+`briefs` runs as a brief on the front page, with no story page. The lead is
+required; the talker may be `null`. The snapshot and corrections take their
+standing places.
 
 ## One round of returns
 
