@@ -6,8 +6,9 @@
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 
-/// The protocol version the server names when the client names none.
-pub const PROTOCOL_VERSION: &str = "2025-06-18";
+/// The protocol versions the server speaks, latest first. The subset served
+/// is the same in each.
+pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// A tool as the harness lists it.
 pub struct Tool {
@@ -72,9 +73,14 @@ fn answer(message: &Value, handler: &mut impl Handler) -> Option<Value> {
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let result = match method {
         "initialize" => {
-            let version = params["protocolVersion"]
-                .as_str()
-                .unwrap_or(PROTOCOL_VERSION);
+            // The client's version when the server speaks it, and otherwise
+            // the latest the server speaks, for the client to accept or
+            // disconnect.
+            let asked = params["protocolVersion"].as_str();
+            let version = PROTOCOL_VERSIONS
+                .iter()
+                .find(|version| Some(**version) == asked)
+                .unwrap_or(&PROTOCOL_VERSIONS[0]);
             json!({
                 "protocolVersion": version,
                 "capabilities": {"tools": {}},
@@ -214,9 +220,23 @@ mod tests {
     }
 
     #[test]
-    fn initialize_without_a_client_version_answers_the_servers() {
+    fn initialize_answers_a_supported_version() {
+        let initialize = |version: Value| {
+            let (replies, _) = run(&[
+                json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": version}}),
+            ]);
+            replies[0]["result"]["protocolVersion"].clone()
+        };
+        for version in PROTOCOL_VERSIONS {
+            assert_eq!(initialize(json!(version)), *version);
+        }
+        assert_eq!(initialize(json!("2099-01-01")), PROTOCOL_VERSIONS[0]);
+        assert_eq!(initialize(json!(7)), PROTOCOL_VERSIONS[0]);
         let (replies, _) = run(&[json!({"jsonrpc": "2.0", "id": 0, "method": "initialize"})]);
-        assert_eq!(replies[0]["result"]["protocolVersion"], PROTOCOL_VERSION);
+        assert_eq!(
+            replies[0]["result"]["protocolVersion"],
+            PROTOCOL_VERSIONS[0]
+        );
     }
 
     #[test]
