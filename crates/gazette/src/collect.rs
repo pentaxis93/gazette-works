@@ -485,6 +485,10 @@ pub struct Changes {
     pub comparison: observe::compare::Comparison,
     pub commits: BTreeMap<String, BTreeMap<String, Vec<Commit>>>,
     pub statistics: Option<StatisticsChange>,
+    /// Plain statements about what `commits` leaves out, such as a branch
+    /// that lists only its latest commits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 pub fn changes(
@@ -501,6 +505,7 @@ pub fn changes(
         .map(|reference| observe::read_baseline(store, reference))
         .transpose()?;
     let mut commits = BTreeMap::new();
+    let mut notes = Vec::new();
     for (rid, repo) in &current.manifest.repositories {
         let Some(source) = &repo.retrieval.source else {
             continue;
@@ -534,8 +539,8 @@ pub fn changes(
                 .is_ok()
             });
             let (limit, revision) = match prior {
-                Some(prior) => ("200", format!("{}..{}", prior.commit, head.commit)),
-                None => ("50", head.commit.clone()),
+                Some(prior) => (200, format!("{}..{}", prior.commit, head.commit)),
+                None => (50, head.commit.clone()),
             };
             let bytes = git(
                 &mirror,
@@ -543,13 +548,13 @@ pub fn changes(
                     "log",
                     "--format=%H%x00%s%x00%aI",
                     "-n",
-                    limit,
+                    &(limit + 1).to_string(),
                     "--end-of-options",
                     &revision,
                     "--",
                 ],
             )?;
-            let entries = String::from_utf8_lossy(&bytes)
+            let mut entries: Vec<Commit> = String::from_utf8_lossy(&bytes)
                 .lines()
                 .map(|line| {
                     let mut fields = line.splitn(3, '\0');
@@ -563,6 +568,18 @@ pub fn changes(
                     }
                 })
                 .collect();
+            if entries.len() > limit {
+                entries.truncate(limit);
+                let counted = git(
+                    &mirror,
+                    &["rev-list", "--count", "--end-of-options", &revision, "--"],
+                )?;
+                let total = String::from_utf8_lossy(&counted).trim().to_string();
+                notes.push(format!(
+                    "{rid} {}: the latest {limit} of {total} commits are listed.",
+                    head.name
+                ));
+            }
             commits
                 .entry(rid.clone())
                 .or_insert_with(BTreeMap::new)
@@ -572,6 +589,7 @@ pub fn changes(
     Ok(Changes {
         comparison,
         commits,
+        notes,
         statistics: statistics
             .map(|current| {
                 Ok(StatisticsChange {

@@ -44,6 +44,7 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         },
         commits: Default::default(),
         statistics: None,
+        notes: Vec::new(),
     };
     fs::write(
         &changes,

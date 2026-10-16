@@ -164,8 +164,13 @@ pages carry no readable text, as on a site whose scripts build every page in
 the reader's browser, `site/site.json` says so in its `note`. An unusable seed
 observation stops collection. Site problems are retained in `site/site.json`;
 unavailable statistics leave the snapshot absent.
-When a previous capture’s commit is missing from a mirror, the day’s changes
-read that head as newly observed, with its latest 50 commits. A day can import
+The day's changes list each moved branch's commits since the previous
+capture, up to 200, or a newly observed branch's latest 50; when a branch
+holds more, `changes.json` says so in its `notes`. When a previous capture’s
+commit is missing from a mirror, the day’s changes read that head as newly
+observed. The comparison names tags new since the previous capture and tags
+that moved under the same name. A new mirror’s `HEAD` names the seed’s
+default branch when the repository listing reports one. A day can import
 a retained capture when the configuration enables trial publication. The
 import brings each mirror’s objects, refs, packed-refs and HEAD, and initializes
 the mirror’s own config. Hooks, config and other files stay behind.

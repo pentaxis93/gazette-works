@@ -435,7 +435,12 @@ impl Capture<'_> {
                 });
             }
             let heads = self.heads(&rid, &entries);
-            let (heads, retrieval) = self.retrieve(&rid, heads)?;
+            let default_branch = entries.iter().find_map(|(item, _)| {
+                item.pointer("/payloads/xyz.radicle.project/data/defaultBranch")
+                    .and_then(Value::as_str)
+                    .map(|name| format!("refs/heads/{name}"))
+            });
+            let (heads, retrieval) = self.retrieve(&rid, heads, default_branch.as_deref())?;
             let mut activity = BTreeMap::new();
             for kind in ["issues", "patches"] {
                 activity.insert(kind.to_string(), self.activity(&rid, kind, &entries)?);
@@ -536,7 +541,15 @@ impl Capture<'_> {
         heads
     }
 
-    fn retrieve(&mut self, rid: &str, mut heads: Vec<Head>) -> Result<(Vec<Head>, Retrieval)> {
+    /// Fetches the repository into its mirror. The mirror's `HEAD` names the
+    /// seed's default branch when the listing reports one the mirror holds,
+    /// and otherwise a branch the mirror holds.
+    fn retrieve(
+        &mut self,
+        rid: &str,
+        mut heads: Vec<Head>,
+        default_branch: Option<&str>,
+    ) -> Result<(Vec<Head>, Retrieval)> {
         let source = Ref::new(format!("sources/{rid}"))?;
         let sources = self.store.path(&Ref::new("sources")?);
         let path = self.store.path(&source);
@@ -569,7 +582,9 @@ impl Capture<'_> {
                 .map(|(name, commit)| (name.to_string(), commit.to_string()))
                 .collect();
             // A freshly initialized mirror may name a branch the seed lacks.
-            if git(&path, &["rev-parse", "--verify", "HEAD"]).is_err()
+            if let Some(name) = default_branch.filter(|name| delivered.contains_key(*name)) {
+                git(&path, &["symbolic-ref", "HEAD", name])?;
+            } else if git(&path, &["rev-parse", "--verify", "HEAD"]).is_err()
                 && let Some(name) = delivered
                     .keys()
                     .find(|name| name.starts_with("refs/heads/"))

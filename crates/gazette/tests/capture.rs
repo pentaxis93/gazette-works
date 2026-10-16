@@ -996,3 +996,107 @@ fn an_imported_mirror_drops_the_alternates_its_capture_names() {
         head
     );
 }
+
+fn seed_git(world: &World, path: &str, args: &[&str]) {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(world.root().join("seed").join(path))
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+}
+
+#[test]
+fn a_new_mirror_points_head_at_the_seeds_default_branch() {
+    for (default, expected) in [(Some("trunk"), "refs/heads/trunk"), (None, "")] {
+        let world = World::new();
+        let head = world.seed.publish_repository(RID);
+        let bare = format!("{RID}.git");
+        for branch in ["alpha", "trunk"] {
+            seed_git(&world, &bare, &["branch", branch, "main"]);
+        }
+        seed_git(&world, &bare, &["update-server-info"]);
+        world.seed.update(|state| {
+            let entry = &mut state.listing[0][0];
+            entry["refs"]["refs"]["refs/heads/alpha"] = json!(head);
+            entry["refs"]["refs"]["refs/heads/trunk"] = json!(head);
+            if let Some(default) = default {
+                entry["payloads"] =
+                    json!({"xyz.radicle.project": {"data": {"defaultBranch": default}}});
+            }
+        });
+        let config = world.config();
+        let newsroom = Newsroom::open_or_found(&config).unwrap();
+        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+        let mirror = world.newsroom.join("sources").join(RID);
+        let symbolic =
+            String::from_utf8(gazette::git::git(&mirror, &["symbolic-ref", "HEAD"]).unwrap())
+                .unwrap();
+        if default.is_some() {
+            assert_eq!(symbolic.trim(), expected);
+        } else {
+            assert!(symbolic.starts_with("refs/heads/"), "{symbolic}");
+        }
+    }
+}
+
+#[test]
+fn a_comparison_reports_a_tag_that_moved_under_its_name() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    world.seed.tag(RID, "v1");
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let client = gazette::http::client().unwrap();
+    observe::capture(&config, newsroom.store(), &client).unwrap();
+    world.seed.commit(RID);
+    let bare = format!("{RID}.git");
+    seed_git(&world, &bare, &["tag", "-f", "v1", "main"]);
+    seed_git(&world, &bare, &["update-server-info"]);
+    let later = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let comparison = observe::compare(newsroom.store(), &later).unwrap();
+    let repository = &comparison.repositories[0];
+    assert!(repository.new_tags.is_empty(), "{:?}", repository.new_tags);
+    assert_eq!(repository.moved_tags, ["refs/tags/v1"]);
+}
+
+#[test]
+fn changes_say_when_a_branch_lists_only_its_latest_commits() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let work = format!(".work/{RID}");
+    for n in 0..50 {
+        seed_git(
+            &world,
+            &work,
+            &["commit", "-q", "--allow-empty", "-m", &format!("Step {n}")],
+        );
+    }
+    world.seed.commit(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let store = newsroom.store();
+    let client = gazette::http::client().unwrap();
+    let baseline = observe::capture(&config, store, &client).unwrap();
+    let day: EditionDate = DATE.parse().unwrap();
+    let changes = collect::changes(store, &baseline, None, &day).unwrap();
+    assert_eq!(changes.commits[RID]["refs/heads/main"].len(), 50);
+    assert_eq!(
+        changes.notes,
+        [format!(
+            "{RID} refs/heads/main: the latest 50 of 52 commits are listed."
+        )]
+    );
+    world.seed.commit(RID);
+    let next = observe::capture(&config, store, &client).unwrap();
+    let changes = collect::changes(store, &next, None, &day).unwrap();
+    assert_eq!(changes.commits[RID]["refs/heads/main"].len(), 1);
+    assert!(changes.notes.is_empty(), "{:?}", changes.notes);
+}

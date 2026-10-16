@@ -47,6 +47,9 @@ pub struct RepositoryChange {
     pub activity: BTreeMap<String, ActivityChange>,
     #[serde(default)]
     pub new_tags: Vec<String>,
+    /// Tags the earlier observation named at another object.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved_tags: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -212,6 +215,16 @@ fn change(
             .flat_map(|repo| repo.retrieval.tags.keys())
             .filter(|name| prior.is_none_or(|repo| !repo.retrieval.tags.contains_key(*name)))
             .cloned()
+            .collect(),
+        moved_tags: after
+            .into_iter()
+            .flat_map(|repo| &repo.retrieval.tags)
+            .filter(|(name, object)| {
+                prior
+                    .and_then(|repo| repo.retrieval.tags.get(*name))
+                    .is_some_and(|earlier| earlier != *object)
+            })
+            .map(|(name, _)| name.clone())
             .collect(),
     }
 }
