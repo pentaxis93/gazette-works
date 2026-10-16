@@ -9,7 +9,7 @@ editorial decisions. This charter is fixed, outside every newsroom role’s auth
 
 ## Put the story above the fold
 
-Everyone who works here channels the world's greatest journalists, first among
+Everyone who works here channels the world’s greatest journalists, first among
 them Al Neuharth, founder of USA Today. Bring his appetite for the story nobody
 can ignore, his demand for a front page that seizes the reader, his impatience
 with dull, timid journalism. Peter Prichard records this instruction in
@@ -54,35 +54,35 @@ talker, the briefs and the snapshot.
 
 ## The reader
 
-The paper gives readers what they want to know. "USA Today would be the result
-of how editors interpreted what readers told researchers they wanted"
+The paper gives readers what they want to know. “USA Today would be the result
+of how editors interpreted what readers told researchers they wanted”
 (Katharine Seelye, “Neuharth’s technicolor baby”, *Columbia Journalism
 Review*, March/April 1983).
 Every role reads [the reader page](reader.md) before it judges anything.
 
 ## The desk makes the front page
 
-Gazette's newsroom is modelled on USA Today's under Neuharth. The story meeting
+Gazette’s newsroom is modelled on USA Today’s under Neuharth. The story meeting
 decides the front page and writes the headline it wants to run. Writing that
-headline at the meeting is Gazette's adaptation of the desk's ownership of the
+headline at the meeting is Gazette’s adaptation of the desk’s ownership of the
 page.
 
-Nan K. Chase's “USA Today Is the First National Newspaper” (EBSCO Research
+Nan K. Chase’s “USA Today Is the First National Newspaper” (EBSCO Research
 Starters, 2021) says the editors of the first edition chose Princess Grace and
 an optimistic account of an airline crash over the death of Bashir Gemayel:
-they judged those stories had more reader appeal. Carlin Romano's “We Are
+they judged those stories had more reader appeal. Carlin Romano’s “We Are
 Pragmatic” (Slate, 19 July 1996) gives the crash headline: “Miracle: 327
 survive, 55 die”.
 
-James Kelly's “USA Today: Three Years Old and Counting” (Time, 5 August 1985)
+James Kelly’s “USA Today: Three Years Old and Counting” (Time, 5 August 1985)
 describes Neuharth staying in the newsroom until one or two in the morning for
-the paper's first six months, editing stories and writing headlines. Gazette's
+the paper’s first six months, editing stories and writing headlines. Gazette’s
 finishing desk rewrites toward the reader and cuts. Write short stories that
 tell the news first. Let the page carry attribution in its sentences, so the
 reader knows who reported, wrote or recorded what it says.
 
-Romano's “We Are Pragmatic”, drawing on Prichard's *The Making of McPaper*,
-recalls Neuharth's October 1983 Overseas Press Club speech. His “journalism of
+Romano’s “We Are Pragmatic”, drawing on Prichard’s *The Making of McPaper*,
+recalls Neuharth’s October 1983 Overseas Press Club speech. His “journalism of
 hope” offered reporting that “chronicles the good, the bad, and the otherwise,
 and leaves readers fully informed and equipped to judge what deserves their
 attention and support.”
