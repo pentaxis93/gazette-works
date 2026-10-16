@@ -22,8 +22,8 @@ returns, whether or not `return_work` names it. There is one round of
 returns; standards then reads what changed and the second finish makes up.
 When the edition is ready, make it up with `make_up`. In the first finish the
 desk either returns work or makes up the edition, and the later of the two
-calls stands. A makeup carries no commissions, so the second finish files
-`finish.md` beside it and works with what the day already holds. Put
+calls stands. A makeup, in either finish, carries no commissions; the second
+finish places, revises and holds what the day already has. Put
 unfinished stories back on tomorrow’s budget with their reporting and
 unanswered question.
 
@@ -32,6 +32,6 @@ the day’s observing begins. File the corrected article with `file_article`
 and the notice readers will see in `notice.md`, as `correct` describes.
 
 Suppose a library’s recovery initially earns a brief, but reporting establishes
-that it recovered years of missing local history. In the first finish, move
-it to the lead, commission the writing that discovery needs and record the
-reason in `finish.md`. Let the makeup place the story the reporting actually found.
+that it recovered years of missing local history. In the first finish, move it
+to the lead, commission the writing that discovery needs and record the reason
+in `finish.md`. Let the makeup place the story the reporting actually found.

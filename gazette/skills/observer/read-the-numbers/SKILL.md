@@ -3,11 +3,11 @@
 Turn the statistics series into a precise account of what moved on the beat.
 
 Read today against yesterday and last week, and check that the dates cover
-comparable captures. WeForge’s totals count Radicle’s own records, and the
-edition labels each by its record, from “Radicle identities” to “Radicle
-releases”. Read the record behind a total before you report its number.
-Identities, repositories, issues, patches, commits and releases tell different
-parts of the day. Follow a movement into the underlying work: a new
+comparable captures. WeForge’s totals count Radicle’s own records and Git
+commits, and the edition labels each by its record, from “Radicle identities”
+to “Radicle releases”. Read the record behind a total before you report its
+number. Identities, repositories, issues, patches, commits and releases tell
+different parts of the day. Follow a movement into the underlying work: a new
 repository, a first release or a run of patches may supply a story the total
 alone conceals.
 

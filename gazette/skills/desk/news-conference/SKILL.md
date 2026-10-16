@@ -29,12 +29,12 @@ decision back to the people who would meet the page. Work through the budget
 with that comparison in mind: identify the particular discovery a reader
 would carry away from each contender.
 
-Prichard also records Ron Martin bumping a bomb threat at the Washington
-Monument back to page 3A, because “it was a Washington, D.C., story” (p. 177);
-the thinking changed once the CBS Evening News led with it. Reconsider a
-choice when the world reveals a consequence or reach you missed.
-Establish what makes that wider interest intelligible and whether your own
-reporting supports it.
+Prichard also records Ron Martin, USA Today’s executive editor, bumping a bomb
+threat at the Washington Monument back to page 3A, because “it was a
+Washington, D.C., story” (p. 177); the thinking changed once the CBS Evening
+News led with it. Reconsider a choice when the world reveals a consequence or
+reach you missed. Establish what makes that wider interest intelligible and
+whether your own reporting supports it.
 
 USA Today posted Byron Acohido’s “Firefox ignites demand for alternative
 browser” as the cover story of its Money section on 9 November 2004, the
