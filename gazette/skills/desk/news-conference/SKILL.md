@@ -3,15 +3,26 @@
 Choose the day’s stories by the interest they can earn from the reader.
 
 Read the budget as competing accounts of what someone would want to know and
-tell another person. Compare the happenings, their consequences and the
-evidence behind them. One entry may answer the first question a reader would
-ask of another: whether it works, who has it, what happened when someone tried
-it. That entry belongs inside the story whose question it answers, and the
-conference commissions one story that carries both. Give the top news the
-lead, and give that news a size: how many, whose, how far it reaches. The
-Firefox cover below sizes with one figure the contest a release entered, and
-the file-sync case sizes a release by its users. A quiet day still has a lead:
-give its best true news the prominence it earns.
+tell another person. Each story arrives with the observer’s answers to three
+questions: what happened, what Gazette has told its readers about it, and why
+it matters to a reader following the agentic internet. Test each answer before
+you build on it. Read the second against the page of what Gazette has
+published, by substance: a story the paper printed under another slug is still
+what readers were told, and a story that only repeats it brings them nothing
+new. Read the third against what happened. Significance holds when what
+someone did on the forge earns it, and the desk may see a larger one, a
+smaller one or a different one than the observer did; the reporting can change
+either judgment.
+
+Compare the happenings, their consequences and the evidence behind them. One
+entry may answer the first question a reader would ask of another: whether it
+works, who has it, what happened when someone tried it. That entry belongs
+inside the story whose question it answers, and the conference commissions
+one story that carries both. Give the top news the lead, and give that news a
+size: how many, whose, how far it reaches. The Firefox cover below sizes with
+one figure the contest a release entered, and the file-sync case sizes a
+release by its users. A quiet day still has a lead: give its best true news
+the prominence it earns.
 
 Give the talker a discovery people will talk about, something fun or
 interesting, or the story that most strongly competed for the lead. The talker
@@ -50,7 +61,12 @@ release night and the count of people who ran its preview builds. Weigh that
 person and that number against the day’s other contenders; a release that
 carries them can earn the lead.
 
-Keep the choices and their reasons in `front-page.md`, with the strongest
-alternative and the finding that could change the lead. Turn that finding
-into an assignment. The conference should leave the newsroom knowing what
-page it wants and what reporting could make it better.
+Open `front-page.md` with the desk’s own answers for each contender for the
+lead and the talker, in the words you would use at dinner: what happened,
+what readers already know of it and why it matters to them. Those answers
+come before any headline, and the headlines are written from them. The
+proposed page follows, as `write-the-front-page` describes, and below it the
+choices and their reasons, with the strongest alternative and the finding
+that could change the lead. Turn that finding into an assignment. The
+conference should leave the newsroom knowing what page it wants and what
+reporting could make it better.

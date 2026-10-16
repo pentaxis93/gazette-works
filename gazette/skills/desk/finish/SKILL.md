@@ -15,6 +15,20 @@ and cut what the news does not need. Keep the writer’s exactness, humour and
 rhythm. Read captions and source lines for the claims your edits leave them
 making.
 
+The conference’s headlines and first sentences were the desk’s hypothesis,
+and the day’s reporting has tested them. The reporter’s hand-over opens with
+its own answers and proposes the headline the evidence supports, and each
+writer’s note in `writing.md` says where the piece departs from its
+commission and why. Where the reporting confirmed the conference’s framing,
+carry it through the top of the page. Where it changed or complicated the
+framing, rewrite the headline and first sentence to what the evidence
+supports, taking the reporter’s or the writer’s where it is the stronger, and
+say in `finish.md` what the reporting changed. A finding that defeats the
+premise is the news, and the page leads with it. Read the top for why the
+story matters as well as what happened: the significance belongs there in
+the form the reporting left it, and a top that tells only the repository’s
+change has lost it.
+
 Carlin Romano’s “We Are Pragmatic” (Slate, 19 July 1996) recalls Neuharth
 criticising a headline on a health study, “Death Rate Drops”: it should have
 read “We're Living Longer”. His version moves from a statistical measure to

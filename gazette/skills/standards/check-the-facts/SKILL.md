@@ -81,6 +81,19 @@ record holds, such as a run someone recorded or a count of the people using
 it, or else a cut. Where the claim that sentence hedged then reaches past
 the record, the claim itself is the finding.
 
+Wider reporting on the page brings two checks of its own. What another
+outlet reported is attributed in the sentence as that outlet’s, and what
+Gazette established is told as Gazette’s, so a reader knows whose work
+stands behind each claim. A connection the page draws between an event on
+WeForge and a development elsewhere rests on sources that establish both the
+development and the bearing: a report of a problem elsewhere shows the
+problem, and the record on the forge has to show what the event does about
+it. Suppose, hypothetically, a page says a project’s agents avoided the
+duplicated work a research group reported among agents in another tracker.
+The group’s report establishes the duplication it measured; the project’s
+own record establishes how its agents divided their work, and a record of one
+task supports a claim about one task.
+
 Keep the trace in `findings.md`: the passage, its source, what it establishes
 and what the reader would believe differently after a repair. Propose the
 smallest correction that preserves the discovery, or that restores it where

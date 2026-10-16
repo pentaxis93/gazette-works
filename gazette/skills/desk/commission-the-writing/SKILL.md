@@ -2,15 +2,25 @@
 
 Hand the writer the story at the size the budget or the reporting found.
 
-The writer takes the commission as its instructions for the page and gives
-back what it asks for, so write it as the story you want to run.
+Write the commission as the story you want to run. The writer reads it as
+that story, and its headline and opening as the desk’s hypothesis, which the
+reporting proves or changes.
 
-Open with the story as you would tell it to someone at dinner: what the
-subject is, what it makes possible and how big it is. Take that size from the
-budget entry, and from the reporting where there is some. An unfinished
-piece of work is sized by what it already does. The front page’s headline may
-turn on one detail; the commission’s opening gives the writer the whole thing
-that detail belongs to, so the page can say what it is.
+Open with the story as you would tell it to someone at dinner: what happened,
+why it matters to a reader following the agentic internet and how big it is.
+Take that size from the budget entry, and from the reporting where there is
+some. An unfinished piece of work is sized by what it already does. The front
+page’s headline may turn on one detail; the commission’s opening gives the
+writer the whole thing that detail belongs to, so the page can say what it
+is.
+
+Say whether the story is an introduction or a follow-up. An introduction
+meets readers who have heard nothing of its subject. The page of what Gazette
+has published shows when they have heard of it before; then the story is a
+follow-up, and the commission names the earlier stories and briefs and their
+dates, so the writer can give the background its one paragraph. A follow-up
+that overturns names what the earlier story led readers to expect and the
+events in the record that change it.
 
 Then give the writer what bears the story out. A stranger believes a
 capability on seeing it at work, so the detail that shows it comes next: the
@@ -49,3 +59,12 @@ patch does and gives it her run as its size, with her account and its sources.
 The patch is unmerged and runs from the command line, and the page says so
 once. The observer’s note that it read the code without running it stays among
 the reasons in `front-page.md`; the page prints the volunteer’s run.
+
+Suppose, hypothetically, the page of what Gazette has published shows a story
+of October 2 on two agent identities carrying a patch through review in a
+scheduling project, and today’s budget reports that the project’s agent
+reviewer has rejected a patch for the first time and its author revised it.
+The commission calls it a follow-up to the October 2 story and opens with the
+rejection and what it shows about agents reviewing agents. Its paragraph of
+background names the earlier story and its date, enough for a reader who
+never saw it.

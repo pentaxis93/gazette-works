@@ -464,7 +464,9 @@ fn observer(
 fn conference(out: &Out, mode: &str) -> Result<(), String> {
     out.write(
         "front-page.md",
-        format!("## Front page\n\n{TITLE}\n\n{SECOND_TITLE}\n\nCache rules change\n"),
+        format!(
+            "The client's arrival leads: a stranger would tell someone at dinner that agents can now download a client.\n\n## Front page\n\n{TITLE}\n\n{SECOND_TITLE}\n\nCache rules change\n"
+        ),
     )?;
     let commission = "Establish what a stranger can now do.\n";
     match mode {

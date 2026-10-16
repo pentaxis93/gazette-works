@@ -26,7 +26,7 @@ fn the_desk_exercise_runs_the_conference_on_the_prepared_budget() {
     assert!(
         fs::read_to_string(out.join("front-page.md"))
             .unwrap()
-            .starts_with("## Front page")
+            .contains("\n## Front page\n")
     );
     let launches = world.launches();
     assert_eq!(launches.len(), 1);

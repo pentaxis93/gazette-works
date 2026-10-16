@@ -2,26 +2,35 @@
 
 Turn the desk’s commission and its reporting into a finished story or brief.
 
-Read the front page, the commission or assignment, and the reporting. For a
-story written from the budget, read the observer’s entry and its retained
-sources. Establish what the headline promises and which finding supports it.
-The observer’s entry and the reporting set the story’s size: the thing they
-found and how far it reaches. Where the commission tells the subject smaller
-than they do, write at the size they support and keep the commission’s shape:
-the story’s place on the page, its length and the detail the desk chose to
-show it. If the reporting changes the promise, carry the stronger or corrected
-finding into the article the desk will finish.
+Read the front page, the commission or assignment, the reporting and the page
+of what Gazette has published. For a story written from the budget, read the
+observer’s entry and its retained sources. The commission’s headline and
+opening are the desk’s hypothesis, and the reporting is the evidence. Where
+the reporting bears them out, write to them. Where the reporter’s hand-over
+changed or complicated the framing, write the headline and opening the
+evidence supports, and the finish decides. The observer’s entry
+and the reporting set the story’s size: the thing they found and how far it
+reaches. Where the commission tells the subject smaller than they do, write
+at the size they support. Keep the commission’s shape throughout: the story’s
+place on the page, its length and the detail the desk chose to show it.
 
-Choose one idea and write its news first. When the news is a new capability,
-the first paragraph says what the thing is and what it makes possible, as the
-news itself, and the test, figure or person that shows it follows as the
-detail that bears it out. Use the page when a table, box or captured figure
-makes a relationship clearer. Keep source references with the body elements
-they support and attribution in the sentences that need it. File the story
-with `file_article`, then read the preview it returns as a reader will meet
-the page. In the briefs shift, file each brief by its slug with `file_brief`;
-its answer names the briefs still to file. The filed article is what standards
+Choose one idea and write its news first, as an introduction or a follow-up
+as `write-tight` describes. The first paragraph says what happened and why it
+matters, and the test, figure or person that shows it follows as the detail
+that bears it out. Use the page when a table, box or captured figure makes a
+relationship clearer. Keep source references with the body elements they
+support and attribution in the sentences that need it. File the story with
+`file_article`, then read the preview it returns as a reader will meet the
+page. In the briefs shift, file each brief by its slug with `file_brief`; its
+answer names the briefs still to file. The filed article is what standards
 checks and the desk finishes.
+
+Beside each story, write `writing.md`: a note to the desk saying in a few
+sentences where the piece departs from its commission and why, such as a
+headline the reporting changed or a size the commission understated. When the
+piece follows its commission, the note is an empty file. The note goes to the
+desk’s finish and stays with the desk, and the article tells the news with no
+account of how the newsroom reasoned its way there.
 
 The front page, the observer’s notebook and the desk’s note can each carry the
 newsroom’s account of its own work: what it read, what it ran and what it left

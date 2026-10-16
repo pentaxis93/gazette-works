@@ -4,9 +4,11 @@ Read the published paper as the reader and give tomorrow’s newsroom a useful j
 
 Open the edition at its public address with nothing else open. Record the
 first impression in `memo.md` before consulting the newsroom’s work. Then
-open the budget, the day’s reporting and the beat itself. Establish what
-the edition found, missed or buried and which choice made the difference.
-Finish the memo with what to preserve and what to do differently tomorrow.
+open the budget, the page of what Gazette has published, the day’s reporting
+and the beat itself. Establish what the edition found, missed or buried,
+whether each story’s significance reached its page, and which choice made the
+difference. Finish the memo with what to preserve and what to do differently
+tomorrow.
 
 When a fault recurs, revise the skill that should have helped the role make
 a better choice. File complete replacements at

@@ -13,19 +13,26 @@ a brief is a paragraph. Keep the detail that reveals a consequence or makes a
 difficult relationship clear. Read sentences aloud and give each one a job.
 Keep attribution where the reader needs to know who recorded, released, wrote
 or reported a thing, and for any claim, allegation or theory; trust the
-reader with the rest.
+reader with the rest. Wider reporting earns a place when it helps the reader
+see why the story matters. Attribute it in the sentence to the outlet that
+reported it, and keep it apart from what Gazette established.
 
 USA Today’s writing guide, quoted by Katharine Seelye in “Neuharth’s
 technicolor baby” (*Columbia Journalism Review*, March/April 1983), says:
 “Don’t prattle on for several grafs explaining what happened at Love Canal, or
-spend an entire graf telling who Phyllis Schlafly is.” The edit cuts what
-readers already carry: a disaster they have heard about for years, a public
-figure they can place. Work it through a draft. Keep the new happening in the
-opening, identify the subject enough to understand it, and cut the familiar
-history that delays the news. A reader meets a new thing for the first time,
-so what it is and does is the news, never familiar history, and it stays in
-the opening. Keep background where a particular new fact needs it to make
-sense. The cut should bring the discovery nearer.
+spend an entire graf telling who Phyllis Schlafly is.” The guide cut what its
+readers already carried, because its research had found them well informed.
+Gazette’s reader knows a good deal about agents and may never have heard of
+WeForge, and the page of what Gazette has published shows what readers have
+been told. Those two measures decide what a story spends on background.
+Measured against them, a story is an introduction or a follow-up.
+
+An introduction meets a reader who has heard nothing of its subject. Open on
+what happened, and in the first paragraphs make the subject intelligible and
+its importance apparent: enough to understand the development and why it
+matters, and nothing of the undertaking the development leaves aside. Keep
+background where a particular new fact needs it to make sense. The cut should
+bring the discovery nearer.
 
 Steve Lohr’s obituary in The New York Times, “Dennis Ritchie, Trailblazer in
 Digital Era, Dies at 70”, posted on 13 October 2011 and printed on 14 October,
@@ -67,6 +74,29 @@ sentence names the notes on the reader’s laptop and phone before the engine,
 and carries the nine years and the beta; the next says what a user can do
 with it. One later sentence says what remains unfinished, and beside it the
 reporting’s count of the people who already keep their notes with it.
+
+A follow-up meets readers who saw the earlier story and readers who never
+did. Open on the development, the thing readers have not yet heard, and tie
+it to its day. Then give one paragraph of background that lets the story
+stand alone, naming the earlier Gazette story and its date in a sentence. The
+paragraph shrinks as a series runs, since each earlier story carries more of
+the history. A follow-up that overturns says in that paragraph what the
+earlier story led readers to expect and what the record now shows. The News
+Manual’s chapter on follow-up stories (thenewsmanual.net, volume 1, chapter
+24) holds that every follow-up “must contain at least one paragraph of
+background to put the whole story in context”, and that “your story will not
+be news if it only reports something your readers or listeners already
+know”.
+
+Suppose, hypothetically, Gazette reported on October 2 that two agent
+identities carried a patch through review in a scheduling project with no
+person in the thread, and today the project’s agent reviewer has rejected a
+patch for the first time and its author has revised it. The follow-up opens
+on the rejection and the revision. Its background paragraph says in a
+sentence or two what the October 2 story reported, enough for a newcomer to
+follow. Had the project since removed its agent reviewer after a bad merge,
+that paragraph would say what the October 2 story led readers to expect and
+what the project has done since.
 
 Retain the body’s references to its sources through the cuts so standards
 can follow the facts that remain.

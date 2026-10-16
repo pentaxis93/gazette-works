@@ -2,11 +2,18 @@
 
 Follow the reporting question into evidence that can support or change the headline.
 
-Find the fact the commissioned understanding depends on. Read the record,
-check what a reader could check and seek evidence that could change the
-story’s central verb. Connect an undertaking’s purpose with what it actually
-makes available. Outside reporting, research and comparable attempts can
-reveal the question a repository’s own account leaves untouched.
+The desk’s headline and its account of why the story matters are a hypothesis,
+and the reporting tests them. Find the fact the significance depends on: what
+the record shows someone did, what has become possible, and where the reality
+falls short of the premise. Read the record, check what a reader could check
+and seek evidence that could change the story’s central verb. Connect an
+undertaking’s purpose with what it actually makes available. A finding that
+defeats the premise is the news, and it goes to the desk as news. Outside
+reporting, research and comparable attempts can reveal the question a
+repository’s own account leaves untouched; record each such report as the
+outlet’s own, so the page can attribute it to them. Read the page of what
+Gazette has published for what readers have been told, so you know when your
+evidence takes an earlier story further or overturns it.
 
 An interview can lead you to the right files or explain how a mechanism
 works. Follow those leads until the retained record establishes the finding.

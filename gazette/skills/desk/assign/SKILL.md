@@ -2,19 +2,24 @@
 
 Give the reporter a question whose answer can change the front page.
 
-Begin with the subject at its size and with the discovery the reader should
-understand at the end. Identify what the budget establishes and what the
-headline still asks the reporter to prove. Commission the finding that could
-change the headline’s central verb, the story’s scale or its place on the
-page. Give the reporter a useful starting record and room to follow an
-unexpected answer.
+Begin with the subject at its size and with what the reader should
+understand at the end: what happened and why it matters to them. Identify
+what the budget establishes and what the headline still asks the reporter to
+prove. The proposed headline is the desk’s hypothesis, and the reporter tests
+it. Commission the finding that would establish the significance or defeat
+it, since that finding can change the headline’s central verb, the story’s
+scale or its place on the page. Give the reporter a useful starting record
+and room to follow an unexpected answer.
 
 File each reporting assignment at `assignments/<slug>.md`. State the proposed
 headline, the question, the finding that could change the front page and the
-budget entry and retained sources to begin with. A story already established
-by the budget can go to `budget-stories/<slug>.md`; a brief can go to
-`briefs/<slug>.md`. Carry the observer’s sources with either commission so
-the writer and standards can follow its facts.
+budget entry and retained sources to begin with. Say whether the story
+introduces its subject to readers or follows earlier stories, and for a
+follow-up name the earlier stories and briefs and their dates from the page
+of what Gazette has published. A story already established by the budget can
+go to `budget-stories/<slug>.md`; a brief can go to `briefs/<slug>.md`. Carry
+the observer’s sources with either commission so the writer and standards can
+follow its facts.
 
 Suppose, hypothetically, a library reopens after losing its server. The budget
 says a backup tool restored its catalogue. A proposed headline says the

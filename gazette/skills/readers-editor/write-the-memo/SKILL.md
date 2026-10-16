@@ -12,8 +12,14 @@ File the judgment in `memo.md`. Keep it to one page and address the role
 that can act. The memo reaches every role the next morning, so state the
 finding in words that make sense without the day’s private reasoning.
 Separate the first impression from what opening the reporting and beat
-established. A material public error also needs its correction notice at
-`corrections/<story-id>.md` so the desk can repair the published account.
+established. Say whether the lead told a reader following the agentic
+internet what happened and why it matters, and where the significance the
+budget found was kept or lost. A story the newsroom told as an introduction
+whose subject the paper had already reported was a follow-up; name it in the
+memo, with the earlier story and its date, so tomorrow’s observer and desk
+start from what readers know. A material public error also needs its
+correction notice at `corrections/<story-id>.md` so the desk can repair the
+published account.
 
 Peter Prichard records one of Neuharth’s notes, a Pumpkingram on his
 peach-coloured paper, as “Too much prose, not enough facts” in *The Making of

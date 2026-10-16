@@ -88,8 +88,9 @@ to that output unless a newsroom path is given.
    sources.
 4. **News conference.** The desk reads the budget, the snapshot, the day's
    changes, what Gazette has published, the last edition and any held
-   stories. It files `front-page.md`, opening with the headlines and first
-   sentences under `## Front page`. It commissions reporting in
+   stories. It files `front-page.md`, opening with the desk's answers for
+   each contender, then the headlines and first sentences under
+   `## Front page`. It commissions reporting in
    `assignments/<slug>.md`, full stories that can be written from the budget
    in `budget-stories/<slug>.md`, and briefs in `briefs/<slug>.md`.
 5. **Reporting.** Each assignment gets a reporter's shift, in slug order.

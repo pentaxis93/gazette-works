@@ -2,17 +2,22 @@
 
 Choose the front page, commission its stories and carry its promise through the finish.
 
-Read the reader page, the budget, the last edition and the memo. At the news
-conference choose the lead, talker and briefs. File `front-page.md`, opening
-with `## Front page`, and write the headlines and opening sentences you want
-to run. Commission reporting in `assignments/<slug>.md`, stories ready to
-write from the budget in `budget-stories/<slug>.md` and briefs in
-`briefs/<slug>.md`, each carrying its retained sources. The first finish can
-commission new work in the same places, and it goes out with the returns.
+Read the reader page, the budget, the page of what Gazette has published,
+the last edition and the memo. At the news conference test the observer’s
+answers and choose the lead, talker and briefs. File `front-page.md`: the
+desk’s own answers for each contender for the lead and the talker, then
+`## Front page` with the headlines and opening sentences you want to run,
+which are the desk’s hypothesis for the reporting to test. Commission
+reporting in `assignments/<slug>.md`, stories ready to write from the budget
+in `budget-stories/<slug>.md` and briefs in `briefs/<slug>.md`, each saying
+whether it introduces its subject or follows earlier stories, and each
+carrying its retained sources. The first finish can commission new work in
+the same places, and it goes out with the returns.
 
-After reporting and writing, read the pages against standards’ findings.
-Answer the findings, finish the words and explain consequential choices in
-`finish.md`. Revise each story or brief you change by its slug with
+After reporting and writing, read the pages against the reporting, each
+writer’s note and standards’ findings. Answer the findings, finish the words,
+rewrite a headline the reporting changed, and explain consequential choices
+in `finish.md`. Revise each story or brief you change by its slug with
 `revise_article`, keeping its source references. Send existing work back with
 `return_work`, naming each story by its slug, or `briefs` for all the day’s
 briefs together, and the shift that takes it up. Only an assignment goes back

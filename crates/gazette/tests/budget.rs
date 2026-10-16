@@ -257,3 +257,21 @@ fn the_observers_skills_name_both_tools_and_the_world() {
     assert!(!skills(&desk).is_empty());
     assert!(!skills(&desk).contains("file_budget"));
 }
+
+#[test]
+fn the_writers_skills_name_the_note_and_the_desks_the_hypothesis() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let writer = world.prompt("writer-client-arrives-1");
+    assert!(
+        skills(&writer).contains("writing.md"),
+        "the writer's skills lack writing.md"
+    );
+    let desk = world.prompt("desk-conference-1");
+    for word in ["published", "hypothesis"] {
+        assert!(
+            skills(&desk).contains(word),
+            "the desk's skills lack {word}"
+        );
+    }
+}
