@@ -22,8 +22,9 @@ can print and what the download contains. The change now has a subject and a
 consequence: someone can carry a paper map where the screen cannot go. Actual
 use on a journey remains a reporting question.
 
-Chris Williams’s story in The Register on 2 January 2018, “Kernel-memory-leaking
-Intel processor design flaw forces Linux, Windows redesign”, reported a flaw
+John Leyden and Chris Williams’s story in The Register on 2 January 2018,
+“Kernel-memory-leaking Intel processor design flaw forces Linux, Windows
+redesign”, reported a flaw
 in Intel’s chips while its details were still under embargo. Clues to it
 already stood in public records. Patches for the Linux kernel were “available
 for all to see but comments in the source code have been redacted”, and over

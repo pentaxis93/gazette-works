@@ -29,7 +29,7 @@ decision back to the people who would meet the page. Work through the budget
 with that comparison in mind: identify the particular discovery a reader
 would carry away from each contender.
 
-Prichard also describes Ron Martin moving a Washington Monument bomb threat
+Prichard also describes an editor moving a Washington Monument bomb threat
 to page 3A as a local story, then restoring it when CBS led with it (p. 177).
 Reconsider a choice when the world reveals a consequence or reach you missed.
 Establish what makes that wider interest intelligible and whether your own

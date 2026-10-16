@@ -42,8 +42,8 @@ list, “The dinner is prepared!”, and stated the limit in its next sentence:
 “However, the kernel’s current feature set is very limited.” Then it quoted
 Brinkmann’s later posting: “With my glibc port, I can already build simple
 applications, but most won’t run because they need a filesystem or other
-gimmicks (like, uhm, fork and exec)”. A stranger learned that a kernel the
-GNU Project had been developing since 1983 had run its first program on a
+gimmicks (like, uhm, fork and exec)”. A stranger learned that the GNU
+Project’s kernel, in development since 1990, had run its first program on a
 new foundation, and how little ran on it yet. The developer’s own record
 gave the milestone its size. Suppose, hypothetically, a password manager’s
 announcement calls it community-built and says its first browser extension

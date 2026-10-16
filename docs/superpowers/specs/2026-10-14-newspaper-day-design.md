@@ -294,7 +294,7 @@ The writer writes to the desk's headline, for the reader on the page.
   attribution where the reader needs to know who recorded, released, wrote or
   reported a thing, and for any claim, allegation or theory; trust the reader
   with the rest. One idea per story. Worked example: USA Today's guide,
-  "Don't prattle for several grafs explaining what happened at Love Canal, or
+  "Don't prattle on for several grafs explaining what happened at Love Canal, or
   spend an entire graf telling who Phyllis Schlafly is."
 - **Use the page.** A table or box carries a mechanism, a sequence or a
   comparison with a source line; a figure carries a captured image with a

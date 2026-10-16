@@ -15,9 +15,10 @@ and cut what the news does not need. Keep the writer’s exactness, humour and
 rhythm. Read captions and source lines for the claims your edits leave them
 making.
 
-Slate’s “We Are Pragmatic” (1996) recalls “Death Rate Drops” becoming “We're
-Living Longer”. The rewrite moves from a statistical measure to its meaning
-in a reader’s life. Find that meaning in your own reporting and carry it
+Carlin Romano’s “We Are Pragmatic” (Slate, 19 July 1996) recalls Neuharth
+criticising a headline on a health study, “Death Rate Drops”: it should have
+read “We're Living Longer”. His version moves from a statistical measure to
+its meaning in a reader’s life. Find that meaning in your own reporting and carry it
 through the top of the page. Check the population and period behind such a
 claim so the more arresting headline remains the supported one.
 

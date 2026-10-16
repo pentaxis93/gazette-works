@@ -56,7 +56,8 @@ talker, the briefs and the snapshot.
 
 The paper gives readers what they want to know. "USA Today would be the result
 of how editors interpreted what readers told researchers they wanted"
-(Seelye, CJR 1983).
+(Katharine Seelye, “Neuharth’s technicolor baby”, *Columbia Journalism
+Review*, March/April 1983).
 Every role reads [the reader page](reader.md) before it judges anything.
 
 ## The desk makes the front page
@@ -66,19 +67,21 @@ decides the front page and writes the headline it wants to run. Writing that
 headline at the meeting is Gazette's adaptation of the desk's ownership of the
 page.
 
-EBSCO's account of USA Today's launch says the editors chose Princess Grace
-and an optimistic account of an airline crash over the death of Bashir Gemayel:
-they judged those stories had more reader appeal. Slate's “We Are Pragmatic”
-(1996) gives the crash headline: “Miracle: 327 survive, 55 die”.
+Nan K. Chase's “USA Today Is the First National Newspaper” (EBSCO Research
+Starters, 2021) says the editors of the first edition chose Princess Grace and
+an optimistic account of an airline crash over the death of Bashir Gemayel:
+they judged those stories had more reader appeal. Carlin Romano's “We Are
+Pragmatic” (Slate, 19 July 1996) gives the crash headline: “Miracle: 327
+survive, 55 die”.
 
-Time's “USA Today: Three Years Old and Counting” (1985) describes Neuharth
-staying in the newsroom until one or two in the morning for the paper's first
-six months, editing stories and writing headlines. Gazette's finishing desk
-rewrites toward the reader and cuts. Write short stories that tell the news
-first. Let the page carry attribution in its sentences, so the reader knows
-who reported, wrote or recorded what it says.
+James Kelly's “USA Today: Three Years Old and Counting” (Time, 5 August 1985)
+describes Neuharth staying in the newsroom until one or two in the morning for
+the paper's first six months, editing stories and writing headlines. Gazette's
+finishing desk rewrites toward the reader and cuts. Write short stories that
+tell the news first. Let the page carry attribution in its sentences, so the
+reader knows who reported, wrote or recorded what it says.
 
-Slate's “We Are Pragmatic” (1996), drawing on Prichard's *The Making of McPaper*,
+Romano's “We Are Pragmatic”, drawing on Prichard's *The Making of McPaper*,
 recalls Neuharth's October 1983 Overseas Press Club speech. His “journalism of
 hope” offered reporting that “chronicles the good, the bad, and the otherwise,
 and leaves readers fully informed and equipped to judge what deserves their

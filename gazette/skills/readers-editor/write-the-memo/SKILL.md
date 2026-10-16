@@ -15,8 +15,9 @@ Separate the first impression from what opening the reporting and beat
 established. A material public error also needs its correction notice at
 `corrections/<story-id>.md` so the desk can repair the published account.
 
-Peter Prichard records one of Neuharth’s memos as “Too much prose, not enough
-facts” in *The Making of McPaper* (1987, p. 308). Work that judgment down to
+Peter Prichard records one of Neuharth’s notes, a Pumpkingram on his
+peach-coloured paper, as “Too much prose, not enough facts” in *The Making of
+McPaper* (1987, p. 308). Work that judgment down to
 the page: identify the passage that consumes attention, the particular fact
 the reporting supplies and the cut that would bring it into view. A
 paragraph about a tool’s ambition may be occupying the place where its
