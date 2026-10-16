@@ -371,6 +371,19 @@ fn prepare(
         Some(receipt) => Some(receipted_release(store, receipt)?),
         None => None,
     };
+    // The newest edition is the site's front page, so an edition dated at
+    // or before the published one would replace it.
+    if let Some(published) = predecessor
+        .as_ref()
+        .map(release_edition)
+        .transpose()?
+        .flatten()
+        && date <= published
+    {
+        return Err(Error::new(format!(
+            "the edition of {date} comes at or before the published edition of {published}"
+        )));
+    }
     let action = release::action_id(
         &selection_sha256,
         &config.public_base_url,
@@ -397,6 +410,24 @@ fn prepare(
         release,
         predecessor,
     })
+}
+
+/// The date of the edition the release a receipt verified carries, when it
+/// carries one.
+pub fn edition_date(store: &Store, receipt: &Ref) -> Result<Option<EditionDate>> {
+    release_edition(&receipted_release(store, receipt)?)
+}
+
+fn release_edition(release: &Release) -> Result<Option<EditionDate>> {
+    release
+        .manifest
+        .edition
+        .as_deref()
+        .map(|date| {
+            date.parse()
+                .map_err(|problem| Error::new(format!("release {}: {problem}", release.id)))
+        })
+        .transpose()
 }
 
 /// The edition page of the release a receipt verified, in the newsroom's

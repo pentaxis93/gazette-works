@@ -514,6 +514,28 @@ fn a_completed_day_is_reported_complete_without_running_again() {
 }
 
 #[test]
+fn a_day_at_or_before_the_latest_closed_day_is_refused() {
+    let world = World::new();
+    succeeded(&world.day(NEXT));
+    let launched = world.tasks().len();
+    let front = world.public("index.html");
+    let refused = world.day(DATE);
+    assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains(&format!("day {DATE} comes at or before day {NEXT}")),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(world.tasks().len(), launched);
+    assert!(world.record()["day"].is_null());
+    assert!(!world.newsroom.join(format!("days/{DATE}")).exists());
+    assert_eq!(world.public("index.html"), front);
+    // The closed day itself still reports its outcome.
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.tasks().len(), launched);
+}
+
+#[test]
 fn another_day_waits_for_an_unfinished_one() {
     let world = World::new();
     world.faults(json!({"in_flight": true}));

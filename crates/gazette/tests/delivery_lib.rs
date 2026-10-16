@@ -275,6 +275,34 @@ fn an_unverifiable_readback_leaves_the_delivery_uncertain() {
 }
 
 #[test]
+fn an_edition_dated_at_or_before_the_published_one_is_refused() {
+    let mut desk = desk();
+    let b = edition_for(desk.newsroom.store(), "2026-10-16", "b", None, &[]);
+    let DeliveryResult::Delivered(_) = deliver(&mut desk, &b, "2026-10-16") else {
+        panic!("the first delivery did not complete")
+    };
+    let front = desk.world.public("index.html");
+    let a = first_edition(desk.newsroom.store());
+    let error = publish::deliver(
+        &mut desk.newsroom,
+        &desk.config,
+        &desk.publisher,
+        &a,
+        day("2026-10-15"),
+    )
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(
+        error.contains(
+            "the edition of 2026-10-15 comes at or before the published edition of 2026-10-16"
+        ),
+        "{error}"
+    );
+    assert_eq!(desk.world.public("index.html"), front);
+}
+
+#[test]
 fn a_second_delivery_names_its_predecessor() {
     let mut desk = desk();
     let a = first_edition(desk.newsroom.store());

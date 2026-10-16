@@ -60,7 +60,8 @@ masthead home. Pages carried forward keep the bytes they were published with
 unless a correction touches them. The archive at `/editions/`, titled
 “Editions — Gazette”, lists editions newest first, linked from the footer of
 every front page and dated edition page. The press publishes one edition for
-a date and carries earlier edition pages into each release.
+a date, later than the edition it replaces at `/`, and carries earlier
+edition pages into each release.
 
 Full stories have permanent addresses at `/stories/<story-id>/`. A day's
 story ID combines its date and slug, such as `2026-10-15-map-export` in a

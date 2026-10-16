@@ -198,9 +198,58 @@ fn claim(newsroom: &mut Newsroom, date: &EditionDate, capture: Option<PathBuf>) 
                     delivery.action, delivery.status
                 )));
             }
+            if let Some(latest) = latest_day(newsroom)?
+                && *date <= latest
+            {
+                return Err(Error::new(format!(
+                    "day {date} comes at or before day {latest}, the latest the newsroom has closed or published; run a later day"
+                )));
+            }
             newsroom.update(|record| record.day = Some(ActiveDay::new(*date, capture)))
         }
     }
+}
+
+/// The latest day the newsroom has closed, or whose edition it published.
+/// The newest edition is the site's front page, so a new day comes after it.
+fn latest_day(newsroom: &Newsroom) -> Result<Option<EditionDate>> {
+    let mut latest = match &newsroom.record().last_receipt {
+        Some(receipt) => crate::publish::edition_date(newsroom.store(), receipt)?,
+        None => None,
+    };
+    for date in day_dates(newsroom.root())? {
+        if latest.is_none_or(|known| date > known)
+            && newsroom.store().exists(&result_ref(&date)?)?
+        {
+            latest = Some(date);
+        }
+    }
+    Ok(latest)
+}
+
+/// The dates of the day folders under `days/`.
+fn day_dates(root: &Path) -> Result<Vec<EditionDate>> {
+    let days = root.join("days");
+    let mut dates = Vec::new();
+    match fs::read_dir(&days) {
+        Ok(entries) => {
+            for entry in entries {
+                let entry =
+                    entry.map_err(|error| Error::new(format!("cannot list days: {error}")))?;
+                if let Some(date) = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| name.parse::<EditionDate>().ok())
+                {
+                    dates.push(date);
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(Error::new(format!("cannot list days: {error}"))),
+    }
+    dates.sort();
+    Ok(dates)
 }
 
 /// `days/<date>`.
@@ -323,26 +372,11 @@ pub(crate) fn last_edition(day: &Day) -> Result<Option<PathBuf>> {
 /// holding them again. A day that failed or was abandoned passes them on.
 pub(crate) fn held_stories(day: &Day) -> Result<Option<PathBuf>> {
     let days = day.root().join("days");
-    let mut earlier: Vec<EditionDate> = Vec::new();
-    match fs::read_dir(&days) {
-        Ok(entries) => {
-            for entry in entries {
-                let entry =
-                    entry.map_err(|error| Error::new(format!("cannot list days: {error}")))?;
-                if let Some(date) = entry
-                    .file_name()
-                    .to_str()
-                    .and_then(|name| name.parse::<EditionDate>().ok())
-                    .filter(|date| *date < day.date)
-                {
-                    earlier.push(date);
-                }
-            }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(Error::new(format!("cannot list days: {error}"))),
-    }
-    earlier.sort_by(|a, b| b.cmp(a));
+    let mut earlier: Vec<EditionDate> = day_dates(&day.root())?
+        .into_iter()
+        .filter(|date| *date < day.date)
+        .collect();
+    earlier.reverse();
     for date in earlier {
         let held = days.join(date.to_string()).join("held");
         if held.is_dir() {

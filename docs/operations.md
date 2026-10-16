@@ -54,7 +54,9 @@ gazette day --config /absolute/path/gazette.toml --date 2026-10-15
 
 The command runs the day's sequence once. Invoke it for each edition date.
 Running the same date resumes unfinished work. A different date is refused
-while a day is active.
+while a day is active. A new day must come after every day the newsroom has
+closed and after its published edition, because the newest edition is the
+site's front page; an earlier or equal date is refused.
 
 Exit 0 means the day closed as `published` or `abandoned`, or already has
 such a result. Exit 3 means the day's outcome is `failed`, on the run that
