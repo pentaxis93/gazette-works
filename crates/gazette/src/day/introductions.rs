@@ -19,11 +19,11 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
     ),
     (
         "changes",
-        "What moved since the last capture, as JSON: each repository's new commits with their subjects, and the day's statistics beside the previous day's.",
+        "What moved since the last capture, as JSON: each repository's new commits with their subjects, its new tags and, under moved_tags, the tags that now name another object, and the day's statistics beside the previous day's. Its notes say what the commit lists leave out, such as a branch listed by its latest commits alone.",
     ),
     (
         "site",
-        "The public site as captured today: its statistics and the pages fetched, listed in site.json with the file holding each.",
+        "The public site as captured today: its statistics and the pages fetched, listed in site.json with the file holding each. The note in site.json, when there is one, says the pages carry no readable text and whether scripts fill them in the reader's browser.",
     ),
     (
         "statistics series",
