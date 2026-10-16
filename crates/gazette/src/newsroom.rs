@@ -144,14 +144,6 @@ pub fn check_seed(config: &Config) -> Result<()> {
 
 fn read_record_file(store: &Store) -> Result<Record> {
     let bytes = store.read(&Ref::new("record.json")?)?;
-    let cycled = serde_json::from_slice::<serde_json::Value>(&bytes)
-        .is_ok_and(|record| record.get("cycle").is_some());
-    if cycled {
-        return Err(Error::new(format!(
-            "newsroom {}: record.json holds a cycle saved by the gazette that keeps gazette-newsroom/1; finish or abandon that cycle with that version",
-            store.root().display()
-        )));
-    }
     json::parse(&bytes, "record.json")
         .map_err(|problem| Error::new(format!("newsroom {}: {problem}", store.root().display())))
 }
@@ -172,6 +164,8 @@ pub(crate) fn vacant(path: &Path) -> Result<bool> {
     }
 }
 
+/// Refuses a directory without this Gazette's format marker, naming the
+/// format a newsroom of another format keeps.
 fn require_marker(path: &Path) -> Result<()> {
     let refuse = || {
         Error::new(format!(
@@ -184,7 +178,11 @@ fn require_marker(path: &Path) -> Result<()> {
         .map_err(|_| refuse())?;
     let marker: Marker = serde_json::from_slice(&bytes).map_err(|_| refuse())?;
     if marker.format != FORMAT {
-        return Err(refuse());
+        return Err(Error::new(format!(
+            "{} is a {} newsroom; this Gazette keeps {FORMAT}; start a new newsroom at another path and keep this one intact",
+            path.display(),
+            marker.format
+        )));
     }
     Ok(())
 }

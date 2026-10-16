@@ -118,7 +118,11 @@ fn a_newsroom_of_another_format_is_refused() {
         r#"{"format": "gazette-newsroom/1"}"#,
     )
     .unwrap();
-    assert!(Newsroom::open(&world.newsroom).is_err());
+    let error = Newsroom::open(&world.newsroom).err().unwrap().to_string();
+    assert!(
+        error.contains("is a gazette-newsroom/1 newsroom; this Gazette keeps gazette-newsroom/2"),
+        "{error}"
+    );
 }
 
 #[test]

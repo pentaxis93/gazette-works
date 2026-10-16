@@ -254,8 +254,8 @@ the reader page and skills into `craft/`; upgrading preserves its learned
 commits. Reconcile founding guidance deliberately in a craft commit, and
 assess founding skills on a fresh newsroom.
 
-A format-1 newsroom (`gazette-newsroom/1`) is refused. Configure a new newsroom
-path. Keep the existing newsroom and its publication record intact. A fresh
+A format-1 newsroom (`gazette-newsroom/1`) is refused by its format, because
+this Gazette keeps `gazette-newsroom/2`. Configure a new newsroom path. Keep the existing newsroom and its publication record intact. A fresh
 newsroom's first delivery requires an empty initialized publication target;
 choose that target along with its public URL and SSH destination.
 

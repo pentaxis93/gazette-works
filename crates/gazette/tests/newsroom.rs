@@ -188,10 +188,14 @@ fn inspect_refuses_invalid_utf8_in_a_stored_result() {
 }
 
 #[test]
-fn an_active_cycle_saved_by_another_version_is_refused_by_name() {
+fn a_format_1_newsroom_is_refused_by_its_format() {
     let world = World::new();
     closed_day(&world);
-    let idle = world.read("record.json");
+    fs::write(
+        world.newsroom.join("newsroom.json"),
+        r#"{"format": "gazette-newsroom/1"}"#,
+    )
+    .unwrap();
     fs::write(
         world.newsroom.join("record.json"),
         gazette::json::to_bytes(&json!({
@@ -213,17 +217,14 @@ fn an_active_cycle_saved_by_another_version_is_refused_by_name() {
     ] {
         let refused = world.gazette(&args);
         assert_eq!(refused.status.code(), Some(2), "{args:?}");
+        let message = stderr(&refused);
         assert!(
-            stderr(&refused).contains("record.json holds a cycle")
-                && stderr(&refused).contains("gazette-newsroom/1"),
-            "{}",
-            stderr(&refused)
+            message.contains("is a gazette-newsroom/1 newsroom")
+                && message.contains("this Gazette keeps gazette-newsroom/2")
+                && message.contains("start a new newsroom"),
+            "{message}"
         );
     }
-    assert_eq!(
-        String::from_utf8(idle).unwrap(),
-        "{\n  \"day\": null,\n  \"publication\": null,\n  \"last_receipt\": null\n}\n"
-    );
 }
 
 #[test]
