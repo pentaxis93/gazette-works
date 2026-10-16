@@ -3,14 +3,17 @@
 Repair a published story and tell its readers plainly what it got wrong and what is right.
 
 The reader’s editor’s notice names the story, the claim that was wrong, the
-right account and the evidence for it. Establish the right account from that
-evidence and the story’s held sources. Then read the published article for
-every place the wrong claim reached: the headline, the standfirst, a caption,
-a table, and each later passage built on it. A corrected claim takes with it
-what rested on it. Write the corrected article as the story the evidence
-supports, keeping everything the error left untouched. Write `notice.md`
-before filing the article, and the preview `file_article` returns shows the
-notice above the first paragraph, where readers meet it.
+right account and the evidence for it. Find that evidence among the story’s
+held sources and establish the right account from them; the corrected article
+cites the sources that bear it out. Where they bear out part of it, the
+article states that part and takes the wrong claim out. Then read the
+published article for every place the wrong claim reached: the headline, the
+standfirst, a caption, a table, and each later passage built on it. A
+corrected claim takes with it what rested on it. Write the corrected article
+as the story the evidence supports, keeping everything the error left
+untouched. Write `notice.md` before filing the article, and the preview
+`file_article` returns shows the notice above the first paragraph, where
+readers meet it.
 
 `notice.md` is what readers read. The page prints it as plain text under the
 heading “Correction” at the top of the corrected story, beside the story in
@@ -20,6 +23,10 @@ in all three places: name the story by its subject and the day it ran, say
 what it said, and say what is right, in a short paragraph of plain sentences.
 The reader needs the error and the fact; how the newsroom came to make the
 error belongs in the memo.
+
+A brief is corrected the same way. It has no page of its own: the corrected
+brief and its notice print in the brief’s block on the edition page where it
+ran, and today’s corrections link there with “Read the corrected brief”.
 
 On 4 March 2014 The New York Times printed a correction to an article of
 20 January 1853. It named the story by its date and subject, “An article on
@@ -40,18 +47,20 @@ the page as the charter places limits, whether or not the notice concerns
 that claim. The rest is the newsroom’s account of its own work, and the
 corrected article leaves it out.
 
-Suppose, hypothetically, the notice says that a story on 14 October reported
+Suppose, hypothetically, the notice says that a story on October 14 reported
 an outage at the document service Plinth deleting its customers’ files, and
-that the service’s incident record shows the outage destroyed the search
-index while every file stayed open at its own address. The headline
-“Outage wipes out Plinth customers’ files” carries the loss, and so does a
-later paragraph telling readers to restore from their backups. The corrected
-article leads with what customers lost, search, and how they reached their
-files meanwhile; the backup advice goes with the claim it rested on. The
-story’s earlier uncertainty note says the newsroom read the status page
-without testing the service itself, and that the outage struck Plinth’s
-European servers alone. The European servers belong beside the account of
-the outage; the newsroom’s reading is dropped. `notice.md` reads: “A Gazette
-story on 14 October said an outage at Plinth deleted customers’ files. The
-outage destroyed Plinth’s search index; every file remained and could be
-opened at its own address.”
+that the service’s incident record, one of the story’s held sources, shows
+the outage destroyed the search index while every file stayed open at its own
+address. The headline “Outage wipes out Plinth customers’ files” carries the
+loss, and so does a later paragraph telling readers to restore from their
+backups. The corrected article leads with what customers lost, search, and
+how they reached their files meanwhile, citing the incident record; the
+backup advice goes with the claim it rested on. The story’s earlier
+uncertainty note says the newsroom read the status page without testing the
+service itself, and that the outage struck Plinth’s European servers alone.
+The incident record lists the European servers as the only ones affected, so
+that limit goes beside the account of the outage, cited to the record; the
+newsroom’s reading is dropped. `notice.md` reads: “A Gazette story on October
+14 said an outage at Plinth deleted customers’ files. The outage destroyed
+Plinth’s search index; every file remained and could be opened at its own
+address.”
