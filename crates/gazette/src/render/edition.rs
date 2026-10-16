@@ -111,45 +111,69 @@ pub fn render_edition(
             link rel="stylesheet" href={ "/" (stylesheet) };
         }
     };
-    let page = html! {
-        (DOCTYPE) html lang="en" {
-            (head)
-            body {
-                header { p { "Gazette" } time datetime=(edition.date) { (long_date(edition.date)) } }
-                main {
-                    (lead)
-                    @if let Some(talker) = talker { (talker) }
-                    @if !stories.is_empty() {
-                        section class="stories" {
-                            h2 { "Also today" }
-                            @for story in &stories { (story) }
-                        }
-                    }
-                    @if !briefs.is_empty() {
-                        section class="briefs" {
-                            h2 { "In brief" }
-                            @for brief in &briefs { (brief) }
-                        }
-                    }
-                    @if let Some(snapshot) = &edition.snapshot { (snapshot_place(snapshot)) }
-                    @if !edition.corrections.is_empty() {
-                        section class="corrections" { h2 { "Corrections" }
-                            @for correction in &edition.corrections {
-                                p { (correction.notice) " " a href={ "/stories/" (correction.story) "/" } { "Read the corrected story" } }
-                            }
-                        }
-                    }
+    let content = html! {
+        main {
+            (lead)
+            @if let Some(talker) = talker { (talker) }
+            @if !stories.is_empty() {
+                section class="stories" {
+                    h2 { "Also today" }
+                    @for story in &stories { (story) }
                 }
-                footer {
-                    p { a href="/editions/" { "All editions" } }
-                    p { "Published by Gazette." }
+            }
+            @if !briefs.is_empty() {
+                section class="briefs" {
+                    h2 { "In brief" }
+                    @for brief in &briefs { (brief) }
+                }
+            }
+            @if let Some(snapshot) = &edition.snapshot { (snapshot_place(snapshot)) }
+            @if !edition.corrections.is_empty() {
+                section class="corrections" { h2 { "Corrections" }
+                    @for correction in &edition.corrections {
+                        p { (correction.notice) " " a href={ "/stories/" (correction.story) "/" } { "Read the corrected story" } }
+                    }
                 }
             }
         }
+        footer {
+            p { a href="/editions/" { "All editions" } }
+            p { "Published by Gazette." }
+        }
     };
-    let page = bytes(page);
-    files.insert("index.html".into(), page.clone());
-    files.insert(format!("editions/{}/index.html", edition.date), page);
+    let front = html! {
+        (DOCTYPE) html lang="en" {
+            (head)
+            body {
+                header {
+                    p { a href="/" { "Gazette" } }
+                    time datetime=(edition.date) { (long_date(edition.date)) }
+                }
+                (content)
+            }
+        }
+    };
+    let dated = html! {
+        (DOCTYPE) html lang="en" {
+            (head)
+            body {
+                header {
+                    p { a href="/" { "Gazette" } }
+                    p class="edition" {
+                        "This is the paper of "
+                        time datetime=(edition.date) { (long_date(edition.date)) }
+                        ". " a href="/" { "Read today’s paper" }
+                    }
+                }
+                (content)
+            }
+        }
+    };
+    files.insert("index.html".into(), bytes(front));
+    files.insert(
+        format!("editions/{}/index.html", edition.date),
+        bytes(dated),
+    );
     let mut dates = earlier_editions.to_vec();
     dates.push(edition.date);
     dates.sort_by(|a, b| b.cmp(a));
@@ -157,9 +181,14 @@ pub fn render_edition(
     let archive = html! {
         (DOCTYPE)
         html lang="en" {
-            (head)
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                title { "Editions — Gazette" }
+                link rel="stylesheet" href={ "/" (stylesheet) };
+            }
             body {
-                header { a href="/" { "Gazette" } }
+                header { p { a href="/" { "Gazette" } } }
                 main {
                     h1 { "Editions" }
                     ul {
@@ -427,9 +456,14 @@ mod tests {
         ];
         expected.sort();
         assert_eq!(rendered.files.keys().cloned().collect::<Vec<_>>(), expected);
+        let front = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
+        let dated =
+            String::from_utf8(rendered.files["editions/2026-10-15/index.html"].clone()).unwrap();
+        assert!(front.contains(r#"<header><p><a href="/">Gazette</a></p><time datetime="2026-10-15">Thursday, October 15, 2026</time></header>"#), "{front}");
+        assert!(dated.contains(r#"<header><p><a href="/">Gazette</a></p><p class="edition">This is the paper of <time datetime="2026-10-15">Thursday, October 15, 2026</time>. <a href="/">Read today’s paper</a></p></header>"#), "{dated}");
         assert_eq!(
-            rendered.files["index.html"],
-            rendered.files["editions/2026-10-15/index.html"]
+            front.split("</header>").nth(1),
+            dated.split("</header>").nth(1)
         );
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
         let positions: Vec<_> = [
@@ -464,6 +498,30 @@ mod tests {
                 .files
                 .contains_key("stories/2026-10-15-cache-rules/index.html")
         );
+    }
+
+    #[test]
+    fn the_editions_list_has_its_own_title_and_leads_home() {
+        let (_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let archive = String::from_utf8(rendered.files["editions/index.html"].clone()).unwrap();
+        assert!(
+            archive.contains("<title>Editions — Gazette</title>"),
+            "{archive}"
+        );
+        assert!(
+            archive.contains(r#"<header><p><a href="/">Gazette</a></p></header>"#),
+            "{archive}"
+        );
+        assert!(!archive.contains("<title>Gazette — 2026-10-15</title>"));
     }
 
     #[test]

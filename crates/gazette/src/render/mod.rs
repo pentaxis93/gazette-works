@@ -85,7 +85,7 @@ pub fn render(
                             }
                         }
                         @if let Some(notice) = notice {
-                            aside class="correction" { h2 { "Correction" } p { (notice.trim()) } }
+                            (correction(notice))
                         }
                         @for block in &blocks { (block) }
                     }
@@ -103,6 +103,7 @@ pub fn render(
         html lang="en" {
             (head)
             body {
+                header { p { a href="/" { "Gazette" } } }
                 main {
                     h1 { "Sources for " (article.title) }
                     p { a href={ "/stories/" (story) "/" } { "Back to the story" } }
@@ -141,6 +142,12 @@ pub fn render(
             .map(|source| source.public_url)
             .collect(),
     })
+}
+
+pub(crate) fn correction(notice: &str) -> Markup {
+    html! {
+        aside class="correction" { h2 { "Correction" } p { (notice.trim()) } }
+    }
 }
 
 /// Renders the article at `article` into `output`, replacing an earlier render
@@ -485,6 +492,10 @@ mod tests {
         )
         .unwrap();
         let html = page(&rendered);
+        assert!(
+            html.contains(r#"<header><p><a href="/">Gazette</a> · https://g.invalid</p></header>"#),
+            "{html}"
+        );
         assert!(!html.contains("citation-marker"));
         assert!(!html.contains("<h2>Sources</h2>"));
         assert!(!html.contains("Uncertainty"));
@@ -492,6 +503,10 @@ mod tests {
         assert_eq!(html.matches(">Sources</a>").count(), 1);
         assert_eq!(rendered.sources_page, "stories/story-1/sources/index.html");
         let sources = String::from_utf8(rendered.files[&rendered.sources_page].clone()).unwrap();
+        assert!(
+            sources.contains(r#"<body><header><p><a href="/">Gazette</a></p></header><main>"#),
+            "{sources}"
+        );
         assert!(sources.contains(r#"<a class="source" href="https://example.org/one">"#));
         assert!(sources.contains("revision abc123"));
         assert!(sources.contains("Captured 2026-09-27T00:00:00Z"));

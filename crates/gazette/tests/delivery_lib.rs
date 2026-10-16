@@ -764,10 +764,10 @@ fn an_edition_delivery_reaches_an_empty_target_and_is_read_back() {
     ] {
         assert_eq!(desk.world.public(path).0, 200, "{path}");
     }
-    assert_eq!(
-        desk.world.public("index.html").1,
-        desk.world.public("editions/2026-10-15/index.html").1
-    );
+    let dated = String::from_utf8(desk.world.public("editions/2026-10-15/index.html").1).unwrap();
+    let front = String::from_utf8(desk.world.public("index.html").1).unwrap();
+    assert!(dated.contains("This is the paper of"), "{dated}");
+    assert!(!front.contains("This is the paper of"), "{front}");
     assert_eq!(
         desk.newsroom.record().last_receipt.as_ref(),
         Some(&receipted.receipt)

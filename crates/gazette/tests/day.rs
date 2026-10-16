@@ -47,7 +47,13 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     assert_eq!(result["memo"], true);
     assert!(result["receipt"].is_string() && result["baseline"].is_string());
     let front = text(&world, "index.html");
-    assert_eq!(front, text(&world, &format!("editions/{DATE}/index.html")));
+    let dated = text(&world, &format!("editions/{DATE}/index.html"));
+    assert!(dated.contains("This is the paper of"), "{dated}");
+    assert!(!front.contains("This is the paper of"), "{front}");
+    assert_eq!(
+        front.split("</header>").nth(1),
+        dated.split("</header>").nth(1)
+    );
     assert!(front.contains(TITLE), "{front}");
     assert!(front.contains("In brief"), "{front}");
     assert!(front.contains("WeForge by the numbers"), "{front}");
