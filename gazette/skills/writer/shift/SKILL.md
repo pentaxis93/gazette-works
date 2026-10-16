@@ -22,12 +22,13 @@ they support and attribution in the sentences that need it. File
 brief at `briefs/<slug>/article.json`. Include headline, standfirst, body and
 disclosure, with the retained sources available to standards.
 
-In the second round, the desk’s note holds the finish’s instructions for the
-page and, under their own heading, the desk’s reasons. Carry out the
-instructions in the article. The reasons, among them standards’ unexamined
-claims and the newsroom’s account of what it ran or only read, explain the
-desk’s choices and stay with the desk; the page carries the facts about the
-subject that the instructions name.
+The front page, the observer’s notebook and the desk’s note can each carry the
+newsroom’s account of its own work: what it read, what it ran and what it left
+unchecked. Wherever you meet that account, it explains the desk’s choices and
+stays with the desk; the page carries the facts about the subject. In the
+second round, the desk’s note holds the finish’s instructions for the page
+and, under their own heading, the desk’s reasons, standards’ unexamined claims
+among them. Carry out the instructions in the article.
 
 Suppose a mapping project hands feature decisions to an elected contributor
 council. Its adopted rules establish the vote and the council’s powers. Open

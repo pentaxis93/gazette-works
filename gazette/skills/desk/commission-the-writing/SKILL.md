@@ -26,8 +26,10 @@ every fact and standards can follow it.
 
 Each instruction names something to put on the page. The newsroom’s own
 account of what it read, ran or left unchecked shapes the desk’s choices and
-stays in `front-page.md`. Where that account leaves a doubt, find the fact in
-the record that answers it, and commission that fact.
+stays with the desk: among the reasons below the proposed page in
+`front-page.md`, or among the reasons in `finish.md` when the finish files the
+commission. Where that account leaves a doubt, find the fact in the record
+that answers it, and commission that fact.
 
 Suppose, hypothetically, a budget entry reports a code editor’s release that
 lets blind programmers move through a file by its structure, function by
@@ -42,9 +44,9 @@ The release runs on Linux alone so far, and that fact goes beside the claim.
 Suppose, hypothetically, an open patch to a photo-archive tool lets it find
 the duplicate pictures scattered across a family’s old drives, and a second
 budget entry reports a volunteer who ran the patch on 80,000 of her family’s
-photos and cleared 12,000 duplicates. Her run answers whether the patch
-works, so the conference commissions one story. Its commission opens with
-what the patch does and gives it her run as its size, with her account and
-its sources. The patch is unmerged and runs from the command line, and the
-page says so once. The observer’s note that it read the code without running
-it stays in `front-page.md`; the volunteer’s run is the fact the page prints.
+photos and cleared 12,000 duplicates. Her run answers whether the patch works,
+so the conference commissions one story. Its commission opens with what the
+patch does and gives it her run as its size, with her account and its sources.
+The patch is unmerged and runs from the command line, and the page says so
+once. The observer’s note that it read the code without running it stays among
+the reasons in `front-page.md`; the page prints the volunteer’s run.
