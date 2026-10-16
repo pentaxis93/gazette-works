@@ -820,13 +820,19 @@ fn a_site_that_renders_in_the_browser_is_captured_as_one_shell_with_a_plain_stat
     assert!(site.problems.is_empty(), "{:?}", site.problems);
     assert!(site.statistics.is_some());
     assert_eq!(
-        site.pages.iter().map(|p| p.url.as_str()).collect::<Vec<_>>(),
+        site.pages
+            .iter()
+            .map(|p| p.url.as_str())
+            .collect::<Vec<_>>(),
         [format!("{site_url}/")]
     );
     let note = site.note.as_deref().unwrap();
     assert!(note.contains("no readable text"), "{note}");
     assert!(note.contains("browser"), "{note}");
-    assert_eq!(*requests.lock().unwrap(), ["/stats.json", "/", "/sitemap.xml"]);
+    assert_eq!(
+        *requests.lock().unwrap(),
+        ["/stats.json", "/", "/sitemap.xml"]
+    );
     let json: serde_json::Value = serde_json::from_slice(&store.read(&reference).unwrap()).unwrap();
     assert_eq!(json["note"], note);
 }
@@ -856,7 +862,9 @@ fn the_site_capture_keeps_pages_and_published_data_and_follows_an_xml_sitemap() 
             match request.path.as_str() {
                 "/stats.json" => Response::json(&statistics()),
                 "/" => Response::html(root),
-                "/sitemap.xml" => Response::typed("application/xml", sitemap.replace("SITE", &site)),
+                "/sitemap.xml" => {
+                    Response::typed("application/xml", sitemap.replace("SITE", &site))
+                }
                 "/story.html" => Response::html("<p>The story</p>"),
                 "/docs/" => Response::html("<p>The documentation</p>"),
                 "/data.json" => Response::json(&json!({"count": 3})),
@@ -920,4 +928,71 @@ fn a_root_that_is_not_an_html_page_is_a_capture_problem() {
         [format!("{site_url}/ is not served as an HTML page")]
     );
     assert!(site.note.is_none());
+}
+
+#[test]
+fn a_capture_moves_through_a_symlinked_parent_directory() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let client = gazette::http::client().unwrap();
+    let baseline = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let site = collect::capture_site(
+        &client,
+        &world.site.url(),
+        newsroom.store(),
+        &r("days/linked"),
+    )
+    .unwrap();
+    // As on a system whose /home is a symlink to var/home.
+    let real = world.root().join("var-home-real");
+    fs::create_dir(&real).unwrap();
+    let home = world.root().join("home-link");
+    std::os::unix::fs::symlink("var-home-real", &home).unwrap();
+    let output = home.join("capture");
+    collect::export(newsroom.store(), &baseline, Some(&site), &output).unwrap();
+    assert!(real.join("capture/baseline.json").is_file());
+    let other = home.join("other");
+    fs::create_dir(&other).unwrap();
+    let store = Store::new(&other);
+    let imported = collect::import(&output, &store, &r("days/2026-10-16")).unwrap();
+    assert_eq!(imported.baseline, baseline);
+    assert!(store.exists(&imported.site.unwrap()).unwrap());
+}
+
+#[test]
+fn an_imported_mirror_drops_the_alternates_its_capture_names() {
+    let world = World::new();
+    let head = world.seed.publish_repository(RID);
+    let config = world.config();
+    let newsroom = Newsroom::open_or_found(&config).unwrap();
+    let baseline =
+        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+    let output = world.root().join("capture");
+    collect::export(newsroom.store(), &baseline, None, &output).unwrap();
+    let info = output.join("sources").join(RID).join("objects/info");
+    fs::create_dir_all(&info).unwrap();
+    fs::write(info.join("alternates"), "/var/lib/elsewhere/objects\n").unwrap();
+    fs::write(
+        info.join("http-alternates"),
+        "https://elsewhere.example.invalid/objects\n",
+    )
+    .unwrap();
+    let other = world.root().join("other");
+    fs::create_dir(&other).unwrap();
+    collect::import(&output, &Store::new(&other), &r("days/2026-10-16")).unwrap();
+    let mirror = other.join("sources").join(RID);
+    for name in ["alternates", "http-alternates"] {
+        assert!(
+            fs::symlink_metadata(mirror.join("objects/info").join(name)).is_err(),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        String::from_utf8(gazette::git::git(&mirror, &["rev-parse", "HEAD"]).unwrap())
+            .unwrap()
+            .trim(),
+        head
+    );
 }
