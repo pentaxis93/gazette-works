@@ -122,6 +122,11 @@ pub struct SiteCapture {
     pub statistics: Option<Statistics>,
     pub pages: Vec<SitePage>,
     pub problems: Vec<String>,
+    /// A plain statement about what the pages hold, when a reader of the
+    /// capture would otherwise mistake it: a site whose pages carry no
+    /// readable text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -131,6 +136,20 @@ pub struct SitePage {
     pub file: Ref,
 }
 
+/// At most this many pages are fetched beyond the root.
+const LINKED_PAGES: usize = 50;
+
+/// Links with these endings name files a reader downloads or a page loads,
+/// not pages, and are not fetched.
+const NOT_PAGES: &[&str] = &[
+    ".css", ".js", ".mjs", ".map", ".wasm", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico",
+    ".webp", ".avif", ".woff", ".woff2", ".ttf", ".otf", ".pdf", ".zip", ".gz", ".tgz", ".tar",
+    ".xz", ".bz2", ".zst", ".mp3", ".mp4", ".webm", ".xml", ".webmanifest",
+];
+
+/// Captures the site's statistics, its root page, the pages the root links
+/// with `<a href>` and the pages an XML sitemap lists. It keeps what a reader
+/// reads there: pages served as HTML and data served as JSON.
 pub fn capture_site(
     client: &reqwest::blocking::Client,
     site_url: &str,
@@ -144,6 +163,7 @@ pub fn capture_site(
         statistics: None,
         pages: Vec::new(),
         problems: Vec::new(),
+        note: None,
     };
     let stats_url = format!("{}/stats.json", site.base_url);
     match http::get(client, &stats_url) {
@@ -162,18 +182,30 @@ pub fn capture_site(
         Err(error) => site.problems.push(format!("{stats_url}: {error}")),
     }
     let root_url = format!("{}/", site.base_url);
-    if let Some(body) = capture_page(client, store, &site_dir, &root_url, &mut site)
-        && let Ok(base) = reqwest::Url::parse(&root_url)
+    let mut readable = Readable::default();
+    let root = capture_page(client, store, &site_dir, &root_url, &mut site, &mut readable);
+    if !site.pages.iter().any(|page| page.url == root_url)
+        && !site.problems.iter().any(|problem| problem.starts_with(&root_url))
     {
-        let html = String::from_utf8_lossy(&body);
+        site.problems
+            .push(format!("{root_url} is not served as an HTML page"));
+    }
+    if let Ok(base) = reqwest::Url::parse(&root_url) {
+        let mut candidates: Vec<String> = Vec::new();
+        if let Some(html) = &root {
+            candidates.extend(anchor_links(html).into_iter().map(String::from));
+        }
+        let sitemap_url = format!("{}/sitemap.xml", site.base_url);
+        if let Ok(fetched) = http::get(client, &sitemap_url)
+            && fetched.status == 200
+            && fetched.content_type.as_deref().is_some_and(is_xml)
+        {
+            candidates.extend(sitemap_locations(&String::from_utf8_lossy(&fetched.body)));
+        }
         let mut seen: BTreeSet<_> = site.pages.iter().map(|page| page.file.clone()).collect();
-        let links = html
-            .split("href=\"")
-            .skip(1)
-            .filter_map(|part| part.split_once('"').map(|(href, _)| href));
         let mut urls = Vec::new();
-        for href in links {
-            let Ok(mut url) = base.join(href) else {
+        for href in candidates {
+            let Ok(mut url) = base.join(&href) else {
                 continue;
             };
             if url.origin() != base.origin() || !matches!(url.scheme(), "http" | "https") {
@@ -181,6 +213,10 @@ pub fn capture_site(
             }
             url.set_query(None);
             url.set_fragment(None);
+            let path = url.path().to_ascii_lowercase();
+            if NOT_PAGES.iter().any(|ending| path.ends_with(ending)) {
+                continue;
+            }
             let file = match page_file(&site_dir, url.as_str()) {
                 Ok(file) => file,
                 Err(error) => {
@@ -190,27 +226,60 @@ pub fn capture_site(
             };
             if seen.insert(file) {
                 urls.push(url.to_string());
-                if urls.len() == 50 {
+                if urls.len() == LINKED_PAGES {
                     break;
                 }
             }
         }
         for url in urls {
-            capture_page(client, store, &site_dir, &url, &mut site);
+            capture_page(client, store, &site_dir, &url, &mut site, &mut readable);
         }
+    }
+    if readable.pages > 0 && !readable.text {
+        site.note = Some(if readable.scripts {
+            "The site's pages carry no readable text. Each is a shell that scripts fill in \
+             the reader's browser, so what a visitor reads there is fetched when the page \
+             opens and is not in this capture."
+                .into()
+        } else {
+            "The site's pages carry no readable text.".into()
+        });
     }
     let reference = site_dir.join("site.json")?;
     store.write_json_once(&reference, &site)?;
     Ok(reference)
 }
 
+/// What the captured HTML pages hold for a reader.
+#[derive(Default)]
+struct Readable {
+    pages: usize,
+    text: bool,
+    scripts: bool,
+}
+
+fn is_html(content_type: &str) -> bool {
+    matches!(content_type, "text/html" | "application/xhtml+xml")
+}
+
+fn is_json(content_type: &str) -> bool {
+    content_type == "application/json" || content_type.ends_with("+json")
+}
+
+fn is_xml(content_type: &str) -> bool {
+    matches!(content_type, "application/xml" | "text/xml")
+}
+
+/// Fetches `url` and keeps it when it is served as HTML or JSON, returning
+/// an HTML page's text.
 fn capture_page(
     client: &reqwest::blocking::Client,
     store: &Store,
     site_dir: &Ref,
     url: &str,
     site: &mut SiteCapture,
-) -> Option<Vec<u8>> {
+    readable: &mut Readable,
+) -> Option<String> {
     let fetched = match http::get(client, url) {
         Ok(fetched) => fetched,
         Err(error) => {
@@ -218,6 +287,15 @@ fn capture_page(
             return None;
         }
     };
+    let content_type = fetched.content_type.as_deref().unwrap_or_default();
+    let html = is_html(content_type);
+    if !html && !is_json(content_type) {
+        if fetched.status != 200 {
+            site.problems
+                .push(format!("{url} returned HTTP {}", fetched.status));
+        }
+        return None;
+    }
     let retain = || -> Result<Ref> {
         let file = page_file(site_dir, url)?;
         store.write_once(&file, &fetched.body)?;
@@ -238,8 +316,105 @@ fn capture_page(
     if fetched.status != 200 {
         site.problems
             .push(format!("{url} returned HTTP {}", fetched.status));
+        return None;
     }
-    Some(fetched.body)
+    if !html {
+        return None;
+    }
+    let page = String::from_utf8_lossy(&fetched.body).into_owned();
+    readable.pages += 1;
+    readable.scripts |= !elements(&page, "script").is_empty();
+    readable.text |= !visible_text(&page).is_empty();
+    Some(page)
+}
+
+/// The `href` of every `<a>` element, in page order.
+fn anchor_links(html: &str) -> Vec<&str> {
+    elements(html, "a")
+        .into_iter()
+        .filter_map(|tag| attribute(tag, "href"))
+        .collect()
+}
+
+/// The opening tags of the elements named `name`, without their `<` and `>`.
+fn elements<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+    html.split('<')
+        .skip(1)
+        .filter_map(|part| {
+            let tag = part.split('>').next().unwrap_or(part);
+            let rest = tag.get(..name.len())?;
+            let after = tag[name.len()..].chars().next();
+            (rest.eq_ignore_ascii_case(name)
+                && after.is_none_or(|c| c.is_ascii_whitespace() || c == '/'))
+            .then_some(tag)
+        })
+        .collect()
+}
+
+/// The quoted or bare value of attribute `name` in an opening tag.
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(offset) = lower[from..].find(name) {
+        let at = from + offset;
+        from = at + name.len();
+        if !lower[..at].ends_with(|c: char| c.is_ascii_whitespace()) {
+            continue;
+        }
+        let rest = tag[from..].trim_start();
+        let Some(value) = rest.strip_prefix('=') else {
+            continue;
+        };
+        let value = value.trim_start();
+        return Some(match value.chars().next() {
+            Some(quote @ ('"' | '\'')) => {
+                let value = &value[1..];
+                value.split(quote).next().unwrap_or(value)
+            }
+            _ => value.split(|c: char| c.is_ascii_whitespace()).next()?,
+        });
+    }
+    None
+}
+
+/// The text a reader sees in a page's body: everything outside tags, with
+/// scripts, styles, templates and `noscript` fallbacks removed.
+fn visible_text(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find("<body").unwrap_or(0);
+    let mut text = String::new();
+    let mut cursor = start;
+    while cursor < html.len() {
+        let Some(offset) = lower[cursor..].find('<') else {
+            text.push_str(&html[cursor..]);
+            break;
+        };
+        text.push_str(&html[cursor..cursor + offset]);
+        let open = cursor + offset;
+        let close = lower[open..].find('>').map_or(html.len(), |end| open + end + 1);
+        cursor = close;
+        for hidden in ["script", "style", "template", "noscript"] {
+            let tag = &lower[open + 1..close.min(lower.len())];
+            if tag.starts_with(hidden)
+                && tag[hidden.len()..].starts_with(|c: char| c.is_ascii_whitespace() || c == '>')
+            {
+                let end = format!("</{hidden}");
+                cursor = lower[close..]
+                    .find(&end)
+                    .map_or(html.len(), |found| close + found);
+            }
+        }
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The `<loc>` entries of an XML sitemap.
+fn sitemap_locations(xml: &str) -> Vec<String> {
+    xml.split("<loc>")
+        .skip(1)
+        .filter_map(|part| part.split_once("</loc>"))
+        .map(|(location, _)| location.trim().replace("&amp;", "&"))
+        .collect()
 }
 
 fn page_file(site_dir: &Ref, url: &str) -> Result<Ref> {

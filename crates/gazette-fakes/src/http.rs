@@ -12,6 +12,8 @@ pub struct Request {
 
 pub struct Response {
     pub status: u16,
+    /// The `Content-Type` header, when the response names one.
+    pub content_type: Option<&'static str>,
     pub body: Vec<u8>,
 }
 
@@ -19,17 +21,30 @@ impl Response {
     pub fn ok(body: impl Into<Vec<u8>>) -> Self {
         Self {
             status: 200,
+            content_type: None,
             body: body.into(),
         }
     }
 
+    pub fn typed(content_type: &'static str, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            content_type: Some(content_type),
+            ..Self::ok(body)
+        }
+    }
+
+    pub fn html(body: impl Into<Vec<u8>>) -> Self {
+        Self::typed("text/html; charset=utf-8", body)
+    }
+
     pub fn json(value: &serde_json::Value) -> Self {
-        Self::ok(value.to_string())
+        Self::typed("application/json", value.to_string())
     }
 
     pub fn status(status: u16) -> Self {
         Self {
             status,
+            content_type: None,
             body: Vec::new(),
         }
     }
@@ -106,9 +121,13 @@ fn exchange<S: Read + Write>(mut stream: S, handler: &Handler) -> io::Result<()>
         503 => "Service Unavailable",
         _ => "Status",
     };
+    let content_type = response
+        .content_type
+        .map(|value| format!("Content-Type: {value}\r\n"))
+        .unwrap_or_default();
     write!(
         stream,
-        "HTTP/1.1 {} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {} {reason}\r\n{content_type}Content-Length: {}\r\nConnection: close\r\n\r\n",
         response.status,
         response.body.len()
     )?;

@@ -377,15 +377,15 @@ fn the_site_capture_fetches_each_page_file_once_without_queries_or_fragments() {
                 .unwrap()
                 .push((request.path.clone(), request.query.clone()));
             if !request.query.is_empty() {
-                return Response::ok("A different language");
+                return Response::html("A different language");
             }
             match request.path.as_str() {
                 "/stats.json" => Response::json(&statistics()),
-                "/" => Response::ok(html),
-                "/about/" => Response::ok("About the project"),
-                "/about/index.html" => Response::ok("A different about page"),
-                "/index.html" => Response::ok("A different home page"),
-                "/story.html" => Response::ok("The story"),
+                "/" => Response::html(html),
+                "/about/" => Response::html("About the project"),
+                "/about/index.html" => Response::html("A different about page"),
+                "/index.html" => Response::html("A different home page"),
+                "/story.html" => Response::html("The story"),
                 _ => Response::status(404),
             }
         }),
@@ -416,7 +416,7 @@ fn the_site_capture_fetches_each_page_file_once_without_queries_or_fragments() {
     }
     assert_eq!(
         *requests.lock().unwrap(),
-        ["/stats.json", "/", "/about/", "/story.html"]
+        ["/stats.json", "/", "/sitemap.xml", "/about/", "/story.html"]
             .map(|path| (path.to_string(), String::new()))
     );
 }
@@ -783,4 +783,141 @@ fn changes_read_the_head_alone_when_the_prior_commit_is_gone_from_the_mirror() {
     let commits = &changes.commits[RID]["refs/heads/main"];
     assert_eq!(commits.len(), 1);
     assert_eq!(commits[0].sha, head);
+}
+
+#[test]
+fn a_site_that_renders_in_the_browser_is_captured_as_one_shell_with_a_plain_statement() {
+    use gazette_fakes::http::{Response, Server};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::new(directory.path());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let received = Arc::clone(&requests);
+    let shell = r#"<!doctype html><html><head><title>Explorer</title>
+        <link rel="stylesheet" href="/assets/app.css"><link rel="icon" href="/favicon.ico">
+        <link rel="manifest" href="/manifest.json"><script type="module" src="/assets/app.js"></script>
+        <style>body { margin: 0 }</style></head>
+        <body><div id="app"></div><noscript>Turn on JavaScript to use the explorer.</noscript></body></html>"#;
+    let server = Server::start(
+        None,
+        Arc::new(move |request| {
+            received.lock().unwrap().push(request.path.clone());
+            match request.path.as_str() {
+                "/stats.json" => Response::json(&statistics()),
+                _ => Response::html(shell),
+            }
+        }),
+    );
+    let site_url = format!("http://127.0.0.1:{}", server.port());
+    let reference = collect::capture_site(
+        &gazette::http::client().unwrap(),
+        &site_url,
+        &store,
+        &r("days/shell"),
+    )
+    .unwrap();
+    let site: SiteCapture = store.read_json(&reference).unwrap();
+    assert!(site.problems.is_empty(), "{:?}", site.problems);
+    assert!(site.statistics.is_some());
+    assert_eq!(
+        site.pages.iter().map(|p| p.url.as_str()).collect::<Vec<_>>(),
+        [format!("{site_url}/")]
+    );
+    let note = site.note.as_deref().unwrap();
+    assert!(note.contains("no readable text"), "{note}");
+    assert!(note.contains("browser"), "{note}");
+    assert_eq!(*requests.lock().unwrap(), ["/stats.json", "/", "/sitemap.xml"]);
+    let json: serde_json::Value = serde_json::from_slice(&store.read(&reference).unwrap()).unwrap();
+    assert_eq!(json["note"], note);
+}
+
+#[test]
+fn the_site_capture_keeps_pages_and_published_data_and_follows_an_xml_sitemap() {
+    use gazette_fakes::http::{Response, Server};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::new(directory.path());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let received = Arc::clone(&requests);
+    let root = r#"<html><body><h1>Project</h1><A class="nav" HREF='/story.html'>Story</A>
+        <a href="/logo.png">Logo</a><a href="/release.tar.gz">Download</a>
+        <a href="/data.json">Data</a><a href="/picture">Picture</a></body></html>"#;
+    let sitemap = r#"<?xml version="1.0" encoding="UTF-8"?>
+        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <url><loc>SITE/docs/</loc></url><url><loc>SITE/story.html</loc></url>
+        <url><loc>https://elsewhere.example.invalid/away/</loc></url></urlset>"#;
+    let port = Arc::new(Mutex::new(0u16));
+    let known = Arc::clone(&port);
+    let server = Server::start(
+        None,
+        Arc::new(move |request| {
+            received.lock().unwrap().push(request.path.clone());
+            let site = format!("http://127.0.0.1:{}", known.lock().unwrap());
+            match request.path.as_str() {
+                "/stats.json" => Response::json(&statistics()),
+                "/" => Response::html(root),
+                "/sitemap.xml" => Response::typed("application/xml", sitemap.replace("SITE", &site)),
+                "/story.html" => Response::html("<p>The story</p>"),
+                "/docs/" => Response::html("<p>The documentation</p>"),
+                "/data.json" => Response::json(&json!({"count": 3})),
+                "/picture" => Response::typed("image/png", b"\x89PNG".to_vec()),
+                _ => Response::status(404),
+            }
+        }),
+    );
+    *port.lock().unwrap() = server.port();
+    let site_url = format!("http://127.0.0.1:{}", server.port());
+    let reference = collect::capture_site(
+        &gazette::http::client().unwrap(),
+        &site_url,
+        &store,
+        &r("days/mapped"),
+    )
+    .unwrap();
+    let site: SiteCapture = store.read_json(&reference).unwrap();
+    assert!(site.problems.is_empty(), "{:?}", site.problems);
+    assert!(site.note.is_none(), "{:?}", site.note);
+    let pages: Vec<_> = site
+        .pages
+        .iter()
+        .map(|p| p.url.strip_prefix(&site_url).unwrap())
+        .collect();
+    assert_eq!(pages, ["/", "/story.html", "/data.json", "/docs/"]);
+    assert!(!store.exists(&r("days/mapped/site/pages/picture")).unwrap());
+    let requested = requests.lock().unwrap().clone();
+    for path in ["/logo.png", "/release.tar.gz", "/away/"] {
+        assert!(!requested.iter().any(|p| p == path), "{requested:?}");
+    }
+    assert!(requested.iter().any(|p| p == "/picture"), "{requested:?}");
+    assert_eq!(requested.iter().filter(|p| *p == "/story.html").count(), 1);
+}
+
+#[test]
+fn a_root_that_is_not_an_html_page_is_a_capture_problem() {
+    use gazette_fakes::http::{Response, Server};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::new(directory.path());
+    let server = Server::start(
+        None,
+        Arc::new(|request| match request.path.as_str() {
+            "/stats.json" => Response::json(&statistics()),
+            _ => Response::typed("text/plain", "Moved to another host."),
+        }),
+    );
+    let site_url = format!("http://127.0.0.1:{}", server.port());
+    let reference = collect::capture_site(
+        &gazette::http::client().unwrap(),
+        &site_url,
+        &store,
+        &r("days/plain"),
+    )
+    .unwrap();
+    let site: SiteCapture = store.read_json(&reference).unwrap();
+    assert!(site.pages.is_empty());
+    assert_eq!(
+        site.problems,
+        [format!("{site_url}/ is not served as an HTML page")]
+    );
+    assert!(site.note.is_none());
 }

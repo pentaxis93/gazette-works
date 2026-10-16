@@ -170,7 +170,7 @@ fn answer(state: &SeedState, git: &Path, request: &Request) -> Response {
     if state.failing.iter().any(|failing| failing == path) {
         return Response {
             status: 503,
-            body: b"upstream unavailable".to_vec(),
+            ..Response::ok(b"upstream unavailable".to_vec())
         };
     }
     let page = request

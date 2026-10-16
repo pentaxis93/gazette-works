@@ -1,4 +1,5 @@
-//! The source site's published statistics and public pages, served over HTTP.
+//! The source site's published statistics and public pages, served over
+//! HTTP: the statistics as JSON, every page as HTML.
 
 use crate::http::{Response, Server};
 use serde_json::{Value, json};
@@ -32,7 +33,7 @@ impl Site {
                         .get(&request.path)
                         .map_or_else(
                             || Response::status(404),
-                            |body: &String| Response::ok(body.as_bytes()),
+                            |body: &String| Response::html(body.as_bytes()),
                         )
                 }
             }),

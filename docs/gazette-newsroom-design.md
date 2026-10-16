@@ -156,9 +156,14 @@ Counting revised skills cannot establish that the paper improved.
 ## What the code does
 
 The **collector** retains the seed and public site and records differences.
-It captures the site's root page and up to fifty distinct same-origin links
-found there. An unusable seed observation stops collection. Site problems are
-retained in `site/site.json`; unavailable statistics leave the snapshot absent.
+It captures the site's root page and up to fifty distinct same-origin pages
+that the root links with `<a href>` or that a sitemap served as XML at
+`/sitemap.xml` lists. It keeps pages served as HTML and data served as JSON;
+stylesheets, scripts, images and downloads stay behind. When the captured
+pages carry no readable text, as on a site whose scripts build every page in
+the reader's browser, `site/site.json` says so in its `note`. An unusable seed
+observation stops collection. Site problems are retained in `site/site.json`;
+unavailable statistics leave the snapshot absent.
 When a previous capture’s commit is missing from a mirror, the day’s changes
 read that head as newly observed, with its latest 50 commits. A day can import
 a retained capture when the configuration enables trial publication. The

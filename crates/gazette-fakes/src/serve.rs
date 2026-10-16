@@ -44,7 +44,16 @@ fn run(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
             }
             match file.canonicalize() {
                 Ok(file) if file.starts_with(&site_root) && file.is_file() => {
-                    fs::read(file).map_or_else(|_| Response::status(404), Response::ok)
+                    let content_type = match file.extension().and_then(|e| e.to_str()) {
+                        Some("html") => "text/html; charset=utf-8",
+                        Some("json") => "application/json",
+                        Some("xml") => "application/xml",
+                        _ => "application/octet-stream",
+                    };
+                    fs::read(file).map_or_else(
+                        |_| Response::status(404),
+                        |bytes| Response::typed(content_type, bytes),
+                    )
                 }
                 _ => Response::status(404),
             }
