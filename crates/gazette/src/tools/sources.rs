@@ -147,7 +147,7 @@ pub fn record_source(
     }
     for name in linked {
         text.push_str(&format!(
-            "\nsources/{name} is a symbolic link, which acceptance passes over; record the file it points to with record_source, or remove it"
+            "\nsources/{name} is a symbolic link, which acceptance passes over; remove it, and record the file it points to with record_source if it is a source"
         ));
     }
     Ok(text)
@@ -653,7 +653,7 @@ mod tests {
         let text = record(&context, "sources/a.txt").unwrap();
         assert!(
             text.ends_with(
-                "sources/linked.json is a symbolic link, which acceptance passes over; record the file it points to with record_source, or remove it"
+                "sources/linked.json is a symbolic link, which acceptance passes over; remove it, and record the file it points to with record_source if it is a source"
             ),
             "{text}"
         );
