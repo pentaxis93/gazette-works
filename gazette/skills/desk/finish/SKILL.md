@@ -56,12 +56,15 @@ standards’ note stays among the desk’s reasons, and the makeup folds the bri
 into the talker.
 
 When reporting finds more or less than the morning’s page promised, explain
-what changed in `finish.md`. The desk may return a story to the reporter or
-writer with a sharper question, return the briefs to their writer, change an
-assignment, commission a new story or brief from the budget, or move a story
-between places. When the lead changes, commission the writing the new lead
-needs, opening with the story at its size as `commission-the-writing`
-describes.
+what changed in `finish.md`. The first finish may return a story to the
+reporter or writer with a sharper question, return the briefs to their
+writer, change an assignment, or commission a new story or brief from the
+budget; a new commission reaches its reporter or writer with the returns.
+Either finish may move a story between places. When the first finish changes
+the lead, commission the writing the new lead needs, opening with the story at
+its size as `commission-the-writing` describes. The makeup carries no
+commissions: the second finish places, revises and holds the work the day
+already has.
 
 `finish.md` is also the desk’s note to the second round: the reporter and
 writer of each returned story read it. Give the instructions as what goes on
