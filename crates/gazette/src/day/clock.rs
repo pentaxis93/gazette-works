@@ -5,7 +5,7 @@
 
 use super::work::Work;
 use crate::handover::Shift;
-use crate::record::{ActiveDay, correction_task};
+use crate::record::{ActiveDay, TaskResult, correction_task};
 use crate::roles::Round;
 
 /// The next piece of work, or `None` once the memo is done or a shift failed.
@@ -66,7 +66,12 @@ fn first_round<'a>(
         .chain(
             pending
                 .iter()
-                .filter(|notice| !day.tasks.contains_key(&correction_task(notice)))
+                .filter(|notice| {
+                    !matches!(
+                        day.tasks.get(&correction_task(notice)),
+                        Some(TaskResult::Failed { .. })
+                    )
+                })
                 .map(|notice| Some(Work::Correct(notice.clone()))),
         )
         .chain([Some(Work::Observe), Some(Work::Conference)])
@@ -119,7 +124,7 @@ mod tests {
     use super::*;
     use crate::handover::Return;
     use crate::ids::Slug;
-    use crate::record::{Done, FinishOutcome, Sealed, TaskResult};
+    use crate::record::{Done, FinishOutcome, Sealed};
     use crate::store::Ref;
     use std::collections::BTreeMap;
 
@@ -320,6 +325,20 @@ mod tests {
         let order = run(&mut day, &pending);
         assert_eq!(order[..2], [Work::Correct("newer".into()), Work::Observe]);
         assert_eq!(order.last(), Some(&Work::Memo));
+    }
+
+    #[test]
+    fn an_accepted_correction_without_an_outcome_is_completed() {
+        let mut day = day();
+        let pending = ["older".to_string()];
+        day.done.insert("collect".into(), outcome(&Work::Collect));
+        day.tasks.insert(
+            correction_task("older"),
+            TaskResult::Accepted {
+                output: r("days/2026-10-15/tasks/correction-older/attempt-1/output"),
+            },
+        );
+        assert_eq!(next(&day, &pending), Some(Work::Correct("older".into())));
     }
 
     #[test]
