@@ -17,7 +17,7 @@
 - Follow the idiom of `render/edition.rs`, `render/mod.rs` and `publish/release.rs`, and their test style (substring assertions on rendered HTML, `fixture()` helpers).
 - Every text escapes by construction with `maud`; never build HTML by string formatting of untrusted text.
 - Releases stay additive; `release.json` lists exactly the release's files with their hashes.
-- Run checks from the worktree root with `CARGO_TARGET_DIR=/tmp/cargo-target-gazette`: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. On ENOSPC or SIGBUS, delete `/tmp/cargo-target-gazette/debug/incremental` and retry.
+- Run checks from the worktree root: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`.
 
 ## Review Focus
 
@@ -61,7 +61,7 @@ In `tests/delivery_lib.rs`, `an_edition_delivery_reaches_an_empty_target_and_is_
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette render::`
+Run: `cargo test -p gazette render::`
 Expected: FAIL on the header and title assertions.
 
 - [ ] **Step 3: Implement**
@@ -70,7 +70,7 @@ Render the front page's body once into a `Markup` shared by both pages and wrap 
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette`
+Run: `cargo test -p gazette`
 Expected: PASS, including `tests/delivery_lib.rs` and `tests/corrections.rs`.
 
 - [ ] **Step 5: Commit**
@@ -101,7 +101,7 @@ New test `a_story_whose_disclosure_differs_from_the_leads_keeps_its_own`: set th
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette render::edition`
+Run: `cargo test -p gazette render::edition`
 Expected: FAIL on the disclosure counts and footer.
 
 - [ ] **Step 3: Implement**
@@ -110,7 +110,7 @@ The lead passes `disclosure: false`; the talker and each brief print their discl
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette`
+Run: `cargo test -p gazette`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -163,7 +163,7 @@ All use the module's `fixture()` and a corrected article built like the fixture'
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette render::edition`
+Run: `cargo test -p gazette render::edition`
 Expected: FAIL to compile: `correct_edition_page` is not defined.
 
 - [ ] **Step 3: Implement `correct_edition_page` and the notice rule**
@@ -180,7 +180,7 @@ aside.correction {
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette`
+Run: `cargo test -p gazette`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -212,7 +212,7 @@ In `tests/corrections.rs`, `a_pending_correction_is_handed_to_the_desk_after_col
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette --test delivery_lib --test corrections`
+Run: `cargo test -p gazette --test delivery_lib --test corrections`
 Expected: FAIL on the dated-page assertions.
 
 - [ ] **Step 3: Implement in `build_edition`**
@@ -225,7 +225,7 @@ State what is here, for a reader new to the project: every page's masthead links
 
 - [ ] **Step 5: Run every check**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test && CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo clippy --all-targets -- -D warnings && cargo fmt --check`
+Run: `cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check`
 Expected: all pass, no warnings, no diff.
 
 - [ ] **Step 6: Commit**

@@ -21,7 +21,7 @@
 - Each example reads as one paragraph of judgment in the skill's voice: what the paper had, what it put where, what a stranger got, the move on the beat. Length and order follow the story.
 - The real cases the skills already carry stay, except the `news-conference` sentence about a hotel bar (Task 1).
 
-Saved copies of every page named below, fetched 2026-10-15, are at `/var/lib/orca/.local/state/gazette-research/2026-10-15-worked-examples/sources/`; the live addresses are in the spec's references. Read the live page where it is reachable, and check every quoted string against the saved copy with `grep -F`.
+Saved copies of every page named below, fetched 2026-10-15, are at `/absolute/path/gazette-research/2026-10-15-worked-examples/sources/`; the live addresses are in the spec's references. Read the live page where it is reachable, and check every quoted string against the saved copy with `grep -F`.
 
 ## Review Focus
 
@@ -307,10 +307,10 @@ git commit -m "Read the founding set in one sitting and tighten what the read fo
 ### Task 9: The judging day
 
 **Files:**
-- Create (outside the repository): `/var/lib/orca/.local/state/gazette-trials/20261015-2/`
+- Create (outside the repository): `/absolute/path/gazette-trials/20261015-2/`
 
 **Interfaces:**
-- Consumes: the branch after Task 8; the client capture at `/var/lib/orca/.local/state/gazette-trials/20261015-1/client-capture`; the earlier edition in `/var/lib/orca/.local/state/gazette-trials/20261015-1/newsroom`.
+- Consumes: the branch after Task 8; the client capture at `/absolute/path/gazette-trials/20261015-1/client-capture`; the earlier edition in `/absolute/path/gazette-trials/20261015-1/newsroom`.
 - Produces: the published page, the reader's editor's memo and a comparison note, in the trial directory.
 
 - [ ] **Step 1: Prepare the trial directory**

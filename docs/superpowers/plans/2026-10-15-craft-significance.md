@@ -19,7 +19,7 @@
 - Quality judgment belongs to Gazette's roles (reporter, editor, writer, standards, reader's editor), never to a person.
 - Leave `crates/gazette/src/render/` and `crates/gazette/src/publish/` alone.
 - Each skill opens with `# Title`, a blank line, and a one-line description (the test `every_founding_skill_opens_with_a_title_and_a_description`).
-- Checks, from the worktree root: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test`, `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. If a build fails with ENOSPC or SIGBUS, delete `/tmp/cargo-target-gazette/debug/incremental` and retry.
+- Checks, from the worktree root: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`.
 - Commit messages: a plain sentence saying what the change does, in the style of `git log` (for example "Give the Hurd story the licence its page states").
 
 ## Review Focus
@@ -50,7 +50,7 @@
   - `a_makeup_folds_a_brief_into_another_story`: with articles `["client-arrives","registration-delay"]`, `{"lead":"client-arrives","talker":null,"stories":[],"briefs":[],"held":[],"folded":["registration-delay"]}` parses, and `makeup.folded == [registration-delay]`.
   - `a_makeup_without_folded_still_parses`: `{"lead":"client-arrives","talker":null,"stories":[],"briefs":["registration-delay"],"held":[]}` parses with `folded` empty.
   - `a_folded_article_has_no_other_place`: the same articles, with `"briefs":["registration-delay"],"folded":["registration-delay"]`, gives `Err` containing `places "registration-delay" twice`. Also extend the existing unplaced test, or add a case, so that leaving `registration-delay` out of every list, `folded` included, still errors with `leaves "registration-delay" unplaced`.
-- [ ] **Step 2:** Run `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette handover` and see the new tests fail. They fail to compile on the unknown field, or `deny_unknown_fields` rejects `folded`.
+- [ ] **Step 2:** Run `cargo test -p gazette handover` and see the new tests fail. They fail to compile on the unknown field, or `deny_unknown_fields` rejects `folded`.
 - [ ] **Step 3:** Add the field, chain `&makeup.folded` into the `everywhere` iterator in `Makeup::parse`, and extend its doc comment: a folded article's news runs inside another story, so it is neither published nor held. Add `folded: vec![]` (or `Vec::new()`) to struct literals the compiler flags. `finishing.rs` needs no logic change, because `finals`, `edition` and `hold` read only placed and held slugs. Confirm that by reading them, and leave them alone.
 - [ ] **Step 4:** Rewrite `gazette/handover/makeup.md` whole. Keep its hypothetical edition and add `"folded":[]` to the JSON example. In the rules, say every story and brief written today is placed exactly once among `lead`, `talker`, `stories`, `briefs`, `held` and `folded`. Add one sentence: an article whose news now runs inside another story of the edition goes in `folded`; it is not published and does not return to the budget, and `finish.md` says where its news went. Keep the existing sentences on briefs in story places, `null` talker, snapshot and corrections. Update the README table row to "`lead`, `talker`, `stories`, `briefs`, `held` and `folded`; each commissioned item has one place." Rewrite the newsroom-design makeup paragraph to name `folded` with the same meaning.
 - [ ] **Step 5:** Run all three checks (Global Constraints). Expected: all pass, including `the_binary_carries_the_doctrine_unchanged`.
@@ -68,7 +68,7 @@
 
 - [ ] **Step 1:** Rewrite the paragraph "Choose the news first …" whole, as the spec's "Charter" section describes. Keep the list of what news is ("a thing that now exists, a decision taken, a discovery made, a failure with a cost, a consequence felt") and that a new thing is news for being there. Say that its news is what it is and what it lets someone do, told at its true size, and that work still under way is told at the size of what it already does. Keep that what it will lead to is a question for the reporting and for later editions, and that the ambition behind it is its context.
 - [ ] **Step 2:** In "A newspaper is an act of selection …", make the limit a fact about the subject, stated beside the claim it limits, once, when it changes the meaning. In "A story is written to …", "Every page tells a stranger what its subject is" becomes "… what its subject is and why it matters". If the floor's limits sentence now repeats Step 2's word for word, trim it to what the floor alone adds. Otherwise leave it.
-- [ ] **Step 3:** Read the whole charter aloud for repetition and for any sentence that licenses overclaiming. Run `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette doctrine`. Expected: PASS.
+- [ ] **Step 3:** Read the whole charter aloud for repetition and for any sentence that licenses overclaiming. Run `cargo test -p gazette doctrine`. Expected: PASS.
 - [ ] **Step 4: Commit** with message `Make the news of a new thing what it is and what it makes possible`.
 
 ### Task 3: The conference, the front page and the writing commission
@@ -113,7 +113,7 @@
   - `finish.md` is the second-round writer's note, so instructions for the page stay apart from the desk's reasons.
   At most one new plainly hypothetical case. It must keep the skill readable in one sitting.
 - [ ] **Step 2: make-up.** Add one sentence: a story or brief whose news now runs inside another is placed in `folded`, and `finish.md` says where it went. Keep the hypothetical storage-service case.
-- [ ] **Step 3:** Run `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette doctrine`. Expected: PASS.
+- [ ] **Step 3:** Run `cargo test -p gazette doctrine`. Expected: PASS.
 - [ ] **Step 4: Commit** with message `Finish each page at the size of its reporting and fold its companion in`.
 
 ### Task 5: The writer
@@ -130,7 +130,7 @@
   - In the desk's note, the writer carries out the instructions for the page, and the newsroom's account of its checking stays off the page.
   Keep the mapping-council hypothetical.
 - [ ] **Step 2: write-tight.** Rewrite it whole and keep its three cases: the USA Today writing guide (Love Canal and Schlafly), the Ritchie obituary, and Wine. Say plainly that what a new thing is and does is the news, while familiar history is what the Love Canal edit cuts. Add a paragraph on limits: a limit is a fact about the subject, stated once beside the claim; where the reporting holds a fact that answers the doubt, print that fact in place of the doubt. Let the Wine commentary carry the demonstration with its exact quotation ("more work is expected before the final release is made") and the fact that some had used Wine for years to run games and office software. Keep the existing quotations exactly as they stand in the file. Keep or tighten the sync-engine hypothetical.
-- [ ] **Step 3:** Run `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette doctrine`. Expected: PASS.
+- [ ] **Step 3:** Run `cargo test -p gazette doctrine`. Expected: PASS.
 - [ ] **Step 4: Commit** with message `Put what a thing is and does at the top and state each limit once, about the subject`.
 
 ### Task 6: Standards
@@ -152,4 +152,4 @@
 
 ### Task 7: Desk exercise and report (controller)
 
-Not a subagent task. After the final review, build `cargo build -p gazette`, run `/tmp/cargo-target-gazette/debug/gazette exercise --exercise gazette/exercises/desk --output /var/mnt/scratch/work/craft-significance/exercise-after`, and read `front-page.md` and the commissions beside `/var/mnt/scratch/work/craft-significance/exercise-baseline`. Write `/var/mnt/scratch/work/craft-significance/REPORT.md`.
+Not a subagent task. After the final review, build `cargo build -p gazette`, run `<target>/debug/gazette exercise --exercise gazette/exercises/desk --output /absolute/path/craft-significance/exercise-after`, and read `front-page.md` and the commissions beside `/absolute/path/craft-significance/exercise-baseline`. Write `/absolute/path/craft-significance/REPORT.md`.

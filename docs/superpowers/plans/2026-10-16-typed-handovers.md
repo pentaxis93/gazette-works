@@ -16,7 +16,7 @@
 - No description of a hand-over field exists outside the Rust types. `gazette/handover/` and `doctrine::Shape` are removed.
 - The only new dependency is `schemars = "1"` in `[workspace.dependencies]`; the protocol loop is hand-written.
 - Production runs without development tools: the server is the running `gazette` binary (`std::env::current_exe()`, already used for the agent gate).
-- Build and test with `CARGO_TARGET_DIR=/tmp/cargo-target-gazette`; run one cargo process at a time (memory and `/tmp` limits). `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass at every commit.
+- `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass at every commit.
 - Skill text (Task 11) is written by the most capable tier (`claude-opus-5-5`); route that task's implementer accordingly.
 - Commit messages describe the current work for a reader who knows nothing of its history; no references to trials, past failures or this plan.
 
@@ -90,14 +90,14 @@ fn a_recorded_source_becomes_a_descriptor_with_the_runtime_fields() {
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette tools::args`
+Run: `cargo test -p gazette tools::args`
 Expected: compile error (module and types missing).
 
 - [ ] **Step 3: Add the dependency, derive the schemas, write the types.** Doc comments are the agent-facing descriptions; for example on `RecordSource::description`: `/// The source as a reader would name it, such as the migration guide or the release record.` On `Element`, the serde tag `type` stays; schemars renders the internally tagged enum as `oneOf` with `additionalProperties: false` on each variant because of `deny_unknown_fields`. `schema_for` uses `schemars::schema_for!(T)` then `serde_json::to_value` and removes `$schema`.
 
 - [ ] **Step 4: Run to verify pass**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette tools::args`
+Run: `cargo test -p gazette tools::args`
 Expected: 3 passed.
 
 - [ ] **Step 5: Commit**
@@ -146,14 +146,14 @@ fn every_message_is_logged_in_order() { /* handler.lines alternates in/out */ }
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette tools::protocol`
+Run: `cargo test -p gazette tools::protocol`
 Expected: compile error.
 
 - [ ] **Step 3: Implement `serve` and the types** in `tools/protocol.rs` (plain `serde_json::Value` handling, no new crate).
 
 - [ ] **Step 4: Run to verify pass**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette tools::protocol`
+Run: `cargo test -p gazette tools::protocol`
 Expected: 5 passed.
 
 - [ ] **Step 5: Commit**
@@ -237,14 +237,14 @@ In `tools/mod.rs`:
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette tools::`
+Run: `cargo test -p gazette tools::`
 Expected: compile errors.
 
 - [ ] **Step 3: Implement the handlers, `Server`, `tools_for`, `started`, `run`, and the `check` methods.** `Server::call` deserializes the arguments with `serde_json::from_value` and turns a serde error into one problem `"<tool>'s arguments are not valid: <error>"`. Tool descriptions come from the argument type's schema `description` (the struct doc comment); `input_schema` from `args::schema_for`.
 
 - [ ] **Step 4: Run to verify pass**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette tools::`
+Run: `cargo test -p gazette tools::`
 Expected: all pass.
 
 - [ ] **Step 5: Commit**
@@ -281,14 +281,14 @@ and the Claude argv ends with `"--mcp-config", "/n/days/2026-10-15/tasks/writer-
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette bindings`
+Run: `cargo test -p gazette bindings`
 Expected: compile error (new signature).
 
 - [ ] **Step 3: Implement** `ToolServer`, the argv extension (TOML basic strings written with `serde_json::to_string`, which escapes `"` and `\` the way TOML reads them), and the `Tools` subcommand. Update the existing `argv` callers in `tasks.rs` to pass `None` for now.
 
 - [ ] **Step 4: Run to verify pass**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette bindings`
+Run: `cargo test -p gazette bindings`
 Expected: pass.
 
 - [ ] **Step 5: Commit**
@@ -358,14 +358,14 @@ fn an_interrupted_relaunch_resumes_as_a_relaunch() { /* save a record with invoc
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette --test handovers --test runner`
+Run: `cargo test -p gazette --test handovers --test runner`
 Expected: compile errors and failures.
 
 - [ ] **Step 3: Implement.** Remove `Shape` and the three prose files; `Filing.tools`; `ToolShift` and the context in `launch_attempt`; `Judged`, `judge`, `conclude` with `relaunched`; the problems list; `FAILED_DAY`. Every `run_task` caller passes `None` and wraps its accept errors in `vec![]` for now (Task 6 reworks them).
 
 - [ ] **Step 4: Run the whole suite**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette`
+Run: `cargo test -p gazette`
 Expected: pass, apart from tests that name the `render command`, which Task 6 removes; list them in the commit message body if any remain red, or complete Task 6 before committing.
 
 - [ ] **Step 5: Commit**
@@ -423,14 +423,14 @@ Remove `the_render_command_quotes_a_newsroom_path_with_spaces` and `a_repaired_r
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette --test handovers`
+Run: `cargo test -p gazette --test handovers`
 Expected: failures on the new tests.
 
 - [ ] **Step 3: Implement the filings, the tool shifts, the collecting acceptances and the returns synthesis.** Keep the acceptance file-based so a hand-written file in the right shape still passes.
 
 - [ ] **Step 4: Run to verify**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette`
+Run: `cargo test -p gazette`
 Expected: pass except the two tests awaiting Task 7's fake modes.
 
 - [ ] **Step 5: Commit**
@@ -531,14 +531,14 @@ fn the_later_finish_filing_supersedes_the_earlier() {
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette --test handovers`
+Run: `cargo test -p gazette --test handovers`
 Expected: failures.
 
 - [ ] **Step 3: Implement the fake client and the modes.** The client is line-delimited JSON over the child's stdio; `from_argv` must handle both harness spellings exactly as Task 4 emits them.
 
 - [ ] **Step 4: Run the whole suite**
 
-Run: `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test`
+Run: `cargo test`
 Expected: all pass, including the two tests left red by Task 6.
 
 - [ ] **Step 5: Commit**
@@ -649,7 +649,7 @@ fn no_prompt_describes_a_field() {
 
 - [ ] **Step 3: Edit the skills** under the prose rules, reading each skill whole before changing it, and regenerating a paragraph rather than patching a clause when its direction changes.
 
-- [ ] **Step 4: Run** `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test -p gazette --test handovers --test learning`; expected pass. Read the three edited desk skills aloud once.
+- [ ] **Step 4: Run** `cargo test -p gazette --test handovers --test learning`; expected pass. Read the three edited desk skills aloud once.
 
 - [ ] **Step 5: Commit**
 
@@ -664,9 +664,9 @@ git commit -m "Point each role at the tool that files its hand-over"
 
 **Files:** none new.
 
-- [ ] **Step 1:** `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo test` → all pass; `cargo clippy --all-targets -- -D warnings` → clean; `cargo fmt --check` → clean.
+- [ ] **Step 1:** `cargo test` → all pass; `cargo clippy --all-targets -- -D warnings` → clean; `cargo fmt --check` → clean.
 
-- [ ] **Step 2: Probe the real server with each harness once.** Build `CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo build -p gazette`. In a scratch directory make a fake invocation: `tools.json` with `shift: "report"`, `output: <scratch>/output`, `newsroom: <scratch>` (containing an empty `evidence/`), `base_url: "https://gazette.weforge.build"`, `date: "2026-10-16"`, `story: null`, empty slug lists, `round: 1`; put a file `output/note.txt`. Then, with `PATH="$PATH:/opt/p93/bin"` and a git repository as the working directory:
+- [ ] **Step 2: Probe the real server with each harness once.** Build with `cargo build -p gazette`. In a scratch directory make a fake invocation: `tools.json` with `shift: "report"`, `output: <scratch>/output`, `newsroom: <scratch>` (containing an empty `evidence/`), `base_url: "https://gazette.weforge.build"`, `date: "2026-10-16"`, `story: null`, empty slug lists, `round: 1`; put a file `output/note.txt`. Then, with `rad` on `PATH` and a git repository as the working directory:
 
 ```bash
 echo "Record output/note.txt (from https://example.org/note, described as 'a greeting') with record_source and report its answer in one line." \

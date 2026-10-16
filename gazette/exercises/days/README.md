@@ -16,11 +16,11 @@ Build `gazette` and `gazette-fakes`, then put their directory on `PATH`. Prepara
 needs Git and POSIX shell utilities. From the repository root:
 
 ```sh
-CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/tmp/cargo-target-gazette cargo build -p gazette -p gazette-fakes
-export PATH="/tmp/cargo-target-gazette/debug:$PATH"
-mkdir -p /var/mnt/scratch/work/newspaper-day
-gazette/exercises/days/incident/prepare.sh /var/mnt/scratch/work/newspaper-day/incident-capture
-gazette/exercises/days/quiet/prepare.sh /var/mnt/scratch/work/newspaper-day/quiet-capture
+cargo build -p gazette -p gazette-fakes
+export PATH="$PWD/target/debug:$PATH"
+mkdir -p /absolute/path/newspaper-day
+gazette/exercises/days/incident/prepare.sh /absolute/path/newspaper-day/incident-capture
+gazette/exercises/days/quiet/prepare.sh /absolute/path/newspaper-day/quiet-capture
 ```
 
 Choose an output path that does not exist and whose parent exists. Each script
@@ -39,7 +39,7 @@ uses the retained material:
 
 ```sh
 gazette day --config trial.toml --date 2026-10-15 \
-  --capture /var/mnt/scratch/work/newspaper-day/incident-capture
+  --capture /absolute/path/newspaper-day/incident-capture
 ```
 
 For the quiet material, supply `quiet-capture` instead. Use a separate newsroom
