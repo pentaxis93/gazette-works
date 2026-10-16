@@ -374,7 +374,7 @@ fn held_work_passes_over_a_failed_day_until_a_day_publishes() {
     world.plan(json!({"desk-finish": ["hold-second", "default"]}));
     succeeded(&world.day(DATE));
     world.plan(json!({"desk-conference": ["no-stories", "no-stories"]}));
-    succeeded(&world.day(NEXT));
+    assert_eq!(world.day(NEXT).status.code(), Some(3));
     assert_eq!(world.result(NEXT)["outcome"], "failed");
     let held = format!("days/{DATE}/held");
     for (date, expected) in [("2026-10-17", Some(&held)), ("2026-10-18", None)] {

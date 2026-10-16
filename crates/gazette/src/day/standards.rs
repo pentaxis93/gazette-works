@@ -11,14 +11,14 @@ use crate::handover;
 use crate::record::{ActiveDay, Done};
 use crate::roles::{Role, Round};
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, task_dir};
 use serde_json::{Map, Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const FILING: Filing = Filing {
     write: "findings.md",
-    shapes: &[],
+    tools: &[],
 };
 
 pub fn run(day: &mut Day, round: Round) -> Result<Step> {
@@ -32,9 +32,17 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         inputs = inputs.path("first findings", &day.at(first));
     }
     inputs = inputs.path("held evidence", &day.root().join("evidence"));
-    let handed = run_task(day, Role::Standards, &task, &inputs, &FILING, |output| {
-        handover::prose(&output.join("findings.md"), "findings.md").map(|_| ())
-    })?;
+    let handed = run_task(
+        day,
+        Role::Standards,
+        &task,
+        &inputs,
+        &FILING,
+        None,
+        first_problem(|output| {
+            handover::prose(&output.join("findings.md"), "findings.md").map(|_| ())
+        }),
+    )?;
     match handed {
         Handed::Failed(_) => Ok(Step::Completed),
         Handed::Accepted { output, .. } => {

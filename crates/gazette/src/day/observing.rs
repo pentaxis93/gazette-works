@@ -9,13 +9,13 @@ use crate::handover;
 use crate::record::Done;
 use crate::roles::Role;
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task, saved_inputs};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, saved_inputs};
 use std::fs;
 
 const TASK: &str = "observer-1";
 const FILING: Filing = Filing {
     write: "budget.md, snapshot.md, notebook.md, sources/",
-    shapes: &[],
+    tools: &[],
 };
 
 pub fn run(day: &mut Day) -> Result<Step> {
@@ -50,12 +50,20 @@ pub fn run(day: &mut Day) -> Result<Step> {
         inputs = inputs.path("held stories", &held);
     }
     inputs = inputs.text("interview command", interview_command(day));
-    let handed = run_task(day, Role::Observer, TASK, &inputs, &FILING, |output| {
-        for file in ["budget.md", "snapshot.md", "notebook.md"] {
-            handover::prose(&output.join(file), file)?;
-        }
-        reporting::accept_sources(output)
-    })?;
+    let handed = run_task(
+        day,
+        Role::Observer,
+        TASK,
+        &inputs,
+        &FILING,
+        None,
+        first_problem(|output| {
+            for file in ["budget.md", "snapshot.md", "notebook.md"] {
+                handover::prose(&output.join(file), file)?;
+            }
+            reporting::accept_sources(output)
+        }),
+    )?;
     let (output, sources) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),

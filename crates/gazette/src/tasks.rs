@@ -1,17 +1,19 @@
 //! Hand-overs: the prompt, the saved inputs, the attempts and their acceptance.
 
-use crate::bindings::{Binding, Bindings, Harness};
+use crate::bindings::{Binding, Bindings, CLAUDE_TOOLS_CONFIG, Harness, ToolServer};
 use crate::config::Config;
 use crate::craft;
-use crate::doctrine::{self, Shape};
+use crate::doctrine;
 use crate::error::{Context, Error, Result};
 use crate::http;
-use crate::ids::EditionDate;
+use crate::ids::{EditionDate, StoryId};
+use crate::json;
 use crate::newsroom::Newsroom;
 use crate::publish::Publisher;
 use crate::record::{Invocation, TaskResult};
-use crate::roles::Role;
+use crate::roles::{Role, Round};
 use crate::store::Ref;
+use crate::tools::{self, ShiftKind, ToolContext};
 use agent_launch::{ExitFacts, Interrupt, LaunchSpec};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -20,7 +22,8 @@ use std::path::{Path, PathBuf};
 
 /// What the day reaches beyond the newsroom.
 pub struct Edges {
-    /// This executable: the agent gate, and the render command roles run.
+    /// This executable: the agent gate, the tool server and the render
+    /// command roles run.
     pub gazette: PathBuf,
     /// Variables added to each harness's environment.
     pub env: Vec<(OsString, OsString)>,
@@ -44,6 +47,9 @@ impl Edges {
 /// What a role is asked once in a repair: rebuild the hand-over in the new
 /// output directory.
 pub const REPAIR: &str = "Recreate the complete hand-over in the newly listed output directory, fixing this problem. Your previous attempt's files are not copied there. This is the one repair; keep the choices allowed for the same shift and keep every write inside the new output directory.";
+
+/// What the runtime records when a shift ran without its tool server.
+pub const SERVER_MISSING: &str = "the tool server did not start for this shift";
 
 /// One newspaper day in progress.
 pub struct Day {
@@ -108,12 +114,27 @@ pub enum Handed<T> {
     Failed(String),
 }
 
-/// What a shift files: the files and directories to write in the output
-/// directory, and the shapes the runtime parses from them.
+/// What a shift files: the files to write in the output directory, and the
+/// tools it files structured hand-overs through.
 #[derive(Clone, Copy, Debug)]
 pub struct Filing {
     pub write: &'static str,
-    pub shapes: &'static [Shape],
+    pub tools: &'static [&'static str],
+}
+
+/// The shift a tool server serves, for the hand-overs it files.
+#[derive(Clone, Debug)]
+pub struct ToolShift {
+    pub kind: ShiftKind,
+    /// The story an article is rendered as, for a writer or a correction.
+    pub story: Option<StoryId>,
+}
+
+/// Adapts an acceptance that stops at its first problem.
+pub fn first_problem<T>(
+    accept: impl Fn(&Path) -> std::result::Result<T, String>,
+) -> impl Fn(&Path) -> std::result::Result<T, Vec<String>> {
+    move |output| accept(output).map_err(|problem| vec![problem])
 }
 
 /// The whole of a role's invocation: the charter, the reader page, the role's
@@ -127,7 +148,7 @@ pub fn prompt(
     inputs: &Inputs,
     output: &Path,
     filing: &Filing,
-    repair: Option<&str>,
+    repair: Option<&[String]>,
 ) -> String {
     let skills = if skills.is_empty() {
         "None.".to_string()
@@ -144,6 +165,13 @@ pub fn prompt(
         .map(|input| format!("- {}: {}", input.label, input.value))
         .collect();
     paths.push(format!("- output directory: {}", output.display()));
+    let mut filing_line = format!("Write in the output directory: {}.", filing.write);
+    if !filing.tools.is_empty() {
+        filing_line.push_str(&format!(
+            " File through the tools: {}.",
+            filing.tools.join(", ")
+        ));
+    }
     let mut sections = vec![
         format!("# Charter\n\n{}", charter.trim()),
         format!("# The reader\n\n{}", reader.trim()),
@@ -155,17 +183,21 @@ pub fn prompt(
                 .unwrap_or("None.")
         ),
         format!("# Concrete paths\n\n{}", paths.join("\n")),
-        format!("Write in the output directory: {}", filing.write),
+        filing_line,
     ];
-    sections.extend(
-        filing
-            .shapes
-            .iter()
-            .map(|shape| doctrine::shape(*shape).trim().to_string()),
-    );
-    if let Some(problem) = repair {
+    if let Some(problems) = repair {
         sections.push(REPAIR.to_string());
-        sections.push(format!("Problem: {problem}"));
+        sections.push(match problems {
+            [problem] => format!("Problem: {problem}"),
+            problems => format!(
+                "Problems:\n{}",
+                problems
+                    .iter()
+                    .map(|problem| format!("- {problem}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            ),
+        });
     }
     let mut prompt = sections.join("\n\n");
     prompt.push('\n');
@@ -188,14 +220,24 @@ pub fn task_dir(date: &EditionDate, task: &str) -> Result<Ref> {
     Ref::new(format!("days/{date}/tasks/{task}"))
 }
 
+/// What the attempts so far allow: the one repair, once, and the one
+/// relaunch of a harness that never finished.
+#[derive(Clone, Debug, Default)]
+struct Retry {
+    repair: Option<Vec<String>>,
+    relaunched: bool,
+}
+
 /// Runs one hand-over to acceptance or recorded failure.
+#[allow(clippy::too_many_arguments)]
 pub fn run_task<T>(
     day: &mut Day,
     role: Role,
     task: &str,
     inputs: &Inputs,
     filing: &Filing,
-    accept: impl Fn(&Path) -> std::result::Result<T, String>,
+    tools: Option<ToolShift>,
+    accept: impl Fn(&Path) -> std::result::Result<T, Vec<String>>,
 ) -> Result<Handed<T>> {
     let active = day.newsroom.active()?.clone();
     let store = day.newsroom.store().clone();
@@ -214,9 +256,10 @@ pub fn run_task<T>(
         return match result {
             TaskResult::Accepted { output } => {
                 let output = store.path(output);
-                let value = accept(&output).map_err(|problem| {
+                let value = accept(&output).map_err(|problems| {
                     Error::new(format!(
-                        "{task} was accepted, but its output no longer passes: {problem}"
+                        "{task} was accepted, but its output no longer passes: {}",
+                        problems.join("; ")
                     ))
                 })?;
                 Ok(Handed::Accepted { output, value })
@@ -224,7 +267,10 @@ pub fn run_task<T>(
             TaskResult::Failed { problem, .. } => Ok(Handed::Failed(problem.clone())),
         };
     }
-    let (mut attempt, mut repair) = (0, None::<String>);
+    let harness = day.bindings.for_role(role).harness;
+    let had_tools = tools.is_some();
+    let mut attempt = 0;
+    let mut retry = Retry::default();
     if let Some(invocation) = active.invocation.clone() {
         if invocation.task != task {
             return Err(Error::new(format!(
@@ -239,17 +285,26 @@ pub fn run_task<T>(
             )));
         }
         attempt = invocation.attempt;
-        repair = invocation.repair.clone();
+        retry = Retry {
+            repair: invocation.repair.clone(),
+            relaunched: invocation.relaunched,
+        };
         let settled: Option<ExitFacts> = fs::read(dir.join(agent_launch::EXIT))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok());
         if let Some(facts) = settled.filter(|facts| facts.interrupted_by.is_none()) {
-            if day.bindings.for_role(role).harness == Harness::Claude {
+            if harness == Harness::Claude {
                 copy_last_result(&dir)?;
             }
+            let judged = judge(&facts, &dir, had_tools, harness, &accept);
             let output = dir.join("output");
-            let judged = judge(&facts, &output, &accept);
-            if let Some(handed) = conclude(day, task, attempt, &mut repair, output, judged)? {
+            let settled = Settled {
+                task,
+                task_dir: &task_dir,
+                attempt,
+                had_tools,
+            };
+            if let Some(handed) = conclude(day, &settled, &mut retry, output, judged)? {
                 return Ok(handed);
             }
         }
@@ -262,55 +317,105 @@ pub fn run_task<T>(
     }
     loop {
         attempt += 1;
-        let (output, facts) = launch_attempt(
+        let (dir, facts) = launch_attempt(
             day,
             Launch {
                 role,
                 task,
                 task_dir: &task_dir,
                 attempt,
-                repair: repair.as_deref(),
+                retry: &retry,
                 inputs,
                 filing,
+                tools: tools.as_ref(),
             },
         )?;
-        let judged = judge(&facts, &output, &accept);
-        if let Some(handed) = conclude(day, task, attempt, &mut repair, output, judged)? {
+        let judged = judge(&facts, &dir, had_tools, harness, &accept);
+        let output = dir.join("output");
+        let settled = Settled {
+            task,
+            task_dir: &task_dir,
+            attempt,
+            had_tools,
+        };
+        if let Some(handed) = conclude(day, &settled, &mut retry, output, judged)? {
             return Ok(handed);
         }
     }
 }
 
-/// Settles a judged return: accepted, or failed when it was already the
-/// repair; otherwise keeps its problem for the one repair and returns `None`.
+/// How one settled attempt came back.
+enum Judged<T> {
+    /// The hand-over passed its acceptance.
+    Accepted(T),
+    /// The harness finished, and the hand-over has these problems.
+    Unacceptable(Vec<String>),
+    /// The harness never finished, so the role never did its work.
+    LaunchFailed(String),
+    /// The harness finished, but the shift ran without its tools.
+    ServerMissing(String),
+}
+
+/// The attempt being concluded.
+struct Settled<'a> {
+    task: &'a str,
+    task_dir: &'a Ref,
+    attempt: u32,
+    had_tools: bool,
+}
+
+/// Settles a judged return: accepted, failed, or kept for the one repair or
+/// the one relaunch, in which case `None` asks for another attempt.
 fn conclude<T>(
     day: &mut Day,
-    task: &str,
-    attempt: u32,
-    repair: &mut Option<String>,
+    settled: &Settled,
+    retry: &mut Retry,
     output: PathBuf,
-    judged: std::result::Result<T, String>,
+    judged: Judged<T>,
 ) -> Result<Option<Handed<T>>> {
+    let task = settled.task;
+    let fail = |day: &mut Day, problem: String| -> Result<Option<Handed<T>>> {
+        settle(
+            day,
+            task,
+            TaskResult::Failed {
+                attempt: settled.attempt,
+                problem: problem.clone(),
+            },
+        )?;
+        Ok(Some(Handed::Failed(problem)))
+    };
     match judged {
-        Ok(value) => {
+        Judged::Accepted(value) => {
             let reference = day.reference(&output)?;
             settle(day, task, TaskResult::Accepted { output: reference })?;
             Ok(Some(Handed::Accepted { output, value }))
         }
-        Err(problem) if repair.is_some() => {
-            settle(
-                day,
-                task,
-                TaskResult::Failed {
-                    attempt,
-                    problem: problem.clone(),
-                },
-            )?;
-            Ok(Some(Handed::Failed(problem)))
+        Judged::ServerMissing(problem) => fail(day, problem),
+        Judged::LaunchFailed(problem) => {
+            if !retry.relaunched && retry.repair.is_none() {
+                retry.relaunched = true;
+                return Ok(None);
+            }
+            let mut problem = problem;
+            if settled.had_tools
+                && !(1..=settled.attempt).any(|number| {
+                    settled
+                        .task_dir
+                        .join(&format!("attempt-{number}"))
+                        .is_ok_and(|dir| tools::started(&day.at(&dir)))
+                })
+            {
+                problem.push_str("; the tool server was never initialized");
+            }
+            fail(day, problem)
         }
-        Err(problem) => {
-            *repair = Some(problem);
-            Ok(None)
+        Judged::Unacceptable(problems) => {
+            if retry.repair.is_none() {
+                retry.repair = Some(problems);
+                return Ok(None);
+            }
+            fail(day, problems.join("\n"))
         }
     }
 }
@@ -318,15 +423,63 @@ fn conclude<T>(
 /// Whether a settled attempt's return is usable.
 fn judge<T>(
     facts: &ExitFacts,
-    output: &Path,
-    accept: &impl Fn(&Path) -> std::result::Result<T, String>,
-) -> std::result::Result<T, String> {
+    dir: &Path,
+    had_tools: bool,
+    harness: Harness,
+    accept: &impl Fn(&Path) -> std::result::Result<T, Vec<String>>,
+) -> Judged<T> {
     match (facts.code, facts.signal) {
-        (Some(0), _) => accept(output),
-        (Some(code), _) => Err(format!("the agent exited with status {code}")),
-        (None, Some(signal)) => Err(format!("the agent was killed by signal {signal}")),
-        (None, None) => Err("the agent's exit status is unknown".to_string()),
+        (Some(0), _) => {
+            if had_tools {
+                if harness == Harness::Claude
+                    && let Some(problem) = claude_server_failed(dir)
+                {
+                    return Judged::ServerMissing(problem);
+                }
+                if !tools::started(dir) {
+                    return Judged::ServerMissing(SERVER_MISSING.to_string());
+                }
+            }
+            match accept(&dir.join("output")) {
+                Ok(value) => Judged::Accepted(value),
+                Err(problems) => Judged::Unacceptable(problems),
+            }
+        }
+        (Some(code), _) => Judged::LaunchFailed(format!("the agent exited with status {code}")),
+        (None, Some(signal)) => {
+            Judged::LaunchFailed(format!("the agent was killed by signal {signal}"))
+        }
+        (None, None) => Judged::LaunchFailed("the agent's exit status is unknown".to_string()),
     }
+}
+
+/// What Claude Code's first event says about the shift's tool server, when
+/// it names it as anything but connected.
+pub fn claude_server_failed(dir: &Path) -> Option<String> {
+    let stream = fs::read_to_string(dir.join(agent_launch::STDOUT)).ok()?;
+    let init = stream
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|event| event["type"] == "system" && event["subtype"] == "init")?;
+    if let Some(servers) = init["mcp_servers"].as_array()
+        && let Some(gazette) = servers.iter().find(|server| server["name"] == "gazette")
+        && gazette["status"] != "connected"
+    {
+        return Some(format!(
+            "{SERVER_MISSING}; the harness reports gazette as {}",
+            gazette["status"].as_str().unwrap_or("not connected")
+        ));
+    }
+    if init["mcp_server_errors"]
+        .as_array()
+        .is_some_and(|errors| !errors.is_empty())
+    {
+        return Some(format!(
+            "{SERVER_MISSING}; the harness reports {}",
+            init["mcp_server_errors"]
+        ));
+    }
+    None
 }
 
 fn settle(day: &mut Day, task: &str, result: TaskResult) -> Result<()> {
@@ -344,20 +497,23 @@ struct Launch<'a> {
     task: &'a str,
     task_dir: &'a Ref,
     attempt: u32,
-    repair: Option<&'a str>,
+    retry: &'a Retry,
     inputs: &'a Inputs,
     filing: &'a Filing,
+    tools: Option<&'a ToolShift>,
 }
 
+/// Launches an attempt and returns its invocation directory and exit facts.
 fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)> {
     let Launch {
         role,
         task,
         task_dir,
         attempt,
-        repair,
+        retry,
         inputs,
         filing,
+        tools,
     } = launch;
     let store = day.newsroom.store().clone();
     let dir_ref = task_dir.join(&format!("attempt-{attempt}"))?;
@@ -395,21 +551,52 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
             &prompt_inputs,
             &output,
             filing,
-            repair,
+            retry.repair.as_deref(),
         ),
     )
     .context(|| format!("cannot write the prompt for {task}"))?;
+    let binding = day.bindings.for_role(role).clone();
+    let server = match tools {
+        Some(shift) => {
+            let active = day.newsroom.active()?;
+            let context = ToolContext {
+                shift: shift.kind,
+                tools: filing.tools.iter().map(|name| name.to_string()).collect(),
+                newsroom: store.root().to_path_buf(),
+                output: output.clone(),
+                base_url: day.config.public_base_url.clone(),
+                date: day.date,
+                story: shift.story.clone(),
+                stories: active.stories(),
+                briefs: active.briefs(),
+                assignments: active.assignments(),
+                round: task.rsplit('-').next().and_then(Round::parse),
+            };
+            fs::write(dir.join(tools::CONTEXT), json::to_bytes(&context))
+                .context(|| format!("cannot write the tool context for {task}"))?;
+            let server = ToolServer::for_invocation(&day.edges.gazette, store.root(), &dir);
+            if binding.harness == Harness::Claude {
+                fs::write(
+                    dir.join(CLAUDE_TOOLS_CONFIG),
+                    json::to_bytes(&server.claude_config()),
+                )
+                .context(|| format!("cannot write the tool configuration for {task}"))?;
+            }
+            Some(server)
+        }
+        None => None,
+    };
     day.newsroom.update(|record| {
         if let Some(active) = record.day.as_mut() {
             active.invocation = Some(Invocation {
                 task: task.to_string(),
                 attempt,
                 dir: dir_ref.clone(),
-                repair: repair.map(String::from),
+                repair: retry.repair.clone(),
+                relaunched: retry.relaunched,
             });
         }
     })?;
-    let binding = day.bindings.for_role(role).clone();
     let mut spec = launch_spec(
         &day.edges.gazette,
         &binding,
@@ -422,11 +609,12 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
             "model": binding.model,
             "effort": binding.effort,
         }),
+        server.as_ref(),
     );
     spec.env = day.edges.env.clone();
     let facts = launch_bound(&spec, &binding, &day.interrupt)
         .map_err(|error| Error::new(format!("{task}: {error}")))?;
-    Ok((output, facts))
+    Ok((dir, facts))
 }
 
 /// Launches an agent with its own prompt and working directory through the gate.
@@ -444,7 +632,7 @@ pub fn launch_standalone(
     let interrupt =
         Interrupt::register().context(|| "cannot register agent interrupts".to_string())?;
     launch_bound(
-        &launch_spec(gazette, binding, dir, cwd, facts),
+        &launch_spec(gazette, binding, dir, cwd, facts, None),
         binding,
         &interrupt,
     )
@@ -456,10 +644,11 @@ fn launch_spec(
     dir: &Path,
     cwd: &Path,
     facts: serde_json::Value,
+    tools: Option<&ToolServer>,
 ) -> LaunchSpec {
     LaunchSpec {
         gate: gazette.to_path_buf(),
-        argv: binding.argv(dir, None),
+        argv: binding.argv(dir, tools),
         cwd: cwd.to_path_buf(),
         env: Vec::new(),
         stdin: dir.join("prompt.txt"),
@@ -510,7 +699,7 @@ fn copy_last_result(dir: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::copy_last_result;
+    use super::{claude_server_failed, copy_last_result};
     use std::fs;
 
     #[test]
@@ -521,5 +710,34 @@ mod tests {
         let error = copy_last_result(dir.path()).unwrap_err();
 
         assert!(error.to_string().contains("stdout.jsonl"), "{error}");
+    }
+
+    #[test]
+    fn a_claude_init_event_naming_a_failed_server_is_detected() {
+        let dir = tempfile::tempdir().unwrap();
+        let stream = dir.path().join(agent_launch::STDOUT);
+        fs::write(
+            &stream,
+            r#"{"type":"system","subtype":"init","mcp_servers":[{"name":"gazette","status":"failed"}]}
+{"type":"result","result":"done"}
+"#,
+        )
+        .unwrap();
+        let problem = claude_server_failed(dir.path()).unwrap();
+        assert!(problem.contains("gazette as failed"), "{problem}");
+        fs::write(
+            &stream,
+            r#"{"type":"system","subtype":"init","mcp_servers":[{"name":"gazette","status":"connected"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(claude_server_failed(dir.path()), None);
+        fs::write(
+            &stream,
+            r#"{"type":"system","subtype":"init","mcp_server_errors":["gazette: connection closed"]}"#,
+        )
+        .unwrap();
+        assert!(claude_server_failed(dir.path()).is_some());
+        fs::write(&stream, r#"{"type":"system","subtype":"init"}"#).unwrap();
+        assert_eq!(claude_server_failed(dir.path()), None);
     }
 }

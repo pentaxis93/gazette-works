@@ -404,8 +404,12 @@ pub struct Invocation {
     pub task: String,
     pub attempt: u32,
     pub dir: Ref,
-    /// The problem this attempt repairs, when it is the one repair.
-    pub repair: Option<String>,
+    /// The problems this attempt repairs, when it is the one repair.
+    pub repair: Option<Vec<String>>,
+    /// Whether an earlier attempt's harness never finished, so this attempt
+    /// is the one relaunch.
+    #[serde(default)]
+    pub relaunched: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

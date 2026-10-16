@@ -3,13 +3,13 @@
 
 mod support;
 
-use gazette::doctrine::{self, Shape};
+use gazette::doctrine;
 use gazette::roles::Role;
 use gazette_fakes::harness::{TITLE, value};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
-use support::{GAZETTE, World, succeeded};
+use support::{GAZETTE, World, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
 
@@ -85,17 +85,11 @@ fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
 }
 
 #[test]
-fn the_finish_receives_the_makeup_and_returns_shapes_and_the_writer_the_article_shape() {
+fn the_finish_receives_a_render_command_for_each_story() {
     let world = World::new();
     world.plan(json!({"desk-finish": ["return-writer", "default"]}));
     succeeded(&world.day(DATE));
-    let [article, makeup, returns] =
-        [Shape::Article, Shape::Makeup, Shape::Returns].map(|shape| doctrine::shape(shape).trim());
     let first = world.prompt("desk-finish-1");
-    in_order(
-        &first,
-        &["Write in the output directory: ", article, makeup, returns],
-    );
     let output = world
         .newsroom
         .join(format!("days/{DATE}/tasks/desk-finish-1/attempt-1/output"));
@@ -121,12 +115,6 @@ fn the_finish_receives_the_makeup_and_returns_shapes_and_the_writer_the_article_
             .unwrap()
             .contains("desk-finish-2/attempt-1/output/articles/client-arrives/preview")
     );
-    in_order(&second, &[article, makeup]);
-    assert!(!second.contains(returns));
-    let writer = world.prompt("writer-client-arrives-1");
-    assert!(writer.contains(article));
-    assert!(!writer.contains(makeup));
-    assert!(!world.prompt("observer-1").contains(article));
 }
 
 #[test]
@@ -231,22 +219,41 @@ fn a_repair_carries_its_problem() {
 }
 
 #[test]
-fn a_nonzero_exit_is_repaired() {
+fn a_nonzero_exit_is_relaunched_once_without_repair_text() {
     let world = World::new();
     world.plan(json!({"observer": ["crash", "default"]}));
     succeeded(&world.day(DATE));
+    let prompts = world.prompts("observer-1");
+    assert_eq!(prompts.len(), 2);
+    assert_eq!(prompts[0], prompts[1].replace("attempt-2", "attempt-1"));
+    assert!(!prompts[1].contains("Problem"), "{}", prompts[1]);
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn two_launch_failures_fail_the_day_with_the_failed_exit_code() {
+    let world = World::new();
+    world.plan(json!({"observer": ["crash", "crash"]}));
+    let output = world.day(DATE);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "failed");
     assert!(
-        world
-            .prompt("observer-1")
-            .contains("Problem: the agent exited with status 7")
+        result["failure"]
+            .as_str()
+            .unwrap()
+            .starts_with("the agent exited with status 7"),
+        "{result}"
     );
+    assert_eq!(world.prompts("observer-1").len(), 2);
+    assert_eq!(world.day(DATE).status.code(), Some(3));
 }
 
 #[test]
 fn a_second_unusable_return_fails_the_day() {
     let world = World::new();
     world.plan(json!({"writer": ["bad-citation", "bad-citation"]}));
-    succeeded(&world.day(DATE));
+    assert_eq!(world.day(DATE).status.code(), Some(3));
     let result = world.result(DATE);
     assert_eq!(result["outcome"], "failed");
     assert_eq!(result["memo"], false);

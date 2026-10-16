@@ -61,8 +61,8 @@ pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> R
     let bindings = Bindings::compiled()?;
     preflight::check(&config, &bindings)?;
     let mut newsroom = Newsroom::open_or_found(&config)?;
-    if settle_completed(&mut newsroom, &date)? {
-        return Ok(0);
+    if let Some(outcome) = settle_completed(&mut newsroom, &date)? {
+        return Ok(exit_code(outcome));
     }
     claim(&mut newsroom, &date, capture)?;
     let edges = Edges::production(&config)?;
@@ -79,8 +79,20 @@ pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> R
     run(&mut day)
 }
 
-/// Runs shifts until the day closes (0) or a shift is waiting (1). A
-/// signalled loop dispatches nothing.
+/// The exit code of a day whose outcome is failed, distinct from waiting (1)
+/// and from a failure of the command itself (2).
+pub const FAILED_DAY: u8 = 3;
+
+/// The exit code that reports a day's outcome whenever it is asked.
+fn exit_code(outcome: Outcome) -> u8 {
+    match outcome {
+        Outcome::Failed => FAILED_DAY,
+        Outcome::Published | Outcome::Abandoned => 0,
+    }
+}
+
+/// Runs shifts until the day closes (0, or `FAILED_DAY` when a shift failed)
+/// or a shift is waiting (1). A signalled loop dispatches nothing.
 pub fn run(day: &mut Day) -> Result<u8> {
     let mut last: Option<(Work, ActiveDay)> = None;
     loop {
@@ -89,8 +101,7 @@ pub fn run(day: &mut Day) -> Result<u8> {
         };
         let pending = pending_notices(day.newsroom.store(), &active.date)?;
         let Some(work) = clock::next(&active, &pending) else {
-            conclude(day)?;
-            return Ok(0);
+            return Ok(exit_code(conclude(day)?));
         };
         if let Some((before, state)) = &last
             && *state == active
@@ -200,11 +211,13 @@ fn result_ref(date: &EditionDate) -> Result<Ref> {
     day_dir(date)?.join("result.json")
 }
 
-/// Clears a day whose result already exists.
-fn settle_completed(newsroom: &mut Newsroom, date: &EditionDate) -> Result<bool> {
-    if !newsroom.store().exists(&result_ref(date)?)? {
-        return Ok(false);
+/// Clears a day whose result already exists, and says how it ended.
+fn settle_completed(newsroom: &mut Newsroom, date: &EditionDate) -> Result<Option<Outcome>> {
+    let reference = result_ref(date)?;
+    if !newsroom.store().exists(&reference)? {
+        return Ok(None);
     }
+    let result: DayResult = newsroom.store().read_json(&reference)?;
     if newsroom
         .record()
         .day
@@ -213,7 +226,7 @@ fn settle_completed(newsroom: &mut Newsroom, date: &EditionDate) -> Result<bool>
     {
         newsroom.update(|record| record.day = None)?;
     }
-    Ok(true)
+    Ok(Some(result.outcome))
 }
 
 /// Writes the day's result and clears the active day. The day's folder stays.
@@ -225,8 +238,8 @@ pub(crate) fn close(newsroom: &mut Newsroom, result: &DayResult) -> Result<()> {
 }
 
 /// Closes a day the clock has finished: failed when a shift failed, published
-/// once the memo is done.
-fn conclude(day: &mut Day) -> Result<()> {
+/// once the memo is done. Returns the outcome it recorded.
+fn conclude(day: &mut Day) -> Result<Outcome> {
     let active = day.newsroom.active()?.clone();
     let failure = active.failure().map(String::from);
     let memo = active.memo();
@@ -236,13 +249,14 @@ fn conclude(day: &mut Day) -> Result<()> {
             active.date
         )));
     }
+    let outcome = if failure.is_some() {
+        Outcome::Failed
+    } else {
+        Outcome::Published
+    };
     let result = DayResult {
         date: active.date,
-        outcome: if failure.is_some() {
-            Outcome::Failed
-        } else {
-            Outcome::Published
-        },
+        outcome,
         baseline: active.collected().map(|collected| collected.baseline),
         receipt: active.pressed().cloned(),
         memo: memo.flatten().is_some(),
@@ -250,7 +264,8 @@ fn conclude(day: &mut Day) -> Result<()> {
         memo_failure: active.memo_failure().map(String::from),
         reason: None,
     };
-    close(&mut day.newsroom, &result)
+    close(&mut day.newsroom, &result)?;
+    Ok(outcome)
 }
 
 pub fn interview_command(day: &Day) -> String {

@@ -16,7 +16,7 @@ const DATE: &str = "2026-10-15";
 const OBSERVER: &str = "days/2026-10-15/tasks/observer-1";
 const FILING: Filing = Filing {
     write: "budget.md, snapshot.md, notebook.md",
-    shapes: &[],
+    tools: &[],
 };
 
 fn day(world: &World) -> Day {
@@ -39,20 +39,34 @@ fn inputs(world: &World) -> Inputs {
     Inputs::default().path("capture", &world.newsroom.join("baselines"))
 }
 
-fn budget(output: &Path) -> Result<usize, String> {
-    gazette::handover::prose(&output.join("budget.md"), "budget.md")?;
+fn budget(output: &Path) -> Result<usize, Vec<String>> {
+    gazette::handover::prose(&output.join("budget.md"), "budget.md").map_err(|p| vec![p])?;
     let count = fs::read_dir(output.join("sources"))
-        .map_err(|_| "sources/ is missing".to_string())?
+        .map_err(|_| vec!["sources/ is missing".to_string()])?
         .count();
     if count == 0 {
-        Err("sources/ is empty".into())
+        Err(vec!["sources/ is empty".into()])
     } else {
         Ok(count)
     }
 }
 
-fn findings(output: &Path) -> Result<String, String> {
-    gazette::handover::prose(&output.join("findings.md"), "findings.md")
+fn two_problems(output: &Path) -> Result<(), Vec<String>> {
+    let mut problems = Vec::new();
+    for file in ["budget.md", "snapshot.md"] {
+        if let Err(problem) = gazette::handover::prose(&output.join(file), file) {
+            problems.push(problem);
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+fn findings(output: &Path) -> Result<String, Vec<String>> {
+    gazette::handover::prose(&output.join("findings.md"), "findings.md").map_err(|p| vec![p])
 }
 
 #[test]
@@ -65,6 +79,7 @@ fn a_usable_return_is_accepted_on_the_first_attempt() {
         "observer-1",
         &inputs(&world),
         &FILING,
+        None,
         budget,
     )
     .unwrap();
@@ -88,7 +103,7 @@ fn a_usable_return_is_accepted_on_the_first_attempt() {
     assert!(prompt.contains(&format!("# The reader\n\n{}", doctrine::READER.trim())));
     assert!(prompt.contains("# Yesterday's memo\n\nNone.\n"));
     assert!(
-        prompt.contains("Write in the output directory: budget.md, snapshot.md, notebook.md\n")
+        prompt.contains("Write in the output directory: budget.md, snapshot.md, notebook.md.\n")
     );
     let launched: serde_json::Value =
         serde_json::from_slice(&fs::read(task_dir.join("attempt-1/launch.json")).unwrap()).unwrap();
@@ -111,6 +126,7 @@ fn an_unusable_return_gets_one_repair_that_names_its_problem() {
         "observer-1",
         &inputs(&world),
         &FILING,
+        None,
         budget,
     )
     .unwrap();
@@ -129,6 +145,32 @@ fn an_unusable_return_gets_one_repair_that_names_its_problem() {
 }
 
 #[test]
+fn a_repair_lists_every_problem() {
+    let world = World::new();
+    world.plan(json!({"observer": ["missing", "default"]}));
+    let mut day = day(&world);
+    run_task(
+        &mut day,
+        Role::Observer,
+        "observer-1",
+        &inputs(&world),
+        &FILING,
+        None,
+        two_problems,
+    )
+    .unwrap();
+    let prompts = world.prompts("observer-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].ends_with(&format!(
+            "{REPAIR}\n\nProblems:\n- budget.md is missing\n- snapshot.md is missing\n"
+        )),
+        "{}",
+        prompts[1]
+    );
+}
+
+#[test]
 fn a_second_unusable_return_is_recorded_as_the_tasks_failure() {
     let world = World::new();
     world.plan(json!({"observer": ["missing", "missing"]}));
@@ -139,6 +181,7 @@ fn a_second_unusable_return_is_recorded_as_the_tasks_failure() {
         "observer-1",
         &inputs(&world),
         &FILING,
+        None,
         budget,
     )
     .unwrap();
@@ -154,24 +197,70 @@ fn a_second_unusable_return_is_recorded_as_the_tasks_failure() {
 }
 
 #[test]
-fn a_nonzero_exit_receives_the_repair() {
+fn a_nonzero_exit_is_relaunched_once_without_repair_text() {
     let world = World::new();
     world.plan(json!({"observer": ["crash", "default"]}));
     let mut day = day(&world);
-    run_task(
+    let handed = run_task(
         &mut day,
         Role::Observer,
         "observer-1",
         &inputs(&world),
         &FILING,
+        None,
         budget,
     )
     .unwrap();
-    assert!(
-        world
-            .prompt("observer-1")
-            .contains("Problem: the agent exited with status 7")
-    );
+    assert!(matches!(handed, Handed::Accepted { .. }));
+    let prompts = world.prompts("observer-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(!prompts[1].contains("Problem"), "{}", prompts[1]);
+    assert!(!prompts[1].contains(REPAIR), "{}", prompts[1]);
+}
+
+#[test]
+fn an_interrupted_relaunch_resumes_as_a_relaunch() {
+    let world = World::new();
+    let mut day = day(&world);
+    let attempt = world.newsroom.join(format!("{OBSERVER}/attempt-2"));
+    fs::create_dir_all(attempt.join("output")).unwrap();
+    fs::write(
+        attempt.join(agent_launch::EXIT),
+        serde_json::to_vec(&agent_launch::ExitFacts {
+            code: Some(7),
+            signal: None,
+            group_killed: false,
+            interrupted_by: None,
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    day.newsroom
+        .update(|record| {
+            record.day.as_mut().unwrap().invocation = Some(Invocation {
+                task: "observer-1".to_string(),
+                attempt: 2,
+                dir: Ref::new(format!("{OBSERVER}/attempt-2")).unwrap(),
+                repair: None,
+                relaunched: true,
+            });
+        })
+        .unwrap();
+    let handed = run_task(
+        &mut day,
+        Role::Observer,
+        "observer-1",
+        &inputs(&world),
+        &FILING,
+        None,
+        budget,
+    )
+    .unwrap();
+    let Handed::Failed(problem) = handed else {
+        panic!("a second launch failure was not recorded")
+    };
+    assert!(problem.contains("exited with status 7"), "{problem}");
+    assert!(world.prompts("observer-1").is_empty());
 }
 
 #[test]
@@ -184,6 +273,7 @@ fn a_claude_role_leaves_its_closing_message() {
         "standards-1",
         &inputs(&world),
         &FILING,
+        None,
         findings,
     )
     .unwrap();
@@ -207,6 +297,7 @@ fn a_settled_claude_return_recovered_without_relaunch_keeps_its_closing_message(
         "standards-1",
         &inputs(&world),
         &FILING,
+        None,
         findings,
     )
     .unwrap();
@@ -224,6 +315,7 @@ fn a_settled_claude_return_recovered_without_relaunch_keeps_its_closing_message(
                 attempt: 1,
                 dir: Ref::new("days/2026-10-15/tasks/standards-1/attempt-1").unwrap(),
                 repair: None,
+                relaunched: false,
             });
         })
         .unwrap();
@@ -234,6 +326,7 @@ fn a_settled_claude_return_recovered_without_relaunch_keeps_its_closing_message(
         "standards-1",
         &inputs(&world),
         &FILING,
+        None,
         findings,
     )
     .unwrap();
@@ -253,6 +346,7 @@ fn changed_inputs_are_refused() {
         "observer-1",
         &inputs(&world),
         &FILING,
+        None,
         budget,
     )
     .unwrap();
@@ -263,6 +357,7 @@ fn changed_inputs_are_refused() {
         "observer-1",
         &other,
         &FILING,
+        None,
         budget,
     )
     .err()
@@ -283,6 +378,7 @@ fn a_recorded_invocation_without_exit_facts_is_rerun() {
                 attempt: 1,
                 dir: Ref::new(format!("{OBSERVER}/attempt-1")).unwrap(),
                 repair: None,
+                relaunched: false,
             });
         })
         .unwrap();
@@ -293,6 +389,7 @@ fn a_recorded_invocation_without_exit_facts_is_rerun() {
         task,
         &inputs(&world),
         &FILING,
+        None,
         budget,
     )
     .unwrap();
@@ -327,6 +424,7 @@ fn a_recorded_task_failure_is_returned_without_writing_inputs() {
         task,
         &inputs(&world),
         &FILING,
+        None,
         budget,
     )
     .unwrap();

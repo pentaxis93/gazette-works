@@ -78,7 +78,7 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         &handover,
         &Filing {
             write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
-            shapes: &[],
+            tools: &[],
         },
         None,
     );

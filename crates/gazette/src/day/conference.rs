@@ -6,7 +6,7 @@ use crate::handover;
 use crate::ids::Slug;
 use crate::record::Done;
 use crate::roles::Role;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -14,7 +14,7 @@ use std::path::Path;
 
 const FILING: Filing = Filing {
     write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
-    shapes: &[],
+    tools: &[],
 };
 
 /// The slugs the conference commissioned, each sorted.
@@ -48,7 +48,8 @@ pub fn run(day: &mut Day) -> Result<Step> {
         "desk-conference-1",
         &inputs,
         &FILING,
-        accept,
+        None,
+        first_problem(accept),
     )?;
     let (output, slugs) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),

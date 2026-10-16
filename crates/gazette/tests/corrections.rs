@@ -142,7 +142,7 @@ fn an_unresolved_correction_fails_the_day_before_the_observer() {
     let before = fs::read(&notices[0]).unwrap();
     let page = world.public("stories/2026-10-15-client-arrives/index.html");
     let launched = world.tasks().len();
-    succeeded(&world.day(NEXT));
+    assert_eq!(world.day(NEXT).status.code(), Some(3));
     assert_eq!(
         world.tasks()[launched..],
         [format!("correction-{id}"), format!("correction-{id}")]

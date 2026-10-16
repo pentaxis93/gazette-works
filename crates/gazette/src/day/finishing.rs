@@ -9,7 +9,6 @@ use super::{
 use crate::article::Article;
 use crate::collect;
 use crate::corrections;
-use crate::doctrine::Shape;
 use crate::error::{Context, Error, Result};
 use crate::handover::{self, Makeup, Return, Returnable, Returns, Shift};
 use crate::ids::{Slug, StoryId};
@@ -17,19 +16,19 @@ use crate::publish::candidate::{self, Corrected, Edition, Placed, Snapshot};
 use crate::record::{ActiveDay, Done, FinishOutcome};
 use crate::roles::{Role, Round};
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, task_dir};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const FIRST: Filing = Filing {
     write: "finish.md, articles/<slug>/article.json, makeup.json or returns.json, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
-    shapes: &[Shape::Article, Shape::Makeup, Shape::Returns],
+    tools: &[],
 };
 
 const SECOND: Filing = Filing {
     write: "finish.md, articles/<slug>/article.json, makeup.json",
-    shapes: &[Shape::Article, Shape::Makeup],
+    tools: &[],
 };
 
 /// What a finish filed.
@@ -87,113 +86,121 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let briefs = active.briefs();
     let assignments = active.assignments();
     let date = day.date;
-    let handed = run_task(day, Role::Desk, &task, &inputs, &filing, |output| {
-        handover::prose(&output.join("finish.md"), "finish.md")?;
-        for slug in revised(output)? {
-            let story = StoryId::of(&date, &slug);
-            let directory = output.join("articles").join(slug.as_str());
-            if stories.contains(&slug) {
-                render_article(&store, &directory, &story, &base_url)
-                    .map_err(|problem| format!("articles/{slug}: {problem}"))?;
-            } else if briefs.contains(&slug) {
-                let label = format!("articles/{slug}/article.json");
-                check_brief(
-                    &store,
-                    &directory.join("article.json"),
-                    &label,
-                    &story,
-                    &base_url,
-                )?;
-            } else {
-                return Err(format!(
-                    "articles/{slug}/ names neither a story nor a brief of the day"
-                ));
+    let handed = run_task(
+        day,
+        Role::Desk,
+        &task,
+        &inputs,
+        &filing,
+        None,
+        first_problem(|output| {
+            handover::prose(&output.join("finish.md"), "finish.md")?;
+            for slug in revised(output)? {
+                let story = StoryId::of(&date, &slug);
+                let directory = output.join("articles").join(slug.as_str());
+                if stories.contains(&slug) {
+                    render_article(&store, &directory, &story, &base_url)
+                        .map_err(|problem| format!("articles/{slug}: {problem}"))?;
+                } else if briefs.contains(&slug) {
+                    let label = format!("articles/{slug}/article.json");
+                    check_brief(
+                        &store,
+                        &directory.join("article.json"),
+                        &label,
+                        &story,
+                        &base_url,
+                    )?;
+                } else {
+                    return Err(format!(
+                        "articles/{slug}/ names neither a story nor a brief of the day"
+                    ));
+                }
             }
-        }
-        let makeup = output.join("makeup.json");
-        let returns = output.join("returns.json");
-        match (makeup.exists(), returns.exists()) {
-            (true, true) => Err("file makeup.json or returns.json, not both".into()),
-            (false, true) if round == Round::Second => {
-                Err("the second finish makes up the edition".into())
-            }
-            (false, true) => {
-                let mut new: BTreeMap<Slug, &str> = BTreeMap::new();
-                let mut found = Vec::new();
-                for directory in ["assignments", "budget-stories", "briefs"] {
-                    let slugs = commissions(output, directory)?;
-                    for slug in &slugs {
-                        if stories.contains(slug) || briefs.contains(slug) {
-                            return Err(format!("\"{slug}\" is already commissioned today"));
+            let makeup = output.join("makeup.json");
+            let returns = output.join("returns.json");
+            match (makeup.exists(), returns.exists()) {
+                (true, true) => Err("file makeup.json or returns.json, not both".into()),
+                (false, true) if round == Round::Second => {
+                    Err("the second finish makes up the edition".into())
+                }
+                (false, true) => {
+                    let mut new: BTreeMap<Slug, &str> = BTreeMap::new();
+                    let mut found = Vec::new();
+                    for directory in ["assignments", "budget-stories", "briefs"] {
+                        let slugs = commissions(output, directory)?;
+                        for slug in &slugs {
+                            if stories.contains(slug) || briefs.contains(slug) {
+                                return Err(format!("\"{slug}\" is already commissioned today"));
+                            }
+                            if let Some(first) = new.insert(slug.clone(), directory) {
+                                return Err(format!(
+                                    "\"{slug}\" is commissioned in both {first}/ and {directory}/"
+                                ));
+                            }
                         }
-                        if let Some(first) = new.insert(slug.clone(), directory) {
+                        found.push(slugs);
+                    }
+                    let new_briefs = found.pop().unwrap_or_default();
+                    let written = found.pop().unwrap_or_default();
+                    let added = found.pop().unwrap_or_default();
+                    let bytes = fs::read(&returns)
+                        .map_err(|error| format!("returns.json cannot be read: {error}"))?;
+                    let eligible: Vec<Slug> = assignments.iter().chain(&added).cloned().collect();
+                    let writable: Vec<Slug> = stories.iter().chain(&written).cloned().collect();
+                    let all_briefs: Vec<Slug> = briefs.iter().chain(&new_briefs).cloned().collect();
+                    let parsed = Returns::parse(
+                        &bytes,
+                        &Returnable {
+                            assignments: &eligible,
+                            stories: &writable,
+                            briefs: &all_briefs,
+                        },
+                    )?;
+                    let returned = |shift: Shift, story: &str| {
+                        parsed
+                            .returns
+                            .iter()
+                            .any(|item| item.shift == shift && item.story == story)
+                    };
+                    for (slug, shift, file) in added
+                        .iter()
+                        .map(|slug| (slug, Shift::Report, "assignments"))
+                        .chain(
+                            written
+                                .iter()
+                                .map(|slug| (slug, Shift::Write, "budget-stories")),
+                        )
+                    {
+                        if !returned(shift, slug.as_str()) {
                             return Err(format!(
-                                "\"{slug}\" is commissioned in both {first}/ and {directory}/"
+                                "{file}/{slug}.md is new, and returns.json does not return it"
                             ));
                         }
                     }
-                    found.push(slugs);
-                }
-                let new_briefs = found.pop().unwrap_or_default();
-                let written = found.pop().unwrap_or_default();
-                let added = found.pop().unwrap_or_default();
-                let bytes = fs::read(&returns)
-                    .map_err(|error| format!("returns.json cannot be read: {error}"))?;
-                let eligible: Vec<Slug> = assignments.iter().chain(&added).cloned().collect();
-                let writable: Vec<Slug> = stories.iter().chain(&written).cloned().collect();
-                let all_briefs: Vec<Slug> = briefs.iter().chain(&new_briefs).cloned().collect();
-                let parsed = Returns::parse(
-                    &bytes,
-                    &Returnable {
-                        assignments: &eligible,
-                        stories: &writable,
-                        briefs: &all_briefs,
-                    },
-                )?;
-                let returned = |shift: Shift, story: &str| {
-                    parsed
-                        .returns
-                        .iter()
-                        .any(|item| item.shift == shift && item.story == story)
-                };
-                for (slug, shift, file) in added
-                    .iter()
-                    .map(|slug| (slug, Shift::Report, "assignments"))
-                    .chain(
-                        written
-                            .iter()
-                            .map(|slug| (slug, Shift::Write, "budget-stories")),
-                    )
-                {
-                    if !returned(shift, slug.as_str()) {
+                    if let Some(slug) = new_briefs.first()
+                        && !returned(Shift::Write, "briefs")
+                    {
                         return Err(format!(
-                            "{file}/{slug}.md is new, and returns.json does not return it"
+                            "briefs/{slug}.md is new, and returns.json does not return the briefs as {{\"shift\":\"write\",\"story\":\"briefs\"}}"
                         ));
                     }
+                    Ok(Finished::Returns {
+                        returns: parsed.returns,
+                        assignments: added,
+                        budget_stories: written,
+                        briefs: new_briefs,
+                    })
                 }
-                if let Some(slug) = new_briefs.first()
-                    && !returned(Shift::Write, "briefs")
-                {
-                    return Err(format!(
-                        "briefs/{slug}.md is new, and returns.json does not return the briefs as {{\"shift\":\"write\",\"story\":\"briefs\"}}"
-                    ));
+                (true, false) => {
+                    let bytes = fs::read(&makeup)
+                        .map_err(|error| format!("makeup.json cannot be read: {error}"))?;
+                    let articles: Vec<Slug> = stories.iter().chain(&briefs).cloned().collect();
+                    Makeup::parse(&bytes, &articles).map(Finished::Makeup)
                 }
-                Ok(Finished::Returns {
-                    returns: parsed.returns,
-                    assignments: added,
-                    budget_stories: written,
-                    briefs: new_briefs,
-                })
+                (false, false) => Err("makeup.json is missing".into()),
             }
-            (true, false) => {
-                let bytes = fs::read(&makeup)
-                    .map_err(|error| format!("makeup.json cannot be read: {error}"))?;
-                let articles: Vec<Slug> = stories.iter().chain(&briefs).cloned().collect();
-                Makeup::parse(&bytes, &articles).map(Finished::Makeup)
-            }
-            (false, false) => Err("makeup.json is missing".into()),
-        }
-    })?;
+        }),
+    )?;
     let (output, finished) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),

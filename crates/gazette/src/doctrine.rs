@@ -148,21 +148,6 @@ pub const SKILLS: &[(Role, &str, &str)] = &[
     ),
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shape {
-    Makeup,
-    Returns,
-    Article,
-}
-
-pub fn shape(shape: Shape) -> &'static str {
-    match shape {
-        Shape::Makeup => include_str!("../../../gazette/handover/makeup.md"),
-        Shape::Returns => include_str!("../../../gazette/handover/returns.md"),
-        Shape::Article => include_str!("../../../gazette/handover/article.md"),
-    }
-}
-
 /// The first nonblank line beneath a skill's headings.
 pub fn skill_description(text: &str) -> &str {
     text.lines()
@@ -190,13 +175,6 @@ mod tests {
         assert_eq!(READER, source("reader.md"));
         assert_eq!(BINDINGS, source("agents.toml"));
         assert_eq!(INTERVIEW_BRIEF, source("interview.md"));
-        for (kind, name) in [
-            (Shape::Makeup, "makeup"),
-            (Shape::Returns, "returns"),
-            (Shape::Article, "article"),
-        ] {
-            assert_eq!(shape(kind), source(&format!("handover/{name}.md")));
-        }
         assert_eq!(STYLESHEET, source("site.css").as_bytes());
         for (role, name, text) in SKILLS {
             assert_eq!(

@@ -11,7 +11,7 @@ const DATE: &str = "2026-10-15";
 /// Runs a day that fails at the conference, so it closes without publishing.
 fn closed_day(world: &World) {
     world.plan(json!({"desk-conference": ["no-stories", "no-stories"]}));
-    succeeded(&world.day(DATE));
+    assert_eq!(world.day(DATE).status.code(), Some(3));
 }
 
 #[test]

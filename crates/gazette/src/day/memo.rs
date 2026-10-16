@@ -13,7 +13,7 @@ use crate::publish;
 use crate::record::{Done, MEMO_TASK, TaskResult};
 use crate::roles::Role;
 use crate::store::Store;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -22,7 +22,7 @@ use time::OffsetDateTime;
 
 const FILING: Filing = Filing {
     write: "memo.md, reader.md, skills/<role>/<name>/SKILL.md, corrections/<story-id>.md",
-    shapes: &[],
+    tools: &[],
 };
 
 const DIRTY: &str = "the craft repository was edited in place, and those edits are discarded; file the memo and any revision in the output directory";
@@ -102,7 +102,8 @@ pub fn run(day: &mut Day) -> Result<Step> {
         MEMO_TASK,
         &inputs,
         &FILING,
-        |output| {
+        None,
+        first_problem(|output| {
             // An attempt that edited the craft worktree in place is repaired
             // from a restored worktree, so the repair starts clean.
             if !already_accepted
@@ -111,7 +112,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
                 return Err(DIRTY.into());
             }
             accept(&store, output)
-        },
+        }),
     )?;
     let memo = match handed {
         Handed::Failed(problem) => {

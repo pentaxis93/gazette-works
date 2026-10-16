@@ -5,26 +5,25 @@ use super::{
     render_command,
 };
 use crate::article::Article;
-use crate::doctrine::Shape;
 use crate::error::Result;
 use crate::ids::{Slug, StoryId};
 use crate::record::Done;
 use crate::render;
 use crate::roles::{Role, Round};
 use crate::store::Store;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, task_dir};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 const STORY: Filing = Filing {
     write: "article.json",
-    shapes: &[Shape::Article],
+    tools: &[],
 };
 
 const BRIEFS: Filing = Filing {
     write: "briefs/<slug>/article.json",
-    shapes: &[Shape::Article],
+    tools: &[],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -75,9 +74,15 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
     let store = day.newsroom.store().clone();
     let base_url = day.config.public_base_url.clone();
     let accepted = story.clone();
-    let handed = run_task(day, Role::Writer, &task, &inputs, &STORY, |output| {
-        render_article(&store, output, &accepted, &base_url)
-    })?;
+    let handed = run_task(
+        day,
+        Role::Writer,
+        &task,
+        &inputs,
+        &STORY,
+        None,
+        first_problem(|output| render_article(&store, output, &accepted, &base_url)),
+    )?;
     let output = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, .. } => output,
@@ -160,19 +165,27 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
     let date = day.date;
     let task = format!("writer-briefs-{}", round.number());
     let accepted = briefs.clone();
-    let handed = run_task(day, Role::Writer, &task, &inputs, &BRIEFS, |output| {
-        for slug in &accepted {
-            let label = format!("briefs/{slug}/article.json");
-            check_brief(
-                &store,
-                &output.join(&label),
-                &label,
-                &StoryId::of(&date, slug),
-                &base_url,
-            )?;
-        }
-        Ok(())
-    })?;
+    let handed = run_task(
+        day,
+        Role::Writer,
+        &task,
+        &inputs,
+        &BRIEFS,
+        None,
+        first_problem(|output| {
+            for slug in &accepted {
+                let label = format!("briefs/{slug}/article.json");
+                check_brief(
+                    &store,
+                    &output.join(&label),
+                    &label,
+                    &StoryId::of(&date, slug),
+                    &base_url,
+                )?;
+            }
+            Ok(())
+        }),
+    )?;
     let output = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, .. } => output,

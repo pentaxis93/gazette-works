@@ -9,14 +9,14 @@ use crate::png_check;
 use crate::record::Done;
 use crate::roles::{Role, Round};
 use crate::store::{Ref, Store};
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task};
 use std::fs;
 use std::io;
 use std::path::Path;
 
 const FILING: Filing = Filing {
     write: "reporting.md, sources/",
-    shapes: &[],
+    tools: &[],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -55,10 +55,18 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         }
     }
     let task = format!("reporter-{slug}-{}", round.number());
-    let handed = run_task(day, Role::Reporter, &task, &inputs, &FILING, |output| {
-        handover::prose(&output.join("reporting.md"), "reporting.md")?;
-        accept_sources(output)
-    })?;
+    let handed = run_task(
+        day,
+        Role::Reporter,
+        &task,
+        &inputs,
+        &FILING,
+        None,
+        first_problem(|output| {
+            handover::prose(&output.join("reporting.md"), "reporting.md")?;
+            accept_sources(output)
+        }),
+    )?;
     let (output, sources) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),

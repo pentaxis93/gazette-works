@@ -5,19 +5,18 @@ use super::{Step, Work, complete, held_sources, render_command};
 use crate::article::Article;
 use crate::corrections;
 use crate::coverage::Coverage;
-use crate::doctrine::Shape;
 use crate::error::{Context, Error, Result};
 use crate::handover;
 use crate::record::Done;
 use crate::render;
 use crate::roles::Role;
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, task_dir};
 use std::fs;
 
 const FILING: Filing = Filing {
     write: "article.json, notice.md",
-    shapes: &[Shape::Article],
+    tools: &[],
 };
 
 pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
@@ -57,21 +56,29 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     inputs = inputs.text("render command", render_command(day, &story, &output));
     let base_url = day.config.public_base_url.clone();
     let accepted = story.clone();
-    let handed = run_task(day, Role::Desk, &task, &inputs, &FILING, |output| {
-        let notice = handover::prose(&output.join("notice.md"), "notice.md")?;
-        let article = fs::read(output.join("article.json"))
-            .map_err(|error| format!("article.json cannot be read: {error}"))?;
-        Article::parse(&article)?;
-        render::render_to_directory(
-            &store,
-            &output.join("article.json"),
-            &accepted,
-            &output.join("preview"),
-            &base_url,
-            Some(&notice),
-        )?;
-        Ok(notice)
-    })?;
+    let handed = run_task(
+        day,
+        Role::Desk,
+        &task,
+        &inputs,
+        &FILING,
+        None,
+        first_problem(|output| {
+            let notice = handover::prose(&output.join("notice.md"), "notice.md")?;
+            let article = fs::read(output.join("article.json"))
+                .map_err(|error| format!("article.json cannot be read: {error}"))?;
+            Article::parse(&article)?;
+            render::render_to_directory(
+                &store,
+                &output.join("article.json"),
+                &accepted,
+                &output.join("preview"),
+                &base_url,
+                Some(&notice),
+            )?;
+            Ok(notice)
+        }),
+    )?;
     let (output, public_notice) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),
