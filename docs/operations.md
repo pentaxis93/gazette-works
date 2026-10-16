@@ -177,10 +177,13 @@ day, oldest first.
 
 For each notice, the desk receives the published article and its held sources.
 It files a complete `article.json` and public `notice.md`. Standards reads
-these corrected pages with the edition. The press delivers them with the
-edition at their permanent story addresses and prints the notices in the
-corrections place. Resolutions are recorded only after verified delivery.
-A failed day leaves undelivered notices pending.
+these corrected pages with the edition. The press delivers a corrected story
+with the edition at its permanent story address and reprints it, with its
+notice, in its block on the dated page that printed it. A corrected brief has
+no story page: the press reprints it with its notice in its block on its dated
+page. The day's edition lists each notice in its corrections place.
+Resolutions are recorded only after verified delivery. A failed day leaves
+undelivered notices pending.
 
 A correction whose hand-over fails after its repair does not stop the
 newspaper. The day goes on and publishes without that correction, and the
@@ -198,9 +201,9 @@ notice replaces it. The runtime records the earlier notice at
 `corrections/superseded/<id>.json`, naming its replacement, and the next day
 corrects the story once, from the newer notice.
 
-The story retains its original publication date. Earlier edition pages retain
-their contents and link to the corrected story. Earlier releases, articles
-and captured evidence remain available in the newsroom.
+The story retains its original publication date. On its dated page the other
+stories, briefs and snapshot stay as first printed. Earlier releases,
+articles and captured evidence remain available in the newsroom.
 
 ## Interruption and recovery
 
