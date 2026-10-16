@@ -162,10 +162,40 @@ pub fn render_to_directory(
 ) -> Result<Rendered, String> {
     let bytes = fs::read(article)
         .map_err(|error| format!("{} cannot be read: {error}", article.display()))?;
-    let (parsed, _) = Article::parse_retained(&bytes)?;
+    render_bytes_to_directory(store, &bytes, story, output, base_url, notice)
+}
+
+/// Renders an article given as its file's bytes into `output`, as
+/// `render_to_directory` does.
+pub fn render_bytes_to_directory(
+    store: &Store,
+    bytes: &[u8],
+    story: &StoryId,
+    output: &Path,
+    base_url: &str,
+    notice: Option<&str>,
+) -> Result<Rendered, String> {
+    let (parsed, _) = Article::parse_retained(bytes)?;
     let rendered = render(store, &parsed, story, base_url, notice, None)?;
-    install(output, &rendered.files, &bytes)?;
+    install(output, &rendered.files, bytes)?;
     Ok(rendered)
+}
+
+/// Every problem the held evidence has with an article's citations and
+/// figures, one sentence each. A citation or asset that is not a
+/// newsroom-relative path is left to the article's own rules to name.
+pub fn evidence_problems(store: &Store, article: &Article) -> Vec<String> {
+    let citations = article
+        .citations()
+        .into_iter()
+        .filter(|reference| Ref::new(*reference).is_ok())
+        .filter_map(|reference| resolve_source(store, reference).err());
+    let figures = article
+        .figures()
+        .into_iter()
+        .filter(|asset| Ref::new(*asset).is_ok())
+        .filter_map(|asset| resolve_figure(store, asset).err());
+    citations.chain(figures).collect()
 }
 
 fn article_blocks(article: &Article, sources: &[SourceDescriptor]) -> Vec<Markup> {
@@ -252,55 +282,62 @@ fn block(element: &Element, descriptions: &BTreeMap<&str, &str>) -> Markup {
 }
 
 fn resolve_sources(store: &Store, order: &[&str]) -> Result<Vec<SourceDescriptor>, String> {
-    let mut sources = Vec::new();
-    for reference in order {
-        if !reference.starts_with("evidence/") || !reference.ends_with(".json") {
-            return Err(format!(
-                "citation {reference} is not a held source descriptor under evidence/"
-            ));
-        }
-        let descriptor_ref = Ref::new(*reference).map_err(|error| error.to_string())?;
-        let bytes = store
-            .read_if_present(&descriptor_ref)
-            .map_err(|error| format!("cannot read held source descriptor {reference}: {error}"))?
-            .ok_or_else(|| format!("held source descriptor {reference} is missing"))?;
-        let descriptor =
-            SourceDescriptor::parse(&bytes).map_err(|problem| format!("{reference}: {problem}"))?;
-        if !descriptor.file.starts_with("evidence/") {
-            return Err(format!(
-                "{reference} names a file outside evidence/: {}",
-                descriptor.file
-            ));
-        }
-        let file = Ref::new(descriptor.file.as_str()).map_err(|error| error.to_string())?;
-        if !store.exists(&file).map_err(|error| error.to_string())? {
-            return Err(format!(
-                "{reference} names {}, which is missing",
-                descriptor.file
-            ));
-        }
-        sources.push(descriptor);
+    order
+        .iter()
+        .map(|reference| resolve_source(store, reference))
+        .collect()
+}
+
+fn resolve_source(store: &Store, reference: &str) -> Result<SourceDescriptor, String> {
+    if !reference.starts_with("evidence/") || !reference.ends_with(".json") {
+        return Err(format!(
+            "citation {reference} is not a held source descriptor under evidence/"
+        ));
     }
-    Ok(sources)
+    let descriptor_ref = Ref::new(reference).map_err(|error| error.to_string())?;
+    let bytes = store
+        .read_if_present(&descriptor_ref)
+        .map_err(|error| format!("cannot read held source descriptor {reference}: {error}"))?
+        .ok_or_else(|| format!("held source descriptor {reference} is missing"))?;
+    let descriptor =
+        SourceDescriptor::parse(&bytes).map_err(|problem| format!("{reference}: {problem}"))?;
+    if !descriptor.file.starts_with("evidence/") {
+        return Err(format!(
+            "{reference} names a file outside evidence/: {}",
+            descriptor.file
+        ));
+    }
+    let file = Ref::new(descriptor.file.as_str()).map_err(|error| error.to_string())?;
+    if !store.exists(&file).map_err(|error| error.to_string())? {
+        return Err(format!(
+            "{reference} names {}, which is missing",
+            descriptor.file
+        ));
+    }
+    Ok(descriptor)
 }
 
 fn resolve_figures(store: &Store, article: &Article) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let mut figures = BTreeMap::new();
-    for asset in article.figures() {
-        if !asset.starts_with("evidence/") || !asset.ends_with(".png") {
-            return Err(format!(
-                "figure asset {asset} must be a held PNG under evidence/"
-            ));
-        }
-        let reference = Ref::new(asset).map_err(|error| error.to_string())?;
-        let bytes = store
-            .read_if_present(&reference)
-            .map_err(|error| format!("cannot read figure asset {asset}: {error}"))?
-            .ok_or_else(|| format!("figure asset {asset} is missing"))?;
-        png_check::check(&bytes).map_err(|problem| format!("figure asset {asset}: {problem}"))?;
-        figures.insert(asset.to_string(), bytes);
+    article
+        .figures()
+        .into_iter()
+        .map(|asset| Ok((asset.to_string(), resolve_figure(store, asset)?)))
+        .collect()
+}
+
+fn resolve_figure(store: &Store, asset: &str) -> Result<Vec<u8>, String> {
+    if !asset.starts_with("evidence/") || !asset.ends_with(".png") {
+        return Err(format!(
+            "figure asset {asset} must be a held PNG under evidence/"
+        ));
     }
-    Ok(figures)
+    let reference = Ref::new(asset).map_err(|error| error.to_string())?;
+    let bytes = store
+        .read_if_present(&reference)
+        .map_err(|error| format!("cannot read figure asset {asset}: {error}"))?
+        .ok_or_else(|| format!("figure asset {asset} is missing"))?;
+    png_check::check(&bytes).map_err(|problem| format!("figure asset {asset}: {problem}"))?;
+    Ok(bytes)
 }
 
 /// Builds the render in a staging directory beside `output`, then renames it

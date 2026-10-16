@@ -331,30 +331,51 @@ fn origins(context: &ToolContext) -> Vec<Origin> {
 
 /// Writes a regular file at `relative` under `root`, creating the directories
 /// between as real directories and replacing whatever is at the file's place,
-/// a symbolic link included. A symbolic link or a file where a directory
-/// belongs is refused, so nothing is written or removed outside `root`.
+/// a symbolic link included, so nothing is written or removed outside `root`.
 pub(crate) fn replace_in(root: &Path, relative: &Path, bytes: &[u8]) -> io::Result<()> {
-    let names: Vec<&std::ffi::OsStr> = relative
-        .components()
-        .map(|component| match component {
-            Component::Normal(name) => Ok(name),
-            _ => Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("{} is not a plain relative path", relative.display()),
-            )),
+    let file = relative
+        .file_name()
+        .filter(|_| {
+            matches!(
+                relative.components().next_back(),
+                Some(Component::Normal(_))
+            )
         })
-        .collect::<io::Result<_>>()?;
-    let Some((file, directories)) = names.split_last() else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "an empty path names no file",
-        ));
-    };
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} names no file", relative.display()),
+            )
+        })?;
+    let directory = real_directories(root, relative.parent().unwrap_or(Path::new("")))?;
+    let path = directory.join(file);
+    if let Ok(meta) = fs::symlink_metadata(&path)
+        && (meta.file_type().is_symlink() || !meta.is_file())
+    {
+        if meta.is_dir() {
+            fs::remove_dir_all(&path)?;
+        } else {
+            fs::remove_file(&path)?;
+        }
+    }
+    fs::write(path, bytes)
+}
+
+/// The directory `relative` under `root`, with every directory on the way
+/// created as a real directory. A symbolic link or a file where a directory
+/// belongs is refused.
+pub(crate) fn real_directories(root: &Path, relative: &Path) -> io::Result<PathBuf> {
     let mut path = root.to_path_buf();
     let mut shown = PathBuf::new();
-    for directory in directories {
-        path.push(directory);
-        shown.push(directory);
+    for component in relative.components() {
+        let Component::Normal(name) = component else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} is not a plain relative path", relative.display()),
+            ));
+        };
+        path.push(name);
+        shown.push(name);
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 return Err(io::Error::other(format!(
@@ -373,17 +394,7 @@ pub(crate) fn replace_in(root: &Path, relative: &Path, bytes: &[u8]) -> io::Resu
             Err(error) => return Err(error),
         }
     }
-    path.push(file);
-    if let Ok(meta) = fs::symlink_metadata(&path)
-        && (meta.file_type().is_symlink() || !meta.is_file())
-    {
-        if meta.is_dir() {
-            fs::remove_dir_all(&path)?;
-        } else {
-            fs::remove_file(&path)?;
-        }
-    }
-    fs::write(path, bytes)
+    Ok(path)
 }
 
 /// The commit a file inside a git work tree was taken at, when the file is

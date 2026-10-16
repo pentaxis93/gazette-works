@@ -117,12 +117,21 @@ impl Server {
         })
     }
 
+    /// The arguments as the tool's type, or the problem with the path to
+    /// the argument it is in.
     fn parse<T: DeserializeOwned + JsonSchema>(
         name: &str,
         arguments: Value,
     ) -> std::result::Result<T, Problems> {
-        serde_json::from_value(arguments)
-            .map_err(|error| vec![format!("{name}'s arguments are not valid: {error}")])
+        serde_path_to_error::deserialize(arguments).map_err(|error| {
+            let path = error.path().to_string();
+            let inner = error.into_inner();
+            vec![if path == "." {
+                format!("{name}'s arguments are not valid: {inner}")
+            } else {
+                format!("{name}'s argument {path} is not valid: {inner}")
+            }]
+        })
     }
 }
 
@@ -339,6 +348,24 @@ mod tests {
         assert_eq!(replies[0]["result"]["isError"], true);
         let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("unknown field `repository`"), "{text}");
+        drop(dir);
+    }
+
+    #[test]
+    fn an_argument_of_the_wrong_type_is_refused_by_its_path() {
+        let (dir, mut context) = context(ShiftKind::Write);
+        context.story = Some("2026-10-16-client-arrives".parse().unwrap());
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        let mut server = Server::new(context, &invocation);
+        let replies = drive(
+            &mut server,
+            &[
+                json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "file_article", "arguments": {"article": {"title": "T", "standfirst": 3, "body": [], "disclosure": "D"}}}}),
+            ],
+        );
+        assert_eq!(replies[0]["result"]["isError"], true);
+        let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("article.standfirst"), "{text}");
         drop(dir);
     }
 

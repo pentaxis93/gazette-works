@@ -2,11 +2,13 @@
 //! answers with the preview or with every problem.
 
 use super::args::{FileArticle, FileBrief, ReviseArticle};
+use super::sources::real_directories;
 use super::{Problems, ToolContext, store, write_output};
 use crate::article::Article;
 use crate::ids::{Slug, StoryId};
 use crate::json;
 use crate::render;
+use std::path::{Path, PathBuf};
 
 /// Files the writer's or the correction's article and renders its preview.
 pub fn file_article(
@@ -17,17 +19,9 @@ pub fn file_article(
         return Err(vec!["this shift files no story article".into()]);
     };
     check(context, &args.article, &story)?;
-    write_output(context, "article.json", &json::to_bytes(&args.article))?;
-    let preview = context.output.join("preview");
-    render::render_to_directory(
-        &store(context),
-        &context.output.join("article.json"),
-        &story,
-        &preview,
-        &context.base_url,
-        None,
-    )
-    .map_err(|problem| vec![problem])?;
+    let bytes = json::to_bytes(&args.article);
+    let preview = preview(context, Path::new(""), &bytes, &story)?;
+    write_output(context, "article.json", &bytes)?;
     Ok(format!(
         "filed article.json; preview at {}",
         preview.join(render::page_path(&story)).display()
@@ -75,21 +69,41 @@ pub fn revise_article(
         )]);
     }
     check(context, &args.article, &story)?;
-    let relative = format!("articles/{}/article.json", args.slug);
-    write_output(context, &relative, &json::to_bytes(&args.article))?;
+    let bytes = json::to_bytes(&args.article);
+    let directory = Path::new("articles").join(args.slug.as_str());
     if is_story {
-        let directory = context.output.join("articles").join(args.slug.as_str());
-        render::render_to_directory(
-            &store(context),
-            &directory.join("article.json"),
-            &story,
-            &directory.join("preview"),
-            &context.base_url,
-            None,
-        )
-        .map_err(|problem| vec![problem])?;
+        preview(context, &directory, &bytes, &story)?;
     }
+    let relative = format!("articles/{}/article.json", args.slug);
+    write_output(context, &relative, &bytes)?;
     Ok(format!("filed {relative}"))
+}
+
+/// Renders the article's preview in `preview/` under `directory` of the
+/// output, before the article itself is written, and returns its path.
+fn preview(
+    context: &ToolContext,
+    directory: &Path,
+    bytes: &[u8],
+    story: &StoryId,
+) -> std::result::Result<PathBuf, Problems> {
+    let directory = real_directories(&context.output, directory).map_err(|error| {
+        vec![format!(
+            "cannot write the preview under {}: {error}",
+            directory.display()
+        )]
+    })?;
+    let preview = directory.join("preview");
+    render::render_bytes_to_directory(
+        &store(context),
+        bytes,
+        story,
+        &preview,
+        &context.base_url,
+        None,
+    )
+    .map_err(|problem| vec![problem])?;
+    Ok(preview)
 }
 
 /// Every problem with an article: what its own rules refuse, then what the
@@ -99,21 +113,19 @@ fn check(
     article: &Article,
     story: &StoryId,
 ) -> std::result::Result<(), Problems> {
-    let mut problems = Vec::new();
-    if let Err(problem) = Article::parse(&json::to_bytes(article)) {
-        problems.push(problem);
-    }
-    if let Err(problem) = render::render(
-        &store(context),
-        article,
-        story,
-        &context.base_url,
-        None,
-        None,
-    ) {
-        problems.push(problem);
-    }
+    let mut problems = article.problems();
+    problems.extend(render::evidence_problems(&store(context), article));
     if problems.is_empty() {
+        // Whatever else the page itself refuses.
+        render::render(
+            &store(context),
+            article,
+            story,
+            &context.base_url,
+            None,
+            None,
+        )
+        .map_err(|problem| vec![problem])?;
         Ok(())
     } else {
         Err(problems)
@@ -178,6 +190,54 @@ mod tests {
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert!(problems[0].contains("title"), "{problems:?}");
         assert!(problems[1].contains("missing.json"), "{problems:?}");
+        assert!(!context.output.join("article.json").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn every_problem_of_an_article_is_refused_at_once() {
+        let (dir, mut context) = context(ShiftKind::Write);
+        context.story = Some("2026-10-16-client-arrives".parse().unwrap());
+        let mut filed = article("  ", "evidence/sources/missing.json");
+        filed.standfirst = " ".into();
+        filed.body.push(Element::Figure {
+            asset: "evidence/assets/missing.png".into(),
+            alt: "Alt".into(),
+            caption: "Caption".into(),
+            citations: vec!["evidence/sources/other.json".into()],
+        });
+        let problems = file_article(&context, FileArticle { article: filed }).unwrap_err();
+        assert_eq!(problems.len(), 5, "{problems:#?}");
+        assert!(
+            problems.iter().any(|p| p.contains("standfirst")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("other.json")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("missing.png")),
+            "{problems:?}"
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn a_filing_whose_preview_cannot_be_written_leaves_no_article() {
+        let (dir, mut context) = context(ShiftKind::Write);
+        context.story = Some("2026-10-16-client-arrives".parse().unwrap());
+        let held = hold_source(&context.newsroom);
+        fs::create_dir_all(context.output.join("preview")).unwrap();
+        fs::write(context.output.join("preview/notes.md"), b"the role's own").unwrap();
+        let problems = file_article(
+            &context,
+            FileArticle {
+                article: article("The code moves house", &held),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(!context.output.join("article.json").exists());
         drop(dir);
     }

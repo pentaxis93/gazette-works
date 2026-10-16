@@ -197,52 +197,64 @@ impl Article {
             .collect()
     }
 
-    fn validate(&self) -> Result<(), String> {
+    /// Every problem with the article's own shape, one sentence each, in
+    /// reading order.
+    pub fn problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
         for (name, text) in [
             ("title", &self.title),
             ("standfirst", &self.standfirst),
             ("disclosure", &self.disclosure),
         ] {
-            nonblank(text, &format!("the article's {name}"))?;
+            nonblank(text, &format!("the article's {name}"), &mut problems);
         }
         if self.body.is_empty() {
-            return Err("the article's body is empty".into());
+            problems.push("the article's body is empty".into());
         }
         for (index, element) in self.body.iter().enumerate() {
-            element.validate(&format!("body element {index}"))?;
+            element.validate(&format!("body element {index}"), &mut problems);
         }
-        Ok(())
+        problems
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let problems = self.problems();
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(problems.join("; "))
+        }
     }
 }
 
 impl Element {
-    fn validate(&self, at: &str) -> Result<(), String> {
+    fn validate(&self, at: &str, problems: &mut Vec<String>) {
         match self {
             Element::Paragraph { text, citations } => {
-                nonblank(text, at)?;
-                references(citations, at)
+                nonblank(text, at, problems);
+                references(citations, at, problems);
             }
             Element::Heading {
                 text,
                 level,
                 citations,
             } => {
-                nonblank(text, at)?;
+                nonblank(text, at, problems);
                 if !(2..=4).contains(level) {
-                    return Err(format!("{at} is a heading of level {level}; use 2, 3 or 4"));
+                    problems.push(format!("{at} is a heading of level {level}; use 2, 3 or 4"));
                 }
-                references(citations, at)
+                references(citations, at, problems);
             }
             Element::List {
                 items, citations, ..
             } => {
                 if items.is_empty() {
-                    return Err(format!("{at} is a list with no items"));
+                    problems.push(format!("{at} is a list with no items"));
                 }
                 for (index, item) in items.iter().enumerate() {
-                    item.validate(&format!("{at} item {index}"))?;
+                    item.validate(&format!("{at} item {index}"), problems);
                 }
-                references(citations, at)
+                references(citations, at, problems);
             }
             Element::Comparison {
                 headers,
@@ -250,24 +262,24 @@ impl Element {
                 citations,
             } => {
                 if headers.is_empty() || rows.is_empty() {
-                    return Err(format!("{at} is a comparison without headers and rows"));
+                    problems.push(format!("{at} is a comparison without headers and rows"));
                 }
                 for (index, header) in headers.iter().enumerate() {
-                    header.validate(&format!("{at} header {index}"))?;
+                    header.validate(&format!("{at} header {index}"), problems);
                 }
                 for (index, row) in rows.iter().enumerate() {
                     if row.len() != headers.len() {
-                        return Err(format!(
+                        problems.push(format!(
                             "{at} row {index} has {} cells for {} headers",
                             row.len(),
                             headers.len()
                         ));
                     }
                     for (column, cell) in row.iter().enumerate() {
-                        cell.validate(&format!("{at} row {index} cell {column}"))?;
+                        cell.validate(&format!("{at} row {index} cell {column}"), problems);
                     }
                 }
-                references(citations, at)
+                references(citations, at, problems);
             }
             Element::Figure {
                 asset,
@@ -275,40 +287,40 @@ impl Element {
                 caption,
                 citations,
             } => {
-                reference(asset, &format!("{at} asset"))?;
-                nonblank(alt, &format!("{at} alt"))?;
-                nonblank(caption, &format!("{at} caption"))?;
-                references(citations, at)
+                reference(asset, &format!("{at} asset"), problems);
+                nonblank(alt, &format!("{at} alt"), problems);
+                nonblank(caption, &format!("{at} caption"), problems);
+                references(citations, at, problems);
             }
         }
     }
 }
 
 impl Cell {
-    fn validate(&self, at: &str) -> Result<(), String> {
-        nonblank(&self.text, at)?;
-        references(&self.citations, at)
+    fn validate(&self, at: &str, problems: &mut Vec<String>) {
+        nonblank(&self.text, at, problems);
+        references(&self.citations, at, problems);
     }
 }
 
-fn nonblank(text: &str, what: &str) -> Result<(), String> {
+fn nonblank(text: &str, what: &str, problems: &mut Vec<String>) {
     if text.trim().is_empty() {
-        return Err(format!("{what} must be nonblank text"));
+        problems.push(format!("{what} must be nonblank text"));
     }
-    Ok(())
 }
 
-fn references(citations: &[String], at: &str) -> Result<(), String> {
+fn references(citations: &[String], at: &str, problems: &mut Vec<String>) {
     for citation in citations {
-        reference(citation, &format!("{at} citation"))?;
+        reference(citation, &format!("{at} citation"), problems);
     }
-    Ok(())
 }
 
-fn reference(value: &str, what: &str) -> Result<(), String> {
-    Ref::new(value)
-        .map(|_| ())
-        .map_err(|_| format!("{what} {value:?} must be a newsroom-relative path without '..'"))
+fn reference(value: &str, what: &str, problems: &mut Vec<String>) {
+    if Ref::new(value).is_err() {
+        problems.push(format!(
+            "{what} {value:?} must be a newsroom-relative path without '..'"
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -422,6 +434,22 @@ mod tests {
             ]
         );
         assert_eq!(parsed.figures(), ["evidence/assets/x.png"]);
+    }
+
+    #[test]
+    fn every_problem_of_an_article_is_named_at_once() {
+        let body = r#"[
+          {"type":"heading","level":5,"text":" "},
+          {"type":"list","style":"ordered","items":[{"text":" "},{"text":"I","citations":["../x.json"]}]},
+          {"type":"comparison","headers":[{"text":"A"}],"rows":[[],[{"text":" "}]]},
+          {"type":"figure","asset":"../x.png","alt":" ","caption":" "}
+        ]"#;
+        let text = article(body).replace(r#""title":"T""#, r#""title":" ""#);
+        let parsed: Article = serde_json::from_str(&text).unwrap();
+        let problems = parsed.problems();
+        assert_eq!(problems.len(), 10, "{problems:#?}");
+        let error = Article::parse(text.as_bytes()).unwrap_err();
+        assert_eq!(error, problems.join("; "));
     }
 
     #[test]
