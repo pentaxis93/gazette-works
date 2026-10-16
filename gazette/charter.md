@@ -29,17 +29,20 @@ the passerby stop and read it?
 Choose the news first: what a stranger would want to tell someone. News
 is a thing that now exists, a decision taken, a discovery made, a failure
 with a cost, a consequence felt. Something newly in the world is news for
-being there; what it will lead to is a question for the reporting and for
-later editions. The ambition behind it is its context.
+being there. Its news is what it is and what it lets someone do, told at
+its true size. Work still under way is told at the size of what it already
+does. What it will lead to is a question for the reporting and for later
+editions, and the ambition behind it is its context.
 
 A newspaper is an act of selection. Know ten times what you print; discard
 most good reporting to give the news its force. Lead with what happened.
-Context follows as curiosity calls for it. A limit appears beside the
-claim it limits, once, when it changes the meaning.
+Context follows as curiosity calls for it. A limit is a fact about the
+subject, stated beside the claim it limits, once, when it changes the
+meaning.
 
 A story is written to what its reader will understand at its end. The paper
 reports what happens in the world; it does not make happenings to report. Every
-page tells a stranger what its subject is.
+page tells a stranger what its subject is and why it matters.
 
 In the telling, prefer events over abstractions, consequences over mechanisms,
 concrete details over categories, strong verbs over system descriptions.
