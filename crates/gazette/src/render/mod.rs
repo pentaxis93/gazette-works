@@ -15,7 +15,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use time::Date;
+use time::format_description::well_known::Rfc3339;
+use time::{Date, OffsetDateTime, UtcOffset};
 
 pub const MARKER: &str = ".gazette-render";
 const MARKER_BYTES: &[u8] = b"gazette.render/1\n";
@@ -43,9 +44,39 @@ pub fn sources_path(story: &StoryId) -> String {
     format!("stories/{story}/sources/index.html")
 }
 
-/// `1 October 2026`.
+/// The house style for a date a reader sees: `October 16, 2026`.
 pub fn long_date(date: Date) -> String {
-    format!("{} {} {}", date.day(), date.month(), date.year())
+    format!("{} {}, {}", date.month(), date.day(), date.year())
+}
+
+/// An edition's day in the house style: `Friday, October 16, 2026`.
+pub fn edition_date(date: Date) -> String {
+    format!("{}, {}", date.weekday(), long_date(date))
+}
+
+/// An RFC 3339 instant in the house style, in UTC:
+/// `October 16, 2026, 14:00 UTC`. Text that is not such an instant is kept.
+pub fn instant(text: &str) -> String {
+    match OffsetDateTime::parse(text, &Rfc3339) {
+        Ok(instant) => {
+            let utc = instant.to_offset(UtcOffset::UTC);
+            format!(
+                "{}, {:02}:{:02} UTC",
+                long_date(utc.date()),
+                utc.hour(),
+                utc.minute()
+            )
+        }
+        Err(_) => text.to_string(),
+    }
+}
+
+/// A public correction notice and the date of the edition that corrected
+/// the story; a preview has no such date yet.
+#[derive(Clone, Copy, Debug)]
+pub struct Notice<'a> {
+    pub text: &'a str,
+    pub corrected: Option<Date>,
 }
 
 pub fn render(
@@ -53,7 +84,7 @@ pub fn render(
     article: &Article,
     story: &StoryId,
     base_url: &str,
-    notice: Option<&str>,
+    notice: Option<Notice>,
     published: Option<Date>,
 ) -> Result<Rendered, String> {
     let sources = resolve_sources(store, &article.citations())?;
@@ -85,7 +116,7 @@ pub fn render(
                             }
                         }
                         @if let Some(notice) = notice {
-                            (correction(notice))
+                            (correction(notice.text, notice.corrected))
                         }
                         @for block in &blocks { (block) }
                     }
@@ -113,7 +144,7 @@ pub fn render(
                                 a class="source" href=(source.public_url) {
                                     "[" (index + 1) "] " (source.description)
                                 }
-                                " Captured " (source.captured_at)
+                                " Captured " (instant(&source.captured_at))
                                 @if let Some(revision) = &source.revision { " · revision " (revision) }
                             }
                         }
@@ -144,9 +175,17 @@ pub fn render(
     })
 }
 
-pub(crate) fn correction(notice: &str) -> Markup {
+pub(crate) fn correction(notice: &str, corrected: Option<Date>) -> Markup {
     html! {
-        aside class="correction" { h2 { "Correction" } p { (notice.trim()) } }
+        aside class="correction" {
+            h2 {
+                "Correction"
+                @if let Some(date) = corrected {
+                    ": " time datetime=(date) { (long_date(date)) }
+                }
+            }
+            p { (notice.trim()) }
+        }
     }
 }
 
@@ -176,6 +215,10 @@ pub fn render_bytes_to_directory(
     notice: Option<&str>,
 ) -> Result<Rendered, String> {
     let (parsed, _) = Article::parse_retained(bytes)?;
+    let notice = notice.map(|text| Notice {
+        text,
+        corrected: None,
+    });
     let rendered = render(store, &parsed, story, base_url, notice, None)?;
     install(output, &rendered.files, bytes)?;
     Ok(rendered)
@@ -546,7 +589,10 @@ mod tests {
         );
         assert!(sources.contains(r#"<a class="source" href="https://example.org/one">"#));
         assert!(sources.contains("revision abc123"));
-        assert!(sources.contains("Captured 2026-09-27T00:00:00Z"));
+        assert!(
+            sources.contains("Captured September 27, 2026, 00:00 UTC"),
+            "{sources}"
+        );
         assert!(sources.contains("<h1>Sources for The code moves &lt;house&gt;</h1>"));
         assert!(sources.contains(r#"<a href="/stories/story-1/">Back to the story</a>"#));
         assert_eq!(sources.matches("<li id=\"citation-").count(), 2);
@@ -610,6 +656,23 @@ mod tests {
     }
 
     #[test]
+    fn instants_print_in_the_house_style_in_utc() {
+        assert_eq!(
+            instant("2026-10-15T23:56:54+02:00"),
+            "October 15, 2026, 21:56 UTC"
+        );
+        assert_eq!(
+            instant("2026-10-14T23:56:54Z"),
+            "October 14, 2026, 23:56 UTC"
+        );
+        assert_eq!(instant("yesterday"), "yesterday");
+        assert_eq!(
+            edition_date(date!(2026 - 10 - 16)),
+            "Friday, October 16, 2026"
+        );
+    }
+
+    #[test]
     fn a_publication_date_and_a_correction_appear_on_the_page() {
         let (_dir, store) = newsroom();
         let rendered = render(
@@ -617,18 +680,26 @@ mod tests {
             &article(BODY),
             &story(),
             "https://g.invalid",
-            Some("The page said Tuesday.\n"),
+            Some(Notice {
+                text: "The page said Tuesday.\n",
+                corrected: Some(date!(2026 - 10 - 16)),
+            }),
             Some(date!(2026 - 10 - 01)),
         )
         .unwrap();
         let html = page(&rendered);
         assert!(
-            html.contains(r#"By Gazette · <time datetime="2026-10-01">1 October 2026</time>"#),
+            html.contains(r#"By Gazette · <time datetime="2026-10-01">October 1, 2026</time>"#),
             "{html}"
         );
         assert!(html.contains(
+            r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page said Tuesday.</p></aside>"#
+        ), "{html}");
+        let preview = correction("The page said Tuesday.", None).into_string();
+        assert_eq!(
+            preview,
             r#"<aside class="correction"><h2>Correction</h2><p>The page said Tuesday.</p></aside>"#
-        ));
+        );
     }
 
     #[test]

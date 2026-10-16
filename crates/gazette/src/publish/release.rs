@@ -194,6 +194,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
                 input.store,
                 page,
                 date.parse().map_err(Error::new)?,
+                edition.date,
                 &correction.story,
                 article,
                 &correction.notice,
@@ -206,7 +207,10 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             article,
             &correction.story,
             input.base_url,
-            Some(&correction.notice),
+            Some(render::Notice {
+                text: &correction.notice,
+                corrected: Some(edition.date.date()),
+            }),
             Some(parse_date(&published)?),
         )
         .map_err(Error::new)?;

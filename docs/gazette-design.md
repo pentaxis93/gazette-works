@@ -43,7 +43,13 @@ a lead: the best true news available, however small.
 
 The snapshot uses the configured site's `/stats.json`. It shows the change
 since the latest earlier entry in the newsroom's statistics series and names
-that date. Its source line carries the statistics' `generated_at` value.
+that date. Its source line gives the time the statistics were generated, in
+UTC.
+
+Dates a reader sees follow one house style: `October 16, 2026`, with the
+weekday added where a page names an edition's day, as in `Friday, October 16,
+2026`, and the hour in UTC where a time matters, as in `October 16, 2026,
+14:00 UTC`.
 When collection has no usable statistics, the edition omits the snapshot.
 
 The writing guide gives a full story the length its news earns, rarely past
@@ -94,7 +100,8 @@ repair leaves the day running: the edition publishes without it, the notice
 waits for the next day, and the reader's editor reads what failed.
 
 The corrected story publishes at its permanent address with the day's edition
-and carries the public notice. Its original publication date stays attached.
+and carries the public notice under a heading dated by the correcting edition,
+such as `Correction: October 16, 2026`. Its original publication date stays attached.
 The day's edition lists the notice in its corrections place. On the dated
 page that printed the story, the press prints the corrected story and its
 notice in the story's block, keeping the other stories, briefs and snapshot

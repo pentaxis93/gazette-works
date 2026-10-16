@@ -1,7 +1,10 @@
 //! The dated front page, edition archive and permanent story pages.
 
 pub use super::Rendered;
-use super::{article_blocks, render, resolve_figures, resolve_sources, stylesheet_name};
+use super::{
+    Notice, article_blocks, edition_date, instant, long_date, render, resolve_figures,
+    resolve_sources, stylesheet_name,
+};
 use crate::article::Article;
 use crate::collect::Statistics;
 use crate::doctrine;
@@ -52,7 +55,10 @@ pub fn render_edition(
             article,
             &correction.story,
             base_url,
-            Some(&correction.notice),
+            Some(Notice {
+                text: &correction.notice,
+                corrected: Some(edition.date.date()),
+            }),
             Some(edition.date.date()),
         )?;
         files.extend(rendered.files);
@@ -149,7 +155,7 @@ pub fn render_edition(
             body {
                 header {
                     p { a href="/" { "Gazette" } }
-                    time datetime=(edition.date) { (long_date(edition.date)) }
+                    time datetime=(edition.date) { (edition_date(edition.date.date())) }
                 }
                 (content)
             }
@@ -163,7 +169,7 @@ pub fn render_edition(
                     p { a href="/" { "Gazette" } }
                     p class="edition" {
                         "This is the paper of "
-                        time datetime=(edition.date) { (long_date(edition.date)) }
+                        time datetime=(edition.date) { (edition_date(edition.date.date())) }
                         ". " a href="/" { "Read today’s paper" }
                     }
                 }
@@ -190,7 +196,7 @@ pub fn render_edition(
                     h1 { "Editions" }
                     ul {
                         @for date in dates {
-                            li { a href={ "/editions/" (date) "/" } { (long_date(date)) } }
+                            li { a href={ "/editions/" (date) "/" } { (edition_date(date.date())) } }
                         }
                     }
                 }
@@ -219,15 +225,21 @@ fn page_head(title: &str) -> Markup {
     }
 }
 
-/// The dated page with the corrected story, its notice and the current stylesheet link.
+/// The dated page of `date` with the story corrected in the edition of
+/// `corrected_on`, its notice and the current stylesheet link.
 pub fn correct_edition_page(
     store: &Store,
     page: &[u8],
     date: EditionDate,
+    corrected_on: EditionDate,
     story: &StoryId,
     article: &Article,
     notice: &str,
 ) -> Result<Vec<u8>, String> {
+    let notice = Notice {
+        text: notice,
+        corrected: Some(corrected_on.date()),
+    };
     let page = std::str::from_utf8(page)
         .map_err(|error| format!("the edition page for {story} on {date} is not UTF-8: {error}"))?;
     let target = format!(r#"<a href="/stories/{story}/">"#);
@@ -261,7 +273,7 @@ pub fn correct_edition_page(
                     article {
                         h3 { a href={ "/stories/" (story) "/" } { (article.title) } }
                         p class="standfirst" { (article.standfirst) }
-                        (super::correction(notice))
+                        (super::correction(notice.text, notice.corrected))
                     }
                 }
             };
@@ -298,7 +310,7 @@ fn full_story(
     article: &Article,
     date: EditionDate,
     lead: bool,
-    notice: Option<&str>,
+    notice: Option<Notice>,
     disclosure: bool,
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
@@ -308,23 +320,12 @@ fn full_story(
             @if lead { h1 { a href={ "/stories/" (story) "/" } { (article.title) } } }
             @else { h2 { a href={ "/stories/" (story) "/" } { (article.title) } } }
             p class="standfirst" { (article.standfirst) }
-            p class="byline" { "By Gazette · " time datetime=(date) { (long_date(date)) } }
-            @if let Some(notice) = notice { (super::correction(notice)) }
+            p class="byline" { "By Gazette · " time datetime=(date) { (long_date(date.date())) } }
+            @if let Some(notice) = notice { (super::correction(notice.text, notice.corrected)) }
             @for block in blocks { (block) }
             @if disclosure { p class="disclosure" { (article.disclosure) } }
         }
     })
-}
-
-fn long_date(date: EditionDate) -> String {
-    let date = date.date();
-    format!(
-        "{}, {} {}, {}",
-        date.weekday(),
-        date.month(),
-        date.day(),
-        date.year()
-    )
 }
 
 fn counts(statistics: &Statistics) -> [(&'static str, u64); 6] {
@@ -348,7 +349,9 @@ fn snapshot_place(snapshot: &Snapshot) -> Markup {
             h2 { "WeForge by the numbers" }
             table {
                 thead { tr { th { "" } th { "Today" } th {
-                    @if let Some((date, _)) = &snapshot.previous { "Change since " (date) } @else { "Change" }
+                    @if let Some((date, _)) = &snapshot.previous {
+                        "Change since " time datetime=(date) { (long_date(date.date())) }
+                    } @else { "Change" }
                 } } }
                 tbody { @for (index, (label, value)) in counts(&snapshot.current).iter().enumerate() {
                     tr { th { (label) } td { (value) } td {
@@ -357,7 +360,7 @@ fn snapshot_place(snapshot: &Snapshot) -> Markup {
                 } }
             }
             @if !snapshot.line.is_empty() { p { (snapshot.line) } }
-            p class="source-line" { "Source: WeForge's published statistics, " (snapshot.current.generated_at) }
+            p class="source-line" { "Source: WeForge’s published statistics, " (instant(&snapshot.current.generated_at)) }
         }
     }
 }
@@ -503,6 +506,7 @@ mod tests {
                 &store,
                 original,
                 edition.date,
+                "2026-10-16".parse().unwrap(),
                 &edition.lead.story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
@@ -512,7 +516,7 @@ mod tests {
         .unwrap();
         let lead = page_part(&page, r#"<article class="lead">"#, "</article>");
         assert!(lead.contains("Corrected &lt;title&gt;"), "{lead}");
-        assert!(lead.contains(r#"</time></p><aside class="correction"><h2>Correction</h2><p>The page misnamed the &lt;host&gt;.</p></aside><p>Corrected &lt;text&gt;.</p>"#), "{lead}");
+        assert!(lead.contains(r#"</time></p><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside><p>Corrected &lt;text&gt;.</p>"#), "{lead}");
         assert!(!lead.contains("News &lt;today&gt;."), "{lead}");
         assert!(!lead.contains(r#"class="disclosure""#), "{lead}");
         let original = std::str::from_utf8(original).unwrap();
@@ -552,6 +556,7 @@ mod tests {
                     &store,
                     &rendered.files["editions/2026-10-15/index.html"],
                     edition.date,
+                    "2026-10-16".parse().unwrap(),
                     &story,
                     &corrected_article(),
                     "The page misnamed the <host>.",
@@ -561,11 +566,11 @@ mod tests {
             .unwrap();
             if also_today {
                 let stories = page_part(&page, r#"<section class="stories">"#, "</section>");
-                assert!(stories.contains(r#"<article><h3><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h3><p class="standfirst">Corrected standfirst.</p><aside class="correction"><h2>Correction</h2><p>The page misnamed the &lt;host&gt;.</p></aside></article>"#), "{stories}");
+                assert!(stories.contains(r#"<article><h3><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h3><p class="standfirst">Corrected standfirst.</p><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside></article>"#), "{stories}");
             } else {
                 let talker = page_part(&page, r#"<article class="talker">"#, "</article>");
                 assert!(talker.starts_with(r#"<article class="talker"><h2><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h2>"#), "{talker}");
-                assert!(talker.contains(r#"<aside class="correction"><h2>Correction</h2><p>The page misnamed the &lt;host&gt;.</p></aside>"#), "{talker}");
+                assert!(talker.contains(r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside>"#), "{talker}");
             }
         }
     }
@@ -582,6 +587,7 @@ mod tests {
                 &store,
                 original.as_bytes(),
                 edition.date,
+                "2026-10-16".parse().unwrap(),
                 &edition.lead.story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
@@ -628,6 +634,7 @@ mod tests {
                 &store,
                 &page,
                 edition.date,
+                "2026-10-16".parse().unwrap(),
                 &edition.lead.story,
                 &corrected_article(),
                 notice,
@@ -667,6 +674,7 @@ mod tests {
                 &store,
                 original,
                 edition.date,
+                "2026-10-16".parse().unwrap(),
                 &edition.talker.as_ref().unwrap().story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
@@ -706,6 +714,7 @@ mod tests {
             &store,
             &rendered.files["editions/2026-10-15/index.html"],
             edition.date,
+            "2026-10-16".parse().unwrap(),
             &"2026-10-14-absent".parse().unwrap(),
             &corrected_article(),
             "The page misnamed the <host>.",
@@ -807,10 +816,13 @@ mod tests {
             "{page}"
         );
         assert!(page.contains("<th>issues</th><td>4</td><td>-2</td>"));
-        assert!(page.contains("Change since 2026-10-14"));
         assert!(
-            page.contains("Source: WeForge&#39;s published statistics, 2026-10-15T12:00:00Z")
-                || page.contains("Source: WeForge's published statistics, 2026-10-15T12:00:00Z")
+            page.contains(r#"Change since <time datetime="2026-10-14">October 14, 2026</time>"#),
+            "{page}"
+        );
+        assert!(
+            page.contains("Source: WeForge’s published statistics, October 15, 2026, 12:00 UTC"),
+            "{page}"
         );
         assert!(page.contains("Three repositories, no releases yet."));
         assert!(page.contains("Cache &lt;rules&gt;"));
@@ -884,13 +896,16 @@ mod tests {
                 &articles[&edition.lead.slug],
                 edition.date,
                 lead,
-                Some("The host was <misnamed>.\n"),
+                Some(Notice {
+                    text: "The host was <misnamed>.\n",
+                    corrected: Some(time::macros::date!(2026 - 10 - 16)),
+                }),
                 true,
             )
             .unwrap()
             .into_string();
             assert!(page.contains(
-                r#"</time></p><aside class="correction"><h2>Correction</h2><p>The host was &lt;misnamed&gt;.</p></aside><p>News &lt;today&gt;.</p>"#
+                r#"</time></p><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The host was &lt;misnamed&gt;.</p></aside><p>News &lt;today&gt;.</p>"#
             ), "{page}");
             assert!(
                 page.ends_with(r#"<p class="disclosure">Disclosed &lt;fully&gt;.</p></article>"#),

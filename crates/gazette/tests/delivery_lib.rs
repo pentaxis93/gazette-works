@@ -722,7 +722,7 @@ fn a_correction_keeps_the_first_date_and_reaches_the_edition_that_printed_it() {
     assert!(dated.contains("Corrected title"), "{dated}");
     assert!(dated.contains("Corrected paragraph."), "{dated}");
     assert!(
-        dated.contains(r#"<aside class="correction"><h2>Correction</h2><p>The page misnamed the host.</p></aside>"#),
+        dated.contains(r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-15">October 15, 2026</time></h2><p>The page misnamed the host.</p></aside>"#),
         "{dated}"
     );
     assert!(!dated.contains("Story one"), "{dated}");
@@ -834,7 +834,7 @@ fn two_corrections_reach_their_blocks_on_one_dated_page() {
         assert!(block.contains("Corrected paragraph."), "{block}");
         assert!(
             block.contains(&format!(
-                r#"<aside class="correction"><h2>Correction</h2><p>{notice}</p></aside>"#
+                r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-15">October 15, 2026</time></h2><p>{notice}</p></aside>"#
             )),
             "{block}"
         );

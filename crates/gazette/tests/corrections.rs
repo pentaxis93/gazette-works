@@ -70,7 +70,7 @@ fn a_pending_correction_is_handed_to_the_desk_after_collection_and_published_wit
     let page = String::from_utf8(page).unwrap();
     assert!(
         page.contains(&format!(
-            r#"<aside class="correction"><h2>Correction</h2><p>{}</p></aside>"#,
+            r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>{}</p></aside>"#,
             PUBLIC_NOTICE.trim()
         )),
         "{page}"
@@ -80,7 +80,7 @@ fn a_pending_correction_is_handed_to_the_desk_after_collection_and_published_wit
     let dated = String::from_utf8(dated).unwrap();
     assert!(
         dated.contains(&format!(
-            r#"<aside class="correction"><h2>Correction</h2><p>{}</p></aside>"#,
+            r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>{}</p></aside>"#,
             PUBLIC_NOTICE.trim()
         )),
         "{dated}"
