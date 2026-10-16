@@ -13,9 +13,9 @@ three worked examples.
 Use the craft repository’s history to understand earlier guidance. File a
 complete replacement at `skills/<role>/<name>/SKILL.md` under your output
 directory, opening with a title and one-line description. Keep the role’s
-whole set readable in one sitting. Describe the revision with a plain
-commit message naming what the skill now teaches. Judge its value in later
-work by what the reader discovers.
+whole set readable in one sitting. Say in `memo.md` what the revised skill
+now teaches and the fault it answers. Judge its value in later work by what
+the reader discovers.
 
 The reader page changes only on evidence about readers. Judge editions
 against it; an edition’s shortcomings supply a reason to improve the
