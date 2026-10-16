@@ -28,16 +28,38 @@ pub fn make_up(context: &ToolContext, makeup: Makeup) -> std::result::Result<Str
 }
 
 /// Returns work for a second round, withdrawing any makeup filed earlier in
-/// the shift. The returns new commissions imply are added when the shift is
+/// the shift. A return may name a commission the desk has already filed in
+/// this shift. The returns new commissions imply are added when the shift is
 /// accepted, so the list may be empty.
 pub fn return_work(
     context: &ToolContext,
     returns: Returns,
 ) -> std::result::Result<String, Problems> {
+    let filed = |directory: &str| {
+        crate::day::conference::commissions(&context.output, directory).unwrap_or_default()
+    };
+    let assignments: Vec<Slug> = context
+        .assignments
+        .iter()
+        .cloned()
+        .chain(filed("assignments"))
+        .collect();
+    let stories: Vec<Slug> = context
+        .stories
+        .iter()
+        .cloned()
+        .chain(filed("budget-stories"))
+        .collect();
+    let briefs: Vec<Slug> = context
+        .briefs
+        .iter()
+        .cloned()
+        .chain(filed("briefs"))
+        .collect();
     let problems = returns.check(&Returnable {
-        assignments: &context.assignments,
-        stories: &context.stories,
-        briefs: &context.briefs,
+        assignments: &assignments,
+        stories: &stories,
+        briefs: &briefs,
     });
     if !problems.is_empty() {
         return Err(problems);
@@ -150,6 +172,47 @@ mod tests {
         let (dir, context) = finish();
         return_work(&context, Returns { returns: vec![] }).unwrap();
         assert!(context.output.join("returns.json").is_file());
+        drop(dir);
+    }
+
+    #[test]
+    fn return_work_accepts_a_return_of_a_commission_filed_in_the_shift() {
+        let (dir, context) = finish();
+        std::fs::create_dir_all(context.output.join("assignments")).unwrap();
+        std::fs::write(
+            context.output.join("assignments/late-release.md"),
+            "Establish what the late release changes.\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(context.output.join("briefs")).unwrap();
+        std::fs::write(context.output.join("briefs/late-note.md"), "Note it.\n").unwrap();
+        return_work(
+            &context,
+            Returns {
+                returns: vec![
+                    Return {
+                        shift: Shift::Report,
+                        story: "late-release".into(),
+                    },
+                    Return {
+                        shift: Shift::Write,
+                        story: "briefs".into(),
+                    },
+                ],
+            },
+        )
+        .unwrap();
+        let problems = return_work(
+            &context,
+            Returns {
+                returns: vec![Return {
+                    shift: Shift::Report,
+                    story: "never-filed".into(),
+                }],
+            },
+        )
+        .unwrap_err();
+        assert_eq!(problems.len(), 1, "{problems:?}");
         drop(dir);
     }
 

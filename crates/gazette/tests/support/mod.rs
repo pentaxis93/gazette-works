@@ -232,6 +232,15 @@ impl World {
         self.lines(gazette_fakes::harness::JOURNAL)
     }
 
+    /// The tool calls a fake role made in `task`, in order, each with the
+    /// tool, its arguments, whether it was refused and its answer.
+    pub fn tool_calls(&self, task: &str) -> Vec<Value> {
+        self.lines(gazette_fakes::harness::TOOL_CALLS)
+            .into_iter()
+            .filter(|call| call["task"] == task)
+            .collect()
+    }
+
     pub fn tasks(&self) -> Vec<String> {
         self.launches()
             .iter()

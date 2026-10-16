@@ -162,7 +162,13 @@ pub fn prompt(
     let mut paths: Vec<String> = inputs
         .0
         .iter()
-        .map(|input| format!("- {}: {}", input.label, input.value))
+        .map(|input| {
+            let mut line = format!("- {}: {}", input.label, input.value);
+            if let Some(sentence) = crate::day::introductions::introduce(&input.label) {
+                line.push_str(&format!("\n  {sentence}"));
+            }
+            line
+        })
         .collect();
     paths.push(format!("- output directory: {}", output.display()));
     let mut filing_line = format!("Write in the output directory: {}.", filing.write);

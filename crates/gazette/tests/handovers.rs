@@ -62,6 +62,30 @@ fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
     );
     assert!(!prompt.contains("# Hand-over"));
     assert!(!prompt.contains("# Current"));
+    // A structured input is introduced under its path; a prose input is not.
+    let lines: Vec<&str> = prompt.lines().collect();
+    let capture = lines
+        .iter()
+        .position(|line| line.starts_with("- capture: "))
+        .unwrap();
+    assert!(
+        lines[capture + 1].starts_with("  The seed as Gazette retained it today"),
+        "{}",
+        lines[capture + 1]
+    );
+    let reporter = world.prompt("reporter-client-arrives-1");
+    let reporter_lines: Vec<&str> = reporter.lines().collect();
+    let assignment = reporter_lines
+        .iter()
+        .position(|line| line.starts_with("- assignment: "))
+        .unwrap();
+    assert!(
+        !reporter_lines[assignment + 1].starts_with("  "),
+        "{}",
+        reporter_lines[assignment + 1]
+    );
+    assert!(reporter.contains("- held evidence: "));
+    assert!(reporter.contains("\n  The newsroom's retained sources"));
     assert!(!prompt.contains(skill(Role::Desk, "shift").trim()));
     let output = value(&prompt, "output directory").unwrap();
     assert!(
@@ -333,6 +357,137 @@ fn each_malformed_article_receives_its_repair() {
         assert_eq!(prompts.len(), 2, "{mode}");
         assert!(prompts[1].contains("Problem: "), "{mode}");
     }
+}
+
+#[test]
+fn a_filing_through_the_tools_is_accepted_and_logged() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let calls = world.tool_calls("reporter-client-arrives-1");
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0]["tool"], "record_source");
+    assert_eq!(calls[0]["is_error"], false);
+    assert!(
+        calls[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("recorded retained public source as sources/source.txt.json"),
+        "{}",
+        calls[0]
+    );
+    let log = world.newsroom.join(format!(
+        "days/{DATE}/tasks/reporter-client-arrives-1/attempt-1/tools.jsonl"
+    ));
+    assert!(fs::read_to_string(log).unwrap().contains("\"initialize\""));
+    let writer = world.tool_calls("writer-client-arrives-1");
+    assert_eq!(writer[0]["tool"], "file_article");
+    assert!(
+        writer[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("filed article.json; preview at ")
+    );
+    let finish = world.tool_calls("desk-finish-1");
+    assert_eq!(finish.last().unwrap()["tool"], "make_up");
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_refused_filing_lists_two_problems_and_files_nothing() {
+    let world = World::new();
+    world.plan(json!({"writer": ["refused-article", "default"]}));
+    succeeded(&world.day(DATE));
+    let calls = world.tool_calls("writer-client-arrives-1");
+    assert_eq!(calls[0]["is_error"], true);
+    let text = calls[0]["text"].as_str().unwrap();
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert!(text.contains("title"), "{text}");
+    assert!(text.contains("missing.json"), "{text}");
+    assert!(
+        world.prompts("writer-client-arrives-1")[1]
+            .contains("article.json is missing; file it with the file_article tool")
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn an_accepted_filing_names_the_work_still_owed() {
+    let world = World::new();
+    world
+        .plan(json!({"desk-conference": "two-briefs", "writer-briefs": ["owed-brief", "default"]}));
+    succeeded(&world.day(DATE));
+    // One call in the first attempt, two in the repair.
+    let calls = world.tool_calls("writer-briefs-1");
+    assert_eq!(calls.len(), 3, "{calls:?}");
+    assert_eq!(calls[0]["is_error"], false);
+    assert_eq!(
+        calls[0]["text"],
+        "filed briefs/cache-notes/article.json\nbriefs still to file: cache-rules"
+    );
+    assert_eq!(calls[2]["text"], "filed briefs/cache-rules/article.json");
+    assert!(
+        world.prompts("writer-briefs-1")[1].contains(
+            "briefs/cache-rules/article.json is missing; file it with the file_brief tool"
+        )
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_server_that_never_started_fails_the_day() {
+    let world = World::new();
+    world.plan(json!({"observer": "no-tools"}));
+    let output = world.day(DATE);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(
+        world.result(DATE)["failure"],
+        "the tool server did not start for this shift"
+    );
+    assert_eq!(world.prompts("observer-1").len(), 1);
+    let world = World::new();
+    world.plan(json!({"standards": "no-tools"}));
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_source_copied_from_outside_the_output_is_retained() {
+    let world = World::new();
+    world.plan(json!({"reporter": "outside-source"}));
+    succeeded(&world.day(DATE));
+    let output = world.newsroom.join(format!(
+        "days/{DATE}/tasks/reporter-client-arrives-1/attempt-1/output"
+    ));
+    assert!(output.join("sources/files/source.txt").is_file());
+    let calls = world.tool_calls("reporter-client-arrives-1");
+    assert!(
+        calls[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("recorded retained public source as sources/files--source.txt.json"),
+        "{}",
+        calls[0]
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn the_later_finish_filing_supersedes_the_earlier() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": "two-filings"}));
+    succeeded(&world.day(DATE));
+    let calls = world.tool_calls("desk-finish-1");
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["tool"], "return_work");
+    assert_eq!(calls[1]["tool"], "make_up");
+    assert!(
+        calls[1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("withdrew returns.json")
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    assert!(!world.tasks().iter().any(|task| task.ends_with("-2")));
 }
 
 #[test]

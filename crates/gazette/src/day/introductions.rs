@@ -1,0 +1,143 @@
+//! One sentence for each structured file the runtime hands a role, printed
+//! beside its path so the role knows what it is reading.
+
+/// The introduction of a labelled input, when the input is a structured file.
+/// Prose inputs carry none. A label with a parenthesised slug, such as
+/// `current brief (cache-rules)`, is introduced by its stem.
+pub(crate) fn introduce(label: &str) -> Option<&'static str> {
+    let stem = label.split(" (").next().unwrap_or(label);
+    INTRODUCTIONS
+        .iter()
+        .find(|(name, _)| *name == stem)
+        .map(|(_, sentence)| *sentence)
+}
+
+const INTRODUCTIONS: &[(&str, &str)] = &[
+    (
+        "capture",
+        "The seed as Gazette retained it today, as JSON: which repositories answered, what was fetched and where the retained copies and the source checkout live.",
+    ),
+    (
+        "changes",
+        "What moved since the last capture, as JSON: each repository's new commits with their subjects, and the day's statistics beside the previous day's.",
+    ),
+    (
+        "site",
+        "The public site as captured today: its statistics and the pages fetched, listed in site.json with the file holding each.",
+    ),
+    (
+        "statistics series",
+        "WeForge's published statistics, one JSON line per day Gazette collected them.",
+    ),
+    (
+        "delivered coverage",
+        "Every story Gazette has published, as JSON: each version's article, sources, receipt and page.",
+    ),
+    (
+        "edition",
+        "The day's edition as JSON: for each story and brief, the top of its page, its article, its page, its reporting and commission, and the held sources behind it, with the snapshot and any corrected page.",
+    ),
+    (
+        "held source descriptors",
+        "The held sources you may cite, as a JSON list of descriptor paths; a citation is one of these paths.",
+    ),
+    (
+        "held evidence",
+        "The newsroom's retained sources: each descriptor under sources/ names its public address, capture time and retained copy.",
+    ),
+    (
+        "held stories",
+        "Stories held from an earlier day for today's budget, each with its commission, latest reporting and article.",
+    ),
+    (
+        "makeup",
+        "Where the desk placed every story and brief of the edition, as JSON.",
+    ),
+    (
+        "current article",
+        "The article as it stands, as JSON in the article's shape.",
+    ),
+    (
+        "current page",
+        "The article as it stands, rendered as the page a reader would see.",
+    ),
+    (
+        "current brief",
+        "The brief as it stands, as JSON in the article's shape.",
+    ),
+    (
+        "published article",
+        "The article as it was published, as JSON in the article's shape.",
+    ),
+    (
+        "earlier uncertainty",
+        "The uncertainty note the published article carried, as text.",
+    ),
+    (
+        "day folder",
+        "Everything the day produced: each shift's prompt, attempts and output, under tasks/.",
+    ),
+    (
+        "edition page",
+        "The published edition's front page as a reader sees it.",
+    ),
+    (
+        "last edition",
+        "The front page Gazette published last, as a reader saw it.",
+    ),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::introduce;
+
+    #[test]
+    fn every_structured_input_has_an_introduction() {
+        for label in [
+            "capture",
+            "changes",
+            "site",
+            "statistics series",
+            "delivered coverage",
+            "edition",
+            "held source descriptors",
+            "held evidence",
+            "held stories",
+            "makeup",
+            "current article",
+            "current page",
+            "current brief (cache-rules)",
+            "published article",
+            "earlier uncertainty",
+            "day folder",
+            "edition page",
+            "last edition",
+        ] {
+            let sentence = introduce(label).unwrap_or_else(|| panic!("{label} has none"));
+            assert!(
+                sentence.ends_with('.') && sentence.starts_with(char::is_uppercase),
+                "{label}"
+            );
+        }
+        for label in [
+            "budget",
+            "snapshot",
+            "notebook",
+            "front page",
+            "assignment",
+            "budget story",
+            "brief (cache-rules)",
+            "reporting",
+            "desk's note",
+            "first reporting",
+            "standards findings",
+            "first findings",
+            "first finishing note",
+            "correction notice",
+            "craft repository",
+            "interview command",
+        ] {
+            assert_eq!(introduce(label), None, "{label}");
+        }
+    }
+}
