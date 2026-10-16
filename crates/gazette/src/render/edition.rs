@@ -5,7 +5,7 @@ use super::{article_blocks, render, resolve_figures, resolve_sources, stylesheet
 use crate::article::Article;
 use crate::collect::Statistics;
 use crate::doctrine;
-use crate::ids::{EditionDate, Slug};
+use crate::ids::{EditionDate, Slug, StoryId};
 use crate::publish::candidate::{Edition, Placed, Snapshot};
 use crate::store::Store;
 use maud::{DOCTYPE, Markup, html};
@@ -57,23 +57,29 @@ pub fn render_edition(
         )?;
         files.extend(rendered.files);
     }
+    let lead_article = article_for(articles, &edition.lead)?;
     let lead = full_story(
         store,
-        &edition.lead,
-        article_for(articles, &edition.lead)?,
+        &edition.lead.story,
+        lead_article,
         edition.date,
         true,
+        None,
+        false,
     )?;
     let talker = edition
         .talker
         .as_ref()
         .map(|placed| {
+            let article = article_for(articles, placed)?;
             full_story(
                 store,
-                placed,
-                article_for(articles, placed)?,
+                &placed.story,
+                article,
                 edition.date,
                 false,
+                None,
+                article.disclosure != lead_article.disclosure,
             )
         })
         .transpose()?;
@@ -87,7 +93,9 @@ pub fn render_edition(
             article {
                 h3 { (article.title) }
                 @for block in &blocks { (block) }
-                p class="disclosure" { (article.disclosure) }
+                @if article.disclosure != lead_article.disclosure {
+                    p class="disclosure" { (article.disclosure) }
+                }
             }
         });
     }
@@ -137,6 +145,7 @@ pub fn render_edition(
             }
         }
         footer {
+            p class="disclosure" { (lead_article.disclosure) }
             p { a href="/editions/" { "All editions" } }
             p { "Published by Gazette." }
         }
@@ -222,21 +231,24 @@ fn article_for<'a>(
 
 fn full_story(
     store: &Store,
-    placed: &Placed,
+    story: &StoryId,
     article: &Article,
     date: EditionDate,
     lead: bool,
+    notice: Option<&str>,
+    disclosure: bool,
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let blocks = article_blocks(article, &sources);
     Ok(html! {
         article class=(if lead { "lead" } else { "talker" }) {
-            @if lead { h1 { a href={ "/stories/" (placed.story) "/" } { (article.title) } } }
-            @else { h2 { a href={ "/stories/" (placed.story) "/" } { (article.title) } } }
+            @if lead { h1 { a href={ "/stories/" (story) "/" } { (article.title) } } }
+            @else { h2 { a href={ "/stories/" (story) "/" } { (article.title) } } }
             p class="standfirst" { (article.standfirst) }
             p class="byline" { "By Gazette · " time datetime=(date) { (long_date(date)) } }
+            @if let Some(notice) = notice { (super::correction(notice)) }
             @for block in blocks { (block) }
-            p class="disclosure" { (article.disclosure) }
+            @if disclosure { p class="disclosure" { (article.disclosure) } }
         }
     })
 }
@@ -492,12 +504,87 @@ mod tests {
         assert!(page.contains("Cache &lt;rules&gt;"));
         assert!(!page.contains("<today>"));
         assert!(page.contains("News &lt;today&gt;."));
-        assert_eq!(page.matches("class=\"disclosure\"").count(), 3);
+        assert_eq!(page.matches("class=\"disclosure\"").count(), 1);
+        assert!(page.contains(
+            r#"<footer><p class="disclosure">Disclosed &lt;fully&gt;.</p><p><a href="/editions/">All editions</a></p>"#
+        ), "{page}");
         assert!(
             !rendered
                 .files
                 .contains_key("stories/2026-10-15-cache-rules/index.html")
         );
+    }
+
+    #[test]
+    fn a_story_whose_disclosure_differs_from_the_leads_keeps_its_own() {
+        let (_dir, store, edition, mut articles) = fixture();
+        articles
+            .get_mut(&edition.talker.as_ref().unwrap().slug)
+            .unwrap()
+            .disclosure = "The talker's subject is Gazette.".into();
+        articles
+            .get_mut(&edition.briefs[0].slug)
+            .unwrap()
+            .disclosure = "The brief's subject is Gazette.".into();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        for path in ["index.html", "editions/2026-10-15/index.html"] {
+            let page = String::from_utf8(rendered.files[path].clone()).unwrap();
+            assert_eq!(page.matches("class=\"disclosure\"").count(), 3, "{page}");
+            assert!(
+                page.contains(
+                    r#"<p class="disclosure">The talker's subject is Gazette.</p></article>"#
+                ),
+                "{page}"
+            );
+            assert!(
+                page.contains(
+                    r#"<p class="disclosure">The brief's subject is Gazette.</p></article>"#
+                ),
+                "{page}"
+            );
+            assert_eq!(
+                page.matches("Disclosed &lt;fully&gt;.").count(),
+                1,
+                "{page}"
+            );
+            assert!(
+                page.contains(r#"<footer><p class="disclosure">Disclosed &lt;fully&gt;.</p>"#),
+                "{page}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_full_story_prints_its_correction_after_the_byline_and_before_the_body() {
+        let (_dir, store, edition, articles) = fixture();
+        for lead in [true, false] {
+            let page = full_story(
+                &store,
+                &edition.lead.story,
+                &articles[&edition.lead.slug],
+                edition.date,
+                lead,
+                Some("The host was <misnamed>.\n"),
+                true,
+            )
+            .unwrap()
+            .into_string();
+            assert!(page.contains(
+                r#"</time></p><aside class="correction"><h2>Correction</h2><p>The host was &lt;misnamed&gt;.</p></aside><p>News &lt;today&gt;.</p>"#
+            ), "{page}");
+            assert!(
+                page.ends_with(r#"<p class="disclosure">Disclosed &lt;fully&gt;.</p></article>"#),
+                "{page}"
+            );
+        }
     }
 
     #[test]
@@ -568,7 +655,7 @@ mod tests {
         assert_eq!(page.matches("Source: WeForge").count(), 1, "{page}");
         assert!(
             page.contains(
-                "<footer><p><a href=\"/editions/\">All editions</a></p><p>Published by Gazette.</p></footer>"
+                "<footer><p class=\"disclosure\">Disclosed &lt;fully&gt;.</p><p><a href=\"/editions/\">All editions</a></p><p>Published by Gazette.</p></footer>"
             ),
             "{page}"
         );
