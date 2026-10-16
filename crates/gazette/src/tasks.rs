@@ -462,7 +462,8 @@ fn judge<T>(
 }
 
 /// What Claude Code's first event says about the shift's tool server, when
-/// it names it as anything but connected.
+/// it reports the server failed. A server still starting is no failure: the
+/// tool log then decides whether the server ever initialized.
 pub fn claude_server_failed(dir: &Path) -> Option<String> {
     let stream = fs::read_to_string(dir.join(agent_launch::STDOUT)).ok()?;
     let init = stream
@@ -471,23 +472,42 @@ pub fn claude_server_failed(dir: &Path) -> Option<String> {
         .find(|event| event["type"] == "system" && event["subtype"] == "init")?;
     if let Some(servers) = init["mcp_servers"].as_array()
         && let Some(gazette) = servers.iter().find(|server| server["name"] == "gazette")
-        && gazette["status"] != "connected"
+        && let Some(status) = gazette["status"].as_str()
+        && !matches!(status, "connected" | "pending")
     {
         return Some(format!(
-            "{SERVER_MISSING}; the harness reports gazette as {}",
-            gazette["status"].as_str().unwrap_or("not connected")
+            "{SERVER_MISSING}; the harness reports gazette as {status}"
         ));
     }
-    if init["mcp_server_errors"]
+    let errors: Vec<&serde_json::Value> = init["mcp_server_errors"]
         .as_array()
-        .is_some_and(|errors| !errors.is_empty())
-    {
+        .into_iter()
+        .flatten()
+        .filter(|error| names_gazette(error))
+        .collect();
+    if !errors.is_empty() {
         return Some(format!(
             "{SERVER_MISSING}; the harness reports {}",
-            init["mcp_server_errors"]
+            serde_json::Value::Array(errors.into_iter().cloned().collect())
         ));
     }
     None
+}
+
+/// Whether a server error Claude Code reports is the gazette server's: an
+/// object naming it, or text in which it is a word.
+fn names_gazette(error: &serde_json::Value) -> bool {
+    match error {
+        serde_json::Value::String(text) => text
+            .split(|character: char| {
+                !character.is_alphanumeric() && character != '-' && character != '_'
+            })
+            .any(|word| word == "gazette"),
+        serde_json::Value::Object(fields) => ["name", "server", "serverName"]
+            .iter()
+            .any(|key| fields.get(*key).is_some_and(|name| name == "gazette")),
+        _ => false,
+    }
 }
 
 fn settle(day: &mut Day, task: &str, result: TaskResult) -> Result<()> {
@@ -731,5 +751,40 @@ mod tests {
         assert!(claude_server_failed(dir.path()).is_some());
         fs::write(&stream, r#"{"type":"system","subtype":"init"}"#).unwrap();
         assert_eq!(claude_server_failed(dir.path()), None);
+    }
+
+    #[test]
+    fn only_a_failure_of_the_gazette_server_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let stream = dir.path().join(agent_launch::STDOUT);
+        for (init, failed) in [
+            (
+                r#"{"type":"system","subtype":"init","mcp_servers":[{"name":"gazette","status":"pending"}]}"#,
+                false,
+            ),
+            (
+                r#"{"type":"system","subtype":"init","mcp_servers":[{"name":"other","status":"failed"},{"name":"gazette","status":"connected"}]}"#,
+                false,
+            ),
+            (
+                r#"{"type":"system","subtype":"init","mcp_server_errors":["other: connection closed"]}"#,
+                false,
+            ),
+            (
+                r#"{"type":"system","subtype":"init","mcp_server_errors":[{"name":"other","error":"closed"}]}"#,
+                false,
+            ),
+            (
+                r#"{"type":"system","subtype":"init","mcp_server_errors":[{"name":"gazette","error":"closed"}]}"#,
+                true,
+            ),
+            (
+                r#"{"type":"system","subtype":"init","mcp_server_errors":["MCP server \"gazette\" failed to start"]}"#,
+                true,
+            ),
+        ] {
+            fs::write(&stream, init).unwrap();
+            assert_eq!(claude_server_failed(dir.path()).is_some(), failed, "{init}");
+        }
     }
 }
