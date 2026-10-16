@@ -100,7 +100,9 @@ desk reads the notice against the published article and retained sources.
 It files a complete corrected article and a public notice. Standards reads
 the correction with the edition. A correction the desk cannot file after its
 repair leaves the day running: the edition publishes without it, the notice
-waits for the next day, and the reader's editor reads what failed.
+waits for the next day, and the reader's editor reads what failed. A new
+notice for that story replaces the pending one, so the story is corrected
+once, from the newer reading of what is wrong.
 
 The corrected story publishes at its permanent address with the day's edition
 and carries the public notice under a heading dated by the correcting edition,

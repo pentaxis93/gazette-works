@@ -397,3 +397,59 @@ fn a_correction_to_a_brief_reaches_the_dated_page_that_printed_it() {
             .is_file()
     );
 }
+
+#[test]
+fn a_new_notice_for_a_story_whose_correction_failed_replaces_the_pending_notice() {
+    let world = World::new();
+    world.plan(json!({
+        "readers-editor": ["correct", "correct", "default"],
+        "correction": ["bad-type", "bad-type", "default"]
+    }));
+    succeeded(&world.day(DATE));
+    let first = pending(&world);
+    assert_eq!(first.len(), 1);
+    let failed = first[0].file_stem().unwrap().to_str().unwrap().to_string();
+
+    // The correction fails, the day publishes and its reader's editor, handed
+    // the failure, files a new notice for the same story.
+    let next = world.day(NEXT);
+    assert_eq!(next.status.code(), Some(0), "{}", stderr(&next));
+    assert!(world.result(NEXT)["correction_failures"][&failed].is_string());
+    let replacement = pending(&world)
+        .into_iter()
+        .map(|path| path.file_stem().unwrap().to_str().unwrap().to_string())
+        .find(|id| *id != failed)
+        .expect("the memo queued a new notice");
+    let replaced: Value =
+        serde_json::from_slice(&world.read(&format!("corrections/superseded/{failed}.json")))
+            .unwrap();
+    assert_eq!(replaced["by"], replacement.as_str());
+
+    // The next day corrects the story once, from the newer notice.
+    const LATER: &str = "2026-10-17";
+    succeeded(&world.day(LATER));
+    assert_eq!(world.result(LATER)["outcome"], "published");
+    assert_eq!(world.prompts(&format!("correction-{failed}")).len(), 2);
+    assert_eq!(world.prompts(&format!("correction-{replacement}")).len(), 1);
+    assert!(
+        world
+            .newsroom
+            .join(format!("corrections/resolved/{replacement}.json"))
+            .is_file()
+    );
+    assert!(
+        !world
+            .newsroom
+            .join(format!("corrections/resolved/{failed}.json"))
+            .exists()
+    );
+    let edition = String::from_utf8(world.public("editions/2026-10-17/index.html").1).unwrap();
+    let corrections = edition.split("<h2>Corrections</h2>").nth(1).unwrap();
+    assert_eq!(
+        corrections
+            .matches("/stories/2026-10-15-client-arrives/")
+            .count(),
+        1,
+        "{edition}"
+    );
+}

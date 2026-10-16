@@ -27,6 +27,11 @@ pub struct PendingCorrection {
 /// Stores the notice at `corrections/notices/<id>.md` and its pending record
 /// at `corrections/<id>.json`. The ID is the first 24 hex of the SHA-256 of the
 /// date, the story ID and the notice, so a repeated memo writes the same files.
+///
+/// A notice for a story that already has a pending notice replaces it: the
+/// earlier notice is recorded at `corrections/superseded/<id>.json`, naming
+/// its replacement, and is no longer pending. The story is corrected once,
+/// from the reader's editor's newer reading of what is wrong.
 pub fn queue(
     store: &Store,
     date: &EditionDate,
@@ -47,7 +52,22 @@ pub fn queue(
         position,
     };
     store.write_json_once(&Ref::new(format!("corrections/{id}.json"))?, &pending)?;
+    for (earlier, waiting) in self::pending(store)? {
+        if earlier != id && waiting.story_id == *story {
+            store.write_json_once(
+                &Ref::new(format!("corrections/superseded/{earlier}.json"))?,
+                &Superseded { by: id.clone() },
+            )?;
+        }
+    }
     Ok(id)
+}
+
+/// The notice that replaced a pending notice for the same story.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Superseded {
+    pub by: String,
 }
 
 /// The queued notice `id`, resolved or not.
@@ -55,14 +75,16 @@ pub fn queued(store: &Store, id: &str) -> Result<PendingCorrection> {
     store.read_json(&Ref::new(format!("corrections/{id}.json"))?)
 }
 
-/// Pending corrections, oldest first.
+/// Pending corrections, oldest first: neither resolved nor superseded.
 pub fn pending(store: &Store) -> Result<Vec<(String, PendingCorrection)>> {
     let mut found = Vec::new();
     for name in store.list(&Ref::new("corrections")?)? {
         let Some(id) = name.strip_suffix(".json") else {
             continue;
         };
-        if store.exists(&Ref::new(format!("corrections/resolved/{id}.json"))?)? {
+        if store.exists(&Ref::new(format!("corrections/resolved/{id}.json"))?)?
+            || store.exists(&Ref::new(format!("corrections/superseded/{id}.json"))?)?
+        {
             continue;
         }
         let pending: PendingCorrection =

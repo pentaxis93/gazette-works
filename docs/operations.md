@@ -146,7 +146,7 @@ refused.
 | `sources/` | Retained bare repositories. |
 | `evidence/` | Captured records, durable source descriptors and figure assets. |
 | `coverage.json` | Verified published stories and briefs, their retained versions and the page that prints each. |
-| `corrections/` | Queued notices and their resolutions. |
+| `corrections/` | Queued notices, their resolutions and the notices newer ones replaced. |
 | `days/<date>/` | Collection, task inputs, attempts, outputs, held work and result. |
 | `publications/candidates/edition-<date>/` | Sealed edition and article JSON. |
 | `publications/<action>/` | Release files, delivery intent and receipt. |
@@ -192,6 +192,11 @@ The exit code is that of a published day, 0. The reader's editor receives the
 `failed corrections` file, `days/<date>/failed-corrections.json`, so the memo
 can address what went uncorrected. Watch the result or that log line for a
 correction that keeps failing.
+
+A notice the reader's editor files for a story that already has a pending
+notice replaces it. The runtime records the earlier notice at
+`corrections/superseded/<id>.json`, naming its replacement, and the next day
+corrects the story once, from the newer notice.
 
 The story retains its original publication date. Earlier edition pages retain
 their contents and link to the corrected story. Earlier releases, articles
