@@ -2,3 +2,4 @@
 //! their schemas, and the protocol the harnesses speak to call them.
 
 pub mod args;
+pub mod protocol;
