@@ -16,6 +16,14 @@ For a material published error, file a notice at
 `corrections/<story-id>.md`, identifying the story, the mistaken claim, the
 right account and its evidence. The desk handles the repair.
 
+A correction the desk could not make today arrives as `failed corrections`:
+its notice, the problem that stopped it and the attempts. The notice stays
+pending for tomorrow. Read the attempts for what stopped the desk. When the
+notice itself misled it, file a new notice for that story; the new notice
+replaces the pending one, so it carries the whole of what the reader needs
+corrected. When the fault lay in the desk’s filing, tell the desk in the memo
+what to do differently, and the pending notice runs again.
+
 Suppose the headline says a service deleted documents. Your first reading
 records that loss. The incident record then establishes that only the search
 index disappeared and documents remained reachable by direct address. File
