@@ -468,7 +468,7 @@ fn judge<T>(
                     return Judged::ServerMissing(problem);
                 }
                 if !tools::started(dir) {
-                    return Judged::ServerMissing(SERVER_MISSING.to_string());
+                    return Judged::ServerMissing(unstarted(dir));
                 }
             }
             match accept(&dir.join("output")) {
@@ -481,6 +481,24 @@ fn judge<T>(
             Judged::LaunchFailed(format!("the agent was killed by signal {signal}"))
         }
         (None, None) => Judged::LaunchFailed("the agent's exit status is unknown".to_string()),
+    }
+}
+
+/// Why a shift's tool log holds no `initialize`: the server never started,
+/// or, when a tool answer in the harness's stream names the failure, it ran
+/// and could not write its log.
+fn unstarted(dir: &Path) -> String {
+    let stream = fs::read_to_string(dir.join(agent_launch::STDOUT)).unwrap_or_default();
+    match stream.find(tools::LOG_FAILURE) {
+        Some(start) => {
+            let failure = &stream[start..];
+            let end = failure.find(['"', '\\', '\n']).unwrap_or(failure.len());
+            format!(
+                "the tool server ran but could not write its log: {}",
+                &failure[..end]
+            )
+        }
+        None => SERVER_MISSING.to_string(),
     }
 }
 
@@ -734,8 +752,22 @@ fn copy_last_result(dir: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{claude_server_failed, copy_last_result};
+    use super::{SERVER_MISSING, claude_server_failed, copy_last_result, unstarted};
     use std::fs;
+
+    #[test]
+    fn a_server_that_could_not_write_its_log_is_told_from_one_never_started() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(unstarted(dir.path()), SERVER_MISSING);
+        fs::write(
+            dir.path().join(agent_launch::STDOUT),
+            r#"{"type":"user","content":"Filed.\ncannot write the tool log /n/tools.jsonl: No space left on device"}"#,
+        )
+        .unwrap();
+        let problem = unstarted(dir.path());
+        assert!(problem.contains("could not write its log"), "{problem}");
+        assert!(problem.contains("No space left on device"), "{problem}");
+    }
 
     #[test]
     fn an_unreadable_claude_stream_is_reported() {

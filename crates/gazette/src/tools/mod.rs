@@ -29,6 +29,8 @@ pub const CONTEXT: &str = "tools.json";
 /// The file in the invocation directory recording every message served, each
 /// answer with its method, tool, outcome and duration.
 pub const LOG: &str = "tools.jsonl";
+/// How a tool answer names a failure to write the log.
+pub const LOG_FAILURE: &str = "cannot write the tool log";
 
 /// Which shift the server serves; the kind decides how an article is placed
 /// and rendered.
@@ -181,7 +183,7 @@ impl Handler for Server {
             .open(&self.log)
             .and_then(|mut file| writeln!(file, "{line}"));
         if let Err(error) = written {
-            let failure = format!("cannot write the tool log {}: {error}", self.log.display());
+            let failure = format!("{LOG_FAILURE} {}: {error}", self.log.display());
             eprintln!("gazette tools: {failure}");
             self.log_failure = Some(failure);
         }

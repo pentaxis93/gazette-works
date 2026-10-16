@@ -237,7 +237,10 @@ Recovery uses those facts:
   each marked `in` or `out`. A server the harness reached has an `initialize`
   line there. Without one, the harness never reached the server: check the
   server command in the saved command arguments, or in `mcp.json` for a
-  Claude Code shift.
+  Claude Code shift. A server that ran but could not write `tools.jsonl`
+  names the failure, `cannot write the tool log`, on its standard error and
+  in its next tool answer, which the harness's event stream `stdout.jsonl`
+  carries; the day's result then quotes it in place of the missing server.
 - A reader's-editor failure after repair leaves the day `published`, with
   `memo` false and a diagnostic in `days/<date>/memo-failure.txt`.
 
