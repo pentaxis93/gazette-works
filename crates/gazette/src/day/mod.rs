@@ -21,7 +21,7 @@ mod writing;
 
 use crate::bindings::Bindings;
 use crate::config::Config;
-use crate::error::{Error, Result};
+use crate::error::{Context, Error, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::newsroom::Newsroom;
 use crate::preflight;
@@ -30,6 +30,7 @@ use crate::roles::Round;
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Edges};
 use agent_launch::Interrupt;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -416,6 +417,32 @@ pub(crate) fn held_stories(day: &Day) -> Result<Option<PathBuf>> {
         }
     }
     Ok(None)
+}
+
+/// The held source descriptors of each story held for today's budget, from
+/// the `sources.json` beside it.
+pub(crate) fn held_story_sources(day: &Day) -> Result<BTreeMap<String, Vec<Ref>>> {
+    let mut found = BTreeMap::new();
+    let Some(held) = held_stories(day)? else {
+        return Ok(found);
+    };
+    let entries = fs::read_dir(&held).context(|| format!("cannot list {}", held.display()))?;
+    for entry in entries {
+        let entry = entry.context(|| format!("cannot list {}", held.display()))?;
+        let file = entry.path().join("sources.json");
+        if !file.is_file() {
+            continue;
+        }
+        let bytes = fs::read(&file).context(|| format!("cannot read {}", file.display()))?;
+        let paths: Vec<PathBuf> =
+            crate::json::parse(&bytes, &file.display().to_string()).map_err(Error::new)?;
+        let sources = paths
+            .iter()
+            .map(|path| day.reference(path))
+            .collect::<Result<Vec<_>>>()?;
+        found.insert(entry.file_name().to_string_lossy().into_owned(), sources);
+    }
+    Ok(found)
 }
 
 /// The file a story or brief was commissioned with, and its kind

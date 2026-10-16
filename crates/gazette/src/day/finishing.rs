@@ -3,7 +3,9 @@
 
 use super::conference::commissions;
 use super::writing::{check_brief, render_article};
-use super::{Step, Work, commission, complete, current_brief, current_story, day_dir, need};
+use super::{
+    Step, Work, commission, complete, current_brief, current_story, day_dir, held_sources, need,
+};
 use crate::article::Article;
 use crate::collect;
 use crate::corrections;
@@ -138,7 +140,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
                 })
                 .collect::<Result<BTreeMap<_, _>>>()?;
             let selection = candidate::record_edition(&store, &edition, &articles, &corrected)?;
-            hold(day, &active, &makeup, &articles)?;
+            hold(day, &active, &makeup, &articles, &observed.sources)?;
             FinishOutcome::Makeup {
                 makeup: day.reference(&output.join("makeup.json"))?,
                 candidate: candidate::sealed_edition(&store, &selection)?,
@@ -576,13 +578,17 @@ fn snapshot_line(text: &str) -> String {
         .to_string()
 }
 
-/// Keeps each held story's or brief's commission, latest reporting and
-/// latest article in `days/<date>/held/<slug>/` for tomorrow's budget.
+/// Keeps each held story's or brief's commission, latest reporting, latest
+/// article and the held sources behind it in `days/<date>/held/<slug>/` for
+/// tomorrow's budget. The sources are the reporting's, or the observer's
+/// `budgeted` sources for work written from the budget; `sources.json` lists
+/// their descriptors as the `held source descriptors` input does.
 fn hold(
     day: &Day,
     active: &ActiveDay,
     makeup: &Makeup,
     articles: &BTreeMap<Slug, Vec<u8>>,
+    budgeted: &[Ref],
 ) -> Result<()> {
     let store = day.newsroom.store();
     for slug in &makeup.held {
@@ -594,13 +600,19 @@ fn hold(
             Some((_, file)) => files.push(("budget-story.md", file)),
             None => return Err(Error::new(format!("{slug} has no commission"))),
         }
-        if let Some(reporting) = active.latest_reporting(slug) {
+        let reporting = active.latest_reporting(slug);
+        if let Some(reporting) = &reporting {
             files.push(("reporting.md", day.at(&reporting.reporting)));
         }
         for (name, file) in files {
             let bytes = fs::read(&file).context(|| format!("cannot read {}", file.display()))?;
             store.replace(&held.join(name)?, &bytes)?;
         }
+        let sources = reporting.map_or_else(|| budgeted.to_vec(), |reporting| reporting.sources);
+        store.replace(
+            &held.join("sources.json")?,
+            held_sources(day, &sources).as_bytes(),
+        )?;
         if let Some(bytes) = articles.get(slug) {
             store.replace(&held.join("article.json")?, bytes)?;
         }

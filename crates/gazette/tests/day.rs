@@ -319,6 +319,7 @@ fn a_held_story_returns_to_tomorrows_observer() {
     assert!(held.join("budget-story.md").is_file());
     assert!(held.join("article.json").is_file());
     assert!(!held.join("reporting.md").exists());
+    let sources = held_sources(&held);
     world.plan(json!({}));
     succeeded(&world.day(NEXT));
     let observer = world.prompt("observer-1");
@@ -328,6 +329,70 @@ fn a_held_story_returns_to_tomorrows_observer() {
             .ends_with(&format!("days/{DATE}/held")),
         "{observer}"
     );
+    // The story returns with its sources, so its writer and standards can
+    // still cite and check them.
+    let writer: Vec<String> = serde_json::from_str(
+        value(
+            &world.prompt("writer-registration-delay-1"),
+            "held source descriptors",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let index: Value = serde_json::from_slice(
+        &fs::read(value(&world.prompt("standards-1"), "edition").unwrap()).unwrap(),
+    )
+    .unwrap();
+    for source in &sources {
+        assert!(writer.contains(source), "{source} is not in {writer:?}");
+        assert!(
+            index["stories"]["registration-delay"]["sources"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(source)),
+            "{source} is not in {index}"
+        );
+    }
+}
+
+/// The descriptor paths a held story's `sources.json` lists, each a file.
+fn held_sources(held: &std::path::Path) -> Vec<String> {
+    let sources: Vec<String> =
+        serde_json::from_slice(&fs::read(held.join("sources.json")).unwrap()).unwrap();
+    assert!(!sources.is_empty());
+    for source in &sources {
+        assert!(std::path::Path::new(source).is_file(), "{source}");
+    }
+    sources
+}
+
+#[test]
+fn a_held_assignment_returns_with_its_reporting_and_sources() {
+    let world = World::new();
+    world.plan(json!({
+        "desk-conference": "two-assignments",
+        "desk-finish": ["hold-second", "default"]
+    }));
+    succeeded(&world.day(DATE));
+    let held = world
+        .newsroom
+        .join(format!("days/{DATE}/held/registration-delay"));
+    assert!(held.join("assignment.md").is_file());
+    assert!(held.join("reporting.md").is_file());
+    let sources = held_sources(&held);
+    world.plan(json!({"desk-conference": "two-assignments"}));
+    succeeded(&world.day(NEXT));
+    let writer: Vec<String> = serde_json::from_str(
+        value(
+            &world.prompt("writer-registration-delay-1"),
+            "held source descriptors",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    for source in &sources {
+        assert!(writer.contains(source), "{source} is not in {writer:?}");
+    }
 }
 
 #[test]

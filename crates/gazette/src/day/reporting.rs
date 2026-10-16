@@ -1,6 +1,8 @@
 //! The reporter's shift: the reporting and its retained sources.
 
-use super::{Step, Work, commission, complete, interview_command, need, notebook};
+use super::{
+    Step, Work, commission, complete, held_story_sources, interview_command, need, notebook,
+};
 use crate::error::Result;
 use crate::handover::{self, SourceDescriptor};
 use crate::ids::Slug;
@@ -46,7 +48,10 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         .path("changes", &day.at(&collected.changes))
         .path("held evidence", &day.root().join("evidence"))
         .text("interview command", interview_command(day));
-    let mut held = Vec::new();
+    // A story held from an earlier day keeps the sources it was held with.
+    let mut held = held_story_sources(day)?
+        .remove(slug.as_str())
+        .unwrap_or_default();
     if round == Round::Second {
         let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;
         inputs = inputs.path("desk's note", &day.at(note));

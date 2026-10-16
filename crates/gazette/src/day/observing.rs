@@ -1,7 +1,8 @@
 //! The observer's shift: the budget, the snapshot line and the notebook.
 
 use super::{
-    Step, Work, complete, held_stories, interview_command, last_edition, need, notebook, reporting,
+    Step, Work, complete, held_stories, held_story_sources, interview_command, last_edition, need,
+    notebook, reporting,
 };
 use crate::collect::SERIES;
 use crate::error::{Context, Result};
@@ -82,7 +83,14 @@ pub fn run(day: &mut Day) -> Result<Step> {
         Handed::Failed(_) => return Ok(Step::Completed),
         Handed::Accepted { output, value } => (output, value),
     };
-    let sources = reporting::retain_sources(&store, sources, Vec::new())?;
+    // The sources of the stories held for today stay held with them.
+    let mut held = Vec::new();
+    for source in held_story_sources(day)?.into_values().flatten() {
+        if !held.contains(&source) {
+            held.push(source);
+        }
+    }
+    let sources = reporting::retain_sources(&store, sources, held)?;
     let kept = fs::read(output.join("notebook.md")).context(|| "cannot read notebook.md".into())?;
     store.replace(&Ref::new("notebook.md")?, &kept)?;
     let output = day.reference(&output)?;

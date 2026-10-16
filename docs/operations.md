@@ -156,7 +156,11 @@ reader’s editor runs, the memo shift restores `craft/` to that commit,
 discarding uncommitted changes and untracked files. An attempt that edits
 `craft/` in place gets one repair and must file in its output directory.
 A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
-filing in `output/`. The day retains `held/<slug>/` for work the desk carries forward.
+filing in `output/`. The day retains `held/<slug>/` for work the desk carries
+forward: its commission, latest reporting, article and `sources.json`, the
+descriptors of the sources behind it. The next day's observer holds those
+sources again, and so does a reporter assigned the same slug, so the writer
+and standards receive them with the story.
 Completed and abandoned day folders stay in the newsroom.
 
 ## Corrections with the edition
