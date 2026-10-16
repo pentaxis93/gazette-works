@@ -43,29 +43,39 @@ impl Makeup {
     /// inside another story, so it is neither published nor held.
     pub fn parse(bytes: &[u8], articles: &[Slug]) -> Result<Makeup, String> {
         let makeup: Self = json::parse(bytes, "makeup.json")?;
+        match makeup.check(articles).into_iter().next() {
+            Some(problem) => Err(problem),
+            None => Ok(makeup),
+        }
+    }
+
+    /// Every problem with the placement: a slug that is not an article of the
+    /// day, a slug placed twice, an article left unplaced.
+    pub fn check(&self, articles: &[Slug]) -> Vec<String> {
+        let mut problems = Vec::new();
         let mut placed = BTreeSet::new();
-        let everywhere = std::iter::once(&makeup.lead)
-            .chain(&makeup.talker)
-            .chain(&makeup.stories)
-            .chain(&makeup.briefs)
-            .chain(&makeup.held)
-            .chain(&makeup.folded);
+        let everywhere = std::iter::once(&self.lead)
+            .chain(&self.talker)
+            .chain(&self.stories)
+            .chain(&self.briefs)
+            .chain(&self.held)
+            .chain(&self.folded);
         for slug in everywhere {
             if !articles.contains(slug) {
-                return Err(format!(
+                problems.push(format!(
                     "makeup.json names \"{slug}\", which is not a story or brief written today"
                 ));
             }
             if !placed.insert(slug) {
-                return Err(format!("makeup.json places \"{slug}\" twice"));
+                problems.push(format!("makeup.json places \"{slug}\" twice"));
             }
         }
         for slug in articles {
             if !placed.contains(slug) {
-                return Err(format!("makeup.json leaves \"{slug}\" unplaced"));
+                problems.push(format!("makeup.json leaves \"{slug}\" unplaced"));
             }
         }
-        Ok(makeup)
+        problems
     }
 }
 
@@ -117,19 +127,33 @@ impl Returns {
         if returns.returns.is_empty() {
             return Err("returns.json must name at least one return".into());
         }
+        match returns.check(returnable).into_iter().next() {
+            Some(problem) => Err(problem),
+            None => Ok(returns),
+        }
+    }
+
+    /// Every problem with the returns: one that names work the finish cannot
+    /// send back, or a pair of shift and story named twice. An empty list
+    /// has no problem here; whether the finish returned anything is judged
+    /// with the new commissions.
+    pub fn check(&self, returnable: &Returnable) -> Vec<String> {
+        let mut problems = Vec::new();
         let mut seen = BTreeSet::new();
-        for item in &returns.returns {
+        for item in &self.returns {
             let story = item.story.as_str();
             let shift = match item.shift {
                 Shift::Report => "report",
                 Shift::Write => "write",
             };
-            check_return(item.shift, story, returnable)?;
+            if let Err(problem) = check_return(item.shift, story, returnable) {
+                problems.push(problem);
+            }
             if !seen.insert((item.shift, story)) {
-                return Err(format!("returns.json returns {shift} on {story:?} twice"));
+                problems.push(format!("returns.json returns {shift} on {story:?} twice"));
             }
         }
-        Ok(returns)
+        problems
     }
 }
 
@@ -195,7 +219,7 @@ pub struct SourceDescriptor {
     /// The source as a reader would name it, such as the migration guide or
     /// the release record.
     pub description: String,
-    /// The retained copy, relative to the directory holding the descriptor.
+    /// The retained copy, relative to the shift's output directory.
     pub file: String,
     /// The commit or revision the copy was taken at, when the source has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,27 +244,7 @@ impl SourceDescriptor {
                 ));
             }
         }
-        let refuse = || {
-            format!(
-                "the source descriptor's public_url {:?} must be HTTPS with a host and no credentials",
-                self.public_url
-            )
-        };
-        if self
-            .public_url
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control())
-        {
-            return Err(refuse());
-        }
-        let url = reqwest::Url::parse(&self.public_url).map_err(|_| refuse())?;
-        if url.scheme() != "https"
-            || url.host_str().is_none_or(str::is_empty)
-            || !url.username().is_empty()
-            || url.password().is_some()
-        {
-            return Err(refuse());
-        }
+        check_public_url(&self.public_url)?;
         Ref::new(self.file.as_str()).map_err(|_| {
             format!(
                 "the source descriptor's file {:?} must be a relative path without '..'",
@@ -256,6 +260,31 @@ impl SourceDescriptor {
         }
         Ok(())
     }
+}
+
+/// A public address a reader can open: HTTPS, with a host, without
+/// credentials or whitespace.
+pub fn check_public_url(public_url: &str) -> Result<(), String> {
+    let refuse = || {
+        format!(
+            "the source descriptor's public_url {public_url:?} must be HTTPS with a host and no credentials"
+        )
+    };
+    if public_url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(refuse());
+    }
+    let url = reqwest::Url::parse(public_url).map_err(|_| refuse())?;
+    if url.scheme() != "https"
+        || url.host_str().is_none_or(str::is_empty)
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(refuse());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

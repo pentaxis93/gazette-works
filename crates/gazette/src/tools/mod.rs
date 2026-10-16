@@ -1,5 +1,328 @@
 //! The tools a shift files its hand-overs through: the argument types with
-//! their schemas, and the protocol the harnesses speak to call them.
+//! their schemas, the protocol the harnesses speak to call them, and the
+//! server that answers one shift's calls inside its output directory.
 
 pub mod args;
+pub mod articles;
+pub mod finish;
 pub mod protocol;
+pub mod sources;
+
+#[cfg(test)]
+pub(crate) mod test_support;
+
+use crate::error::{Context, Result};
+use crate::ids::{EditionDate, Slug, StoryId};
+use crate::roles::Round;
+use crate::store::Store;
+use args::{FileArticle, FileBrief, MakeUp, RecordSource, ReturnWork, ReviseArticle};
+use protocol::{CallResult, Handler, Tool};
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// The file in the invocation directory that tells the server its shift.
+pub const CONTEXT: &str = "tools.json";
+/// The file in the invocation directory recording every message served.
+pub const LOG: &str = "tools.jsonl";
+
+/// Which shift the server serves; the kind decides how an article is placed
+/// and rendered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShiftKind {
+    Observe,
+    Report,
+    Write,
+    WriteBriefs,
+    Finish,
+    Correct,
+}
+
+/// Everything one shift's server needs: the tools it offers, where it writes,
+/// and the day's names.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolContext {
+    pub shift: ShiftKind,
+    /// The tools this shift files through, by name.
+    pub tools: Vec<String>,
+    pub newsroom: PathBuf,
+    /// The shift's output directory; every file the server writes is inside.
+    pub output: PathBuf,
+    pub base_url: String,
+    pub date: EditionDate,
+    /// The story an article is rendered as, for a writer or a correction.
+    pub story: Option<StoryId>,
+    pub stories: Vec<Slug>,
+    pub briefs: Vec<Slug>,
+    pub assignments: Vec<Slug>,
+    pub round: Option<Round>,
+}
+
+/// Every problem a tool found, one sentence each.
+pub type Problems = Vec<String>;
+
+/// A tool's answer as the harness receives it.
+pub(crate) fn answer(result: std::result::Result<String, Problems>) -> CallResult {
+    match result {
+        Ok(text) => CallResult {
+            text,
+            is_error: false,
+        },
+        Err(problems) => CallResult {
+            text: problems.join("\n"),
+            is_error: true,
+        },
+    }
+}
+
+/// One shift's tool server.
+pub struct Server {
+    context: ToolContext,
+    log: PathBuf,
+}
+
+impl Server {
+    pub fn new(context: ToolContext, invocation: &Path) -> Server {
+        Server {
+            context,
+            log: invocation.join(LOG),
+        }
+    }
+
+    fn describe(name: &str) -> Option<Tool> {
+        let schema = match name {
+            "record_source" => args::schema_for::<RecordSource>(),
+            "file_article" => args::schema_for::<FileArticle>(),
+            "file_brief" => args::schema_for::<FileBrief>(),
+            "revise_article" => args::schema_for::<ReviseArticle>(),
+            "make_up" => args::schema_for::<MakeUp>(),
+            "return_work" => args::schema_for::<ReturnWork>(),
+            _ => return None,
+        };
+        Some(Tool {
+            name: name.to_string(),
+            description: schema["description"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+            input_schema: schema,
+        })
+    }
+
+    fn parse<T: DeserializeOwned + JsonSchema>(
+        name: &str,
+        arguments: Value,
+    ) -> std::result::Result<T, Problems> {
+        serde_json::from_value(arguments)
+            .map_err(|error| vec![format!("{name}'s arguments are not valid: {error}")])
+    }
+}
+
+impl Handler for Server {
+    fn tools(&self) -> Vec<Tool> {
+        self.context
+            .tools
+            .iter()
+            .filter_map(|name| Self::describe(name))
+            .collect()
+    }
+
+    fn call(&mut self, name: &str, arguments: Value) -> CallResult {
+        let context = &self.context;
+        let result =
+            match name {
+                "record_source" => Self::parse(name, arguments)
+                    .and_then(|args| sources::record_source(context, args)),
+                "file_article" => Self::parse(name, arguments)
+                    .and_then(|args| articles::file_article(context, args)),
+                "file_brief" => Self::parse(name, arguments)
+                    .and_then(|args| articles::file_brief(context, args)),
+                "revise_article" => Self::parse(name, arguments)
+                    .and_then(|args| articles::revise_article(context, args)),
+                "make_up" => {
+                    Self::parse(name, arguments).and_then(|args| finish::make_up(context, args))
+                }
+                "return_work" => {
+                    Self::parse(name, arguments).and_then(|args| finish::return_work(context, args))
+                }
+                other => Err(vec![format!("no tool named {other} in this shift")]),
+            };
+        answer(result)
+    }
+
+    fn log(&mut self, line: &Value) {
+        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&self.log) {
+            let _ = writeln!(file, "{line}");
+        }
+    }
+}
+
+/// Whether the server of this invocation ever received initialize.
+pub fn started(invocation: &Path) -> bool {
+    fs::read_to_string(invocation.join(LOG))
+        .map(|log| {
+            log.lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .any(|line| line["message"]["method"] == "initialize")
+        })
+        .unwrap_or(false)
+}
+
+/// Serves the shift described in the invocation directory until the harness
+/// closes the connection.
+pub fn run(newsroom: PathBuf, invocation: PathBuf) -> Result<u8> {
+    let bytes = fs::read(invocation.join(CONTEXT))
+        .context(|| format!("cannot read {}", invocation.join(CONTEXT).display()))?;
+    let mut context: ToolContext = serde_json::from_slice(&bytes)
+        .map_err(|error| crate::error::Error::new(format!("{CONTEXT} is not valid: {error}")))?;
+    context.newsroom = newsroom;
+    let mut server = Server::new(context, &invocation);
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    protocol::serve(stdin.lock(), stdout.lock(), &mut server)
+        .context(|| "the tool server's connection failed".to_string())?;
+    Ok(0)
+}
+
+/// The newsroom's store, for rendering against held evidence.
+pub(crate) fn store(context: &ToolContext) -> Store {
+    Store::new(&context.newsroom)
+}
+
+/// Writes a hand-over file inside the output directory, creating its parents.
+pub(crate) fn write_output(
+    context: &ToolContext,
+    relative: &str,
+    bytes: &[u8],
+) -> std::result::Result<(), Problems> {
+    let path = context.output.join(relative);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| vec![format!("cannot create {}: {error}", parent.display())])?;
+    }
+    sources::replace_file(&path, bytes)
+        .map_err(|error| vec![format!("cannot write {relative}: {error}")])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools::test_support::context;
+    use serde_json::{Value, json};
+    use std::fs;
+    use std::io::Cursor;
+
+    fn drive(server: &mut Server, lines: &[Value]) -> Vec<Value> {
+        let input = lines
+            .iter()
+            .map(|line| line.to_string())
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        let mut output = Vec::new();
+        protocol::serve(Cursor::new(input), &mut output, server).unwrap();
+        String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    fn initialize() -> Value {
+        json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
+    }
+
+    #[test]
+    fn the_server_offers_exactly_the_contexts_tools() {
+        let (dir, context) = context(ShiftKind::Observe);
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        let mut server = Server::new(context, &invocation);
+        let replies = drive(
+            &mut server,
+            &[json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})],
+        );
+        let tools = replies[0]["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0]["name"], "record_source");
+        assert!(tools[0]["description"].as_str().unwrap().contains("source"));
+        assert_eq!(tools[0]["inputSchema"]["additionalProperties"], false);
+        drop(dir);
+    }
+
+    #[test]
+    fn the_server_logs_and_reports_whether_it_started() {
+        let (dir, context) = context(ShiftKind::Observe);
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        assert!(!started(&invocation));
+        let mut server = Server::new(context, &invocation);
+        drive(
+            &mut server,
+            &[
+                initialize(),
+                json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+            ],
+        );
+        assert!(started(&invocation));
+        let log = fs::read_to_string(invocation.join(LOG)).unwrap();
+        assert_eq!(log.lines().count(), 4);
+        drop(dir);
+    }
+
+    #[test]
+    fn a_tool_of_another_shift_is_refused_by_name() {
+        let (dir, context) = context(ShiftKind::Observe);
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        let mut server = Server::new(context, &invocation);
+        let replies = drive(
+            &mut server,
+            &[
+                json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "make_up", "arguments": {}}}),
+            ],
+        );
+        assert_eq!(replies[0]["result"]["isError"], true);
+        assert_eq!(
+            replies[0]["result"]["content"][0]["text"],
+            "no tool named make_up in this shift"
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn an_unknown_field_is_refused_by_name() {
+        let (dir, context) = context(ShiftKind::Observe);
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        fs::write(context.output.join("a.txt"), b"a").unwrap();
+        let mut server = Server::new(context, &invocation);
+        let replies = drive(
+            &mut server,
+            &[
+                json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record_source", "arguments": {"public_url": "https://example.org/a", "description": "A", "file": "a.txt", "repository": "x"}}}),
+            ],
+        );
+        assert_eq!(replies[0]["result"]["isError"], true);
+        let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("unknown field `repository`"), "{text}");
+        drop(dir);
+    }
+
+    #[test]
+    fn the_context_round_trips_through_its_file() {
+        let (dir, context) = context(ShiftKind::Finish);
+        let invocation = context.output.parent().unwrap();
+        fs::write(
+            invocation.join(CONTEXT),
+            serde_json::to_vec(&context).unwrap(),
+        )
+        .unwrap();
+        let read: ToolContext =
+            serde_json::from_slice(&fs::read(invocation.join(CONTEXT)).unwrap()).unwrap();
+        assert_eq!(read, context);
+        drop(dir);
+    }
+}

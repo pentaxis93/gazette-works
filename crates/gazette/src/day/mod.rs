@@ -13,7 +13,7 @@ mod finishing;
 mod memo;
 mod observing;
 mod press;
-mod reporting;
+pub(crate) mod reporting;
 mod standards;
 pub mod work;
 mod writing;
