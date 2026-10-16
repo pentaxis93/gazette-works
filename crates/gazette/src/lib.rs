@@ -2,6 +2,7 @@
 
 pub mod article;
 pub mod bindings;
+pub mod budget;
 pub mod cli;
 pub mod collect;
 pub mod config;

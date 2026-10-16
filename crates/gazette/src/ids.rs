@@ -62,7 +62,37 @@ macro_rules! identifier {
 
 identifier!(StoryId, "story ID");
 
+impl schemars::JsonSchema for StoryId {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "StoryId".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+            "description": "A published story's id: its edition date and its slug, such as 2026-10-15-client-arrives."
+        })
+    }
+}
+
 impl StoryId {
+    /// The edition date of an id shaped as an edition date and a story slug.
+    pub fn date(&self) -> Option<EditionDate> {
+        self.parts().map(|(date, _)| date)
+    }
+
+    /// The story slug of an id shaped as an edition date and a story slug.
+    pub fn slug(&self) -> Option<Slug> {
+        self.parts().map(|(_, slug)| slug)
+    }
+
+    fn parts(&self) -> Option<(EditionDate, Slug)> {
+        let date = self.0.get(..10)?.parse().ok()?;
+        let slug = Slug::new(self.0.get(10..)?.strip_prefix('-')?).ok()?;
+        Some((date, slug))
+    }
+
     pub fn of(date: &EditionDate, slug: &Slug) -> StoryId {
         Self(format!("{date}-{slug}"))
     }
@@ -218,6 +248,25 @@ mod tests {
             assert!(serde_json::from_value::<Slug>(serde_json::json!(bad)).is_err());
         }
         assert!(Slug::new("a").unwrap() < Slug::new("b").unwrap());
+    }
+
+    #[test]
+    fn a_story_id_splits_into_its_date_and_slug() {
+        let id: StoryId = "2026-10-15-client-arrives".parse().unwrap();
+        assert_eq!(id.date(), Some("2026-10-15".parse().unwrap()));
+        assert_eq!(id.slug(), Some(Slug::new("client-arrives").unwrap()));
+        for value in [
+            "story-1",
+            "2026-02-30-client",
+            "2026-10-15",
+            "2026-10-15-",
+            "2026-10-15-Client",
+            "2026-10-15Xclient",
+        ] {
+            let id: StoryId = value.parse().unwrap();
+            assert_eq!(id.date(), None, "{value}");
+            assert_eq!(id.slug(), None, "{value}");
+        }
     }
 
     #[test]

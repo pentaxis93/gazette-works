@@ -3,6 +3,7 @@
 //! runtime adds what it knows itself.
 
 use crate::article::Article;
+use crate::budget::Budget;
 use crate::handover::{Makeup, Returns, SourceDescriptor};
 use crate::ids::Slug;
 use schemars::JsonSchema;
@@ -73,6 +74,9 @@ pub struct ReviseArticle {
     /// The revised article in full.
     pub article: Article,
 }
+
+/// The budget filing is the tool's argument type.
+pub type FileBudget = Budget;
 
 /// The makeup has no field the runtime supplies, so the persisted type is the
 /// argument type.
@@ -150,6 +154,7 @@ mod tests {
             schema_for::<ReviseArticle>(),
             schema_for::<Makeup>(),
             schema_for::<Returns>(),
+            schema_for::<Budget>(),
         ] {
             assert_eq!(
                 schema["additionalProperties"],
@@ -185,6 +190,7 @@ mod tests {
             schema_for::<ReviseArticle>(),
             schema_for::<Makeup>(),
             schema_for::<Returns>(),
+            schema_for::<Budget>(),
         ] {
             let text = schema.to_string();
             assert!(!text.contains("\"$ref\""), "{text}");
