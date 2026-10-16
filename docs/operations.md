@@ -297,9 +297,10 @@ commits. Reconcile founding guidance deliberately in a craft commit, and
 assess founding skills on a fresh newsroom.
 
 A format-1 newsroom (`gazette-newsroom/1`) is refused by its format, because
-this Gazette keeps `gazette-newsroom/2`. Configure a new newsroom path. Keep the existing newsroom and its publication record intact. A fresh
-newsroom's first delivery requires an empty initialized publication target;
-choose that target along with its public URL and SSH destination.
+this Gazette keeps `gazette-newsroom/2`. Configure a new newsroom path. Keep
+the existing newsroom and its publication record intact. A fresh newsroom's
+first delivery requires an empty initialized publication target; choose that
+target along with its public URL and SSH destination.
 
 ## Delivery invariants
 
@@ -316,12 +317,13 @@ before recording a receipt and updating coverage and correction resolutions.
 An activation command's successful exit alone cannot establish delivery.
 
 Each release carries earlier story pages, sources pages, edition pages and
-assets forward. Only named corrections change existing story pages. The
-homepage, archive index, feed and release manifest describe the selected
-release. Recovery preserves the edition's identity and content.
+assets forward. Only named corrections change existing story pages and the
+dated pages that printed them. The homepage, archive index, feed and release
+manifest describe the selected release. Recovery preserves the edition's
+identity and content.
 
-`feed.json` keeps each story's `title`, `standfirst`, `url` and `published`.
-It also carries `edition` and `place` on story entries, and an `editions` array
-of `date` and `url` entries. Full stories enter the story feed; briefs live in
-the edition, which the `editions` array links. Future feed fields are additive. Publication dates stay attached
-to stories through corrections.
+`feed.json` keeps each story's `title`, `standfirst`, `url` and `published`. It
+also carries `edition` and `place` on story entries, and an `editions` array of
+`date` and `url` entries. Full stories enter the story feed; briefs live in the
+edition, which the `editions` array links. Future feed fields are additive.
+Publication dates stay attached to stories through corrections.

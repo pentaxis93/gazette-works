@@ -106,13 +106,13 @@ once, from the newer reading of what is wrong.
 
 The corrected story publishes at its permanent address with the day's edition
 and carries the public notice under a heading dated by the correcting edition,
-such as `Correction: October 16, 2026`. Its original publication date stays attached.
-The day's edition lists the notice in its corrections place. On the dated
-page that printed the story, the press prints the corrected story and its
+such as `Correction: October 16, 2026`. Its original publication date stays
+attached. The day's edition lists the notice in its corrections place. On the
+dated page that printed the story, the press prints the corrected story and its
 notice in the story's block, keeping the other stories, briefs and snapshot
-intact. The build refuses a correction when the feed names a dated page that
-is missing or carries no block for the story. A story whose feed entry names
-no edition receives its correction on the story page alone.
+intact. The build refuses a correction when the feed names a dated page that is
+missing or carries no block for the story. A story whose feed entry names no
+edition receives its correction on the story page alone.
 
 A brief is corrected where it ran. Each brief's block on the dated page
 carries its story ID, as in `<article class="brief" id="2026-10-15-map-export">`
@@ -159,9 +159,9 @@ A correction's failure is the exception: its notice waits for the next day
 while the day publishes.
 
 The story body prints no citation marks. Cited comparisons and figures carry
-source lines. `/stories/<story-id>/sources/` lists cited sources in reading order,
-with descriptions, URLs, capture times and revisions when supplied. The press
-carries that page and figure assets with the story.
+source lines. `/stories/<story-id>/sources/` lists cited sources in reading
+order, with descriptions, URLs, capture times and revisions when supplied. The
+press carries that page and figure assets with the story.
 
 Interviews with agents inside copies of repositories help the observer and
 reporter understand the material. Their transcripts are notes, never sources.
