@@ -111,14 +111,7 @@ pub fn render_edition(
     }
     let stylesheet = stylesheet_name();
     files.insert(stylesheet.clone(), doctrine::STYLESHEET.to_vec());
-    let head = html! {
-        head {
-            meta charset="utf-8";
-            meta name="viewport" content="width=device-width, initial-scale=1";
-            title { "Gazette — " (edition.date) }
-            link rel="stylesheet" href={ "/" (stylesheet) };
-        }
-    };
+    let head = page_head(&format!("Gazette — {}", edition.date));
     let content = html! {
         main {
             (lead)
@@ -190,12 +183,7 @@ pub fn render_edition(
     let archive = html! {
         (DOCTYPE)
         html lang="en" {
-            head {
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                title { "Editions — Gazette" }
-                link rel="stylesheet" href={ "/" (stylesheet) };
-            }
+            (page_head("Editions — Gazette"))
             body {
                 header { p { a href="/" { "Gazette" } } }
                 main {
@@ -220,6 +208,18 @@ pub fn render_edition(
     })
 }
 
+fn page_head(title: &str) -> Markup {
+    html! {
+        head {
+            meta charset="utf-8";
+            meta name="viewport" content="width=device-width, initial-scale=1";
+            title { (title) }
+            link rel="stylesheet" href={ "/" (stylesheet_name()) };
+        }
+    }
+}
+
+/// The dated page with the corrected story, its notice and the current stylesheet link.
 pub fn correct_edition_page(
     store: &Store,
     page: &[u8],

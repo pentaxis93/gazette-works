@@ -108,3 +108,5 @@ aside.correction {
   padding-inline-start: 1rem;
   margin-block: 1rem;
 }
+
+aside.correction h2 { font-size: 1rem; margin-block: 0 0.25rem; }

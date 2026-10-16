@@ -69,6 +69,16 @@ fn a_pending_correction_is_handed_to_the_desk_after_collection_and_published_wit
         )),
         "{page}"
     );
+    let (status, dated) = world.public("editions/2026-10-15/index.html");
+    assert_eq!(status, 200);
+    let dated = String::from_utf8(dated).unwrap();
+    assert!(
+        dated.contains(&format!(
+            r#"<aside class="correction"><h2>Correction</h2><p>{}</p></aside>"#,
+            PUBLIC_NOTICE.trim()
+        )),
+        "{dated}"
+    );
     let (status, edition) = world.public("editions/2026-10-16/index.html");
     assert_eq!(status, 200);
     let edition = String::from_utf8(edition).unwrap();

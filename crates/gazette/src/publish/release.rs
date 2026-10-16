@@ -4,7 +4,7 @@
 use super::candidate::Edition;
 use crate::article::Article;
 use crate::error::{Error, Result};
-use crate::ids::EditionDate;
+use crate::ids::{EditionDate, StoryId};
 use crate::json;
 use crate::render;
 use crate::store::Store;
@@ -173,13 +173,34 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         &earlier_editions,
     )
     .map_err(Error::new)?;
+    let mut files = carried_files(input.previous);
     let mut replaceable = BTreeSet::new();
     for correction in &edition.corrections {
         let url = story_url(input.base_url, &correction.story);
-        let previous = feed.stories.iter().find(|entry| entry.url == url);
+        let path = story_path(&correction.story);
+        let previous = feed.stories.iter().find(|entry| entry.url.ends_with(&path));
         let published =
             previous.map_or_else(|| edition.date.to_string(), |entry| entry.published.clone());
         let article = &corrected[&correction.notice_id];
+        if let Some(date) = previous.and_then(|entry| entry.edition.as_deref()) {
+            let path = format!("editions/{date}/index.html");
+            let page = files.get(&path).ok_or_else(|| {
+                Error::new(format!(
+                    "the edition page on {date} for {} is missing",
+                    correction.story
+                ))
+            })?;
+            let page = render::edition::correct_edition_page(
+                input.store,
+                page,
+                date.parse().map_err(Error::new)?,
+                &correction.story,
+                article,
+                &correction.notice,
+            )
+            .map_err(Error::new)?;
+            files.insert(path, page);
+        }
         let story = render::render(
             input.store,
             article,
@@ -200,7 +221,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             edition: previous.and_then(|entry| entry.edition.clone()),
             place: previous.and_then(|entry| entry.place.clone()),
         };
-        update_story(&mut feed, entry);
+        update_story(&mut feed, &correction.story, entry);
     }
     for (placed, place) in std::iter::once((&edition.lead, "lead"))
         .chain(edition.talker.iter().map(|p| (p, "talker")))
@@ -209,6 +230,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         let article = &articles[&placed.slug];
         update_story(
             &mut feed,
+            &placed.story,
             FeedEntry {
                 title: article.title.clone(),
                 standfirst: article.standfirst.clone(),
@@ -227,7 +249,6 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         url: format!("{}/editions/{date}/", input.base_url),
     });
     feed.editions.sort_by(|a, b| b.date.cmp(&a.date));
-    let mut files = carried_files(input.previous);
     files.remove("editions/index.html");
     merge_rendered(&mut files, rendered.files, &replaceable)?;
     files.insert("feed.json".into(), json::to_bytes(&feed));
@@ -240,12 +261,17 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
     )
 }
 
-fn story_url(base_url: &str, story: &crate::ids::StoryId) -> String {
-    format!("{base_url}/stories/{story}/")
+fn story_path(story: &StoryId) -> String {
+    format!("/stories/{story}/")
 }
 
-fn update_story(feed: &mut Feed, entry: FeedEntry) {
-    feed.stories.retain(|known| known.url != entry.url);
+fn story_url(base_url: &str, story: &StoryId) -> String {
+    format!("{base_url}{}", story_path(story))
+}
+
+fn update_story(feed: &mut Feed, story: &StoryId, entry: FeedEntry) {
+    let path = story_path(story);
+    feed.stories.retain(|known| !known.url.ends_with(&path));
     feed.stories.push(entry);
 }
 

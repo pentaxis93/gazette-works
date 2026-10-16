@@ -429,16 +429,28 @@ fn edition_built(store: &Store, selection: &Ref, previous: Option<&Release>) -> 
 }
 
 fn edition_correction(edition: &mut candidate::Edition, story: &str) -> BTreeMap<String, Vec<u8>> {
+    edition_correction_named(edition, story, "host", "The page misnamed the host.")
+}
+
+fn edition_correction_named(
+    edition: &mut candidate::Edition,
+    story: &str,
+    notice_id: &str,
+    notice: &str,
+) -> BTreeMap<String, Vec<u8>> {
     let article = json!({"title":"Corrected title", "standfirst":"Corrected standfirst.", "body":[{"type":"paragraph","text":"Corrected paragraph."}], "disclosure":"Disclosed."});
     edition.corrections.push(candidate::Corrected {
-        notice_id: "host".into(),
+        notice_id: notice_id.into(),
         story: story.parse().unwrap(),
         article: Ref::new("unrecorded.json").unwrap(),
         article_sha256: String::new(),
         sources: vec![],
-        notice: "The page misnamed the host.".into(),
+        notice: notice.into(),
     });
-    BTreeMap::from([("host".into(), serde_json::to_vec_pretty(&article).unwrap())])
+    BTreeMap::from([(
+        notice_id.into(),
+        serde_json::to_vec_pretty(&article).unwrap(),
+    )])
 }
 
 #[test]
@@ -651,7 +663,7 @@ fn a_later_edition_carries_earlier_pages_and_lists_editions_newest_first() {
 }
 
 #[test]
-fn a_correction_in_an_edition_keeps_the_first_date_and_replaces_only_its_page() {
+fn a_correction_keeps_the_first_date_and_reaches_the_edition_that_printed_it() {
     let desk = desk();
     let store = desk.newsroom.store();
     let first = edition_built(
@@ -678,12 +690,25 @@ fn a_correction_in_an_edition_keeps_the_first_date_and_replaces_only_its_page() 
     assert_eq!(entry.edition.as_deref(), Some("2026-10-14"));
     assert_eq!(entry.place.as_deref(), Some("lead"));
     assert_eq!(entry.title, "Corrected title");
+    let dated = String::from_utf8(second.files["editions/2026-10-14/index.html"].clone()).unwrap();
+    assert!(dated.contains("Corrected title"), "{dated}");
+    assert!(dated.contains("Corrected paragraph."), "{dated}");
+    assert!(
+        dated.contains(r#"<aside class="correction"><h2>Correction</h2><p>The page misnamed the host.</p></aside>"#),
+        "{dated}"
+    );
+    assert!(!dated.contains("Story one"), "{dated}");
+    let printed = std::str::from_utf8(&first.files["editions/2026-10-14/index.html"]).unwrap();
+    let start = printed.find(r#"<article class="talker">"#).unwrap();
+    let end = start + printed[start..].find("</article>").unwrap() + "</article>".len();
+    assert!(dated.contains(&printed[start..end]), "{dated}");
     for (path, bytes) in &first.files {
         if ![
             "index.html",
             "feed.json",
             "release.json",
             "editions/index.html",
+            "editions/2026-10-14/index.html",
             "stories/2026-10-14-one/index.html",
             "stories/2026-10-14-one/sources/index.html",
         ]
@@ -695,6 +720,182 @@ fn a_correction_in_an_edition_keeps_the_first_date_and_replaces_only_its_page() 
     assert!(
         release::source_urls(&second.files["stories/2026-10-14-one/sources/index.html"]).is_empty()
     );
+    Release::from_files(second.files.clone()).unwrap();
+}
+
+#[test]
+fn a_correction_follows_its_story_path_across_base_urls() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", None, &[]),
+        None,
+    );
+    let (mut edition, articles) = edition_material(store, "2026-10-15", "two", None, &[]);
+    let corrected = edition_correction(&mut edition, "2026-10-14-one");
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let (edition, sha) = candidate::load_edition(store, &selection).unwrap();
+    let second = release::build_edition(&release::EditionBuild {
+        store,
+        edition: &edition,
+        selection_sha256: &sha,
+        previous: Some(&first),
+        base_url: "https://other.example.invalid",
+    })
+    .unwrap();
+    let dated = std::str::from_utf8(&second.files["editions/2026-10-14/index.html"]).unwrap();
+    assert!(dated.contains("The page misnamed the host."), "{dated}");
+    assert!(dated.contains("Corrected paragraph."), "{dated}");
+    let page = std::str::from_utf8(&second.files["stories/2026-10-14-one/index.html"]).unwrap();
+    assert!(page.contains(r#"datetime="2026-10-14""#), "{page}");
+    let feed = feed(&second);
+    let entries = feed
+        .stories
+        .iter()
+        .filter(|entry| entry.url.ends_with("/stories/2026-10-14-one/"))
+        .collect::<Vec<_>>();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    let entry = entries[0];
+    assert_eq!(entry.published, "2026-10-14");
+    assert_eq!(entry.edition.as_deref(), Some("2026-10-14"));
+    assert_eq!(entry.place.as_deref(), Some("lead"));
+    assert_eq!(entry.title, "Corrected title");
+    assert_eq!(
+        entry.url,
+        "https://other.example.invalid/stories/2026-10-14-one/"
+    );
+}
+
+#[test]
+fn two_corrections_reach_their_blocks_on_one_dated_page() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", Some("talker"), &[]),
+        None,
+    );
+    let (mut edition, articles) = edition_material(store, "2026-10-15", "two", None, &[]);
+    let mut corrected = edition_correction(&mut edition, "2026-10-14-one");
+    corrected.extend(edition_correction_named(
+        &mut edition,
+        "2026-10-14-talker",
+        "date",
+        "The page gave the wrong date.",
+    ));
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let second = edition_built(store, &selection, Some(&first));
+    let dated = std::str::from_utf8(&second.files["editions/2026-10-14/index.html"]).unwrap();
+    for (class, story, notice) in [
+        ("lead", "2026-10-14-one", "The page misnamed the host."),
+        (
+            "talker",
+            "2026-10-14-talker",
+            "The page gave the wrong date.",
+        ),
+    ] {
+        let start = dated
+            .find(&format!(r#"<article class="{class}">"#))
+            .unwrap();
+        let block = dated[start..].split_once("</article>").unwrap().0;
+        assert!(
+            block.contains(&format!(r#"href="/stories/{story}/""#)),
+            "{block}"
+        );
+        assert!(block.contains("Corrected paragraph."), "{block}");
+        assert!(
+            block.contains(&format!(
+                r#"<aside class="correction"><h2>Correction</h2><p>{notice}</p></aside>"#
+            )),
+            "{block}"
+        );
+        assert_eq!(block.matches(r#"<aside class="correction">"#).count(), 1);
+    }
+    assert_eq!(dated.matches(r#"<aside class="correction">"#).count(), 2);
+    Release::from_files(second.files).unwrap();
+}
+
+#[test]
+fn successive_releases_carry_only_the_latest_notice_for_a_story() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", None, &[]),
+        None,
+    );
+    let (mut edition, articles) = edition_material(store, "2026-10-15", "two", None, &[]);
+    let corrected = edition_correction(&mut edition, "2026-10-14-one");
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let second = edition_built(store, &selection, Some(&first));
+    let (mut edition, articles) = edition_material(store, "2026-10-16", "three", None, &[]);
+    let corrected = edition_correction_named(
+        &mut edition,
+        "2026-10-14-one",
+        "date",
+        "The page gave the wrong date.",
+    );
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let third = edition_built(store, &selection, Some(&second));
+    for path in [
+        "editions/2026-10-14/index.html",
+        "stories/2026-10-14-one/index.html",
+    ] {
+        let page = std::str::from_utf8(&third.files[path]).unwrap();
+        assert_eq!(page.matches(r#"<aside class="correction">"#).count(), 1);
+        assert!(page.contains("The page gave the wrong date."), "{page}");
+        assert!(!page.contains("The page misnamed the host."), "{page}");
+        assert!(page.contains("Corrected paragraph."), "{page}");
+        assert!(page.contains(r#"datetime="2026-10-14""#), "{page}");
+    }
+    let feed = feed(&third);
+    let entry = feed
+        .stories
+        .iter()
+        .find(|entry| entry.url.ends_with("/stories/2026-10-14-one/"))
+        .unwrap();
+    assert_eq!(entry.published, "2026-10-14");
+    assert_eq!(entry.edition.as_deref(), Some("2026-10-14"));
+    Release::from_files(third.files).unwrap();
+}
+
+#[test]
+fn a_correction_the_dated_page_cannot_carry_is_refused() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", Some("kept"), &[]),
+        None,
+    );
+    let (mut edition, articles) = edition_material(store, "2026-10-15", "two", None, &[]);
+    let corrected = edition_correction(&mut edition, "2026-10-14-one");
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let (edition, sha) = candidate::load_edition(store, &selection).unwrap();
+    for page in [
+        None,
+        Some(b"<!DOCTYPE html><html><body></body></html>\n".to_vec()),
+    ] {
+        let mut carried = first.clone();
+        let path = "editions/2026-10-14/index.html";
+        if let Some(page) = page {
+            carried.files.insert(path.into(), page);
+        } else {
+            carried.files.remove(path);
+        }
+        let error = release::build_edition(&release::EditionBuild {
+            store,
+            edition: &edition,
+            selection_sha256: &sha,
+            previous: Some(&carried),
+            base_url: "https://gazette.example.invalid",
+        })
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("2026-10-14-one"), "{error}");
+        assert!(error.contains("on 2026-10-14"), "{error}");
+    }
 }
 
 #[test]

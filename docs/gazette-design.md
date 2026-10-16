@@ -53,10 +53,14 @@ and opening should tell a stranger what happened and why it matters.
 ## Pages, archive and feed
 
 The homepage at `/` carries the current front page. Each edition has a dated
-address at `/editions/YYYY-MM-DD/`. The archive at `/editions/` lists editions
-newest first, linked from the footer of every front page and dated edition
-page. The press publishes one edition for a date and carries earlier edition
-pages into each release.
+address at `/editions/YYYY-MM-DD/`, carrying the front page's contents with a
+header line naming its day: `This is the paper of <date>.` A “Read today’s
+paper” link leads to `/`. Every page the press renders links its Gazette
+masthead home. Pages carried forward keep the bytes they were published with
+unless a correction touches them. The archive at `/editions/`, titled
+“Editions — Gazette”, lists editions newest first, linked from the footer of
+every front page and dated edition page. The press publishes one edition for
+a date and carries earlier edition pages into each release.
 
 Full stories have permanent addresses at `/stories/<story-id>/`. A day's
 story ID combines its date and slug, such as `2026-10-15-map-export` in a
@@ -70,12 +74,14 @@ has `date` and `url`. Story entries sort by publication date, newest first,
 then URL. Edition entries sort by date, newest first. Feed changes add fields
 without renaming or removing the four established story fields.
 
-Each story carries a Gazette byline, its publication date, disclosure and one
-Sources link at the foot. The article has four fields: `title`, `standfirst`,
-`body` and `disclosure`. Body elements hold paragraphs, headings, lists,
-comparisons and captured PNG figures. Attribution belongs in the sentence
-where the reader needs to know who recorded, released, wrote or reported a
-thing, and for claims, allegations and theories.
+Each story page carries a Gazette byline, its publication date, disclosure and
+one Sources link at the foot. The front page and dated edition page print the
+lead's disclosure once in the footer. A story with a different disclosure
+keeps its own beside the story. The article has four fields: `title`,
+`standfirst`, `body` and `disclosure`. Body elements hold paragraphs, headings,
+lists, comparisons and captured PNG figures. Attribution belongs in the
+sentence where the reader needs to know who recorded, released, wrote or
+reported a thing, and for claims, allegations and theories.
 
 ## Corrections
 
@@ -84,10 +90,15 @@ desk reads the notice against the published article and retained sources.
 It files a complete corrected article and a public notice. Standards reads
 the correction with the edition.
 
-The corrected story publishes at its permanent address with the day's edition.
-Its original publication date stays attached. The edition prints the notice in
-its corrections place. Earlier edition pages retain their printed contents;
-their story links reach the corrected page. Immutable releases and retained
+The corrected story publishes at its permanent address with the day's edition
+and carries the public notice. Its original publication date stays attached.
+The day's edition lists the notice in its corrections place. On the dated
+page that printed the story, the press prints the corrected story and its
+notice in the story's block, keeping the other stories, briefs and snapshot
+intact. The build refuses a correction when the feed names a dated page that
+is missing or carries no block for the story. A story whose feed entry names
+no edition receives its correction on the story page alone. The earlier
+release keeps the page as first published; immutable releases and retained
 articles preserve the publication record.
 
 ## Sources and territory
