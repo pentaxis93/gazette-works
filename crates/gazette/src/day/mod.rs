@@ -280,6 +280,7 @@ fn settle_completed(newsroom: &mut Newsroom, date: &EditionDate) -> Result<Optio
         return Ok(None);
     }
     let result: DayResult = newsroom.store().read_json(&reference)?;
+    announce(&result);
     if newsroom
         .record()
         .day
@@ -324,10 +325,22 @@ fn conclude(day: &mut Day) -> Result<Outcome> {
         memo: memo.flatten().is_some(),
         failure,
         memo_failure: active.memo_failure().map(String::from),
+        correction_failures: active.correction_failures(),
         reason: None,
     };
     close(&mut day.newsroom, &result)?;
+    announce(&result);
     Ok(outcome)
+}
+
+/// Says on standard error what a closed day left undone without failing:
+/// each correction that failed, whose notice waits for the next day.
+fn announce(result: &DayResult) {
+    for (notice, problem) in &result.correction_failures {
+        eprintln!(
+            "gazette: correction {notice} failed after its repair: {problem}; the notice stays pending for the next day"
+        );
+    }
 }
 
 pub fn interview_command(day: &Day) -> String {

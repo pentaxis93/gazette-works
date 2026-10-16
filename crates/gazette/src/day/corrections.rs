@@ -1,5 +1,6 @@
 //! The desk corrects a published story a pending notice names; the corrected
-//! page publishes with the day's edition.
+//! page publishes with the day's edition. A correction that fails after its
+//! repair leaves the day running and its notice pending for the next day.
 
 use super::{Step, Work, complete, held_sources};
 use crate::article::Article;
@@ -7,7 +8,7 @@ use crate::corrections;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
 use crate::handover;
-use crate::record::Done;
+use crate::record::{Done, correction_task};
 use crate::render;
 use crate::roles::Role;
 use crate::store::Ref;
@@ -39,7 +40,7 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     let bytes = fs::read(day.at(&version.article))
         .context(|| "cannot read the published article".to_string())?;
     let (_, uncertainty) = Article::parse_retained(&bytes).map_err(Error::new)?;
-    let task = format!("correction-{notice}");
+    let task = correction_task(notice);
     let story = pending.story_id.clone();
     let mut inputs = Inputs::default()
         .path("correction notice", &day.at(&pending.notice))

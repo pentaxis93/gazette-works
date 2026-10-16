@@ -89,7 +89,9 @@ reported a thing, and for claims, allegations and theories.
 The reader's editor files a notice for a material error. On a later day the
 desk reads the notice against the published article and retained sources.
 It files a complete corrected article and a public notice. Standards reads
-the correction with the edition.
+the correction with the edition. A correction the desk cannot file after its
+repair leaves the day running: the edition publishes without it, the notice
+waits for the next day, and the reader's editor reads what failed.
 
 The corrected story publishes at its permanent address with the day's edition
 and carries the public notice. Its original publication date stays attached.
@@ -135,6 +137,8 @@ that never finished is relaunched once with the same prompt, the repair's
 included. A shift that ran without its tool server, a second unacceptable
 hand-over or a second launch failure of the same prompt fails the day,
 and `gazette day` then exits 3, on that run and on every rerun for the date.
+A correction's failure is the exception: its notice waits for the next day
+while the day publishes.
 
 The story body prints no citation marks. Cited comparisons and figures carry
 source lines. `/stories/<story-id>/sources/` lists cited sources in reading order,

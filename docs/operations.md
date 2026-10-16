@@ -64,7 +64,9 @@ such a result. Exit 3 means the day's outcome is `failed`, on the run that
 closed it and on every rerun for that date, so a timer unit stays red until
 the date changes. Exit 1 means the press is waiting on delivery. A refused
 input or execution error prints `gazette:` with a reason and exits 2. Read
-the result's `outcome` and `failure` for the detail. An error after
+the result's `outcome` and `failure` for the detail. A published day whose
+correction failed exits 0 and names the correction on standard error and in
+its result. An error after
 activation can leave a pending delivery to reconcile.
 
 Inspect the record or a finished day's result:
@@ -76,7 +78,8 @@ gazette inspect --config /absolute/path/gazette.toml --date 2026-10-15
 
 Inspection takes no newsroom lock. `record.json` holds the active `day`, its
 accepted or failed `tasks`, completed work in `done`, and publication state.
-The dated result records the outcome, receipt, memo status and any failure.
+The dated result records the outcome, receipt, memo status, any failure and
+each correction that failed.
 
 ## Captures and trial sites
 
@@ -169,6 +172,17 @@ these corrected pages with the edition. The press delivers them with the
 edition at their permanent story addresses and prints the notices in the
 corrections place. Resolutions are recorded only after verified delivery.
 A failed day leaves undelivered notices pending.
+
+A correction whose hand-over fails after its repair does not stop the
+newspaper. The day goes on and publishes without that correction, and the
+notice stays pending, so the next day tries it again. The day's result names
+each such notice with its problem under `correction_failures`, and
+`gazette day` prints one `gazette: correction <id> failed after its repair`
+line for each, on the run that closed the day and on every rerun for the date.
+The exit code is that of a published day, 0. The reader's editor receives the
+`failed corrections` file, `days/<date>/failed-corrections.json`, so the memo
+can address what went uncorrected. Watch the result or that log line for a
+correction that keeps failing.
 
 The story retains its original publication date. Earlier edition pages retain
 their contents and link to the corrected story. Earlier releases, articles

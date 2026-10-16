@@ -10,10 +10,10 @@ use crate::error::{Error, Result};
 use crate::handover;
 use crate::ids::{EditionDate, StoryId};
 use crate::publish;
-use crate::record::{Done, MEMO_TASK, TaskResult};
+use crate::record::{ActiveDay, Done, MEMO_TASK, TaskResult, correction_task};
 use crate::roles::Role;
 use crate::store::Store;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -71,7 +71,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     };
     let page = publish::edition_page(&store, &receipt)?
         .ok_or_else(|| Error::new(format!("{receipt} published no edition page")))?;
-    let inputs = Inputs::default()
+    let mut inputs = Inputs::default()
         .text(
             "edition address",
             format!("{}/editions/{}/", day.config.public_base_url, day.date),
@@ -88,6 +88,9 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .path("changes", &day.at(&collected.changes))
         .path("craft repository", &day.root().join("craft"))
         .path("delivered coverage", &day.root().join("coverage.json"));
+    if let Some(failed) = failed_corrections(day, &active)? {
+        inputs = inputs.path("failed corrections", &failed);
+    }
     // The committed HEAD is the craft; a stray edit in the worktree is
     // discarded before the reader's editor is launched or an accepted
     // hand-over is replayed.
@@ -137,6 +140,34 @@ pub fn run(day: &mut Day) -> Result<Step> {
     complete(day, &work, Done::Memo { memo })?;
     conclude(day)?;
     Ok(Step::Completed)
+}
+
+/// Writes `days/<date>/failed-corrections.json`, naming each correction
+/// that failed today, and returns its path; `None` when every correction
+/// succeeded.
+fn failed_corrections(day: &Day, active: &ActiveDay) -> Result<Option<PathBuf>> {
+    let failures = active.correction_failures();
+    if failures.is_empty() {
+        return Ok(None);
+    }
+    let store = day.newsroom.store();
+    let mut listed = Vec::new();
+    for (notice, problem) in failures {
+        let queued = corrections::queued(store, &notice)?;
+        listed.push(serde_json::json!({
+            "notice": notice,
+            "story": queued.story_id,
+            "notice_file": day.at(&queued.notice).display().to_string(),
+            "problem": problem,
+            "task": day
+                .at(&task_dir(&day.date, &correction_task(&notice))?)
+                .display()
+                .to_string(),
+        }));
+    }
+    let reference = day_dir(&day.date)?.join("failed-corrections.json")?;
+    store.replace_json(&reference, &listed)?;
+    Ok(Some(day.at(&reference)))
 }
 
 /// `memo.md` is prose; each `skills/<role>/<name>/SKILL.md` names a role and

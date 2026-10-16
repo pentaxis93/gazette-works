@@ -42,6 +42,10 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
         "The published edition's public address; read the edition there as a reader would.",
     ),
     (
+        "failed corrections",
+        "The corrections the desk could not make today, as JSON: each notice, the story it corrects, the notice's file, the problem that stopped it and the task folder holding the attempts. Each notice stays pending and is tried again on the next day.",
+    ),
+    (
         "held source descriptors",
         "The held sources you may cite, as a JSON list of descriptor paths; a citation is one of these paths.",
     ),
@@ -105,6 +109,7 @@ mod tests {
             "delivered coverage",
             "edition",
             "edition address",
+            "failed corrections",
             "held source descriptors",
             "held evidence",
             "held stories",

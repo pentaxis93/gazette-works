@@ -16,6 +16,12 @@ use std::path::PathBuf;
 /// day published.
 pub const MEMO_TASK: &str = "readers-editor";
 
+/// The task name of the desk's correction of a notice. A failed correction
+/// leaves the day running and the notice pending for the next day.
+pub fn correction_task(notice: &str) -> String {
+    format!("correction-{notice}")
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Record {
@@ -306,12 +312,30 @@ impl ActiveDay {
     }
 
     /// The problem of the hand-over that failed after its repair, when one
-    /// other than the reader's editor's did.
+    /// other than the reader's editor's or a correction's did.
     pub fn failure(&self) -> Option<&str> {
         self.tasks.iter().find_map(|(task, result)| match result {
-            TaskResult::Failed { problem, .. } if task != MEMO_TASK => Some(problem.as_str()),
+            TaskResult::Failed { problem, .. }
+                if task != MEMO_TASK && !task.starts_with(&correction_task("")) =>
+            {
+                Some(problem.as_str())
+            }
             _ => None,
         })
+    }
+
+    /// Each notice whose correction failed today, with the problem.
+    pub fn correction_failures(&self) -> BTreeMap<String, String> {
+        self.tasks
+            .iter()
+            .filter_map(|(task, result)| match result {
+                TaskResult::Failed { problem, .. } => Some((
+                    task.strip_prefix(&correction_task(""))?.to_string(),
+                    problem.clone(),
+                )),
+                TaskResult::Accepted { .. } => None,
+            })
+            .collect()
     }
 
     /// The reader's editor's failed hand-over, when it failed.
@@ -509,6 +533,10 @@ pub struct DayResult {
     /// The task failure that ended the day.
     pub failure: Option<String>,
     pub memo_failure: Option<String>,
+    /// Each notice whose correction failed, with the problem. The day went
+    /// on without it, and the notice stays pending for the next day.
+    #[serde(default)]
+    pub correction_failures: BTreeMap<String, String>,
     /// Why the day was abandoned.
     pub reason: Option<String>,
 }
@@ -625,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_failure_outside_the_memo_fails_the_day() {
+    fn only_a_failure_outside_the_memo_and_the_corrections_fails_the_day() {
         let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None);
         let failed = TaskResult::Failed {
             attempt: 2,
@@ -634,6 +662,18 @@ mod tests {
         day.tasks.insert(MEMO_TASK.into(), failed.clone());
         assert_eq!(day.failure(), None);
         assert_eq!(day.memo_failure(), Some("memo.md is missing"));
+        day.tasks.insert(
+            correction_task("0a1b"),
+            TaskResult::Failed {
+                attempt: 2,
+                problem: "article.json is not valid".into(),
+            },
+        );
+        assert_eq!(day.failure(), None);
+        assert_eq!(
+            day.correction_failures(),
+            BTreeMap::from([("0a1b".to_string(), "article.json is not valid".to_string())])
+        );
         day.tasks.insert("observer-1".into(), failed);
         assert_eq!(day.failure(), Some("memo.md is missing"));
     }

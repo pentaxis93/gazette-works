@@ -130,37 +130,53 @@ fn a_correction_to_an_earlier_five_field_story_receives_its_uncertainty_text() {
 }
 
 #[test]
-fn an_unresolved_correction_fails_the_day_before_the_observer() {
+fn a_failed_correction_stays_pending_while_the_day_publishes_and_is_retried_the_next_day() {
     let world = World::new();
-    world.plan(
-        json!({"readers-editor": ["correct", "default"], "correction": ["bad-type", "bad-type"]}),
-    );
+    world.plan(json!({
+        "readers-editor": ["correct", "default"],
+        "correction": ["bad-type", "bad-type", "default"]
+    }));
     succeeded(&world.day(DATE));
     let notices = pending(&world);
     assert_eq!(notices.len(), 1);
-    let id = notices[0].file_stem().unwrap().to_str().unwrap();
+    let id = notices[0]
+        .file_stem()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
     let before = fs::read(&notices[0]).unwrap();
     let page = world.public("stories/2026-10-15-client-arrives/index.html");
     let launched = world.tasks().len();
-    assert_eq!(world.day(NEXT).status.code(), Some(3));
+
+    let next = world.day(NEXT);
+    assert_eq!(next.status.code(), Some(0), "{}", stderr(&next));
+    assert!(
+        stderr(&next).contains(&format!("correction {id} failed after its repair")),
+        "{}",
+        stderr(&next)
+    );
+    assert!(stderr(&next).contains("stays pending"), "{}", stderr(&next));
+    let tasks = world.tasks()[launched..].to_vec();
     assert_eq!(
-        world.tasks()[launched..],
-        [format!("correction-{id}"), format!("correction-{id}")]
+        tasks[..3],
+        [
+            format!("correction-{id}"),
+            format!("correction-{id}"),
+            "observer-1".to_string()
+        ]
     );
     let prompts = world.prompts(&format!("correction-{id}"));
-    assert_eq!(prompts.len(), 2);
-    assert!(
-        prompts[1].contains("Problem: article.json is not valid:"),
-        "{}",
-        prompts[1]
-    );
     assert!(prompts[1].contains("invalid type"), "{}", prompts[1]);
-    assert_eq!(world.result(NEXT)["outcome"], "failed");
+    let result = world.result(NEXT);
+    assert_eq!(result["outcome"], "published");
+    assert!(result["failure"].is_null(), "{result}");
     assert!(
-        world.result(NEXT)["failure"]
+        result["correction_failures"][&id]
             .as_str()
             .unwrap()
-            .contains("invalid type")
+            .contains("invalid type"),
+        "{result}"
     );
     assert_eq!(pending(&world), notices);
     assert_eq!(fs::read(&notices[0]).unwrap(), before);
@@ -174,8 +190,53 @@ fn an_unresolved_correction_fails_the_day_before_the_observer() {
         world.public("stories/2026-10-15-client-arrives/index.html"),
         page
     );
-    assert_eq!(world.public("editions/2026-10-16/index.html").0, 404);
-    assert_eq!(world.activations(), 1);
+    let (status, edition) = world.public("editions/2026-10-16/index.html");
+    assert_eq!(status, 200);
+    assert!(
+        !String::from_utf8(edition)
+            .unwrap()
+            .contains("<h2>Corrections</h2>"),
+        "the failed correction ran in the edition"
+    );
+    // The reader's editor reads what failed.
+    let memo = world.prompt("readers-editor");
+    let failed = value(&memo, "failed corrections").expect("the memo names the failure");
+    let failed: Value = serde_json::from_slice(&fs::read(failed).unwrap()).unwrap();
+    assert_eq!(failed[0]["notice"], id.as_str());
+    assert_eq!(failed[0]["story"], STORY);
+    assert!(
+        failed[0]["problem"]
+            .as_str()
+            .unwrap()
+            .contains("invalid type"),
+        "{failed}"
+    );
+    assert!(
+        std::path::Path::new(failed[0]["notice_file"].as_str().unwrap()).is_file(),
+        "{failed}"
+    );
+
+    // The next day tries the notice again, and this time it is corrected.
+    const LATER: &str = "2026-10-17";
+    succeeded(&world.day(LATER));
+    assert_eq!(world.prompts(&format!("correction-{id}")).len(), 3);
+    let result = world.result(LATER);
+    assert_eq!(result["outcome"], "published");
+    assert_eq!(result["correction_failures"], json!({}));
+    assert!(
+        world
+            .newsroom
+            .join(format!("corrections/resolved/{id}.json"))
+            .is_file()
+    );
+    let corrected = String::from_utf8(
+        world
+            .public("stories/2026-10-15-client-arrives/index.html")
+            .1,
+    )
+    .unwrap();
+    assert!(corrected.contains(PUBLIC_NOTICE.trim()), "{corrected}");
+    assert_eq!(world.activations(), 3);
 }
 
 #[test]

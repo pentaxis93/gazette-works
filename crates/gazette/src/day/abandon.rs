@@ -61,6 +61,7 @@ pub fn abandon(config: Config, date: EditionDate, reason: &str) -> Result<u8> {
         memo: false,
         failure: None,
         memo_failure: None,
+        correction_failures: active.correction_failures(),
         reason: Some(reason.to_string()),
     };
     close(&mut newsroom, &result)?;

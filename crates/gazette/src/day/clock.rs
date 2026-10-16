@@ -5,7 +5,7 @@
 
 use super::work::Work;
 use crate::handover::Shift;
-use crate::record::ActiveDay;
+use crate::record::{ActiveDay, correction_task};
 use crate::roles::Round;
 
 /// The next piece of work, or `None` once the memo is done or a shift failed.
@@ -24,7 +24,8 @@ pub fn next(day: &ActiveDay, pending: &[String]) -> Option<Work> {
 }
 
 /// Collection, the corrections, the observer, the conference and the first
-/// round of reporting, writing, standards and the finish.
+/// round of reporting, writing, standards and the finish. A correction that
+/// failed is passed over; its notice waits for the next day.
 fn first_round<'a>(
     day: &'a ActiveDay,
     pending: &'a [String],
@@ -65,6 +66,7 @@ fn first_round<'a>(
         .chain(
             pending
                 .iter()
+                .filter(|notice| !day.tasks.contains_key(&correction_task(notice)))
                 .map(|notice| Some(Work::Correct(notice.clone()))),
         )
         .chain([Some(Work::Observe), Some(Work::Conference)])
@@ -300,6 +302,24 @@ mod tests {
                 Work::Observe
             ]
         );
+    }
+
+    #[test]
+    fn a_failed_correction_is_passed_over_and_the_day_goes_on() {
+        let mut day = day();
+        let pending = ["older".to_string(), "newer".to_string()];
+        day.done.insert("collect".into(), outcome(&Work::Collect));
+        assert_eq!(next(&day, &pending), Some(Work::Correct("older".into())));
+        day.tasks.insert(
+            correction_task("older"),
+            TaskResult::Failed {
+                attempt: 2,
+                problem: "article.json is not valid".into(),
+            },
+        );
+        let order = run(&mut day, &pending);
+        assert_eq!(order[..2], [Work::Correct("newer".into()), Work::Observe]);
+        assert_eq!(order.last(), Some(&Work::Memo));
     }
 
     #[test]
