@@ -41,21 +41,22 @@ Every newsroom role invocation receives five sections in this order:
 2. `# The reader`: the reader page at the craft repository's committed `HEAD`.
 3. `# Skills`: the role's skills in full, with `shift` first.
 4. `# Yesterday's memo`: the latest committed memo dated before the day, or `None.`.
-5. `# Concrete paths`: the shift's inputs, output directory and files to write.
+5. `# Concrete paths`: the shift's inputs, each structured one introduced in a
+   sentence under its path, the output directory, the files to write and the
+   tools to file through.
 
-The concrete paths section includes the applicable shapes. These three files
-are the whole of `gazette/handover/`:
-
-| Shape | Filed as | What the runtime reads |
-| --- | --- | --- |
-| [Article](gazette/handover/article.md) | `article.json` | Exactly `title`, `standfirst`, `body` and `disclosure`. |
-| [Makeup](gazette/handover/makeup.md) | `makeup.json` | `lead`, `talker`, `stories`, `briefs`, `held` and `folded`; each commissioned item has one place. |
-| [Returns](gazette/handover/returns.md) | `returns.json` | A `returns` array naming `report` or `write` shifts and their `story`. |
-
+A shift files its structured hand-overs through tools the `gazette` binary
+serves to the harness for that shift: `record_source` for the observer and
+reporter, `file_article` and `file_brief` for the writer, `revise_article`,
+`make_up` and `return_work` for the desk's finish, and `file_article` for a
+correction. Each tool's signature is generated from the type the runtime
+parses, so the role sees the shape where its harness shows tool signatures,
+and each answers at once with what it filed or with every problem it found.
 The article supports paragraphs, headings, lists, comparisons and PNG figures.
-Citations name retained source descriptors. The runtime checks the files,
-shapes and rendering; the roles judge the journalism. A mechanically unusable
-hand-over receives one repair attempt.
+Citations name retained source descriptors. The runtime checks the files and
+the rendering; the roles judge the journalism. A hand-over that is still
+unusable when the shift ends receives one repair attempt listing every
+problem.
 
 ## Run a day
 

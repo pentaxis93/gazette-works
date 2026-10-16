@@ -114,11 +114,24 @@ separately. An unavailable repository does not establish disappearance or
 inactivity. Retained repository history lets a reporter distinguish old work
 from a new event.
 
-The observer and reporter keep source descriptors with a public HTTPS URL,
-capture time, readable description, retained file and optional revision.
-The runtime keeps the captured bytes under `evidence/` and retains repository
-objects under `sources/`. Article citations name the durable descriptors.
-Standards judges what those sources establish.
+The observer and reporter record each source with the shift's `record_source`
+tool, giving the public HTTPS address and the source as a reader would name
+it. The tool keeps the copy under `sources/`, derives the revision when the
+file sits in a git checkout, stamps the capture time and answers at once with
+the descriptor it wrote or with every problem it found. Writers file articles
+and briefs, and the desk files its revisions, the makeup and the returns, the
+same way: through tools the `gazette` binary serves to the shift's harness
+over standard input and output, each tool's schema generated from the type
+the runtime parses. Every structured file a role reads is introduced in a
+sentence under its path. The runtime keeps the captured bytes under
+`evidence/`, and article citations name the durable descriptors. Standards
+judges what those sources establish.
+
+A shift that ends with an unacceptable hand-over gets one repair whose prompt
+lists every problem and names the tool that files what is missing. A harness
+that never finished is relaunched once with the same prompt. A shift that ran
+without its tool server, or a second failure of either kind, fails the day,
+and `gazette day` then exits 3, on that run and on every rerun for the date.
 
 The story body prints no citation marks. Cited comparisons and figures carry
 source lines. `/stories/<story-id>/sources/` lists cited sources in reading order,

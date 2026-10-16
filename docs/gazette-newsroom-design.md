@@ -32,8 +32,9 @@ Every invocation receives `# Charter`, `# The reader`, `# Skills`,
 `# Yesterday's memo` and `# Concrete paths`, in that order. Skills arrive in
 full from the craft repository's `HEAD`, with `shift` first and the others
 sorted by name. The memo is the latest committed one dated before the day.
-Concrete paths name inputs, outputs and any article, makeup or returns shape
-the runtime parses.
+Concrete paths name inputs, each structured one introduced in a sentence
+under its path, the output directory, the files to write and the tools the
+shift files its structured hand-overs through.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds roles to installed
 `claude` or `codex` harnesses, models and effort. The reader's editor uses a
@@ -93,8 +94,9 @@ to that output unless a newsroom path is given.
     corrections on later days. The runtime commits the memo and revisions
     to the craft repository and retains `days/<date>/result.json`.
 
-The [article, makeup and returns shapes](../gazette/handover/) are the
-runtime's three filing references. The makeup places every story and brief
+The article, the makeup and the returns are filed through the shift's tools,
+whose signatures are generated from the types the runtime parses, so the
+types are the only description of each shape. The makeup places every story and brief
 written today exactly once among `lead`, `talker`, `stories`, `briefs`, `held`
 and `folded`. An article whose news runs inside another story of the edition
 goes in `folded`; it is not published and does not return to the budget, and
@@ -168,9 +170,11 @@ the locked newsroom. Recorded outcomes determine the next shift after an
 interruption.
 
 The **mailroom** saves concrete inputs, composes the five prompt sections and
-launches the bound harness through the agent gate. It accepts complete,
-parseable files and gives an unusable hand-over one repair. It retains process
-facts so recovery can recognise a live or completed invocation.
+launches the bound harness through the agent gate, with the shift's tool
+server started by the harness. It accepts complete, parseable files, gives an
+unusable hand-over one repair that lists every problem, and relaunches a
+harness that never finished once. It retains process facts so recovery can
+recognise a live or completed invocation.
 
 The **press** reads the sealed edition and articles. It renders the dated
 edition, permanent story pages, sources pages, archive and feed. It records

@@ -12,8 +12,9 @@ Build and install from a checkout:
 cargo install --locked --path crates/gazette
 ```
 
-The binary carries the charter, founding reader page and skills, three
-hand-over shapes, harness bindings and stylesheet. An installed newsroom
+The binary carries the charter, founding reader page and skills, the
+hand-over tools it serves to each shift, harness bindings and stylesheet. An
+installed newsroom
 needs `git`, `rad`, `ssh` and every bound harness on `PATH`. Production
 reporting runs without a development checkout or development tools.
 
@@ -55,12 +56,13 @@ The command runs the day's sequence once. Invoke it for each edition date.
 Running the same date resumes unfinished work. A different date is refused
 while a day is active.
 
-Exit 0 means the day closed or already has a result. Read the result's
-`outcome`: it can be `published`, `failed` or `abandoned`. A hand-over that
-fails after repair closes the day as `failed`, so exit 0 alone does not
-establish publication. Exit 1 means the press is waiting on delivery. A
-refused input or execution error prints `gazette:` with a reason and exits 2.
-An error after activation can leave a pending delivery to reconcile.
+Exit 0 means the day closed as `published` or `abandoned`, or already has
+such a result. Exit 3 means the day's outcome is `failed`, on the run that
+closed it and on every rerun for that date, so a timer unit stays red until
+the date changes. Exit 1 means the press is waiting on delivery. A refused
+input or execution error prints `gazette:` with a reason and exits 2. Read
+the result's `outcome` and `failure` for the detail. An error after
+activation can leave a pending delivery to reconcile.
 
 Inspect the record or a finished day's result:
 
@@ -184,9 +186,15 @@ Recovery uses those facts:
 - A settled successful process with a usable filing is accepted.
 - An attempt without exit facts, or stopped by Gazette's own signal handler,
   runs again in a fresh attempt directory with the saved inputs. A repair
-  attempt stays a repair.
-- An unusable hand-over gets one repair attempt in a new output directory.
-  A second failure ends the day as `failed` before publication.
+  attempt stays a repair, and a relaunch stays a relaunch.
+- A harness that exits non-zero is relaunched once with the same prompt. A
+  second launch failure ends the day as `failed`.
+- An unusable hand-over gets one repair attempt in a new output directory,
+  with a prompt listing every problem and naming the tool that files what is
+  missing. A second failure ends the day as `failed` before publication.
+- A shift that ran without its tool server ends the day as `failed` with no
+  repair; the fault is Gazette's or the installation's, and the day's
+  `result.json` says so.
 - A reader's-editor failure after repair leaves the day `published`, with
   `memo` false and a diagnostic in `days/<date>/memo-failure.txt`.
 
@@ -237,7 +245,7 @@ target. Source growth is not garbage-collected; measure it before introducing
 a retention policy.
 
 Finish or abandon active work before changing the installed binary. The
-charter, shapes, bindings and renderer come from that binary. Founding seeds
+charter, tools, bindings and renderer come from that binary. Founding seeds
 the reader page and skills into `craft/`; upgrading preserves its learned
 commits. Reconcile founding guidance deliberately in a craft commit, and
 assess founding skills on a fresh newsroom.
