@@ -54,12 +54,14 @@ to that output unless a newsroom path is given.
    directory records differences. `site/site.json` describes the site capture;
    `site/stats.json` holds the fetched statistics and `site/pages/` holds pages.
    Usable counts enter the newsroom's `statistics.jsonl` once per date.
-2. **Corrections.** The desk reads pending notices from earlier days and files
-   `article.json` and `notice.md` for each. Corrected pages wait for the
-   edition's press run.
+2. **Corrections.** The desk reads pending notices from earlier days. For
+   each it files the corrected article through `file_article`, which writes
+   `article.json`, and writes `notice.md`, the notice readers see. Corrected
+   pages wait for the edition's press run.
 3. **Observer.** The observer reads the capture, notebook, last edition and
-   memo, then walks the beat. It files `budget.md`, `snapshot.md`, `notebook.md`
-   and retained source descriptors in `sources/`. The runtime copies the
+   memo, then walks the beat. It writes `budget.md`, `snapshot.md` and
+   `notebook.md`, and records each source through `record_source`, which keeps
+   the copy and writes its descriptor in `sources/`. The runtime copies the
    notebook to the newsroom's `notebook.md` and retains the sources.
 4. **News conference.** The desk files `front-page.md`, opening with the
    headlines and first sentences under `## Front page`. It commissions
@@ -67,12 +69,14 @@ to that output unless a newsroom path is given.
    from the budget in `budget-stories/<slug>.md`, and briefs in
    `briefs/<slug>.md`.
 5. **Reporting.** Each assignment gets a reporter's shift, in slug order.
-   The reporter files `reporting.md` and source descriptors in `sources/`.
-   The reporting opens with the news and the headline it supports.
+   The reporter writes `reporting.md` and records its sources through
+   `record_source`. The reporting opens with the news and the headline it
+   supports.
 6. **Writing.** Each assigned story gets a writer's shift, followed by each
-   budget story. Each group runs in slug order. A writer files `article.json`;
-   the runtime renders it into `preview/`. One further shift writes the
-   commissioned briefs as `briefs/<slug>/article.json`. A returned briefs shift
+   budget story. Each group runs in slug order. A writer files its article
+   through `file_article`, which writes `article.json` and renders it into
+   `preview/`. One further shift files the commissioned briefs through
+   `file_brief`, each as `briefs/<slug>/article.json`. A returned briefs shift
    writes every brief of the day, including those the first finish commissioned.
    Each arrives as `brief (<slug>)` with its commission and, when available,
    `current brief (<slug>)` with the desk’s revision or the first writer’s version.
@@ -81,10 +85,11 @@ to that output unless a newsroom path is given.
    briefs, sources, snapshot and corrections. The runtime also writes each
    full story's `top.md` beside that index under `stories/<slug>/`.
 8. **Finish.** The desk answers the findings in `finish.md` and can revise
-   articles at `articles/<slug>/article.json`. It files `makeup.json`, or
-   uses its one round of returns as described below. The first finish can
-   commission new work in `assignments/<slug>.md`, `budget-stories/<slug>.md`
-   or `briefs/<slug>.md` beside `returns.json`. On makeup, the runtime
+   articles through `revise_article`, which writes
+   `articles/<slug>/article.json`. It files the makeup through `make_up`, or
+   uses its one round of returns through `return_work`, as described below.
+   The first finish can commission new work in `assignments/<slug>.md`,
+   `budget-stories/<slug>.md` or `briefs/<slug>.md` beside `returns.json`. On makeup, the runtime
    seals `publications/candidates/edition-<date>/edition.json` and its articles.
 9. **Press.** The press renders the sealed edition into a release, activates
    it conditionally and reads it back over HTTPS. It records its receipt under `publications/<action>/receipt.json`.
@@ -108,18 +113,20 @@ standing places.
 
 ## One round of returns
 
-The first finish can file `returns.json` instead of makeup. Each entry names
-`shift` (`report` or `write`) and `story` (a slug, or `briefs` for a writing
-return). The sharper question belongs in `finish.md`.
+The first finish can file `returns.json` through `return_work` instead of
+makeup. Each entry names `shift` (`report` or `write`) and `story` (a slug,
+or `briefs` for a writing return). The sharper question belongs in
+`finish.md`.
 
 A reporting return can name an existing assignment or a new
 `assignments/<slug>.md` filed by the finish. A writing return can name a
 commissioned full story, a new `budget-stories/<slug>.md`, or `briefs`. This
 last return sends all the day’s briefs together, including new commissions
 in `briefs/<slug>.md` beside `returns.json`. A brief returns only through
-`briefs`. Each new assignment needs a reporting return, each new budget story
-a writing return, and any new brief a `briefs` writing return. New commission
-slugs must be unused today and unique across the three folders.
+`briefs`. Each new commission gets its return without being named: a new
+assignment a reporting return, a new budget story a writing return and any
+new brief a `briefs` writing return. New commission slugs must be unused
+today and unique across the three folders.
 
 The clock runs returned reporting first, then writing for every returned
 story; a reporting return needs no separate writing return. Standards reads
@@ -204,12 +211,12 @@ makes the lead worth stopping for, then for what the talker and briefs add.
 Trace the strongest and weakest choices back through the budget, assignments,
 reporting, standards findings, finish and memo.
 
-The decisive proof is a whole day on a fresh newsroom from the retained
-capture containing WeForge's first downloadable client. Start before
-observation. Judge whether the edition reveals what appeared, what it enables
-and why it matters. Read the registration delay in that capture for whether
-it receives the prominence its size deserves. The newsroom must find the
-news without a prescribed headline or a selected budget handed to the desk.
+The decisive proof is a whole day on a fresh newsroom founded from the live
+seed, with no history. Start before observation. Judge whether the edition
+reveals what appeared on the beat, what it enables and why it matters, and
+whether each story receives the prominence its size deserves. The newsroom
+must find the news without a prescribed headline or a selected budget handed
+to the desk.
 
 The [two prepared days](../gazette/exercises/days/README.md) use plainly
 hypothetical repositories. The incident day puts a serious loss beside a

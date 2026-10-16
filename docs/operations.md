@@ -221,7 +221,14 @@ Recovery uses those facts:
   missing. A second failure ends the day as `failed` before publication.
 - A shift that ran without its tool server ends the day as `failed` with no
   repair; the fault is Gazette's or the installation's, and the day's
-  `result.json` says so.
+  `result.json` says so. The shift's attempt directory,
+  `days/<date>/tasks/<task>/attempt-<n>/`, holds what to diagnose it with:
+  `tools.json` names the shift and the tools the server was to offer, and
+  `tools.jsonl` records every message the server received and every reply,
+  each marked `in` or `out`. A server the harness reached has an `initialize`
+  line there. Without one, the harness never reached the server: check the
+  server command in the saved command arguments, or in `mcp.json` for a
+  Claude Code shift.
 - A reader's-editor failure after repair leaves the day `published`, with
   `memo` false and a diagnostic in `days/<date>/memo-failure.txt`.
 
