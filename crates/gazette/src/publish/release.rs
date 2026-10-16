@@ -168,7 +168,6 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         input.store,
         edition,
         &articles,
-        &corrected,
         input.base_url,
         &earlier_editions,
     )

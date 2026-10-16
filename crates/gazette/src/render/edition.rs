@@ -14,11 +14,13 @@ use crate::store::Store;
 use maud::{DOCTYPE, Markup, html};
 use std::collections::BTreeMap;
 
+/// The front page, the dated edition page, the archive and the lead's,
+/// talker's and additional stories' pages. Corrected stories' pages are the
+/// release's to render, with their first publication dates.
 pub fn render_edition(
     store: &Store,
     edition: &Edition,
     articles: &BTreeMap<Slug, Article>,
-    corrected: &BTreeMap<String, Article>,
     base_url: &str,
     earlier_editions: &[EditionDate],
 ) -> Result<Rendered, String> {
@@ -41,26 +43,6 @@ pub fn render_edition(
         if placed == &edition.lead {
             source_urls = rendered.source_urls;
         }
-        files.extend(rendered.files);
-    }
-    for correction in &edition.corrections {
-        let article = corrected.get(&correction.notice_id).ok_or_else(|| {
-            format!(
-                "the corrected article for {} is missing",
-                correction.notice_id
-            )
-        })?;
-        let rendered = render(
-            store,
-            article,
-            &correction.story,
-            base_url,
-            Some(Notice {
-                text: &correction.notice,
-                corrected: Some(edition.date.date()),
-            }),
-            Some(edition.date.date()),
-        )?;
         files.extend(rendered.files);
     }
     let lead_article = article_for(articles, &edition.lead)?;
@@ -540,7 +522,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -591,7 +572,6 @@ mod tests {
                 &store,
                 &edition,
                 &articles,
-                &BTreeMap::new(),
                 "https://gazette.example.invalid",
                 &[],
             )
@@ -665,7 +645,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -708,7 +687,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -750,7 +728,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -774,7 +751,6 @@ mod tests {
         let mut failures = Vec::new();
         for correction in [false, true] {
             let (_dir, store, mut edition, articles) = fixture();
-            let mut corrected = BTreeMap::new();
             let second = if correction {
                 edition.corrections.push(Corrected {
                     notice_id: "host".into(),
@@ -784,7 +760,6 @@ mod tests {
                     sources: vec![],
                     notice: "The host was misnamed.".into(),
                 });
-                corrected.insert("host".into(), articles[&edition.lead.slug].clone());
                 "corrections[0]"
             } else {
                 edition.talker.as_mut().unwrap().story = edition.lead.story.clone();
@@ -794,7 +769,6 @@ mod tests {
                 &store,
                 &edition,
                 &articles,
-                &corrected,
                 "https://gazette.example.invalid",
                 &[],
             );
@@ -816,7 +790,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -900,7 +873,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -967,7 +939,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -993,7 +964,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1016,7 +986,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1039,7 +1008,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1050,7 +1018,7 @@ mod tests {
     }
 
     #[test]
-    fn a_corrected_story_page_carries_its_notice_and_the_front_page_links_it() {
+    fn a_correction_is_listed_on_the_front_page_and_its_page_left_to_the_release() {
         let (_dir, store, mut edition, articles) = fixture();
         edition.corrections.push(Corrected {
             notice_id: "host".into(),
@@ -1060,24 +1028,19 @@ mod tests {
             sources: vec![],
             notice: "The host was <misnamed>.".into(),
         });
-        let corrected = BTreeMap::from([("host".into(), articles[&edition.lead.slug].clone())]);
         let rendered = render_edition(
             &store,
             &edition,
             &articles,
-            &corrected,
             "https://gazette.example.invalid",
             &[],
         )
         .unwrap();
-        let story =
-            String::from_utf8(rendered.files["stories/2026-10-14-old/index.html"].clone()).unwrap();
-        assert!(story.contains("<aside class=\"correction\">"));
-        assert!(story.contains("The host was &lt;misnamed&gt;."));
         assert!(
-            rendered
+            !rendered
                 .files
-                .contains_key("stories/2026-10-14-old/sources/index.html")
+                .keys()
+                .any(|path| path.starts_with("stories/2026-10-14-old/"))
         );
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
         assert!(page.contains("<section class=\"corrections\"><h2>Corrections</h2>"));
@@ -1102,7 +1065,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
@@ -1119,7 +1081,6 @@ mod tests {
             &store,
             &edition,
             &articles,
-            &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
         )
