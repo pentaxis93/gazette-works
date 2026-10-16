@@ -102,3 +102,9 @@ section.briefs h3 { margin-bottom: 0.25rem; line-height: 1.2; }
 .snapshot th:first-child { text-align: left; }
 
 section.corrections { border-top: 1px solid #475569; margin-top: 2rem; }
+
+aside.correction {
+  border-inline-start: 3px solid #b45309;
+  padding-inline-start: 1rem;
+  margin-block: 1rem;
+}

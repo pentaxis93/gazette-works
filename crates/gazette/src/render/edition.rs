@@ -220,6 +220,69 @@ pub fn render_edition(
     })
 }
 
+pub fn correct_edition_page(
+    store: &Store,
+    page: &[u8],
+    date: EditionDate,
+    story: &StoryId,
+    article: &Article,
+    notice: &str,
+) -> Result<Vec<u8>, String> {
+    let page = std::str::from_utf8(page)
+        .map_err(|error| format!("the edition page for {story} on {date} is not UTF-8: {error}"))?;
+    let target = format!(r#"<a href="/stories/{story}/">"#);
+    let mut cursor = 0;
+    while let Some(offset) = page[cursor..].find("<article") {
+        let start = cursor + offset;
+        let Some(offset) = page[start..].find("</article>") else {
+            break;
+        };
+        let end = start + offset + "</article>".len();
+        let block = &page[start..end];
+        if block.contains(&target) {
+            let lead = block.starts_with(r#"<article class="lead">"#);
+            let replacement = if lead || block.starts_with(r#"<article class="talker">"#) {
+                let disclosure =
+                    html! { p class="disclosure" { (article.disclosure) } }.into_string();
+                let footer_has_disclosure = page
+                    .split_once("<footer>")
+                    .is_some_and(|(_, footer)| footer.contains(&disclosure));
+                full_story(
+                    store,
+                    story,
+                    article,
+                    date,
+                    lead,
+                    Some(notice),
+                    !footer_has_disclosure,
+                )?
+            } else {
+                html! {
+                    article {
+                        h3 { a href={ "/stories/" (story) "/" } { (article.title) } }
+                        p class="standfirst" { (article.standfirst) }
+                        (super::correction(notice))
+                    }
+                }
+            };
+            let mut corrected = page.to_owned();
+            corrected.replace_range(start..end, &replacement.into_string());
+            let stylesheet_link = r#"<link rel="stylesheet" href=""#;
+            if let Some(start) = corrected.find(stylesheet_link) {
+                let start = start + stylesheet_link.len();
+                if let Some(end) = corrected[start..].find('"') {
+                    corrected.replace_range(start..start + end, &format!("/{}", stylesheet_name()));
+                }
+            }
+            return Ok(corrected.into_bytes());
+        }
+        cursor = end;
+    }
+    Err(format!(
+        "the edition page on {date} carries no block for {story}"
+    ))
+}
+
 fn article_for<'a>(
     articles: &'a BTreeMap<Slug, Article>,
     placed: &Placed,
@@ -401,6 +464,255 @@ mod tests {
             corrections: vec![],
         };
         (dir, store, edition, articles)
+    }
+
+    fn corrected_article() -> Article {
+        Article::parse(
+            &serde_json::to_vec(&serde_json::json!({
+                "title": "Corrected <title>",
+                "standfirst": "Corrected standfirst.",
+                "body": [{"type": "paragraph", "text": "Corrected <text>.", "citations": ["evidence/sources/one.json"]}],
+                "disclosure": "Disclosed <fully>."
+            }))
+            .unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn page_part<'a>(page: &'a str, opening: &str, closing: &str) -> &'a str {
+        let start = page.find(opening).unwrap();
+        let end = start + page[start..].find(closing).unwrap() + closing.len();
+        &page[start..end]
+    }
+
+    #[test]
+    fn a_corrected_lead_replaces_its_block_and_keeps_the_rest_of_the_page() {
+        let (_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let original = &rendered.files["editions/2026-10-15/index.html"];
+        let page = String::from_utf8(
+            correct_edition_page(
+                &store,
+                original,
+                edition.date,
+                &edition.lead.story,
+                &corrected_article(),
+                "The page misnamed the <host>.",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let lead = page_part(&page, r#"<article class="lead">"#, "</article>");
+        assert!(lead.contains("Corrected &lt;title&gt;"), "{lead}");
+        assert!(lead.contains(r#"</time></p><aside class="correction"><h2>Correction</h2><p>The page misnamed the &lt;host&gt;.</p></aside><p>Corrected &lt;text&gt;.</p>"#), "{lead}");
+        assert!(!lead.contains("News &lt;today&gt;."), "{lead}");
+        assert!(!lead.contains(r#"class="disclosure""#), "{lead}");
+        let original = std::str::from_utf8(original).unwrap();
+        for (opening, closing) in [
+            (r#"<article class="talker">"#, "</article>"),
+            (r#"<section class="briefs">"#, "</section>"),
+            (r#"<section class="snapshot">"#, "</section>"),
+            ("<footer>", "</footer>"),
+        ] {
+            assert_eq!(
+                page_part(&page, opening, closing),
+                page_part(original, opening, closing)
+            );
+        }
+        assert!(page.ends_with("</html>\n"), "{page}");
+    }
+
+    #[test]
+    fn a_corrected_talker_and_an_also_today_entry_keep_their_places() {
+        let (_dir, store, mut edition, articles) = fixture();
+        let story = edition.talker.as_ref().unwrap().story.clone();
+        for also_today in [false, true] {
+            if also_today {
+                edition.stories.extend(edition.talker.take());
+            }
+            let rendered = render_edition(
+                &store,
+                &edition,
+                &articles,
+                &BTreeMap::new(),
+                "https://gazette.example.invalid",
+                &[],
+            )
+            .unwrap();
+            let page = String::from_utf8(
+                correct_edition_page(
+                    &store,
+                    &rendered.files["editions/2026-10-15/index.html"],
+                    edition.date,
+                    &story,
+                    &corrected_article(),
+                    "The page misnamed the <host>.",
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            if also_today {
+                let stories = page_part(&page, r#"<section class="stories">"#, "</section>");
+                assert!(stories.contains(r#"<article><h3><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h3><p class="standfirst">Corrected standfirst.</p><aside class="correction"><h2>Correction</h2><p>The page misnamed the &lt;host&gt;.</p></aside></article>"#), "{stories}");
+            } else {
+                let talker = page_part(&page, r#"<article class="talker">"#, "</article>");
+                assert!(talker.starts_with(r#"<article class="talker"><h2><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h2>"#), "{talker}");
+                assert!(talker.contains(r#"<aside class="correction"><h2>Correction</h2><p>The page misnamed the &lt;host&gt;.</p></aside>"#), "{talker}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_with_a_disclosure_in_every_block_keeps_one_in_the_corrected_block() {
+        let (_dir, store, edition, _articles) = fixture();
+        let original = concat!(
+            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Gazette — 2026-10-15</title><link rel="stylesheet" href="/site-old.css"></head><body><header><p>Gazette</p><time datetime="2026-10-15">Thursday, October 15, 2026</time></header><main><article class="lead"><h1><a href="/stories/2026-10-15-client-arrives/">A client arrives</a></h1><p class="standfirst">S.</p><p class="byline">By Gazette · <time datetime="2026-10-15">Thursday, October 15, 2026</time></p><p>Old text.</p><p class="disclosure">Disclosed &lt;fully&gt;.</p></article></main><footer><p><a href="/editions/">All editions</a></p><p>Published by Gazette.</p></footer></body></html>"#,
+            "\n"
+        );
+        let page = String::from_utf8(
+            correct_edition_page(
+                &store,
+                original.as_bytes(),
+                edition.date,
+                &edition.lead.story,
+                &corrected_article(),
+                "The page misnamed the <host>.",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let lead = page_part(&page, r#"<article class="lead">"#, "</article>");
+        assert!(
+            lead.ends_with(r#"<p class="disclosure">Disclosed &lt;fully&gt;.</p></article>"#),
+            "{lead}"
+        );
+        assert!(!page.contains("Old text."), "{page}");
+        assert_eq!(
+            page_part(&page, "<header>", "</header>"),
+            page_part(original, "<header>", "</header>")
+        );
+        assert!(
+            page.contains(&format!(r#"href="/{}""#, stylesheet_name())),
+            "{page}"
+        );
+        assert!(!page.contains("site-old.css"), "{page}");
+        assert!(page.ends_with("</html>\n"), "{page}");
+    }
+
+    #[test]
+    fn a_story_corrected_twice_carries_the_latest_notice() {
+        let (_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let mut page = rendered.files["editions/2026-10-15/index.html"].clone();
+        for notice in [
+            "The page misnamed the <host>.",
+            "The page gave the wrong date.",
+        ] {
+            page = correct_edition_page(
+                &store,
+                &page,
+                edition.date,
+                &edition.lead.story,
+                &corrected_article(),
+                notice,
+            )
+            .unwrap();
+        }
+        let page = String::from_utf8(page).unwrap();
+        assert_eq!(page.matches(r#"<aside class="correction">"#).count(), 1);
+        assert!(page.contains("The page gave the wrong date."), "{page}");
+        assert!(!page.contains("The page misnamed the"), "{page}");
+    }
+
+    #[test]
+    fn the_block_search_ignores_text_that_names_the_story() {
+        let (_dir, store, edition, mut articles) = fixture();
+        articles.insert(
+            edition.lead.slug.clone(),
+            Article::parse(&serde_json::to_vec(&serde_json::json!({
+                "title": "A client arrives",
+                "standfirst": "The standfirst.",
+                "body": [{"type": "paragraph", "text": "</article> <a href=\"/stories/2026-10-15-registration-delay/\">", "citations": ["evidence/sources/one.json"]}],
+                "disclosure": "Disclosed <fully>."
+            })).unwrap()).unwrap(),
+        );
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let original = &rendered.files["editions/2026-10-15/index.html"];
+        let page = String::from_utf8(
+            correct_edition_page(
+                &store,
+                original,
+                edition.date,
+                &edition.talker.as_ref().unwrap().story,
+                &corrected_article(),
+                "The page misnamed the <host>.",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            page_part(&page, r#"<article class="lead">"#, "</article>"),
+            page_part(
+                std::str::from_utf8(original).unwrap(),
+                r#"<article class="lead">"#,
+                "</article>"
+            )
+        );
+        let talker = page_part(&page, r#"<article class="talker">"#, "</article>");
+        assert!(talker.contains("Corrected &lt;title&gt;"), "{talker}");
+        assert!(
+            talker.contains("The page misnamed the &lt;host&gt;."),
+            "{talker}"
+        );
+    }
+
+    #[test]
+    fn a_page_without_the_story_is_refused() {
+        let (_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let problem = correct_edition_page(
+            &store,
+            &rendered.files["editions/2026-10-15/index.html"],
+            edition.date,
+            &"2026-10-14-absent".parse().unwrap(),
+            &corrected_article(),
+            "The page misnamed the <host>.",
+        )
+        .unwrap_err();
+        assert!(problem.contains("2026-10-14-absent"), "{problem}");
+        assert!(problem.contains("2026-10-15"), "{problem}");
     }
 
     #[test]
