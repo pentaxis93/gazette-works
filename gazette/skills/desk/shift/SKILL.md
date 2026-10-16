@@ -11,10 +11,10 @@ and opening sentences you want to run.
 Give reporting commissions to `assignments/<slug>.md`. Give stories ready to
 write from the budget to `budget-stories/<slug>.md` and briefs to
 `briefs/<slug>.md`, written as `commission-the-writing` describes and carrying
-their retained sources with them. After reporting
-and writing, read the pages against standards’ findings. Answer the findings,
-finish the words and explain consequential choices in `finish.md`. File any
-article you change at `articles/<slug>/article.json`.
+their retained sources with them. After reporting and writing, read the pages
+against standards’ findings. Answer the findings, finish the words and explain
+consequential choices in `finish.md`. File any article you change at
+`articles/<slug>/article.json`.
 
 File `returns.json` when further reporting or writing is needed, naming the
 work in the supplied shape. There is one round of returns; standards then

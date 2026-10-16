@@ -32,28 +32,29 @@ the claim at the size the record supports.
 
 A story or brief can carry the answer to another story’s first question, and
 then its news belongs inside that story. To fold it through a return, the
-first finish returns the receiving story for writing, with `finish.md`
-naming the companion’s facts and the source descriptor path behind each. The
-returned writer works from its own commission and record, so the note is
-where the companion’s facts reach it. Either finish can instead revise the
-receiving article itself and cite the companion’s sources. The makeup then
-places the companion in `folded`, and `finish.md` says which story carries
-its news.
+first finish returns the receiving story for writing, with `finish.md` naming
+the companion’s facts and the source descriptor path behind each. The returned
+writer works from its own commission and record, so the note is where the
+companion’s facts reach it. Either finish can instead revise the receiving
+article itself and cite the companion’s sources. The makeup then places the
+companion in `folded`, and `finish.md` names the story that carries its news.
 
-Suppose, hypothetically, the budget offers an open patch that lets a
-subtitle editor translate a film’s subtitles on the laptop itself, with no
-connection to any service, and the talker reaches the finish told through
-one of its tests: each translated line keeps its timing to the frame. Beside
-the budget’s line, the page tells a test where the record offered a
-capability. The finish asks for a headline and first sentence that say what
-a subtitler can do offline, with the timing as the detail that shows the
-care in it and the unmerged patch stated once beside that claim. Standards
-notes that it ran no translation itself. A brief of the same day reports a
-volunteer who translated a feature film’s 1,400 lines with the patch in
-eleven minutes. Her run answers whether the patch works, so the first finish
-returns the talker with `finish.md` naming her run and the descriptor path of
-her account, standards’ note stays among the desk’s reasons, and the makeup
-folds the brief into the talker.
+Suppose, hypothetically, the budget offers an open patch that lets a subtitle
+editor translate a film’s subtitles on the laptop itself, with no connection
+to any service, and the talker reaches the finish told through one of its
+tests: each translated line keeps its timing to the frame. Beside the budget’s
+line, the page tells a test where the record offered a capability. The finish
+asks for a headline and first sentence that say what a subtitler can do
+offline, with the timing as the detail that shows the care in it and the
+unmerged patch stated once beside that claim. Standards notes that the
+talker’s record holds no run beyond its tests. A brief of the same day reports
+that a subtitler found the patch’s first preview build drifting out of time on
+films over two hours, and that the repair its author pushed the next day kept
+her three-hour film in step to the frame. The failure and its repair tell a
+reader that the patch has met a long film and held. The first finish returns
+the talker with `finish.md` naming both and the descriptor path behind each,
+standards’ note stays among the desk’s reasons, and the makeup folds the brief
+into the talker.
 
 When reporting finds more or less than the morning’s page promised, explain
 what changed in `finish.md`. The desk may return a story to the reporter or
@@ -71,10 +72,9 @@ a brief.
 `finish.md` is also the desk’s note to the second round: the reporter and
 writer of each returned story read it. Give the instructions as what goes on
 the page: the sentence to restore, the fact to print and the descriptor path
-to cite. Keep the desk’s reasons under a heading of their
-own, standards’ unexamined claims and the newsroom’s procedure among them, so
-the second round carries out the instructions and leaves the reasons with
-the desk.
+to cite. Keep the desk’s reasons under a heading of their own, standards’
+unexamined claims and the newsroom’s procedure among them, so the second round
+carries out the instructions and leaves the reasons with the desk.
 
 File articles you change at `articles/<slug>/article.json`, keeping their
 source references intact. A story not ready to run returns to tomorrow’s

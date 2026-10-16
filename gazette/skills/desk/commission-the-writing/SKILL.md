@@ -15,14 +15,15 @@ piece of work is sized by what it already does. The front page’s headline may
 turn on one detail; the commission’s opening gives the writer the whole thing
 that detail belongs to, so the page can say what it is.
 
-Then give the writer what bears the story out. The detail that shows the
-capability at work comes first: the test, the figure, the person who used it.
-Next come the facts in the record that settle a reader’s first doubts,
-including the facts of any companion entry folded into this story, with that
-entry’s sources. The limits that belong are facts about the subject, such as
-a preview release, a single platform or a patch not yet merged, each placed
-beside the claim it limits. Carry the retained sources so the writer can cite
-every fact and standards can follow it.
+Then give the writer what bears the story out. A stranger believes a
+capability on seeing it at work, so the detail that shows it comes next: the
+test, the figure, the person who used it. The facts in the record that settle
+what a reader would doubt let the page answer before the reader asks, and a
+companion entry folded into this story brings its facts and their sources with
+it. A limit tells the reader how far a claim reaches, so it goes in as a fact
+about the subject, such as a preview release, a single platform or a patch not
+yet merged, placed with the claim it limits. The retained sources let the
+writer cite every fact and standards follow it.
 
 Each instruction names something to put on the page. The newsroom’s own
 account of what it read, ran or left unchecked shapes the desk’s choices and
@@ -39,7 +40,7 @@ users, half a million. The commission opens with what a blind programmer can
 now do in an editor that half a million people use. The maintainer’s working
 day is the detail that shows it. A reader’s first doubt is which screen
 readers work; the release notes name two, and the commission hands them over.
-The release runs on Linux alone so far, and that fact goes beside the claim.
+So far the release runs on one operating system, a fact set beside the claim.
 
 Suppose, hypothetically, an open patch to a photo-archive tool lets it find
 the duplicate pictures scattered across a family’s old drives, and a second

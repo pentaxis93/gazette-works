@@ -5,9 +5,8 @@ Keep the news in view from the headline through the last sentence.
 Decide what the reader will understand at the end and choose one idea to carry
 it. The headline is a promise the first paragraph keeps. Make the headline,
 standfirst and first paragraph tell a stranger what happened and why it
-matters, with each adding something. When the news is a new thing, what
-happened is that it exists, and the thing itself goes at the top. Order the
-rest by what that reader will want to understand next.
+matters, with each adding something. Order the rest by what that reader will
+want to understand next.
 
 A lead or talker runs as long as its news and rarely past six hundred words;
 a brief is a paragraph. Keep the detail that reveals a consequence or makes a
@@ -39,13 +38,13 @@ paragraph. A stranger who had never heard of Ritchie learned in one sentence
 what his work made possible and why his death was news, and came to C and
 Unix already knowing where they led.
 
-A limit is a fact about the subject: a beta, a single operating system, a
-change still under review, a feature held for the next version. State it once, beside the
-claim it limits, where it changes what the reader understands. A reader’s
-doubt about a new thing is usually whether it works and whether anyone uses
-it. Where the reporting holds a fact that answers that doubt, a count of
-users, a run that succeeded, a repair that followed a failure, print the fact
-in place of the doubt.
+The limits a page needs belong to its subject: a beta, a single operating
+system, a change still under review, a feature held for the next version. Each
+goes in once, next to the sentence whose meaning it changes. The first doubts
+a reader brings to a new thing are whether it works and whether anyone uses
+it. Where the reporting holds a fact that answers them, a count of users, a
+run that succeeded, a repair that followed a failure, print the fact in place
+of the doubt.
 
 Wikinews ran “First beta of Windows API ‘Wine’ released” on 27 October 2005
 (Creative Commons Attribution 2.5), opening on the arrival:
