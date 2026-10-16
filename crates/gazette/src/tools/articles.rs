@@ -3,11 +3,12 @@
 
 use super::args::{FileArticle, FileBrief, ReviseArticle};
 use super::sources::real_directories;
-use super::{Problems, ToolContext, store, write_output};
+use super::{Problems, ShiftKind, ToolContext, store, write_output};
 use crate::article::Article;
 use crate::ids::{Slug, StoryId};
 use crate::json;
 use crate::render;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Files the writer's or the correction's article and renders its preview.
@@ -20,7 +21,12 @@ pub fn file_article(
     };
     check(context, &args.article, &story)?;
     let bytes = json::to_bytes(&args.article);
-    let preview = preview(context, Path::new(""), &bytes, &story)?;
+    // A correction previews with the notice already filed beside it.
+    let notice = (context.shift == ShiftKind::Correct)
+        .then(|| fs::read_to_string(context.output.join("notice.md")).ok())
+        .flatten()
+        .filter(|notice| !notice.trim().is_empty());
+    let preview = preview(context, Path::new(""), &bytes, &story, notice.as_deref())?;
     write_output(context, "article.json", &bytes)?;
     Ok(format!(
         "filed article.json; preview at {}",
@@ -72,7 +78,7 @@ pub fn revise_article(
     let bytes = json::to_bytes(&args.article);
     let directory = Path::new("articles").join(args.slug.as_str());
     if is_story {
-        preview(context, &directory, &bytes, &story)?;
+        preview(context, &directory, &bytes, &story, None)?;
     }
     let relative = format!("articles/{}/article.json", args.slug);
     write_output(context, &relative, &bytes)?;
@@ -86,6 +92,7 @@ fn preview(
     directory: &Path,
     bytes: &[u8],
     story: &StoryId,
+    notice: Option<&str>,
 ) -> std::result::Result<PathBuf, Problems> {
     let directory = real_directories(&context.output, directory).map_err(|error| {
         vec![format!(
@@ -100,7 +107,7 @@ fn preview(
         story,
         &preview,
         &context.base_url,
-        None,
+        notice,
     )
     .map_err(|problem| vec![problem])?;
     Ok(preview)
@@ -173,6 +180,41 @@ mod tests {
         );
         assert!(preview.is_file());
         Article::parse(&fs::read(context.output.join("article.json")).unwrap()).unwrap();
+        drop(dir);
+    }
+
+    #[test]
+    fn a_corrected_article_is_previewed_with_the_notice_filed_beside_it() {
+        let (dir, mut context) = context(ShiftKind::Correct);
+        context.story = Some("2026-10-15-client-arrives".parse().unwrap());
+        let held = hold_source(&context.newsroom);
+        let file = |context: &ToolContext| {
+            file_article(
+                context,
+                FileArticle {
+                    article: article("The code moves house", &held),
+                },
+            )
+            .unwrap();
+            fs::read_to_string(
+                context
+                    .output
+                    .join("preview/stories/2026-10-15-client-arrives/index.html"),
+            )
+            .unwrap()
+        };
+        assert!(!file(&context).contains(r#"class="correction""#));
+        fs::write(
+            context.output.join("notice.md"),
+            "A Gazette story on October 15 named the wrong release.\n",
+        )
+        .unwrap();
+        let page = file(&context);
+        assert!(page.contains(r#"class="correction""#), "{page}");
+        assert!(
+            page.contains("A Gazette story on October 15 named the wrong release."),
+            "{page}"
+        );
         drop(dir);
     }
 

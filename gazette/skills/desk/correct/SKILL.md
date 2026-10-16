@@ -8,8 +8,9 @@ evidence and the story’s held sources. Then read the published article for
 every place the wrong claim reached: the headline, the standfirst, a caption,
 a table, and each later passage built on it. A corrected claim takes with it
 what rested on it. Write the corrected article as the story the evidence
-supports, keeping everything the error left untouched; the preview shows it
-with the notice above its first paragraph.
+supports, keeping everything the error left untouched. Write `notice.md`
+before filing the article, and the preview `file_article` returns shows the
+notice above the first paragraph, where readers meet it.
 
 `notice.md` is what readers read. The page prints it as plain text under the
 heading “Correction” at the top of the corrected story, beside the story in
