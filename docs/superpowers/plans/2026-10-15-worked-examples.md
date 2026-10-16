@@ -319,7 +319,7 @@ Build the binary from the branch head into `20261015-2/bin/gazette` and record t
 
 - [ ] **Step 2: Ask the publisher for the go-ahead to reset the site**
 
-The reset clears the published site (`ssh weforge`, as the gazette user remove `current` and `releases` under `/var/www/gazette`, keeping `.ssh`). Wait for the go-ahead; do not reset without it.
+The reset clears the published site (over SSH to `<publication-host>`, as the publishing user remove `current` and `releases` under `<release-root>`, keeping `.ssh`). Wait for the go-ahead; do not reset without it.
 
 - [ ] **Step 3: Run the day**
 
