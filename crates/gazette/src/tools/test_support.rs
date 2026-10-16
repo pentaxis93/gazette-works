@@ -16,7 +16,8 @@ pub(crate) fn context(shift: ShiftKind) -> (tempfile::TempDir, ToolContext) {
     let output = dir.path().join("invocation/output");
     fs::create_dir_all(&output).unwrap();
     let tools = match shift {
-        ShiftKind::Observe | ShiftKind::Report => vec!["record_source"],
+        ShiftKind::Observe => vec!["record_source", "file_budget"],
+        ShiftKind::Report => vec!["record_source"],
         ShiftKind::Write | ShiftKind::Correct => vec!["file_article"],
         ShiftKind::WriteBriefs => vec!["file_brief"],
         ShiftKind::Finish => vec!["revise_article", "make_up", "return_work"],
@@ -27,6 +28,7 @@ pub(crate) fn context(shift: ShiftKind) -> (tempfile::TempDir, ToolContext) {
         newsroom,
         output,
         base_url: "https://gazette.example.org".into(),
+        hosts: vec!["gazette.example.org".into()],
         date: "2026-10-16".parse().unwrap(),
         story: None,
         stories: Vec::new(),

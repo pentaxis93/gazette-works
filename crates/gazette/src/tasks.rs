@@ -572,6 +572,15 @@ struct Launch<'a> {
     tools: Option<&'a ToolShift>,
 }
 
+/// The hosts whose addresses belong to the seed, the site and the publication.
+pub fn own_hosts(config: &Config) -> Vec<String> {
+    [&config.seed_url, &config.site_url, &config.public_base_url]
+        .into_iter()
+        .filter_map(|address| reqwest::Url::parse(address).ok())
+        .filter_map(|url| url.host_str().map(str::to_ascii_lowercase))
+        .collect()
+}
+
 /// Launches an attempt and returns its invocation directory and exit facts.
 fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)> {
     let Launch {
@@ -619,6 +628,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
                 newsroom: store.root().to_path_buf(),
                 output: output.clone(),
                 base_url: day.config.public_base_url.clone(),
+                hosts: own_hosts(&day.config),
                 date: day.date,
                 story: shift.story.clone(),
                 stories: active.stories(),
@@ -754,6 +764,30 @@ fn copy_last_result(dir: &Path) -> Result<()> {
 mod tests {
     use super::{SERVER_MISSING, claude_server_failed, copy_last_result, unstarted};
     use std::fs;
+
+    #[test]
+    fn the_seed_site_and_publication_supply_gazettes_own_hosts() {
+        let config = crate::config::Config {
+            seed_url: "https://SEED.example.org:8443/api".into(),
+            site_url: "https://SITE.example.org/projects".into(),
+            public_base_url: "https://GAZETTE.example.org".into(),
+            node_id: "node".into(),
+            rad_home: "/radicle".into(),
+            public_key: "key".into(),
+            alias: "Gazette".into(),
+            newsroom: "/newsroom".into(),
+            ssh_destination: "gazette@publication".into(),
+            trial: true,
+        };
+        assert_eq!(
+            super::own_hosts(&config),
+            [
+                "seed.example.org",
+                "site.example.org",
+                "gazette.example.org"
+            ]
+        );
+    }
 
     #[test]
     fn a_server_that_could_not_write_its_log_is_told_from_one_never_started() {

@@ -4,6 +4,7 @@
 
 pub mod args;
 pub mod articles;
+pub mod budget;
 pub mod finish;
 pub mod protocol;
 pub mod sources;
@@ -14,7 +15,7 @@ pub(crate) mod test_support;
 use crate::error::{Context, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::store::Store;
-use args::{FileArticle, FileBrief, MakeUp, RecordSource, ReturnWork, ReviseArticle};
+use args::{FileArticle, FileBrief, FileBudget, MakeUp, RecordSource, ReturnWork, ReviseArticle};
 use protocol::{CallResult, Handler, Tool};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -57,6 +58,8 @@ pub struct ToolContext {
     /// The shift's output directory; every file the server writes is inside.
     pub output: PathBuf,
     pub base_url: String,
+    /// The hosts whose addresses are Gazette's own: the seed, the site and the publication.
+    pub hosts: Vec<String>,
     pub date: EditionDate,
     /// The story an article is rendered as, for a writer or a correction.
     pub story: Option<StoryId>,
@@ -102,6 +105,7 @@ impl Server {
     fn describe(name: &str) -> Option<Tool> {
         let schema = match name {
             "record_source" => args::schema_for::<RecordSource>(),
+            "file_budget" => args::schema_for::<FileBudget>(),
             "file_article" => args::schema_for::<FileArticle>(),
             "file_brief" => args::schema_for::<FileBrief>(),
             "revise_article" => args::schema_for::<ReviseArticle>(),
@@ -152,6 +156,9 @@ impl Handler for Server {
             match name {
                 "record_source" => Self::parse(name, arguments)
                     .and_then(|args| sources::record_source(context, args)),
+                "file_budget" => {
+                    Self::parse(name, arguments).and_then(|args| budget::file_budget(context, args))
+                }
                 "file_article" => Self::parse(name, arguments)
                     .and_then(|args| articles::file_article(context, args)),
                 "file_brief" => Self::parse(name, arguments)
@@ -270,10 +277,21 @@ mod tests {
             &[json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})],
         );
         let tools = replies[0]["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 1);
+        assert_eq!(tools.len(), 2);
         assert_eq!(tools[0]["name"], "record_source");
         assert!(tools[0]["description"].as_str().unwrap().contains("source"));
         assert_eq!(tools[0]["inputSchema"]["additionalProperties"], false);
+        assert_eq!(tools[1]["name"], "file_budget");
+        assert!(!tools[1]["description"].as_str().unwrap().trim().is_empty());
+        assert_eq!(
+            tools[1]["inputSchema"]["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["entries", "world"]
+        );
         drop(dir);
     }
 
@@ -294,6 +312,27 @@ mod tests {
         let log = fs::read_to_string(invocation.join(LOG)).unwrap();
         assert_eq!(log.lines().count(), 4);
         drop(dir);
+    }
+
+    #[test]
+    fn the_server_answers_a_budget_filing_with_its_problems() {
+        let (_dir, context) = context(ShiftKind::Observe);
+        crate::coverage::Coverage::default()
+            .save(&store(&context))
+            .unwrap();
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        let mut server = Server::new(context, &invocation);
+        let replies = drive(
+            &mut server,
+            &[
+                json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "file_budget", "arguments": {"entries": [], "world": []}}}),
+            ],
+        );
+        assert_eq!(replies[0]["result"]["isError"], true);
+        assert_eq!(
+            replies[0]["result"]["content"][0]["text"],
+            "the budget has no entries\nthe budget has no world items"
+        );
     }
 
     #[test]
@@ -382,6 +421,7 @@ mod tests {
         .unwrap();
         let read: ToolContext =
             serde_json::from_slice(&fs::read(invocation.join(CONTEXT)).unwrap()).unwrap();
+        assert_eq!(read.hosts, ["gazette.example.org"]);
         assert_eq!(read, context);
         drop(dir);
     }
