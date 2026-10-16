@@ -14,7 +14,9 @@ a better choice. File complete replacements at
 only when evidence about readers supports changing that standing finding.
 For a material published error, file a notice at
 `corrections/<story-id>.md`, identifying the story, the mistaken claim, the
-right account and its evidence. The desk handles the repair.
+right account and its evidence. Name each piece of evidence the newsroom
+holds by its descriptor path under `evidence/`, so the desk can cite it, and
+any other by its public address. The desk handles the repair.
 
 A correction the desk could not make today arrives as `failed corrections`:
 its notice, the problem that stopped it and the attempts. The notice stays

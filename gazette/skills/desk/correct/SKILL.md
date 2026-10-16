@@ -3,10 +3,13 @@
 Repair a published story and tell its readers plainly what it got wrong and what is right.
 
 The reader’s editor’s notice names the story, the claim that was wrong, the
-right account and the evidence for it. Find that evidence among the story’s
-held sources and establish the right account from them; the corrected article
-cites the sources that bear it out. Where they bear out part of it, the
-article states that part and takes the wrong claim out. Then read the
+right account and the evidence for it. Establish the right account from held
+sources: the story’s own, and each descriptor the notice names by its path
+under `evidence/`. The corrected article cites the sources that bear it out.
+Where they bear out part of it, the article states that part and takes the
+wrong claim out. Where no held source bears it out, the wrong claim comes out
+of the article, and `notice.md` says what the story said and that Gazette
+has withdrawn it. Then read the
 published article for every place the wrong claim reached: the headline, the
 standfirst, a caption, a table, and each later passage built on it. A
 corrected claim takes with it what rested on it. Write the corrected article
