@@ -276,18 +276,6 @@ pub fn interview_command(day: &Day) -> String {
     )
 }
 
-/// The render command for one article returned in `output`.
-pub(crate) fn render_command(day: &Day, story: &StoryId, output: &Path) -> String {
-    format!(
-        "{} render --newsroom {} --article {} --story {story} --output {} --base-url {}",
-        quote(&day.edges.gazette.display().to_string()),
-        quote(&day.root().display().to_string()),
-        quote(&output.join("article.json").display().to_string()),
-        quote(&output.join("preview").display().to_string()),
-        day.config.public_base_url
-    )
-}
-
 /// A word as a POSIX shell reads it back.
 pub(crate) fn quote(word: &str) -> String {
     let plain = !word.is_empty()

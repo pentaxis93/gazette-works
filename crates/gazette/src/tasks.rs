@@ -523,21 +523,6 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
     }
     let output = dir.join("output");
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
-    let mut prompt_inputs = inputs.clone();
-    if attempt > 1 {
-        let first = store.path(&task_dir.join("attempt-1/output")?);
-        // A render command names files in the first attempt's output; the
-        // repair renders into its own.
-        let escape = |path: &Path| format!("{}/", path.display()).replace('\'', "'\\''");
-        let (previous, current) = (escape(&first), escape(&output));
-        for command in prompt_inputs
-            .0
-            .iter_mut()
-            .filter(|input| input.label.starts_with("render command"))
-        {
-            command.value = command.value.replace(&previous, &current);
-        }
-    }
     let reader = craft::reader(store.root())?;
     let skills = craft::skills(store.root(), role)?;
     let memo = craft::memo_before(store.root(), &day.date)?;
@@ -548,7 +533,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
             &reader,
             &skills,
             memo.as_deref(),
-            &prompt_inputs,
+            inputs,
             &output,
             filing,
             retry.repair.as_deref(),

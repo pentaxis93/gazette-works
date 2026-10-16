@@ -1,7 +1,7 @@
 //! The desk corrects a published story a pending notice names; the corrected
 //! page publishes with the day's edition.
 
-use super::{Step, Work, complete, held_sources, render_command};
+use super::{Step, Work, complete, held_sources};
 use crate::article::Article;
 use crate::corrections;
 use crate::coverage::Coverage;
@@ -11,12 +11,13 @@ use crate::record::Done;
 use crate::render;
 use crate::roles::Role;
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, ToolShift, run_task};
+use crate::tools::ShiftKind;
 use std::fs;
 
 const FILING: Filing = Filing {
     write: "article.json, notice.md",
-    tools: &[],
+    tools: &["file_article"],
 };
 
 pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
@@ -39,9 +40,6 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
         .context(|| "cannot read the published article".to_string())?;
     let (_, uncertainty) = Article::parse_retained(&bytes).map_err(Error::new)?;
     let task = format!("correction-{notice}");
-    let output = day
-        .at(&task_dir(&day.date, &task)?)
-        .join("attempt-1/output");
     let story = pending.story_id.clone();
     let mut inputs = Inputs::default()
         .path("correction notice", &day.at(&pending.notice))
@@ -53,7 +51,6 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     if let Some(text) = uncertainty {
         inputs = inputs.text("earlier uncertainty", text);
     }
-    inputs = inputs.text("render command", render_command(day, &story, &output));
     let base_url = day.config.public_base_url.clone();
     let accepted = story.clone();
     let handed = run_task(
@@ -62,22 +59,51 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
         &task,
         &inputs,
         &FILING,
-        None,
-        first_problem(|output| {
-            let notice = handover::prose(&output.join("notice.md"), "notice.md")?;
-            let article = fs::read(output.join("article.json"))
-                .map_err(|error| format!("article.json cannot be read: {error}"))?;
-            Article::parse(&article)?;
-            render::render_to_directory(
-                &store,
-                &output.join("article.json"),
-                &accepted,
-                &output.join("preview"),
-                &base_url,
-                Some(&notice),
-            )?;
-            Ok(notice)
+        Some(ToolShift {
+            kind: ShiftKind::Correct,
+            story: Some(story.clone()),
         }),
+        |output| {
+            let mut problems = Vec::new();
+            let notice = match handover::prose(&output.join("notice.md"), "notice.md") {
+                Ok(notice) => Some(notice),
+                Err(problem) => {
+                    problems.push(problem);
+                    None
+                }
+            };
+            let article = match fs::read(output.join("article.json")) {
+                Ok(bytes) => Article::parse(&bytes).map(Some).unwrap_or_else(|problem| {
+                    problems.push(problem);
+                    None
+                }),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    problems
+                        .push("article.json is missing; file it with the file_article tool".into());
+                    None
+                }
+                Err(error) => {
+                    problems.push(format!("article.json cannot be read: {error}"));
+                    None
+                }
+            };
+            if let (Some(notice), Some(_)) = (&notice, &article)
+                && let Err(problem) = render::render_to_directory(
+                    &store,
+                    &output.join("article.json"),
+                    &accepted,
+                    &output.join("preview"),
+                    &base_url,
+                    Some(notice),
+                )
+            {
+                problems.push(problem);
+            }
+            match notice {
+                Some(notice) if problems.is_empty() => Ok(notice),
+                _ => Err(problems),
+            }
+        },
     )?;
     let (output, public_notice) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),

@@ -2,7 +2,6 @@
 
 use super::{
     Step, Work, commission, complete, current_brief, current_story, held_sources, need, notebook,
-    render_command,
 };
 use crate::article::Article;
 use crate::error::Result;
@@ -11,19 +10,20 @@ use crate::record::Done;
 use crate::render;
 use crate::roles::{Role, Round};
 use crate::store::Store;
-use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, ToolShift, run_task};
+use crate::tools::ShiftKind;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 const STORY: Filing = Filing {
     write: "article.json",
-    tools: &[],
+    tools: &["file_article"],
 };
 
 const BRIEFS: Filing = Filing {
     write: "briefs/<slug>/article.json",
-    tools: &[],
+    tools: &["file_brief"],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -37,9 +37,6 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
     let (label, commissioned) = need(commission(day, &active, slug), &work, "the commission")?;
     let story = StoryId::of(&day.date, slug);
     let task = format!("writer-{slug}-{}", round.number());
-    let output = day
-        .at(&task_dir(&day.date, &task)?)
-        .join("attempt-1/output");
     let mut inputs = Inputs::default()
         .path(
             "front page",
@@ -59,9 +56,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             observed.sources
         }
     };
-    inputs = inputs
-        .text("held source descriptors", held_sources(day, &sources))
-        .text("render command", render_command(day, &story, &output));
+    inputs = inputs.text("held source descriptors", held_sources(day, &sources));
     if round == Round::Second {
         let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;
         inputs = inputs.path("desk's note", &day.at(note));
@@ -80,8 +75,14 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         &task,
         &inputs,
         &STORY,
-        None,
-        first_problem(|output| render_article(&store, output, &accepted, &base_url)),
+        Some(ToolShift {
+            kind: ShiftKind::Write,
+            story: Some(story.clone()),
+        }),
+        |output| {
+            render_article(&store, output, &accepted, &base_url, "file_article")
+                .map_err(|problem| vec![problem])
+        },
     )?;
     let output = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -95,18 +96,28 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
 }
 
 /// `article.json` in `directory` parses and renders into `preview/` beside it.
+/// A missing article names the tool that files it.
 pub(crate) fn render_article(
     store: &Store,
     directory: &Path,
     story: &StoryId,
     base_url: &str,
+    tool: &str,
 ) -> std::result::Result<(), String> {
-    let bytes = fs::read(directory.join("article.json"))
-        .map_err(|error| format!("article.json cannot be read: {error}"))?;
+    let path = directory.join("article.json");
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!(
+                "article.json is missing; file it with the {tool} tool"
+            ));
+        }
+        Err(error) => return Err(format!("article.json cannot be read: {error}")),
+    };
     Article::parse(&bytes)?;
     render::render_to_directory(
         store,
-        &directory.join("article.json"),
+        &path,
         story,
         &directory.join("preview"),
         base_url,
@@ -116,15 +127,22 @@ pub(crate) fn render_article(
 }
 
 /// The article at `path` parses, and renders in memory with every citation
-/// and figure it names.
+/// and figure it names. A missing article names the tool that files it.
 pub(crate) fn check_brief(
     store: &Store,
     path: &Path,
     label: &str,
     story: &StoryId,
     base_url: &str,
+    tool: &str,
 ) -> std::result::Result<(), String> {
-    let bytes = fs::read(path).map_err(|error| format!("{label} cannot be read: {error}"))?;
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("{label} is missing; file it with the {tool} tool"));
+        }
+        Err(error) => return Err(format!("{label} cannot be read: {error}")),
+    };
     let article = Article::parse(&bytes).map_err(|problem| format!("{label}: {problem}"))?;
     render::render(store, &article, story, base_url, None, None)
         .map_err(|problem| format!("{label}: {problem}"))?;
@@ -171,20 +189,32 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
         &task,
         &inputs,
         &BRIEFS,
-        None,
-        first_problem(|output| {
-            for slug in &accepted {
-                let label = format!("briefs/{slug}/article.json");
-                check_brief(
-                    &store,
-                    &output.join(&label),
-                    &label,
-                    &StoryId::of(&date, slug),
-                    &base_url,
-                )?;
-            }
-            Ok(())
+        Some(ToolShift {
+            kind: ShiftKind::WriteBriefs,
+            story: None,
         }),
+        |output| {
+            let problems: Vec<String> = accepted
+                .iter()
+                .filter_map(|slug| {
+                    let label = format!("briefs/{slug}/article.json");
+                    check_brief(
+                        &store,
+                        &output.join(&label),
+                        &label,
+                        &StoryId::of(&date, slug),
+                        &base_url,
+                        "file_brief",
+                    )
+                    .err()
+                })
+                .collect();
+            if problems.is_empty() {
+                Ok(())
+            } else {
+                Err(problems)
+            }
+        },
     )?;
     let output = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),

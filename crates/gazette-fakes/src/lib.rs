@@ -10,6 +10,7 @@ pub mod seed;
 pub mod site;
 pub mod target;
 pub mod tls;
+pub mod tools;
 
 use std::fs::OpenOptions;
 use std::io::Write;

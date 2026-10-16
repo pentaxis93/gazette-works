@@ -13,7 +13,7 @@ use crate::publish;
 use crate::record::{Done, MEMO_TASK, TaskResult};
 use crate::roles::Role;
 use crate::store::Store;
-use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -103,16 +103,16 @@ pub fn run(day: &mut Day) -> Result<Step> {
         &inputs,
         &FILING,
         None,
-        first_problem(|output| {
+        |output| {
             // An attempt that edited the craft worktree in place is repaired
             // from a restored worktree, so the repair starts clean.
             if !already_accepted
-                && craft::restore(store.root()).map_err(|error| error.to_string())?
+                && craft::restore(store.root()).map_err(|error| vec![error.to_string()])?
             {
-                return Err(DIRTY.into());
+                return Err(vec![DIRTY.into()]);
             }
             accept(&store, output)
-        }),
+        },
     )?;
     let memo = match handed {
         Handed::Failed(problem) => {
@@ -142,64 +142,127 @@ pub fn run(day: &mut Day) -> Result<Step> {
 /// `memo.md` is prose; each `skills/<role>/<name>/SKILL.md` names a role and
 /// a skill and opens with a description; `reader.md` is prose; each
 /// `corrections/<story-id>.md` is a prose notice for a delivered story.
-fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, String> {
-    handover::prose(&output.join("memo.md"), "memo.md")?;
+fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String>> {
+    let mut problems = Vec::new();
+    if let Err(problem) = handover::prose(&output.join("memo.md"), "memo.md") {
+        problems.push(problem);
+    }
     let reader = output.join("reader.md");
     let reader = if fs::symlink_metadata(&reader).is_ok() {
-        handover::prose(&reader, "reader.md")?;
+        if let Err(problem) = handover::prose(&reader, "reader.md") {
+            problems.push(problem);
+        }
         Some(reader)
     } else {
         None
     };
     let mut skills = BTreeMap::new();
-    for role_name in entries(&output.join("skills"), "skills")? {
-        let role = Role::parse(&role_name).ok_or_else(|| {
-            format!("skills/{role_name}/ names no role; the roles are observer, desk, reporter, writer, standards and readers-editor")
-        })?;
-        for name in entries(
-            &output.join("skills").join(&role_name),
-            &format!("skills/{role_name}"),
-        )? {
-            let valid = name.starts_with(|c: char| c.is_ascii_lowercase())
-                && name
-                    .bytes()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
-            if !valid {
-                return Err(format!(
-                    "skills/{role_name}/{name}/ must be named with lowercase letters, digits and hyphens"
-                ));
+    match entries(&output.join("skills"), "skills") {
+        Err(problem) => problems.push(problem),
+        Ok(roles) => {
+            for role_name in roles {
+                match accept_skills(output, &role_name) {
+                    Ok(filed) => skills.extend(filed),
+                    Err(more) => problems.extend(more),
+                }
             }
-            let label = format!("skills/{role_name}/{name}/SKILL.md");
-            let path = output.join(&label);
-            let text = handover::prose(&path, &label)?;
-            if doctrine::skill_description(&text).is_empty() {
-                return Err(format!("{label} has no description line"));
-            }
-            skills.insert((role, name), path);
         }
     }
-    let coverage = Coverage::load(store).map_err(|error| error.to_string())?;
     let mut corrections = Vec::new();
-    for name in entries(&output.join("corrections"), "corrections")? {
-        let label = format!("corrections/{name}");
-        let story: StoryId = name
-            .strip_suffix(".md")
-            .ok_or_else(|| format!("{label} is not a .md notice"))?
-            .parse()
-            .map_err(|problem| format!("{label}: {problem}"))?;
-        if coverage.current(&story).is_none() {
-            return Err(format!(
-                "{label} corrects {story}, which has not been delivered"
-            ));
+    match (
+        Coverage::load(store).map_err(|error| error.to_string()),
+        entries(&output.join("corrections"), "corrections"),
+    ) {
+        (Ok(coverage), Ok(names)) => {
+            for name in names {
+                match accept_correction(output, &coverage, &name) {
+                    Ok(correction) => corrections.push(correction),
+                    Err(problem) => problems.push(problem),
+                }
+            }
         }
-        let notice = handover::prose(&output.join(&label), &label)?;
-        corrections.push((story, notice));
+        (coverage, names) => {
+            problems.extend(coverage.err());
+            problems.extend(names.err());
+        }
     }
-    Ok(Filed {
-        reader,
-        skills,
-        corrections,
-    })
+    if problems.is_empty() {
+        Ok(Filed {
+            reader,
+            skills,
+            corrections,
+        })
+    } else {
+        Err(problems)
+    }
+}
+
+/// The skills filed for one role directory, or every problem with them.
+fn accept_skills(
+    output: &Path,
+    role_name: &str,
+) -> std::result::Result<BTreeMap<(Role, String), PathBuf>, Vec<String>> {
+    let Some(role) = Role::parse(role_name) else {
+        return Err(vec![format!(
+            "skills/{role_name}/ names no role; the roles are observer, desk, reporter, writer, standards and readers-editor"
+        )]);
+    };
+    let names = entries(
+        &output.join("skills").join(role_name),
+        &format!("skills/{role_name}"),
+    )
+    .map_err(|problem| vec![problem])?;
+    let mut skills = BTreeMap::new();
+    let mut problems = Vec::new();
+    for name in names {
+        let valid = name.starts_with(|c: char| c.is_ascii_lowercase())
+            && name
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+        if !valid {
+            problems.push(format!(
+                "skills/{role_name}/{name}/ must be named with lowercase letters, digits and hyphens"
+            ));
+            continue;
+        }
+        let label = format!("skills/{role_name}/{name}/SKILL.md");
+        let path = output.join(&label);
+        match handover::prose(&path, &label) {
+            Ok(text) if doctrine::skill_description(&text).is_empty() => {
+                problems.push(format!("{label} has no description line"));
+            }
+            Ok(_) => {
+                skills.insert((role, name), path);
+            }
+            Err(problem) => problems.push(problem),
+        }
+    }
+    if problems.is_empty() {
+        Ok(skills)
+    } else {
+        Err(problems)
+    }
+}
+
+/// One correction notice, for a delivered story.
+fn accept_correction(
+    output: &Path,
+    coverage: &Coverage,
+    name: &str,
+) -> std::result::Result<(StoryId, String), String> {
+    let label = format!("corrections/{name}");
+    let story: StoryId = name
+        .strip_suffix(".md")
+        .ok_or_else(|| format!("{label} is not a .md notice"))?
+        .parse()
+        .map_err(|problem| format!("{label}: {problem}"))?;
+    if coverage.current(&story).is_none() {
+        return Err(format!(
+            "{label} corrects {story}, which has not been delivered"
+        ));
+    }
+    let notice = handover::prose(&output.join(&label), &label)?;
+    Ok((story, notice))
 }
 
 /// The sorted names in `directory`, which may be absent.
@@ -252,7 +315,10 @@ mod tests {
             .unwrap();
         let output = dir.path().join("output");
         fs::create_dir(&output).unwrap();
-        assert_eq!(accept(&store, &output).err().unwrap(), "memo.md is missing");
+        assert_eq!(
+            accept(&store, &output).err().unwrap(),
+            ["memo.md is missing"]
+        );
         write(&output, "memo.md", "The lead earned its place.\n");
         write(
             &output,
@@ -296,7 +362,21 @@ mod tests {
             write(&attempt, "memo.md", "A memo.\n");
             write(&attempt, name, text);
             let refused = accept(&store, &attempt).err().unwrap();
-            assert!(refused.contains(problem), "{name}: {refused}");
+            assert_eq!(refused.len(), 1, "{name}: {refused:?}");
+            assert!(refused[0].contains(problem), "{name}: {refused:?}");
         }
+        // Every problem is named at once.
+        let attempt = dir.path().join("attempt-all");
+        fs::create_dir(&attempt).unwrap();
+        write(&attempt, "skills/boss/x/SKILL.md", "# X\n\nY.\n");
+        write(&attempt, "skills/desk/newsrack/SKILL.md", "# Newsrack\n");
+        write(
+            &attempt,
+            "corrections/2026-10-15-client-arrives.md",
+            "Wrong.\n",
+        );
+        let refused = accept(&store, &attempt).err().unwrap();
+        assert_eq!(refused.len(), 4, "{refused:?}");
+        assert_eq!(refused[0], "memo.md is missing");
     }
 }

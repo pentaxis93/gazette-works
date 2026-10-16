@@ -84,6 +84,15 @@ pub fn main(program: &str, args: &[String]) -> i32 {
             return 3;
         }
     };
+    // A harness starts the shift's tool server before the role works, and
+    // keeps it until the shift ends.
+    let _tools = match crate::tools::Client::from_argv(program, args) {
+        Ok(client) => client,
+        Err(error) => {
+            eprintln!("fake {task}: {error}");
+            return 3;
+        }
+    };
     let result = run(&state, &task, family, &mode, &prompt, &output);
     let closing = if family == "interview" {
         if mode == "missing" {
@@ -531,6 +540,13 @@ fn finish(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
                 "returns.json",
                 &returns(json!([{"shift": "report", "story": "late-release"}])),
             );
+        }
+        "commission-only" => {
+            out.write(
+                "assignments/late-release.md",
+                "Establish what the late release changes.\n",
+            )?;
+            return out.json("returns.json", &returns(json!([])));
         }
         "revise-brief" => {
             let brief = briefs.first().ok_or("the edition has no brief")?;

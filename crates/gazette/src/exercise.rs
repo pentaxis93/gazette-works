@@ -105,7 +105,8 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         }
         (None, None) => return Err(Error::new("the exercise desk's exit status is unknown")),
     }
-    let slugs = conference::accept(&handover).map_err(Error::new)?;
+    let slugs =
+        conference::accept(&handover).map_err(|problems| Error::new(problems.join("\n")))?;
     fs::copy(handover.join("front-page.md"), output.join("front-page.md"))
         .context(|| "cannot keep exercise front-page.md".to_string())?;
     for (directory, slugs) in [

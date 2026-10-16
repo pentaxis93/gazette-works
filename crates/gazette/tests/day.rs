@@ -563,12 +563,6 @@ fn a_makeup_that_misplaces_a_story_is_repaired_and_a_second_round_may_not_return
             "{mode}: {}",
             prompts[1]
         );
-        let command = value(&prompts[1], "render command (client-arrives)").unwrap();
-        assert!(
-            command.contains("desk-finish-1/attempt-2/output/articles/client-arrives/preview")
-                && !command.contains("attempt-1"),
-            "{command}"
-        );
         assert_eq!(world.result(DATE)["outcome"], "published", "{mode}");
     }
     let world = World::new();

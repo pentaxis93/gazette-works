@@ -9,14 +9,15 @@ use crate::png_check;
 use crate::record::Done;
 use crate::roles::{Role, Round};
 use crate::store::{Ref, Store};
-use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task};
+use crate::tasks::{Day, Filing, Handed, Inputs, ToolShift, run_task};
+use crate::tools::ShiftKind;
 use std::fs;
 use std::io;
 use std::path::Path;
 
 const FILING: Filing = Filing {
-    write: "reporting.md, sources/",
-    tools: &[],
+    write: "reporting.md",
+    tools: &["record_source"],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -61,11 +62,24 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         &task,
         &inputs,
         &FILING,
-        None,
-        first_problem(|output| {
-            handover::prose(&output.join("reporting.md"), "reporting.md")?;
-            accept_sources(output)
+        Some(ToolShift {
+            kind: ShiftKind::Report,
+            story: None,
         }),
+        |output| {
+            let mut problems = Vec::new();
+            if let Err(problem) = handover::prose(&output.join("reporting.md"), "reporting.md") {
+                problems.push(problem);
+            }
+            match accept_sources(output) {
+                Ok(sources) if problems.is_empty() => Ok(sources),
+                Ok(_) => Err(problems),
+                Err(more) => {
+                    problems.extend(more);
+                    Err(problems)
+                }
+            }
+        },
     )?;
     let (output, sources) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -114,56 +128,71 @@ pub(crate) fn is_png(file: &str) -> bool {
 
 /// Each `sources/*.json` is a source descriptor whose file exists inside the
 /// output and outside any interview, and a `.png` file passes the PNG check.
-/// An absent `sources/` is an empty list.
+/// An absent `sources/` is an empty list. Every problem is reported.
 pub fn accept_sources(
     output: &Path,
-) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>, String> {
+) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>, Vec<String>> {
     let directory = output.join("sources");
     let mut names = match fs::read_dir(&directory) {
-        Ok(entries) => source_names(entries)?,
+        Ok(entries) => source_names(entries).map_err(|problem| vec![problem])?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             match fs::symlink_metadata(&directory) {
                 Err(absent) if absent.kind() == io::ErrorKind::NotFound => Vec::new(),
-                _ => return Err(format!("cannot read sources/: {error}")),
+                _ => return Err(vec![format!("cannot read sources/: {error}")]),
             }
         }
-        Err(error) => return Err(format!("cannot read sources/: {error}")),
+        Err(error) => return Err(vec![format!("cannot read sources/: {error}")]),
     };
     names.sort();
     let mut sources = Vec::new();
+    let mut problems = Vec::new();
     for name in names {
-        let bytes =
-            fs::read(directory.join(&name)).map_err(|error| format!("sources/{name}: {error}"))?;
-        let descriptor = SourceDescriptor::parse(&bytes)
-            .map_err(|problem| format!("sources/{name}: {problem}"))?;
-        let file = output.join(&descriptor.file);
-        let meta = fs::symlink_metadata(&file)
-            .map_err(|_| format!("sources/{name} names {}, which is missing", descriptor.file))?;
-        if !meta.is_file() {
-            return Err(format!(
-                "sources/{name} names {}, which is not a regular file",
-                descriptor.file
-            ));
+        match accept_source(output, &directory, &name) {
+            Ok(source) => sources.push(source),
+            Err(problem) => problems.push(problem),
         }
-        let resolved =
-            fs::canonicalize(&file).map_err(|error| format!("{}: {error}", descriptor.file))?;
-        if resolved
-            .ancestors()
-            .skip(1)
-            .any(|directory| directory.join(crate::interview::MARKER).is_file())
-        {
-            return Err(format!(
-                "sources/{name}: interview material cannot be a source descriptor; capture the underlying record instead"
-            ));
-        }
-        let captured = fs::read(&file).map_err(|error| format!("{}: {error}", descriptor.file))?;
-        if is_png(&descriptor.file) {
-            png_check::check(&captured)
-                .map_err(|problem| format!("{}: {problem}", descriptor.file))?;
-        }
-        sources.push((descriptor, captured));
     }
-    Ok(sources)
+    if problems.is_empty() {
+        Ok(sources)
+    } else {
+        Err(problems)
+    }
+}
+
+fn accept_source(
+    output: &Path,
+    directory: &Path,
+    name: &str,
+) -> std::result::Result<(SourceDescriptor, Vec<u8>), String> {
+    let bytes =
+        fs::read(directory.join(name)).map_err(|error| format!("sources/{name}: {error}"))?;
+    let descriptor =
+        SourceDescriptor::parse(&bytes).map_err(|problem| format!("sources/{name}: {problem}"))?;
+    let file = output.join(&descriptor.file);
+    let meta = fs::symlink_metadata(&file)
+        .map_err(|_| format!("sources/{name} names {}, which is missing", descriptor.file))?;
+    if !meta.is_file() {
+        return Err(format!(
+            "sources/{name} names {}, which is not a regular file",
+            descriptor.file
+        ));
+    }
+    let resolved =
+        fs::canonicalize(&file).map_err(|error| format!("{}: {error}", descriptor.file))?;
+    if resolved
+        .ancestors()
+        .skip(1)
+        .any(|directory| directory.join(crate::interview::MARKER).is_file())
+    {
+        return Err(format!(
+            "sources/{name}: interview material cannot be a source descriptor; capture the underlying record instead"
+        ));
+    }
+    let captured = fs::read(&file).map_err(|error| format!("{}: {error}", descriptor.file))?;
+    if is_png(&descriptor.file) {
+        png_check::check(&captured).map_err(|problem| format!("{}: {problem}", descriptor.file))?;
+    }
+    Ok((descriptor, captured))
 }
 
 fn source_names(
@@ -205,7 +234,27 @@ mod tests {
         fs::write(output.join("sources/chart.PNG"), b"not a png").unwrap();
         let descriptor = r#"{"public_url":"https://example.org/c","captured_at":"t","description":"d","file":"sources/chart.PNG"}"#;
         fs::write(output.join("sources/chart.json"), descriptor).unwrap();
-        assert!(accept_sources(output).unwrap_err().contains("not a PNG"));
+        assert!(accept_sources(output).unwrap_err()[0].contains("not a PNG"));
+    }
+
+    #[test]
+    fn every_bad_descriptor_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        fs::create_dir(output.join("sources")).unwrap();
+        fs::write(output.join("sources/a.json"), "{}").unwrap();
+        fs::write(
+            output.join("sources/b.json"),
+            r#"{"public_url":"https://example.org/b","captured_at":"t","description":"d","file":"sources/missing.txt"}"#,
+        )
+        .unwrap();
+        let problems = accept_sources(output).unwrap_err();
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems[0].starts_with("sources/a.json: "), "{problems:?}");
+        assert!(
+            problems[1].contains("sources/missing.txt, which is missing"),
+            "{problems:?}"
+        );
     }
 
     #[test]
@@ -225,8 +274,8 @@ mod tests {
     fn a_dangling_sources_directory_is_not_an_empty_source_list() {
         let dir = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink("missing", dir.path().join("sources")).unwrap();
-        let problem = accept_sources(dir.path()).unwrap_err();
-        assert!(problem.contains("sources/"), "{problem}");
+        let problems = accept_sources(dir.path()).unwrap_err();
+        assert!(problems[0].contains("sources/"), "{problems:?}");
     }
 
     #[test]

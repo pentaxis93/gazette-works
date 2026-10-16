@@ -9,7 +9,7 @@ use gazette_fakes::harness::{TITLE, value};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
-use support::{GAZETTE, World, stderr, succeeded};
+use support::{World, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
 
@@ -85,36 +85,85 @@ fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
 }
 
 #[test]
-fn the_finish_receives_a_render_command_for_each_story() {
+fn the_filing_line_names_each_shifts_tools() {
     let world = World::new();
     world.plan(json!({"desk-finish": ["return-writer", "default"]}));
     succeeded(&world.day(DATE));
     let first = world.prompt("desk-finish-1");
-    let output = world
-        .newsroom
-        .join(format!("days/{DATE}/tasks/desk-finish-1/attempt-1/output"));
-    for slug in ["client-arrives", "registration-delay"] {
-        let command = value(&first, &format!("render command ({slug})")).unwrap();
-        let article = output.join("articles").join(slug);
-        assert_eq!(
-            command,
-            format!(
-                "{GAZETTE} render --newsroom {} --article {} --story {DATE}-{slug} --output {} --base-url {}",
-                world.newsroom.display(),
-                article.join("article.json").display(),
-                article.join("preview").display(),
-                world.target.url()
-            )
-        );
-    }
-    assert!(value(&first, "render command (cache-rules)").is_none());
-    assert!(value(&first, "render command").is_none());
+    assert!(
+        first.contains(
+            "Write in the output directory: finish.md, articles/<slug>/article.json, makeup.json or returns.json, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md. File through the tools: revise_article, make_up, return_work.\n"
+        ),
+        "{first}"
+    );
     let second = world.prompt("desk-finish-2");
     assert!(
-        value(&second, "render command (client-arrives)")
-            .unwrap()
-            .contains("desk-finish-2/attempt-1/output/articles/client-arrives/preview")
+        second.contains(
+            "Write in the output directory: finish.md, articles/<slug>/article.json, makeup.json. File through the tools: revise_article, make_up.\n"
+        ),
+        "{second}"
     );
+    assert!(world.prompt("writer-client-arrives-1").contains(
+        "Write in the output directory: article.json. File through the tools: file_article.\n"
+    ));
+    assert!(
+        world
+            .prompt("writer-briefs-1")
+            .contains("File through the tools: file_brief.\n")
+    );
+    assert!(
+        world
+            .prompt("observer-1")
+            .contains("Write in the output directory: budget.md, snapshot.md, notebook.md. File through the tools: record_source.\n")
+    );
+    assert!(world.prompt("reporter-client-arrives-1").contains(
+        "Write in the output directory: reporting.md. File through the tools: record_source.\n"
+    ));
+    let standards = world.prompt("standards-1");
+    assert!(standards.contains("Write in the output directory: findings.md.\n"));
+    assert!(!standards.contains("File through the tools"));
+    for task in world.tasks() {
+        let prompt = world.prompt(&task);
+        assert!(
+            !prompt.contains("\"citations\""),
+            "{task} describes a field"
+        );
+        assert!(value(&prompt, "render command").is_none(), "{task}");
+    }
+}
+
+#[test]
+fn a_missing_hand_over_names_its_tool() {
+    let world = World::new();
+    world.plan(json!({"writer": ["missing", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("writer-client-arrives-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("Problem: article.json is missing; file it with the file_article tool"),
+        "{}",
+        prompts[1]
+    );
+}
+
+#[test]
+fn the_implied_returns_of_new_commissions_are_added_at_acceptance() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["commission-only", "default"]}));
+    succeeded(&world.day(DATE));
+    let returns: Value = serde_json::from_slice(&world.read(&format!(
+        "days/{DATE}/tasks/desk-finish-1/attempt-1/output/returns.json"
+    )))
+    .unwrap();
+    assert_eq!(returns["returns"], json!([]));
+    assert!(
+        world
+            .tasks()
+            .contains(&"reporter-late-release-2".to_string()),
+        "{:?}",
+        world.tasks()
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
 #[test]
@@ -287,7 +336,7 @@ fn each_malformed_article_receives_its_repair() {
 }
 
 #[test]
-fn the_render_command_quotes_a_newsroom_path_with_spaces() {
+fn a_newsroom_path_with_spaces_reaches_the_tool_server() {
     let world = World::new();
     let spaced = world.root().join("news room");
     let text = world.config_text().replace(
@@ -296,56 +345,17 @@ fn the_render_command_quotes_a_newsroom_path_with_spaces() {
     );
     world.write_config(&text);
     succeeded(&world.day(DATE));
-    let command = value(&world.prompt("writer-client-arrives-1"), "render command")
-        .unwrap()
-        .to_string();
-    assert!(
-        command.starts_with(&format!(
-            "{GAZETTE} render --newsroom '{}' ",
-            spaced.display()
-        )),
-        "{command}"
-    );
-    let output = format!(
-        "{}/days/{DATE}/tasks/writer-client-arrives-1/attempt-1/output",
-        spaced.display()
-    );
-    assert!(
-        command.contains(&format!("--article '{output}/article.json' ")),
-        "{command}"
-    );
-    assert!(
-        command.contains(&format!("--story {DATE}-client-arrives ")),
-        "{command}"
-    );
-    assert!(
-        command.contains(&format!("--output '{output}/preview' ")),
-        "{command}"
-    );
-}
-
-#[test]
-fn a_repaired_render_command_names_the_current_output() {
-    let world = World::new();
-    world.plan(json!({"writer": ["bad-citation", "default"]}));
-    succeeded(&world.day(DATE));
-    let prompts = world.prompts("writer-client-arrives-1");
-    assert_eq!(prompts.len(), 2);
-    let command = value(&prompts[1], "render command").unwrap();
-    let output = world.newsroom.join(format!(
-        "days/{DATE}/tasks/writer-client-arrives-1/attempt-2/output"
-    ));
-    assert!(
-        command.contains(&format!(
-            "--article {} ",
-            output.join("article.json").display()
-        )),
-        "{command}"
-    );
-    assert!(
-        command.contains(&format!("--output {} ", output.join("preview").display())),
-        "{command}"
-    );
+    let context: Value = serde_json::from_slice(
+        &fs::read(spaced.join(format!(
+            "days/{DATE}/tasks/writer-client-arrives-1/attempt-1/tools.json"
+        )))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(context["newsroom"], spaced.display().to_string());
+    assert_eq!(context["shift"], "write");
+    assert_eq!(context["story"], format!("{DATE}-client-arrives"));
+    assert_eq!(context["tools"], json!(["file_article"]));
 }
 
 #[test]

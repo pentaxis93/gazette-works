@@ -9,13 +9,14 @@ use crate::handover;
 use crate::record::Done;
 use crate::roles::Role;
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, saved_inputs};
+use crate::tasks::{Day, Filing, Handed, Inputs, ToolShift, run_task, saved_inputs};
+use crate::tools::ShiftKind;
 use std::fs;
 
 const TASK: &str = "observer-1";
 const FILING: Filing = Filing {
-    write: "budget.md, snapshot.md, notebook.md, sources/",
-    tools: &[],
+    write: "budget.md, snapshot.md, notebook.md",
+    tools: &["record_source"],
 };
 
 pub fn run(day: &mut Day) -> Result<Step> {
@@ -56,13 +57,26 @@ pub fn run(day: &mut Day) -> Result<Step> {
         TASK,
         &inputs,
         &FILING,
-        None,
-        first_problem(|output| {
-            for file in ["budget.md", "snapshot.md", "notebook.md"] {
-                handover::prose(&output.join(file), file)?;
-            }
-            reporting::accept_sources(output)
+        Some(ToolShift {
+            kind: ShiftKind::Observe,
+            story: None,
         }),
+        |output| {
+            let mut problems = Vec::new();
+            for file in ["budget.md", "snapshot.md", "notebook.md"] {
+                if let Err(problem) = handover::prose(&output.join(file), file) {
+                    problems.push(problem);
+                }
+            }
+            match reporting::accept_sources(output) {
+                Ok(sources) if problems.is_empty() => Ok(sources),
+                Ok(_) => Err(problems),
+                Err(more) => {
+                    problems.extend(more);
+                    Err(problems)
+                }
+            }
+        },
     )?;
     let (output, sources) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
