@@ -32,7 +32,6 @@ pub(crate) fn context(shift: ShiftKind) -> (tempfile::TempDir, ToolContext) {
         stories: Vec::new(),
         briefs: Vec::new(),
         assignments: Vec::new(),
-        round: None,
     };
     (dir, context)
 }

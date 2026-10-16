@@ -11,7 +11,7 @@ use crate::json;
 use crate::newsroom::Newsroom;
 use crate::publish::Publisher;
 use crate::record::{Invocation, TaskResult};
-use crate::roles::{Role, Round};
+use crate::roles::Role;
 use crate::store::Ref;
 use crate::tools::{self, ShiftKind, ToolContext};
 use agent_launch::{ExitFacts, Interrupt, LaunchSpec};
@@ -563,7 +563,6 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
                 stories: active.stories(),
                 briefs: active.briefs(),
                 assignments: active.assignments(),
-                round: task.rsplit('-').next().and_then(Round::parse),
             };
             fs::write(dir.join(tools::CONTEXT), json::to_bytes(&context))
                 .context(|| format!("cannot write the tool context for {task}"))?;

@@ -87,7 +87,6 @@ fn withdraw(context: &ToolContext, name: &str) -> std::result::Result<bool, Prob
 mod tests {
     use super::*;
     use crate::handover::{Return, Shift};
-    use crate::roles::Round;
     use crate::tools::ShiftKind;
     use crate::tools::test_support::context;
 
@@ -100,7 +99,6 @@ mod tests {
         context.stories = vec![slug("client-arrives"), slug("registration-delay")];
         context.briefs = vec![slug("cache-rules")];
         context.assignments = vec![slug("client-arrives")];
-        context.round = Some(Round::First);
         (dir, context)
     }
 

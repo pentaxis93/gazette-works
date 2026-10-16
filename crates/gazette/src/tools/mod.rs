@@ -13,7 +13,6 @@ pub(crate) mod test_support;
 
 use crate::error::{Context, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
-use crate::roles::Round;
 use crate::store::Store;
 use args::{FileArticle, FileBrief, MakeUp, RecordSource, ReturnWork, ReviseArticle};
 use protocol::{CallResult, Handler, Tool};
@@ -61,7 +60,6 @@ pub struct ToolContext {
     pub stories: Vec<Slug>,
     pub briefs: Vec<Slug>,
     pub assignments: Vec<Slug>,
-    pub round: Option<Round>,
 }
 
 /// Every problem a tool found, one sentence each.
