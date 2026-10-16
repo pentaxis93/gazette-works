@@ -32,9 +32,9 @@ Every invocation receives `# Charter`, `# The reader`, `# Skills`,
 `# Yesterday's memo` and `# Concrete paths`, in that order. Skills arrive in
 full from the craft repository's `HEAD`, with `shift` first and the others
 sorted by name. The memo is the latest committed one dated before the day.
-Concrete paths name inputs, each structured one introduced in a sentence
-under its path, the output directory, the files to write and the tools the
-shift files its structured hand-overs through.
+Concrete paths name inputs, each structured file or address introduced in a
+sentence beneath it, the output directory, the files to write and the tools
+the shift files its structured hand-overs through.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds roles to installed
 `claude` or `codex` harnesses, models and effort. The reader's editor uses a
@@ -57,7 +57,9 @@ to that output unless a newsroom path is given.
 2. **Corrections.** The desk reads pending notices from earlier days. For
    each it files the corrected article through `file_article`, which writes
    `article.json`, and writes `notice.md`, the notice readers see. Corrected
-   pages wait for the edition's press run.
+   pages wait for the edition's press run. A correction whose hand-over fails
+   after its repair leaves the day running: its notice stays pending for the
+   next day, and the day's result names it under `correction_failures`.
 3. **Observer.** The observer reads the capture, notebook, last edition and
    memo, then walks the beat. It writes `budget.md`, `snapshot.md` and
    `notebook.md`, and records each source through `record_source`, which keeps
@@ -77,9 +79,10 @@ to that output unless a newsroom path is given.
    through `file_article`, which writes `article.json` and renders it into
    `preview/`. One further shift files the commissioned briefs through
    `file_brief`, each as `briefs/<slug>/article.json`. A returned briefs shift
-   writes every brief of the day, including those the first finish commissioned.
-   Each arrives as `brief (<slug>)` with its commission and, when available,
-   `current brief (<slug>)` with the desk’s revision or the first writer’s version.
+   writes every brief of the day, including those the first finish
+   commissioned. Each arrives as `brief (<slug>)` with its commission and, when
+   available, `current brief (<slug>)` with the desk’s revision or the first
+   writer’s version.
 7. **Standards.** Standards files `findings.md` on the edition. Its input index
    is `days/<date>/tasks/standards-<n>/edition.json`. The index names stories,
    briefs, sources, snapshot and corrections. The runtime also writes each
@@ -89,27 +92,32 @@ to that output unless a newsroom path is given.
    `articles/<slug>/article.json`. It files the makeup through `make_up`, or
    uses its one round of returns through `return_work`, as described below.
    The first finish can commission new work in `assignments/<slug>.md`,
-   `budget-stories/<slug>.md` or `briefs/<slug>.md` beside `returns.json`. On makeup, the runtime
-   seals `publications/candidates/edition-<date>/edition.json` and its articles.
+   `budget-stories/<slug>.md` or `briefs/<slug>.md` beside `returns.json`. On
+   makeup, the runtime seals
+   `publications/candidates/edition-<date>/edition.json` and its articles.
 9. **Press.** The press renders the sealed edition into a release, activates
-   it conditionally and reads it back over HTTPS. It records its receipt under `publications/<action>/receipt.json`.
+   it conditionally and reads it back over HTTPS. It records its receipt under
+   `publications/<action>/receipt.json`.
 10. **Reader's editor.** The reader's editor opens the public edition and
     files `memo.md`. Optional `reader.md` and `skills/<role>/<name>/SKILL.md`
     propose craft revisions. Notices at `corrections/<story-id>.md` request
-    corrections on later days. The runtime commits the memo and revisions
-    to the craft repository and retains `days/<date>/result.json`.
+    corrections on later days. When a correction failed today, the shift
+    receives `failed corrections`, `days/<date>/failed-corrections.json`; a
+    new notice for that story replaces its pending one. The runtime commits
+    the memo and revisions to the craft repository and retains
+    `days/<date>/result.json`.
 
 The article, the makeup and the returns are filed through the shift's tools,
-whose signatures are generated from the types the runtime parses, so the
-types are the only description of each shape. The makeup places every story and brief
-written today exactly once among `lead`, `talker`, `stories`, `briefs`, `held`
-and `folded`. An article whose news runs inside another story of the edition
-goes in `folded`; it is not published and does not return to the budget, and
-`finish.md` says where its news went. The `folded` list defaults to empty when
-omitted. A brief in a story place gets a permanent story page; a story in
-`briefs` runs as a brief on the front page, with no story page. The lead is
-required; the talker may be `null`. The snapshot and corrections take their
-standing places.
+whose signatures are generated from the types the runtime parses, so the types
+are the only description of each shape. The makeup places every story and
+brief written today exactly once among `lead`, `talker`, `stories`, `briefs`,
+`held` and `folded`. An article whose news runs inside another story of the
+edition goes in `folded`; it is not published and does not return to the
+budget, and `finish.md` says where its news went. The `folded` list defaults
+to empty when omitted. A brief in a story place gets a permanent story page; a
+story in `briefs` runs as a brief on the front page, with no story page. The
+lead is required; the talker may be `null`. The snapshot and corrections take
+their standing places.
 
 ## One round of returns
 
@@ -136,7 +144,8 @@ finishing note and must file makeup. The desk can move any article between
 places, briefs included, and hold work that is not ready.
 
 Held commissions, reporting and articles are retained under
-`days/<date>/held/<slug>/`. The observer and desk receive the held folder of
+`days/<date>/held/<slug>/`, with `sources.json` listing the descriptors of the
+sources behind each. The observer and desk receive the held folder of
 the latest earlier day that held work. When an intervening day has no held
 folder, a failed or abandoned day passes the work on; a day that published
 without holding anything ends the carry.
@@ -190,8 +199,9 @@ The **mailroom** saves concrete inputs, composes the five prompt sections and
 launches the bound harness through the agent gate, with the shift's tool
 server started by the harness. It accepts complete, parseable files, gives an
 unusable hand-over one repair that lists every problem, and relaunches once
-a harness that never finished, on the first prompt or the repair's. It retains process facts so recovery can
-recognise a live or completed invocation.
+a harness that never finished, on the first prompt or the repair's. It
+retains process facts so recovery can recognise a live or completed
+invocation.
 
 The **press** reads the sealed edition and articles. It renders the dated
 edition, permanent story pages, sources pages, archive and feed. It records
