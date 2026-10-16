@@ -127,10 +127,67 @@ impl Bindings {
     }
 }
 
+/// The file in an invocation directory that tells Claude Code about the
+/// shift's tool server.
+pub const CLAUDE_TOOLS_CONFIG: &str = "mcp.json";
+
+/// How a harness starts the shift's tool server: the gazette binary serving
+/// one invocation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolServer {
+    pub command: PathBuf,
+    pub args: Vec<String>,
+}
+
+impl ToolServer {
+    pub fn for_invocation(gazette: &Path, newsroom: &Path, invocation: &Path) -> ToolServer {
+        ToolServer {
+            command: gazette.to_path_buf(),
+            args: vec![
+                "tools".into(),
+                "--newsroom".into(),
+                newsroom.display().to_string(),
+                "--invocation".into(),
+                invocation.display().to_string(),
+            ],
+        }
+    }
+
+    /// The configuration Claude Code loads from `mcp.json`.
+    pub fn claude_config(&self) -> serde_json::Value {
+        serde_json::json!({
+            "mcpServers": {
+                "gazette": {
+                    "type": "stdio",
+                    "command": self.command.display().to_string(),
+                    "args": self.args,
+                }
+            }
+        })
+    }
+
+    /// Codex's `-c` overrides; a JSON string or array reads as the same TOML.
+    fn codex_overrides(&self) -> Vec<OsString> {
+        let command =
+            serde_json::to_string(&self.command.display().to_string()).expect("a path serializes");
+        let args = serde_json::to_string(&self.args).expect("arguments serialize");
+        vec![
+            "-c".into(),
+            format!("mcp_servers.gazette.command={command}").into(),
+            "-c".into(),
+            format!("mcp_servers.gazette.args={args}").into(),
+            "-c".into(),
+            "mcp_servers.gazette.required=true".into(),
+        ]
+    }
+}
+
 impl Binding {
-    /// The harness command; the prompt arrives on standard input.
-    pub fn argv(&self, invocation: &Path) -> Vec<OsString> {
-        let words: Vec<OsString> = match self.harness {
+    /// The harness command; the prompt arrives on standard input. With a tool
+    /// server, the harness starts it for the shift and refuses to run without
+    /// it where it can.
+    pub fn argv(&self, invocation: &Path, tools: Option<&ToolServer>) -> Vec<OsString> {
+        let mut words: Vec<OsString> = match self.harness {
             Harness::Codex => vec![
                 "codex".into(),
                 "exec".into(),
@@ -156,6 +213,16 @@ impl Binding {
                 "--verbose".into(),
             ],
         };
+        if let Some(server) = tools {
+            match self.harness {
+                Harness::Codex => words.extend(server.codex_overrides()),
+                Harness::Claude => words.extend([
+                    "--mcp-config".into(),
+                    invocation.join(CLAUDE_TOOLS_CONFIG).into_os_string(),
+                    "--strict-mcp-config".into(),
+                ]),
+            }
+        }
         words
     }
 }
@@ -265,7 +332,7 @@ effort = "high"
     fn the_harness_argv_follows_the_documented_shape() {
         let bindings = Bindings::parse(SIX).unwrap();
         let dir = Path::new("/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1");
-        let codex: Vec<_> = bindings.for_role(Role::Writer).argv(dir);
+        let codex: Vec<_> = bindings.for_role(Role::Writer).argv(dir, None);
         assert_eq!(
             codex,
             [
@@ -281,7 +348,7 @@ effort = "high"
                 "/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1/last-message.txt",
             ]
         );
-        let claude: Vec<_> = bindings.for_role(Role::Standards).argv(dir);
+        let claude: Vec<_> = bindings.for_role(Role::Standards).argv(dir, None);
         assert_eq!(
             claude,
             [
@@ -297,6 +364,61 @@ effort = "high"
                 "--verbose",
             ]
         );
+    }
+
+    #[test]
+    fn a_shift_with_tools_starts_its_server_from_the_launch_line() {
+        let bindings = Bindings::parse(SIX).unwrap();
+        let dir = Path::new("/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1");
+        let server = ToolServer::for_invocation(
+            Path::new("/opt/gaz ette's/bin/gazette"),
+            Path::new("/n"),
+            dir,
+        );
+        let codex: Vec<_> = bindings.for_role(Role::Writer).argv(dir, Some(&server));
+        assert_eq!(
+            &codex[codex.len() - 6..],
+            [
+                "-c",
+                "mcp_servers.gazette.command=\"/opt/gaz ette's/bin/gazette\"",
+                "-c",
+                "mcp_servers.gazette.args=[\"tools\",\"--newsroom\",\"/n\",\"--invocation\",\"/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1\"]",
+                "-c",
+                "mcp_servers.gazette.required=true",
+            ]
+        );
+        assert_eq!(
+            codex[..codex.len() - 6],
+            bindings.for_role(Role::Writer).argv(dir, None)
+        );
+        let claude: Vec<_> = bindings.for_role(Role::Standards).argv(dir, Some(&server));
+        assert_eq!(
+            &claude[claude.len() - 3..],
+            [
+                "--mcp-config",
+                "/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1/mcp.json",
+                "--strict-mcp-config",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_claude_config_names_the_server() {
+        let server = ToolServer::for_invocation(
+            Path::new("/opt/bin/gazette"),
+            Path::new("/n"),
+            Path::new("/n/days/2026-10-15/tasks/observer-1/attempt-1"),
+        );
+        let config = server.claude_config();
+        let gazette = &config["mcpServers"]["gazette"];
+        assert_eq!(gazette["type"], "stdio");
+        assert_eq!(gazette["command"], "/opt/bin/gazette");
+        assert_eq!(gazette["args"][0], "tools");
+        assert_eq!(
+            gazette["args"][4],
+            "/n/days/2026-10-15/tasks/observer-1/attempt-1"
+        );
+        assert_eq!(CLAUDE_TOOLS_CONFIG, "mcp.json");
     }
 
     #[test]

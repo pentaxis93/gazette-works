@@ -83,6 +83,14 @@ pub enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Serve one shift's hand-over tools to its harness over standard input
+    /// and output.
+    Tools {
+        #[arg(long)]
+        newsroom: PathBuf,
+        #[arg(long)]
+        invocation: PathBuf,
+    },
     /// Render one article into a preview directory and print its file hashes.
     Render {
         #[arg(long)]
@@ -199,6 +207,10 @@ pub fn run(cli: Cli) -> Result<u8> {
             &std::env::current_exe()
                 .context(|| "cannot find the running gazette binary".to_string())?,
         ),
+        Command::Tools {
+            newsroom,
+            invocation,
+        } => crate::tools::run(newsroom, invocation),
         Command::Render {
             newsroom,
             article,

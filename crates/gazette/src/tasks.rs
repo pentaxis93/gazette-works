@@ -459,7 +459,7 @@ fn launch_spec(
 ) -> LaunchSpec {
     LaunchSpec {
         gate: gazette.to_path_buf(),
-        argv: binding.argv(dir),
+        argv: binding.argv(dir, None),
         cwd: cwd.to_path_buf(),
         env: Vec::new(),
         stdin: dir.join("prompt.txt"),
