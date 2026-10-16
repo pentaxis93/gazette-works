@@ -38,6 +38,29 @@ fn the_memo_is_committed_and_read_by_every_role_the_next_day() {
 }
 
 #[test]
+fn the_reader_s_editor_reads_the_published_edition_at_its_public_address() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let prompt = world.prompt("readers-editor");
+    let lines: Vec<&str> = prompt.lines().collect();
+    let address = lines
+        .iter()
+        .position(|line| line.starts_with("- edition address: "))
+        .unwrap_or_else(|| panic!("{prompt}"));
+    assert!(
+        lines[address].ends_with(&format!("/editions/{DATE}/")),
+        "{}",
+        lines[address]
+    );
+    assert!(
+        lines[address + 1].starts_with("  The published edition's public address"),
+        "{}",
+        lines[address + 1]
+    );
+    assert!(!prompt.contains("- edition: "), "{prompt}");
+}
+
+#[test]
 fn a_skill_revision_is_committed_and_in_the_next_days_prompt() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["revise-skill", "default"]}));

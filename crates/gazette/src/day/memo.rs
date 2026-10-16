@@ -73,7 +73,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .ok_or_else(|| Error::new(format!("{receipt} published no edition page")))?;
     let inputs = Inputs::default()
         .text(
-            "edition",
+            "edition address",
             format!("{}/editions/{}/", day.config.public_base_url, day.date),
         )
         .path("edition page", &page)

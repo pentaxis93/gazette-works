@@ -1,8 +1,8 @@
-//! One sentence for each structured file the runtime hands a role, printed
-//! beside its path so the role knows what it is reading.
+//! One sentence for each structured file or address the runtime hands a
+//! role, printed beside it so the role knows what it is reading.
 
-/// The introduction of a labelled input, when the input is a structured file.
-/// Prose inputs carry none. A label with a parenthesised slug, such as
+/// The introduction of a labelled input, when the input is a structured file
+/// or an address. Prose inputs carry none. A label with a parenthesised slug, such as
 /// `current brief (cache-rules)`, is introduced by its stem.
 pub(crate) fn introduce(label: &str) -> Option<&'static str> {
     let stem = label.split(" (").next().unwrap_or(label);
@@ -36,6 +36,10 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
     (
         "edition",
         "The day's edition as JSON: for each story and brief, the top of its page, its article, its page, its reporting and commission, and the held sources behind it, with the snapshot and any corrected page.",
+    ),
+    (
+        "edition address",
+        "The published edition's public address; read the edition there as a reader would.",
     ),
     (
         "held source descriptors",
@@ -100,6 +104,7 @@ mod tests {
             "statistics series",
             "delivered coverage",
             "edition",
+            "edition address",
             "held source descriptors",
             "held evidence",
             "held stories",
