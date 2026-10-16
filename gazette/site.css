@@ -15,7 +15,7 @@ body {
 
 a { color: #155e75; }
 
-a:focus-visible, summary:focus-visible {
+a:focus-visible {
   outline: 3px solid #b45309;
   outline-offset: 3px;
 }
@@ -26,32 +26,11 @@ h1, h2 { line-height: 1.15; }
 
 .standfirst { font-size: 1.2rem; }
 
-.summary-label, .article-kind {
-  color: #475569;
-  font-family: system-ui, sans-serif;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.intended-reader { font-style: italic; }
-
 .citations { font-size: 0.9rem; padding-inline-start: 1.4rem; }
-
-.citation { margin: 0.5rem 0; overflow-wrap: anywhere; }
 
 .source-line { font-size: 0.85rem; color: #475569; margin-top: 0.25rem; }
 
 .disclosure { font-size: 0.9rem; }
-
-.citation details { margin-block: 0.25rem; }
-
-.citation dl { margin: 0.25rem 0; }
-
-.citation dt { font-weight: 700; }
-
-.citation dd { margin-inline-start: 0; overflow-wrap: anywhere; }
 
 figure { margin-inline: 0; max-inline-size: 100%; }
 
@@ -60,24 +39,6 @@ figure img { block-size: auto; display: block; max-inline-size: 100%; }
 .comparison { max-inline-size: 100%; overflow-x: auto; }
 
 .comparison table { border-collapse: collapse; min-inline-size: 100%; }
-
-.visually-hidden {
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  height: 1px;
-  overflow: hidden;
-  position: absolute;
-  white-space: nowrap;
-  width: 1px;
-}
-
-.test-publication {
-  border-block: 1px solid #a16207;
-  padding: 0.5rem 0;
-  color: #713f12;
-  font-family: system-ui, sans-serif;
-  font-size: 0.9rem;
-}
 
 @media (max-width: 32rem) {
   body { padding-inline: 1rem; }
