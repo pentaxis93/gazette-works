@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 
 /// Retain a source the story rests on. Give the public address a reader can
 /// open and say what the source is; the runtime keeps the copy, derives the
-/// revision when the file sits in a git checkout, and stamps the capture
-/// time.
+/// revision when the file is committed unchanged in a git checkout, and
+/// stamps the capture time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecordSource {

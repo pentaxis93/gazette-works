@@ -2,15 +2,16 @@
 //! is; the runtime keeps the copy, derives the revision and stamps the time.
 
 use super::args::RecordSource;
-use super::{Problems, ToolContext, write_output};
+use super::{Problems, ToolContext};
 use crate::day::reporting::is_png;
 use crate::handover::{SourceDescriptor, check_public_url};
 use crate::interview::MARKER;
 use crate::json;
 use crate::png_check;
-use std::collections::BTreeMap;
+use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::{Component, Path, PathBuf};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -18,9 +19,19 @@ use time::format_description::well_known::Rfc3339;
 /// apart from the descriptors acceptance reads at the top of `sources/`.
 const COPIES: &str = "files";
 
-/// The invocation-directory file mapping each original path to its retained
-/// copy, so the same file recorded again keeps its name.
+/// The invocation-directory file listing each copy the tool made, with the
+/// original and the address it was recorded for, so the same source
+/// recorded again keeps its copy.
 const ORIGINS: &str = "retained.json";
+
+/// One copy the tool made: the original's canonical path, the public address
+/// it was recorded for and the copy's name under `sources/files/`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Origin {
+    original: String,
+    public_url: String,
+    copy: String,
+}
 
 /// Records one source: checks what the role gave, keeps the copy under
 /// `sources/`, stamps the time, writes the descriptor and names what the
@@ -50,10 +61,46 @@ pub fn record_source(
             return Err(problems);
         }
     };
+    let mut origins = origins(context);
+    let place = match place(context, &original, &args.public_url, &origins) {
+        Ok(place) => place,
+        Err(problem) => {
+            problems.push(problem);
+            return Err(problems);
+        }
+    };
+    // Acceptance checks a PNG by the retained name, so the tool does too.
+    if is_png(&place.retained)
+        && let Err(problem) = png_check::check(&bytes)
+    {
+        problems.push(format!("{}: {problem}", args.file));
+    }
     if !problems.is_empty() {
         return Err(problems);
     }
-    let retained = retain(context, &original, &bytes)?;
+    if let Some(copy) = &place.copy {
+        replace_in(&context.output, Path::new(&place.retained), &bytes)
+            .map_err(|error| vec![format!("cannot write {}: {error}", place.retained)])?;
+        if place.from_descriptors_place {
+            fs::remove_file(&original).map_err(|error| {
+                vec![format!(
+                    "cannot move {} out of the descriptors' place: {error}",
+                    original.display()
+                )]
+            })?;
+        }
+        let entry = Origin {
+            original: original.display().to_string(),
+            public_url: args.public_url.clone(),
+            copy: copy.clone(),
+        };
+        if !origins.contains(&entry) {
+            origins.push(entry);
+        }
+        let invocation = context.output.parent().unwrap_or(&context.output);
+        fs::write(invocation.join(ORIGINS), json::to_bytes(&origins))
+            .map_err(|error| vec![format!("cannot record the retained copies: {error}")])?;
+    }
     let outside = fs::canonicalize(&context.output)
         .map(|output| !original.starts_with(output))
         .unwrap_or(true);
@@ -65,23 +112,37 @@ pub fn record_source(
         .format(&Rfc3339)
         .map_err(|error| vec![format!("cannot format the capture time: {error}")])?;
     let description = args.description.clone();
-    let mut descriptor = args.into_descriptor(captured_at, retained.clone());
+    let public_url = args.public_url.clone();
+    let mut descriptor = args.into_descriptor(captured_at, place.retained.clone());
     descriptor.revision = revision;
-    let name = format!(
-        "{}.json",
-        retained.trim_start_matches("sources/").replace('/', "--")
-    );
-    write_output(
-        context,
-        &format!("sources/{name}"),
+    let sources = context.output.join("sources");
+    let (name, replaced) = descriptor_name(&sources, &place.retained);
+    replace_in(
+        &context.output,
+        &Path::new("sources").join(&name),
         &json::to_bytes(&descriptor),
-    )?;
-    let mut text = format!("recorded {description} as sources/{name}");
-    let owed = unrecorded(context);
+    )
+    .map_err(|error| vec![format!("cannot write sources/{name}: {error}")])?;
+    let mut text = format!(
+        "recorded {description} as sources/{name}, which names {}",
+        place.retained
+    );
+    if let Some(earlier) = replaced.filter(|earlier| earlier.public_url != public_url) {
+        text.push_str(&format!(
+            "\nsources/{name} described {}, which is no longer recorded",
+            earlier.public_url
+        ));
+    }
+    let (owed, stray) = unrecorded(&sources);
     if !owed.is_empty() {
         text.push_str(&format!(
             "\nfiles under sources/ with no descriptor yet: {}",
             owed.join(", ")
+        ));
+    }
+    for name in stray {
+        text.push_str(&format!(
+            "\nsources/{name} is not a source descriptor, so acceptance will refuse it; record it with record_source to move it under sources/{COPIES}/, or remove it"
         ));
     }
     Ok(text)
@@ -119,75 +180,148 @@ fn locate(context: &ToolContext, file: &str) -> std::result::Result<(PathBuf, Ve
         ));
     }
     let bytes = fs::read(&canonical).map_err(|error| format!("{file}: {error}"))?;
-    if is_png(file) {
-        png_check::check(&bytes).map_err(|problem| format!("{file}: {problem}"))?;
-    }
     Ok((canonical, bytes))
 }
 
-/// The retained copy's path relative to the output directory. A regular file
-/// already under `sources/` stays where it is, unless it sits at the top of
-/// `sources/` with a `.json` name, where acceptance reads descriptors; that
-/// file and any file from elsewhere is copied under `sources/files/`. The
-/// same original keeps its name across calls; another original sharing the
-/// name gets the name with a digest of its path.
-fn retain(
+/// Where a source is retained.
+struct Place {
+    /// The retained file, relative to the output directory.
+    retained: String,
+    /// The copy's name under `sources/files/`, when the tool copies the file.
+    copy: Option<String>,
+    /// Whether the original sits at the top of `sources/` with a `.json` name,
+    /// where acceptance reads descriptors, and moves out when copied.
+    from_descriptors_place: bool,
+}
+
+/// Where a source is retained. A regular file already under `sources/` stays
+/// where it is, unless it sits at the top of `sources/` with a `.json` name;
+/// that file and any file from elsewhere is copied under `sources/files/`.
+fn place(
     context: &ToolContext,
     original: &Path,
-    bytes: &[u8],
-) -> std::result::Result<String, Problems> {
-    let sources = context.output.join("sources");
-    let copies = sources.join(COPIES);
-    fs::create_dir_all(&copies)
-        .map_err(|error| vec![format!("cannot create sources/{COPIES}/: {error}")])?;
-    let sources_canonical = fs::canonicalize(&sources)
-        .map_err(|error| vec![format!("cannot resolve sources/: {error}")])?;
-    let mut descriptor_place = false;
-    if let Ok(inside) = original.strip_prefix(&sources_canonical) {
+    public_url: &str,
+    origins: &[Origin],
+) -> std::result::Result<Place, String> {
+    let output = fs::canonicalize(&context.output)
+        .map_err(|error| format!("cannot resolve the output directory: {error}"))?;
+    let sources = output.join("sources");
+    if let Ok(inside) = original.strip_prefix(&sources) {
         let at_top = inside.components().count() == 1;
         let json = inside.extension().is_some_and(|ext| ext == "json");
         if !(at_top && json) {
-            return Ok(format!("sources/{}", inside.display()));
+            return Ok(Place {
+                retained: format!("sources/{}", inside.display()),
+                copy: None,
+                from_descriptors_place: false,
+            });
         }
-        descriptor_place = true;
     }
-    let mut origins = origins(context);
-    let key = original.display().to_string();
-    let name = match origins.get(&key) {
-        Some(name) => name.clone(),
-        None => {
-            let base = original
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "source".to_string());
-            let taken = |name: &str| origins.values().any(|used| used == name);
-            if taken(&base) {
-                format!("{base}-{}", &json::sha256_hex(key.as_bytes())[..8])
-            } else {
-                base
-            }
-        }
-    };
-    let path = copies.join(&name);
-    replace_file(&path, bytes)
-        .map_err(|error| vec![format!("cannot write sources/{COPIES}/{name}: {error}")])?;
-    if descriptor_place {
-        fs::remove_file(original).map_err(|error| {
-            vec![format!(
-                "cannot move {} out of the descriptors' place: {error}",
-                original.display()
-            )]
-        })?;
-    }
-    origins.insert(key, name.clone());
-    let invocation = context.output.parent().unwrap_or(&context.output);
-    fs::write(invocation.join(ORIGINS), json::to_bytes(&origins))
-        .map_err(|error| vec![format!("cannot record the retained copies: {error}")])?;
-    Ok(format!("sources/{COPIES}/{name}"))
+    let copy = copy_name(&sources.join(COPIES), original, public_url, origins);
+    Ok(Place {
+        retained: format!("sources/{COPIES}/{copy}"),
+        copy: Some(copy),
+        from_descriptors_place: original.parent() == Some(sources.as_path()),
+    })
 }
 
-/// The copies this invocation has made, keyed by original path.
-fn origins(context: &ToolContext) -> BTreeMap<String, String> {
+/// The copy's name: the one this original had when recorded for the same
+/// address, otherwise its file name, made distinct with a digest of the
+/// original and the address when another copy or a file of the role's own
+/// already holds that name.
+fn copy_name(copies: &Path, original: &Path, public_url: &str, origins: &[Origin]) -> String {
+    let key = original.display().to_string();
+    if let Some(origin) = origins
+        .iter()
+        .find(|origin| origin.original == key && origin.public_url == public_url)
+    {
+        return origin.copy.clone();
+    }
+    let base = original
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "source".to_string());
+    let taken = |name: &str| {
+        origins.iter().any(|origin| origin.copy == name)
+            || fs::symlink_metadata(copies.join(name)).is_ok()
+    };
+    let digest = &json::sha256_hex(format!("{key}\n{public_url}").as_bytes())[..8];
+    distinct(&base, digest, taken)
+}
+
+/// `name` when it is free, otherwise `name` with `digest`, and a counter if
+/// need be, before its extension.
+fn distinct(name: &str, digest: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(name) {
+        return name.to_string();
+    }
+    let path = Path::new(name);
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| name.to_string());
+    let extension = path
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    let mut candidate = format!("{stem}-{digest}{extension}");
+    let mut count = 2;
+    while taken(&candidate) {
+        candidate = format!("{stem}-{digest}-{count}{extension}");
+        count += 1;
+    }
+    candidate
+}
+
+/// The descriptor's name at the top of `sources/`, with the descriptor it
+/// replaces: the descriptor already naming the retained file, or a name
+/// from the retained path that nothing at the top of `sources/` holds.
+fn descriptor_name(sources: &Path, retained: &str) -> (String, Option<SourceDescriptor>) {
+    for (name, descriptor) in descriptors(sources) {
+        if descriptor.file == retained {
+            return (name, Some(descriptor));
+        }
+    }
+    let flat = retained.trim_start_matches("sources/").replace('/', "--");
+    let digest = &json::sha256_hex(retained.as_bytes())[..8];
+    let taken = |name: &str| fs::symlink_metadata(sources.join(format!("{name}.json"))).is_ok();
+    let free = if taken(&flat) {
+        let mut candidate = format!("{flat}-{digest}");
+        let mut count = 2;
+        while taken(&candidate) {
+            candidate = format!("{flat}-{digest}-{count}");
+            count += 1;
+        }
+        candidate
+    } else {
+        flat
+    };
+    (format!("{free}.json"), None)
+}
+
+/// The descriptors at the top of `sources/`, by name, in name order.
+fn descriptors(sources: &Path) -> Vec<(String, SourceDescriptor)> {
+    let Ok(entries) = fs::read_dir(sources) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(String, SourceDescriptor)> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            if !name.ends_with(".json") {
+                return None;
+            }
+            let descriptor = SourceDescriptor::parse(&fs::read(entry.path()).ok()?).ok()?;
+            Some((name, descriptor))
+        })
+        .collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
+/// The copies this invocation has made.
+fn origins(context: &ToolContext) -> Vec<Origin> {
     let invocation = context.output.parent().unwrap_or(&context.output);
     fs::read(invocation.join(ORIGINS))
         .ok()
@@ -195,68 +329,125 @@ fn origins(context: &ToolContext) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-/// Writes a regular file at `path`, replacing whatever is there, a symbolic
-/// link included, so nothing is written through a link to elsewhere.
-pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Ok(meta) = fs::symlink_metadata(path)
+/// Writes a regular file at `relative` under `root`, creating the directories
+/// between as real directories and replacing whatever is at the file's place,
+/// a symbolic link included. A symbolic link or a file where a directory
+/// belongs is refused, so nothing is written or removed outside `root`.
+pub(crate) fn replace_in(root: &Path, relative: &Path, bytes: &[u8]) -> io::Result<()> {
+    let names: Vec<&std::ffi::OsStr> = relative
+        .components()
+        .map(|component| match component {
+            Component::Normal(name) => Ok(name),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} is not a plain relative path", relative.display()),
+            )),
+        })
+        .collect::<io::Result<_>>()?;
+    let Some((file, directories)) = names.split_last() else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "an empty path names no file",
+        ));
+    };
+    let mut path = root.to_path_buf();
+    let mut shown = PathBuf::new();
+    for directory in directories {
+        path.push(directory);
+        shown.push(directory);
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(io::Error::other(format!(
+                    "{}/ is a symbolic link; the tools write only inside the output directory's own directories",
+                    shown.display()
+                )));
+            }
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                return Err(io::Error::other(format!(
+                    "{} is a file where a directory belongs",
+                    shown.display()
+                )));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir(&path)?,
+            Err(error) => return Err(error),
+        }
+    }
+    path.push(file);
+    if let Ok(meta) = fs::symlink_metadata(&path)
         && (meta.file_type().is_symlink() || !meta.is_file())
     {
         if meta.is_dir() {
-            fs::remove_dir_all(path)?;
+            fs::remove_dir_all(&path)?;
         } else {
-            fs::remove_file(path)?;
+            fs::remove_file(&path)?;
         }
     }
     fs::write(path, bytes)
 }
 
-/// The commit a file inside a git work tree was taken at.
+/// The commit a file inside a git work tree was taken at, when the file is
+/// tracked and its content is the content committed at that commit.
 fn derive_revision(original: &Path) -> Option<String> {
     let directory = original.parent()?;
-    let bytes = crate::git::git(directory, &["rev-parse", "HEAD"]).ok()?;
-    let text = String::from_utf8(bytes).ok()?.trim().to_string();
-    (!text.is_empty()).then_some(text)
+    let name = original.file_name()?.to_str()?;
+    let run = |args: &[&str]| -> Option<String> {
+        let bytes = crate::git::git(directory, args).ok()?;
+        let text = String::from_utf8(bytes).ok()?.trim().to_string();
+        (!text.is_empty()).then_some(text)
+    };
+    let head = run(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?;
+    let committed = run(&[
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        &format!("{head}:./{name}"),
+    ])?;
+    let current = run(&["hash-object", "--", name])?;
+    (committed == current).then_some(head)
 }
 
-/// Files under `sources/`, relative to it, that no descriptor names: every
-/// file below the top, and a top-level `.json` file that is not a descriptor.
-fn unrecorded(context: &ToolContext) -> Vec<String> {
-    let sources = context.output.join("sources");
+/// What under `sources/` no descriptor accounts for: every file below the
+/// top, and every top-level file other than a descriptor, that no descriptor
+/// names; and, apart, each top-level `.json` file that is not a descriptor,
+/// which acceptance refuses. Symbolic links to directories are not followed.
+fn unrecorded(sources: &Path) -> (Vec<String>, Vec<String>) {
     let mut files = Vec::new();
-    walk(&sources, &sources, &mut files);
-    let mut recorded = Vec::new();
-    let mut descriptors = Vec::new();
-    for file in &files {
-        if !file.contains('/')
-            && file.ends_with(".json")
-            && let Ok(bytes) = fs::read(sources.join(file))
-            && let Ok(descriptor) = SourceDescriptor::parse(&bytes)
-        {
-            recorded.push(descriptor.file);
-            descriptors.push(file.clone());
+    walk(sources, sources, &mut files);
+    let descriptors = descriptors(sources);
+    let recorded: Vec<String> = descriptors
+        .iter()
+        .map(|(_, descriptor)| descriptor.file.clone())
+        .collect();
+    let mut owed = Vec::new();
+    let mut stray = Vec::new();
+    for file in files {
+        if descriptors.iter().any(|(name, _)| *name == file) {
+            continue;
+        }
+        if !file.contains('/') && file.ends_with(".json") {
+            stray.push(file);
+        } else if !recorded.contains(&format!("sources/{file}")) {
+            owed.push(file);
         }
     }
-    files
-        .into_iter()
-        .filter(|file| !descriptors.contains(file))
-        .filter(|file| {
-            !recorded
-                .iter()
-                .any(|named| named == &format!("sources/{file}"))
-        })
-        .collect()
+    (owed, stray)
 }
 
 fn walk(root: &Path, directory: &Path, files: &mut Vec<String>) {
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
-    paths.sort();
-    for path in paths {
-        if path.is_dir() {
+    let mut entries: Vec<fs::DirEntry> = entries.flatten().collect();
+    entries.sort_by_key(fs::DirEntry::path);
+    for entry in entries {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if kind.is_dir() {
             walk(root, &path, files);
-        } else if path.is_file()
+        } else if (kind.is_file() || (kind.is_symlink() && path.is_file()))
             && let Ok(relative) = path.strip_prefix(root)
         {
             files.push(relative.to_string_lossy().into_owned());
@@ -285,7 +476,7 @@ mod tests {
     }
 
     fn descriptor(context: &ToolContext, name: &str) -> SourceDescriptor {
-        let bytes = fs::read(context.output.join("sources").join(name)).unwrap();
+        let bytes = fs::read(context.output.join("sources").join(name)).expect(name);
         SourceDescriptor::parse(&bytes).unwrap()
     }
 
@@ -408,39 +599,42 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_names_a_stray_json_file_at_the_top_of_sources() {
+    fn the_answer_says_a_stray_json_file_at_the_top_of_sources_will_be_refused() {
         let (dir, context) = context(ShiftKind::Report);
         fs::create_dir_all(context.output.join("sources")).unwrap();
         fs::write(context.output.join("sources/a.txt"), b"a").unwrap();
         fs::write(context.output.join("sources/stray.json"), b"{}").unwrap();
         let text = record(&context, "sources/a.txt").unwrap();
+        assert!(!text.contains("no descriptor yet"), "{text}");
         assert!(
-            text.ends_with("files under sources/ with no descriptor yet: stray.json"),
+            text.ends_with(
+                "sources/stray.json is not a source descriptor, so acceptance will refuse it; record it with record_source to move it under sources/files/, or remove it"
+            ),
             "{text}"
         );
         drop(dir);
     }
 
     #[test]
-    fn a_symlink_planted_where_the_copy_goes_is_replaced_by_a_regular_file() {
+    fn a_symlink_planted_where_the_copy_goes_is_never_written_through() {
         let (dir, context) = context(ShiftKind::Report);
         fs::create_dir_all(context.output.join("sources/files")).unwrap();
         let target = dir.path().join("elsewhere.txt");
         std::os::unix::fs::symlink(&target, context.output.join("sources/files/x.txt")).unwrap();
         fs::write(dir.path().join("x.txt"), b"x").unwrap();
-        record(&context, dir.path().join("x.txt").to_str().unwrap()).unwrap();
-        let meta = fs::symlink_metadata(context.output.join("sources/files/x.txt")).unwrap();
-        assert!(meta.is_file() && !meta.file_type().is_symlink());
+        let first = record(&context, dir.path().join("x.txt").to_str().unwrap()).unwrap();
         assert!(!target.exists());
+        assert_eq!(contents(&context)[0].1, b"x");
         // A symlink inside sources/ to a file elsewhere is recorded as a
-        // regular copy, which acceptance reads.
+        // regular copy, which acceptance reads; the same original recorded
+        // for the same address keeps its copy and descriptor.
         std::os::unix::fs::symlink(
             dir.path().join("x.txt"),
             context.output.join("sources/linked.txt"),
         )
         .unwrap();
         let text = record(&context, "sources/linked.txt").unwrap();
-        assert!(text.contains("sources/files--x.txt.json"), "{text}");
+        assert_eq!(text.lines().next(), first.lines().next());
         assert_eq!(accept_sources(&context.output).unwrap().len(), 1);
         drop(dir);
     }
@@ -461,21 +655,191 @@ mod tests {
             fs::read(context.output.join("sources/files/README.md")).unwrap(),
             b"first"
         );
-        let origin = fs::canonicalize(dir.path().join("two/README.md")).unwrap();
-        let digest = &json::sha256_hex(origin.display().to_string().as_bytes())[..8];
-        let second = format!("README.md-{digest}");
-        assert_eq!(
-            fs::read(context.output.join("sources/files").join(&second)).unwrap(),
-            b"second"
-        );
         assert_eq!(
             descriptor(&context, "files--README.md.json").file,
             "sources/files/README.md"
         );
-        assert_eq!(
-            descriptor(&context, &format!("files--{second}.json")).file,
-            format!("sources/files/{second}")
+        let retained = contents(&context);
+        assert_eq!(retained.len(), 2, "{retained:?}");
+        let (second, bytes) = &retained[1];
+        assert_eq!(bytes, b"second");
+        assert!(
+            second.starts_with("sources/files/README-") && second.ends_with(".md"),
+            "{second}"
         );
+        drop(dir);
+    }
+
+    /// Each accepted source's file and bytes, ordered by the bytes.
+    fn contents(context: &ToolContext) -> Vec<(String, Vec<u8>)> {
+        let mut retained: Vec<(String, Vec<u8>)> = accept_sources(&context.output)
+            .unwrap()
+            .into_iter()
+            .map(|(descriptor, bytes)| (descriptor.file, bytes))
+            .collect();
+        retained.sort_by(|a, b| a.1.cmp(&b.1));
+        retained
+    }
+
+    fn record_at(context: &ToolContext, file: &str, url: &str) -> Result<String, Problems> {
+        record_source(
+            context,
+            RecordSource {
+                public_url: url.into(),
+                description: format!("The page at {url}"),
+                file: file.into(),
+                revision: None,
+            },
+        )
+    }
+
+    #[test]
+    fn a_scratch_file_recorded_again_for_another_address_keeps_both_sources() {
+        let (dir, context) = context(ShiftKind::Report);
+        let page = dir.path().join("page.html");
+        let page = page.to_str().unwrap();
+        fs::write(page, b"first page").unwrap();
+        record_at(&context, page, "https://example.org/one").unwrap();
+        fs::write(page, b"second page").unwrap();
+        let text = record_at(&context, page, "https://example.org/two").unwrap();
+        assert!(
+            text.starts_with(
+                "recorded The page at https://example.org/two as sources/files--page-"
+            ),
+            "{text}"
+        );
+        let sources = accept_sources(&context.output).unwrap();
+        assert_eq!(sources.len(), 2);
+        for (descriptor, bytes) in sources {
+            let expected: &[u8] = if descriptor.public_url.ends_with("one") {
+                b"first page"
+            } else {
+                b"second page"
+            };
+            assert_eq!(bytes, expected, "{}", descriptor.public_url);
+        }
+        // The same address again replaces its own copy and descriptor.
+        fs::write(page, b"first page, later").unwrap();
+        record_at(&context, page, "https://example.org/one").unwrap();
+        let retained = contents(&context);
+        assert_eq!(retained.len(), 2);
+        assert_eq!(retained[0].1, b"first page, later");
+        drop(dir);
+    }
+
+    #[test]
+    fn a_file_kept_in_place_recorded_for_another_address_names_the_replaced_record() {
+        let (dir, context) = context(ShiftKind::Report);
+        fs::create_dir_all(context.output.join("sources")).unwrap();
+        fs::write(context.output.join("sources/page.html"), b"one").unwrap();
+        record_at(&context, "sources/page.html", "https://example.org/one").unwrap();
+        fs::write(context.output.join("sources/page.html"), b"two").unwrap();
+        let text = record_at(&context, "sources/page.html", "https://example.org/two").unwrap();
+        assert!(
+            text.contains("sources/page.html.json described https://example.org/one, which is no longer recorded"),
+            "{text}"
+        );
+        assert_eq!(accept_sources(&context.output).unwrap().len(), 1);
+        drop(dir);
+    }
+
+    #[test]
+    fn descriptor_names_never_collide() {
+        let (dir, context) = context(ShiftKind::Report);
+        fs::create_dir_all(context.output.join("sources/a")).unwrap();
+        fs::write(context.output.join("sources/a/b.txt"), b"nested").unwrap();
+        fs::write(context.output.join("sources/a--b.txt"), b"flat").unwrap();
+        record(&context, "sources/a/b.txt").unwrap();
+        record(&context, "sources/a--b.txt").unwrap();
+        fs::write(context.output.join("sources/files--x.txt"), b"top").unwrap();
+        record(&context, "sources/files--x.txt").unwrap();
+        fs::write(dir.path().join("x.txt"), b"copied").unwrap();
+        record(&context, dir.path().join("x.txt").to_str().unwrap()).unwrap();
+        let retained = contents(&context);
+        let bytes: Vec<&[u8]> = retained.iter().map(|(_, bytes)| bytes.as_slice()).collect();
+        assert_eq!(bytes, [b"copied".as_slice(), b"flat", b"nested", b"top"]);
+        drop(dir);
+    }
+
+    #[test]
+    fn a_copy_never_overwrites_a_file_the_role_put_under_sources_files() {
+        let (dir, context) = context(ShiftKind::Report);
+        fs::create_dir_all(context.output.join("sources/files")).unwrap();
+        fs::write(context.output.join("sources/files/x.txt"), b"the role's").unwrap();
+        fs::write(dir.path().join("x.txt"), b"copied").unwrap();
+        record(&context, dir.path().join("x.txt").to_str().unwrap()).unwrap();
+        assert_eq!(
+            fs::read(context.output.join("sources/files/x.txt")).unwrap(),
+            b"the role's"
+        );
+        record(&context, "sources/files/x.txt").unwrap();
+        let retained = contents(&context);
+        let bytes: Vec<&[u8]> = retained.iter().map(|(_, bytes)| bytes.as_slice()).collect();
+        assert_eq!(bytes, [b"copied".as_slice(), b"the role's"]);
+        drop(dir);
+    }
+
+    #[test]
+    fn a_png_is_checked_by_the_file_it_resolves_to() {
+        let (dir, context) = context(ShiftKind::Report);
+        fs::create_dir_all(context.output.join("sources")).unwrap();
+        fs::write(dir.path().join("img.png"), b"not a png").unwrap();
+        std::os::unix::fs::symlink(
+            dir.path().join("img.png"),
+            context.output.join("sources/link.txt"),
+        )
+        .unwrap();
+        let problems = record(&context, "sources/link.txt").unwrap_err();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].starts_with("sources/link.txt: "),
+            "{problems:?}"
+        );
+        assert!(!context.output.join("sources/files/img.png").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn a_png_sharing_a_basename_keeps_its_extension() {
+        let (dir, context) = context(ShiftKind::Report);
+        for sub in ["one", "two"] {
+            fs::create_dir_all(dir.path().join(sub)).unwrap();
+            fs::write(
+                dir.path().join(sub).join("chart.png"),
+                gazette_fakes::ONE_PIXEL_PNG,
+            )
+            .unwrap();
+            record(
+                &context,
+                dir.path().join(sub).join("chart.png").to_str().unwrap(),
+            )
+            .unwrap();
+        }
+        let retained = contents(&context);
+        assert_eq!(retained.len(), 2);
+        assert!(
+            retained.iter().all(|(file, _)| file.ends_with(".png")),
+            "{retained:?}"
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn a_symlinked_directory_under_sources_is_neither_walked_nor_written_through() {
+        let (dir, context) = context(ShiftKind::Report);
+        let elsewhere = dir.path().join("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(elsewhere.join("far.txt"), b"far").unwrap();
+        fs::create_dir_all(context.output.join("sources")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, context.output.join("sources/away")).unwrap();
+        fs::write(context.output.join("sources/a.txt"), b"a").unwrap();
+        let text = record(&context, "sources/a.txt").unwrap();
+        assert!(!text.contains("far.txt"), "{text}");
+        std::os::unix::fs::symlink(&elsewhere, context.output.join("sources/files")).unwrap();
+        fs::write(dir.path().join("x.txt"), b"x").unwrap();
+        let problems = record(&context, dir.path().join("x.txt").to_str().unwrap()).unwrap_err();
+        assert!(problems[0].contains("symbolic link"), "{problems:?}");
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 1);
         drop(dir);
     }
 
@@ -538,6 +902,51 @@ mod tests {
             fs::read(context.output.join("sources/files/same.txt")).unwrap(),
             b"changed"
         );
+        drop(dir);
+    }
+
+    #[test]
+    fn a_revision_is_derived_only_for_a_file_as_committed() {
+        let (dir, context) = context(ShiftKind::Report);
+        let repo = dir.path().join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("git")
+                .args(["-c", "user.name=T", "-c", "user.email=t@example.org"])
+                .args(args)
+                .current_dir(&repo)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+        };
+        fs::write(repo.join("clean.md"), b"clean").unwrap();
+        fs::write(repo.join("changed.md"), b"committed").unwrap();
+        fs::write(repo.join(".gitignore"), b"ignored.md\n").unwrap();
+        git(&["init", "-q", "--initial-branch=main"]);
+        git(&["add", "."]);
+        git(&["-c", "commit.gpgsign=false", "commit", "-q", "-m", "Record"]);
+        fs::write(repo.join("changed.md"), b"changed").unwrap();
+        fs::write(repo.join("untracked.md"), b"untracked").unwrap();
+        fs::write(repo.join("ignored.md"), b"ignored").unwrap();
+        let revision = |name: &str| {
+            let url = format!("https://example.org/{name}");
+            let text = record_at(&context, repo.join(name).to_str().unwrap(), &url).unwrap();
+            let name = text
+                .split(" as sources/")
+                .nth(1)
+                .unwrap()
+                .split(',')
+                .next()
+                .unwrap()
+                .to_string();
+            descriptor(&context, &name).revision
+        };
+        assert!(revision("clean.md").is_some());
+        assert_eq!(revision("changed.md"), None);
+        assert_eq!(revision("untracked.md"), None);
+        assert_eq!(revision("ignored.md"), None);
         drop(dir);
     }
 

@@ -217,12 +217,7 @@ pub(crate) fn write_output(
     relative: &str,
     bytes: &[u8],
 ) -> std::result::Result<(), Problems> {
-    let path = context.output.join(relative);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| vec![format!("cannot create {}: {error}", parent.display())])?;
-    }
-    sources::replace_file(&path, bytes)
+    sources::replace_in(&context.output, Path::new(relative), bytes)
         .map_err(|error| vec![format!("cannot write {relative}: {error}")])
 }
 

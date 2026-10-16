@@ -116,9 +116,10 @@ from a new event.
 
 The observer and reporter record each source with the shift's `record_source`
 tool, giving the public HTTPS address and the source as a reader would name
-it. The tool keeps the copy under `sources/`, derives the revision when the
-file sits in a git checkout, stamps the capture time and answers at once with
-the descriptor it wrote or with every problem it found. Writers file articles
+it. The tool keeps the copy under `sources/`, one copy for each file and
+address, derives the revision when the file is committed unchanged in a git
+checkout, stamps the capture time and answers at once with the descriptor it
+wrote or with every problem it found. Writers file articles
 and briefs, and the desk files its revisions, the makeup and the returns, the
 same way: through tools the `gazette` binary serves to the shift's harness
 over standard input and output, each tool's schema generated from the type
