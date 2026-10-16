@@ -42,13 +42,13 @@ was wrong, in which places, and what was right, 161 years on. A notice that
 names its story this way reads the same at the top of the corrected page and
 among the day’s corrections.
 
-A published article can carry an `uncertainty` field, and its text then
-reaches the shift as `earlier uncertainty`: doubts the story first carried,
-which no page prints. Read each qualification in it against the
-article’s claims. One that changes what a claim means is a limit, and goes on
-the page as the charter places limits, whether or not the notice concerns
-that claim. The rest is the newsroom’s account of its own work, and the
-corrected article leaves it out.
+A published article can carry a note of the doubts the story first carried,
+which no page prints, and the note reaches the shift as
+`earlier uncertainty`. Read each qualification in it against the article’s
+claims. One that changes what a claim means is a limit, and goes on the page
+as the charter places limits, whether or not the notice concerns that claim.
+The rest is the newsroom’s account of its own work, and the corrected article
+leaves it out.
 
 Suppose, hypothetically, the notice says that a story on October 14 reported
 an outage at the document service Plinth deleting its customers’ files, and
