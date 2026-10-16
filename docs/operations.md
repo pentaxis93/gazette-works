@@ -151,10 +151,15 @@ refused.
 | `publications/candidates/edition-<date>/` | Sealed edition and article JSON. |
 | `publications/<action>/` | Release files, delivery intent and receipt. |
 
-`craft/` is a Git repository. Prompts read its committed `HEAD`. Before the
-reader’s editor runs, the memo shift restores `craft/` to that commit,
-discarding uncommitted changes and untracked files. An attempt that edits
-`craft/` in place gets one repair and must file in its output directory.
+`craft/` is a Git repository. Prompts read its committed `HEAD`. The memo
+shift records the commit `main` names when it starts, in
+`days/<date>/memo-outcome.json`. Each attempt of the reader’s editor is
+launched from that commit with `main` checked out and a clean worktree, once
+no earlier attempt is running, so stray commits, uncommitted changes and
+untracked files are discarded and never charged to the next attempt. An
+attempt that moves `craft/` away from that commit, by an edit or a commit,
+gets one repair and must file in its output directory. Standards' edition
+index is likewise written just before each launch of its shift.
 A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
 filing in `output/`. The day retains `held/<slug>/` for work the desk carries
 forward: its commission, latest reporting, article and `sources.json`, the

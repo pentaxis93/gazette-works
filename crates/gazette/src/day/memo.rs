@@ -13,7 +13,7 @@ use crate::publish;
 use crate::record::{ActiveDay, Done, MEMO_TASK, TaskResult, correction_task};
 use crate::roles::Role;
 use crate::store::Store;
-use crate::tasks::{Day, Filing, Handed, Inputs, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task_prepared, task_dir};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -28,13 +28,18 @@ const FILING: Filing = Filing {
 const DIRTY: &str = "the craft repository was edited in place, and those edits are discarded; file the memo and any revision in the output directory";
 
 /// Written before the reader's editor is launched, so a restart queues the
-/// same corrections.
+/// same corrections and judges the craft against the same commit.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MemoOutcome {
     date: EditionDate,
     #[serde(with = "time::serde::rfc3339")]
     started_at: OffsetDateTime,
+    /// The craft commit the shift starts from. Every attempt is launched
+    /// from it, and an attempt that moved the craft away from it edited the
+    /// craft in place.
+    #[serde(default)]
+    craft: Option<String>,
 }
 
 /// What the reader's editor filed beyond the memo.
@@ -65,6 +70,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         let fresh = MemoOutcome {
             date: day.date,
             started_at: OffsetDateTime::now_utc(),
+            craft: Some(craft::head(store.root())?),
         };
         store.replace_json(&outcome_ref, &fresh)?;
         fresh
@@ -88,29 +94,40 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .path("changes", &day.at(&collected.changes))
         .path("craft repository", &day.root().join("craft"))
         .path("delivered coverage", &day.root().join("coverage.json"));
-    if let Some(failed) = failed_corrections(day, &active)? {
-        inputs = inputs.path("failed corrections", &failed);
+    let failed = failed_corrections(day, &active)?;
+    if let Some((path, _)) = &failed {
+        inputs = inputs.path("failed corrections", path);
     }
-    // The committed HEAD is the craft; a stray edit in the worktree is
-    // discarded before the reader's editor is launched or an accepted
-    // hand-over is replayed.
-    craft::restore(store.root())?;
+    let base = match &saved.craft {
+        Some(base) => base.clone(),
+        None => craft::head(store.root())?,
+    };
     let already_accepted = matches!(
         active.tasks.get(MEMO_TASK),
         Some(TaskResult::Accepted { .. })
     );
-    let handed = run_task(
+    let handed = run_task_prepared(
         day,
         Role::ReadersEditor,
         MEMO_TASK,
         &inputs,
         &FILING,
         None,
+        |day| {
+            // Each attempt starts from the base commit with a clean worktree,
+            // so an attempt is never charged with its predecessor's edits.
+            craft::restore(&day.root(), &base)?;
+            if let Some((path, listed)) = &failed {
+                let reference = day.reference(path)?;
+                day.newsroom.store().replace_json(&reference, listed)?;
+            }
+            Ok(())
+        },
         |output| {
-            // An attempt that edited the craft worktree in place is repaired
-            // from a restored worktree, so the repair starts clean.
+            // An attempt that moved the craft away from its base is repaired
+            // from the restored base.
             if !already_accepted
-                && craft::restore(store.root()).map_err(|error| vec![error.to_string()])?
+                && craft::restore(store.root(), &base).map_err(|error| vec![error.to_string()])?
             {
                 return Err(vec![DIRTY.into()]);
             }
@@ -142,10 +159,12 @@ pub fn run(day: &mut Day) -> Result<Step> {
     Ok(Step::Completed)
 }
 
-/// Writes `days/<date>/failed-corrections.json`, naming each correction
-/// that failed today, and returns its path; `None` when every correction
-/// succeeded.
-fn failed_corrections(day: &Day, active: &ActiveDay) -> Result<Option<PathBuf>> {
+/// The path of `days/<date>/failed-corrections.json` and what it lists: each
+/// correction that failed today. `None` when every correction succeeded.
+fn failed_corrections(
+    day: &Day,
+    active: &ActiveDay,
+) -> Result<Option<(PathBuf, Vec<serde_json::Value>)>> {
     let failures = active.correction_failures();
     if failures.is_empty() {
         return Ok(None);
@@ -166,8 +185,7 @@ fn failed_corrections(day: &Day, active: &ActiveDay) -> Result<Option<PathBuf>> 
         }));
     }
     let reference = day_dir(&day.date)?.join("failed-corrections.json")?;
-    store.replace_json(&reference, &listed)?;
-    Ok(Some(day.at(&reference)))
+    Ok(Some((day.at(&reference), listed)))
 }
 
 /// `memo.md` is prose; each `skills/<role>/<name>/SKILL.md` names a role and

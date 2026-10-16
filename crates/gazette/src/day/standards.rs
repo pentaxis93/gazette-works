@@ -11,10 +11,10 @@ use crate::handover;
 use crate::record::{ActiveDay, Done};
 use crate::roles::{Role, Round};
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task_prepared, task_dir};
 use serde_json::{Map, Value, json};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const FILING: Filing = Filing {
     write: "findings.md",
@@ -25,20 +25,21 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let work = Work::Check(round);
     let active = day.newsroom.active()?.clone();
     let task = format!("standards-{}", round.number());
-    let index = write_index(day, &active, &task, round)?;
+    let index = day.at(&task_dir(&day.date, &task)?.join("edition.json")?);
     let mut inputs = Inputs::default().path("edition", &index);
     if round == Round::Second {
         let first = need(active.findings(Round::First), &work, "the first findings")?;
         inputs = inputs.path("first findings", &day.at(first));
     }
     inputs = inputs.path("held evidence", &day.root().join("evidence"));
-    let handed = run_task(
+    let handed = run_task_prepared(
         day,
         Role::Standards,
         &task,
         &inputs,
         &FILING,
         None,
+        |day| write_index(day, &active, &task, round),
         first_problem(|output| {
             handover::prose(&output.join("findings.md"), "findings.md").map(|_| ())
         }),
@@ -61,8 +62,8 @@ fn paths(day: &Day, sources: &[Ref]) -> Value {
 }
 
 /// Writes `days/<date>/tasks/standards-<n>/edition.json` and the top of each
-/// story's page beside it, and returns the index's path.
-fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Result<PathBuf> {
+/// story's page beside it, before an attempt of the shift is launched.
+fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Result<()> {
     let work = Work::Check(round);
     let store = day.newsroom.store();
     let directory = task_dir(&day.date, task)?;
@@ -151,7 +152,5 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
         "corrections": corrected,
         "changed": changed,
     });
-    let reference = directory.join("edition.json")?;
-    store.replace_json(&reference, &index)?;
-    Ok(day.at(&reference))
+    store.replace_json(&directory.join("edition.json")?, &index)
 }

@@ -103,14 +103,33 @@ pub struct Proposals {
     pub skills: BTreeMap<(Role, String), PathBuf>,
 }
 
-/// Restores the craft worktree to `HEAD`, discarding uncommitted changes and
-/// untracked files, and reports whether there was anything to discard.
-pub(crate) fn restore(root: &Path) -> Result<bool> {
+/// The commit `main` names.
+pub(crate) fn head(root: &Path) -> Result<String> {
+    Ok(line(git(
+        &root.join("craft"),
+        &["rev-parse", "--verify", "refs/heads/main"],
+    )?))
+}
+
+/// Restores the craft repository to `main` at `base`, checked out with a
+/// clean worktree, and reports whether there was anything to discard: a
+/// commit after `base`, another branch checked out, an uncommitted change or
+/// an untracked file.
+pub(crate) fn restore(root: &Path, base: &str) -> Result<bool> {
     let craft = root.join("craft");
-    if git(&craft, &["status", "--porcelain", "--ignored"])?.is_empty() {
+    let checked_out = git(&craft, &["symbolic-ref", "--quiet", "HEAD"])
+        .map(line)
+        .unwrap_or_default();
+    let at_base = checked_out == "refs/heads/main"
+        && head(root)? == base
+        && git(&craft, &["status", "--porcelain", "--ignored"])?.is_empty();
+    if at_base {
         return Ok(false);
     }
-    git(&craft, &["reset", "--quiet", "--hard", "HEAD"])?;
+    git(
+        &craft,
+        &["checkout", "--quiet", "--force", "-B", "main", base],
+    )?;
     git(&craft, &["clean", "--quiet", "-d", "-f", "-f", "-x"])?;
     Ok(true)
 }

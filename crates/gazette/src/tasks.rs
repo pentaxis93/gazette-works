@@ -236,7 +236,6 @@ struct Retry {
 }
 
 /// Runs one hand-over to acceptance or recorded failure.
-#[allow(clippy::too_many_arguments)]
 pub fn run_task<T>(
     day: &mut Day,
     role: Role,
@@ -244,6 +243,23 @@ pub fn run_task<T>(
     inputs: &Inputs,
     filing: &Filing,
     tools: Option<ToolShift>,
+    accept: impl Fn(&Path) -> std::result::Result<T, Vec<String>>,
+) -> Result<Handed<T>> {
+    run_task_prepared(day, role, task, inputs, filing, tools, |_| Ok(()), accept)
+}
+
+/// Runs one hand-over like [`run_task`], calling `prepare` before each
+/// attempt is launched. By then no earlier attempt of the task is live, so
+/// `prepare` may rewrite what the attempt reads.
+#[allow(clippy::too_many_arguments)]
+pub fn run_task_prepared<T>(
+    day: &mut Day,
+    role: Role,
+    task: &str,
+    inputs: &Inputs,
+    filing: &Filing,
+    tools: Option<ToolShift>,
+    prepare: impl Fn(&Day) -> Result<()>,
     accept: impl Fn(&Path) -> std::result::Result<T, Vec<String>>,
 ) -> Result<Handed<T>> {
     let active = day.newsroom.active()?.clone();
@@ -324,6 +340,7 @@ pub fn run_task<T>(
     }
     loop {
         attempt += 1;
+        prepare(day)?;
         let (dir, facts) = launch_attempt(
             day,
             Launch {

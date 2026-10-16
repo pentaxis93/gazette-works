@@ -436,3 +436,140 @@ fn repeated_days_launch_nothing_while_a_role_is_live() {
     }
     assert_eq!(world.tasks(), ["observer-1"]);
 }
+
+/// Edits the craft repository in place the way a stray agent might: a
+/// committed change to the reader page and an untracked skill.
+fn edit_craft_in_place(world: &World) {
+    let craft = world.newsroom.join("craft");
+    fs::write(craft.join("reader.md"), "# The reader\n\nA stray edit.\n").unwrap();
+    let committed = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&craft)
+        .args([
+            "-c",
+            "user.name=Stray",
+            "-c",
+            "user.email=stray@example.invalid",
+            "commit",
+            "--quiet",
+            "--all",
+            "--message",
+            "Stray commit",
+        ])
+        .status()
+        .unwrap();
+    assert!(committed.success());
+    let stray = craft.join("skills/desk/stray/SKILL.md");
+    fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    fs::write(stray, LEARNED_SKILL).unwrap();
+}
+
+/// The craft repository holds the founding craft and the day's memo, and
+/// nothing an attempt edited in place.
+fn craft_holds_only_the_memo(world: &World) {
+    assert_eq!(
+        world.craft_log(),
+        [format!("File the memo for {DATE}"), "Founding craft".into()]
+    );
+    let craft = world.newsroom.join("craft");
+    assert_eq!(
+        fs::read_to_string(craft.join("reader.md")).unwrap(),
+        gazette::doctrine::READER
+    );
+    assert!(!craft.join("skills/desk/stray").exists());
+}
+
+#[test]
+fn a_memo_attempt_that_edited_the_craft_and_settled_after_a_crash_is_repaired() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["wait", "default"]}));
+    let agent = crash_during(&world, "readers-editor");
+    edit_craft_in_place(&world);
+    let index = world
+        .newsroom
+        .join(format!("days/{DATE}/tasks/standards-1/edition.json"));
+    // While the attempt is live, a rerun touches neither its craft edits nor
+    // anything it reads.
+    let refused = world.day(DATE);
+    let stray = world.newsroom.join("craft/skills/desk/stray/SKILL.md");
+    let still_there = stray.is_file();
+    world.release_agents();
+    wait_gone(agent);
+    assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains("still running"),
+        "{}",
+        stderr(&refused)
+    );
+    assert!(still_there, "a rerun discarded a live attempt's edits");
+    assert!(index.is_file());
+    // The attempt settled and its exit was recorded before the coordinator
+    // could judge it.
+    let attempt = world
+        .newsroom
+        .join(format!("days/{DATE}/tasks/readers-editor/attempt-1"));
+    assert!(attempt.join("output/memo.md").is_file());
+    fs::write(
+        attempt.join(agent_launch::EXIT),
+        gazette::json::to_bytes(&json!({
+            "code": 0,
+            "signal": null,
+            "group_killed": false,
+            "interrupted_by": null
+        })),
+    )
+    .unwrap();
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("readers-editor");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("Problem: the craft repository was edited in place"),
+        "{}",
+        prompts[1]
+    );
+    craft_holds_only_the_memo(&world);
+    assert_eq!(world.result(DATE)["memo"], true);
+}
+
+#[test]
+fn a_memo_relaunch_starts_from_the_craft_its_crashed_attempt_edited() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["wait", "default"]}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    let agent = world.agent_pid("readers-editor");
+    edit_craft_in_place(&world);
+    kill(agent, "-KILL");
+    let finished = coordinator.wait_with_output().unwrap();
+    succeeded(&finished);
+    let prompts = world.prompts("readers-editor");
+    assert_eq!(prompts.len(), 2);
+    assert!(!prompts[1].contains("Problem:"), "{}", prompts[1]);
+    craft_holds_only_the_memo(&world);
+    assert_eq!(world.result(DATE)["memo"], true);
+}
+
+#[test]
+fn a_rerun_leaves_a_live_standards_shift_its_edition_index() {
+    let world = World::new();
+    world.plan(json!({"standards": "wait"}));
+    let agent = crash_during(&world, "standards-1");
+    let index = world
+        .newsroom
+        .join(format!("days/{DATE}/tasks/standards-1/edition.json"));
+    let before = fs::metadata(&index).unwrap();
+    let refused = world.day(DATE);
+    let after = fs::metadata(&index).unwrap();
+    world.release_agents();
+    wait_gone(agent);
+    assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains("still running"),
+        "{}",
+        stderr(&refused)
+    );
+    use std::os::unix::fs::MetadataExt;
+    assert_eq!(after.ino(), before.ino(), "the index was rewritten");
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
