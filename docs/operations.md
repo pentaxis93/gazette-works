@@ -162,10 +162,11 @@ gets one repair and must file in its output directory. Standards' edition
 index is likewise written just before each launch of its shift.
 A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
 filing in `output/`. The day retains `held/<slug>/` for work the desk carries
-forward: its commission, latest reporting, article and `sources.json`, the
-descriptors of the sources behind it. The next day's observer holds those
-sources again, and so does a reporter assigned the same slug, so the writer
-and standards receive them with the story.
+forward: its commission, latest reporting, article and `sources.json`, which
+lists the descriptors of the sources behind it by their paths within the
+newsroom. The next day's observer holds those sources again, and so does a
+reporter assigned the same slug, so the writer and standards receive them
+with the story.
 Completed and abandoned day folders stay in the newsroom.
 
 ## Corrections with the edition

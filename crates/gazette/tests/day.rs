@@ -319,7 +319,7 @@ fn a_held_story_returns_to_tomorrows_observer() {
     assert!(held.join("budget-story.md").is_file());
     assert!(held.join("article.json").is_file());
     assert!(!held.join("reporting.md").exists());
-    let sources = held_sources(&held);
+    let sources = held_sources(&world, &held);
     world.plan(json!({}));
     succeeded(&world.day(NEXT));
     let observer = world.prompt("observer-1");
@@ -355,15 +355,21 @@ fn a_held_story_returns_to_tomorrows_observer() {
     }
 }
 
-/// The descriptor paths a held story's `sources.json` lists, each a file.
-fn held_sources(held: &std::path::Path) -> Vec<String> {
+/// The descriptors a held story's `sources.json` lists, each a file named by
+/// its path within the newsroom, as the absolute paths a prompt gives them.
+fn held_sources(world: &World, held: &std::path::Path) -> Vec<String> {
     let sources: Vec<String> =
         serde_json::from_slice(&fs::read(held.join("sources.json")).unwrap()).unwrap();
     assert!(!sources.is_empty());
-    for source in &sources {
-        assert!(std::path::Path::new(source).is_file(), "{source}");
-    }
     sources
+        .iter()
+        .map(|source| {
+            assert!(std::path::Path::new(source).is_relative(), "{source}");
+            let path = world.newsroom.join(source);
+            assert!(path.is_file(), "{source}");
+            path.display().to_string()
+        })
+        .collect()
 }
 
 #[test]
@@ -379,7 +385,7 @@ fn a_held_assignment_returns_with_its_reporting_and_sources() {
         .join(format!("days/{DATE}/held/registration-delay"));
     assert!(held.join("assignment.md").is_file());
     assert!(held.join("reporting.md").is_file());
-    let sources = held_sources(&held);
+    let sources = held_sources(&world, &held);
     world.plan(json!({"desk-conference": "two-assignments"}));
     succeeded(&world.day(NEXT));
     let writer: Vec<String> = serde_json::from_str(

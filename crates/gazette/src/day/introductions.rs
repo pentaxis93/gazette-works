@@ -55,7 +55,7 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
     ),
     (
         "held stories",
-        "Stories held from an earlier day for today's budget, each with its commission, latest reporting, article and sources.json, the JSON list of the held source descriptors behind it, which stay held for today's work.",
+        "Stories held from an earlier day for today's budget, one folder each, with its commission, latest reporting and article. Its sources.json lists the held source descriptors behind it by their paths within the newsroom; the story's reporter and writer receive those sources with it.",
     ),
     (
         "makeup",

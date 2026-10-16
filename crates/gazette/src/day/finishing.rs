@@ -3,9 +3,7 @@
 
 use super::conference::commissions;
 use super::writing::{check_brief, render_article};
-use super::{
-    Step, Work, commission, complete, current_brief, current_story, day_dir, held_sources, need,
-};
+use super::{Step, Work, commission, complete, current_brief, current_story, day_dir, need};
 use crate::article::Article;
 use crate::collect;
 use crate::corrections;
@@ -586,7 +584,7 @@ fn snapshot_line(text: &str) -> String {
 /// article and the held sources behind it in `days/<date>/held/<slug>/` for
 /// tomorrow's budget. The sources are the reporting's, or the observer's
 /// `budgeted` sources for work written from the budget; `sources.json` lists
-/// their descriptors as the `held source descriptors` input does.
+/// their descriptors by their paths within the newsroom.
 fn hold(
     day: &Day,
     active: &ActiveDay,
@@ -615,7 +613,7 @@ fn hold(
         let sources = reporting.map_or_else(|| budgeted.to_vec(), |reporting| reporting.sources);
         store.replace(
             &held.join("sources.json")?,
-            held_sources(day, &sources).as_bytes(),
+            &crate::json::to_bytes(&sources),
         )?;
         if let Some(bytes) = articles.get(slug) {
             store.replace(&held.join("article.json")?, bytes)?;

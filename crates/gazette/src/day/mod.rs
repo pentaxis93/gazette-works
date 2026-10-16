@@ -434,12 +434,8 @@ pub(crate) fn held_story_sources(day: &Day) -> Result<BTreeMap<String, Vec<Ref>>
             continue;
         }
         let bytes = fs::read(&file).context(|| format!("cannot read {}", file.display()))?;
-        let paths: Vec<PathBuf> =
+        let sources: Vec<Ref> =
             crate::json::parse(&bytes, &file.display().to_string()).map_err(Error::new)?;
-        let sources = paths
-            .iter()
-            .map(|path| day.reference(path))
-            .collect::<Result<Vec<_>>>()?;
         found.insert(entry.file_name().to_string_lossy().into_owned(), sources);
     }
     Ok(found)
