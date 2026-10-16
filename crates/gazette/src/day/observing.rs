@@ -1,23 +1,27 @@
 //! The observer's shift: the budget, the snapshot line and the notebook.
 
 use super::{
-    Step, Work, complete, held_stories, held_story_sources, interview_command, last_edition, need,
-    notebook, reporting,
+    Step, Work, complete, day_dir, held_stories, held_story_sources, interview_command,
+    last_edition, need, notebook, reporting,
 };
+use crate::budget::{self, Budget};
 use crate::collect::SERIES;
+use crate::coverage::Coverage;
 use crate::error::{Context, Result};
 use crate::handover;
+use crate::published;
 use crate::record::Done;
 use crate::roles::Role;
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, ToolShift, run_task, saved_inputs};
-use crate::tools::ShiftKind;
+use crate::tasks::{self, Day, Filing, Handed, Inputs, ToolShift, run_task, saved_inputs};
+use crate::tools::{ShiftKind, sources};
 use std::fs;
+use std::path::Path;
 
 const TASK: &str = "observer-1";
 const FILING: Filing = Filing {
-    write: "budget.md, snapshot.md, notebook.md",
-    tools: &["record_source"],
+    write: "snapshot.md, notebook.md",
+    tools: &["record_source", "file_budget"],
 };
 
 pub fn run(day: &mut Day) -> Result<Step> {
@@ -26,6 +30,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let collected = need(active.collected(), &work, "the collection")?;
     let store = day.newsroom.store().clone();
     let mut inputs = Inputs::default()
+        .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
         .path("capture", &day.at(&collected.baseline))
         .path("changes", &day.at(&collected.changes));
     if let Some(site) = &collected.site {
@@ -52,6 +60,8 @@ pub fn run(day: &mut Day) -> Result<Step> {
         inputs = inputs.path("held stories", &held);
     }
     inputs = inputs.text("interview command", interview_command(day));
+    let coverage = Coverage::load(&store)?;
+    let hosts = tasks::own_hosts(&day.config);
     let handed = run_task(
         day,
         Role::Observer,
@@ -64,13 +74,48 @@ pub fn run(day: &mut Day) -> Result<Step> {
         }),
         |output| {
             let mut problems = Vec::new();
-            for file in ["budget.md", "snapshot.md", "notebook.md"] {
+            for file in ["snapshot.md", "notebook.md"] {
                 if let Err(problem) = handover::prose(&output.join(file), file) {
                     problems.push(problem);
                 }
             }
+            let descriptors = budget::descriptors(output);
+            let budget = match fs::read(output.join("budget.json")) {
+                Ok(bytes) => match Budget::parse(&bytes) {
+                    Ok(budget) => {
+                        problems.extend(budget.check(
+                            &published::ids(&coverage),
+                            &descriptors,
+                            &hosts,
+                        ));
+                        Some(budget)
+                    }
+                    Err(problem) => {
+                        problems.push(problem);
+                        None
+                    }
+                },
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    problems
+                        .push("budget.json is missing; file it with the file_budget tool".into());
+                    None
+                }
+                Err(error) => {
+                    problems.push(format!("budget.json cannot be read: {error}"));
+                    None
+                }
+            };
             match reporting::accept_sources(output) {
-                Ok(sources) if problems.is_empty() => Ok(sources),
+                Ok(sources) if problems.is_empty() => {
+                    let budget = budget.expect("an accepted budget parsed");
+                    sources::replace_in(
+                        output,
+                        Path::new("budget.md"),
+                        budget.render(&descriptors).as_bytes(),
+                    )
+                    .map_err(|error| vec![format!("cannot write budget.md: {error}")])?;
+                    Ok(sources)
+                }
                 Ok(_) => Err(problems),
                 Err(more) => {
                     problems.extend(more);

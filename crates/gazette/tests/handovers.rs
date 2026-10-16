@@ -127,26 +127,15 @@ fn the_filing_line_names_each_shifts_tools() {
         ),
         "{second}"
     );
-    // A file a tool writes is filed through the tool, never written by hand.
-    for (task, tool) in [
-        ("writer-client-arrives-1", "file_article"),
-        ("writer-briefs-1", "file_brief"),
-    ] {
-        let prompt = world.prompt(task);
-        assert!(
-            prompt.contains(&format!("\n\nFile through the tools: {tool}.\n")),
-            "{prompt}"
-        );
-        assert!(
-            !prompt.contains("Write in the output directory"),
-            "{prompt}"
-        );
-    }
-    assert!(
-        world
-            .prompt("observer-1")
-            .contains("Write in the output directory: budget.md, snapshot.md, notebook.md. File through the tools: record_source.\n")
-    );
+    assert!(world.prompt("writer-client-arrives-1").contains(
+        "Write in the output directory: writing.md. File through the tools: file_article.\n"
+    ));
+    let briefs = world.prompt("writer-briefs-1");
+    assert!(briefs.contains("\n\nFile through the tools: file_brief.\n"));
+    assert!(!briefs.contains("Write in the output directory"));
+    assert!(world.prompt("observer-1").contains(
+        "Write in the output directory: snapshot.md, notebook.md. File through the tools: record_source, file_budget.\n"
+    ));
     assert!(world.prompt("reporter-client-arrives-1").contains(
         "Write in the output directory: reporting.md. File through the tools: record_source.\n"
     ));
@@ -195,7 +184,12 @@ fn a_missing_hand_over_names_its_tool() {
     let prompts = world.prompts("writer-client-arrives-1");
     assert_eq!(prompts.len(), 2);
     assert!(
-        prompts[1].contains("Problem: article.json is missing; file it with the file_article tool"),
+        prompts[1].contains("article.json is missing; file it with the file_article tool"),
+        "{}",
+        prompts[1]
+    );
+    assert!(
+        prompts[1].contains("writing.md is missing"),
         "{}",
         prompts[1]
     );

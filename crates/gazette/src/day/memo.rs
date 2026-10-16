@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::handover;
 use crate::ids::{EditionDate, StoryId};
 use crate::publish;
+use crate::published;
 use crate::record::{ActiveDay, Done, MEMO_TASK, TaskResult, correction_task};
 use crate::roles::Role;
 use crate::store::Store;
@@ -93,6 +94,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .path("capture", &day.at(&collected.baseline))
         .path("changes", &day.at(&collected.changes))
         .path("craft repository", &day.root().join("craft"))
+        .path(
+            "published stories",
+            &day.at(&directory.join(published::PAGE)?),
+        )
         .path("delivered coverage", &day.root().join("coverage.json"));
     let failed = failed_corrections(day, &active)?;
     if let Some((path, _)) = &failed {

@@ -54,22 +54,44 @@ to that output unless a newsroom path is given.
    directory records differences. `site/site.json` describes the site capture;
    `site/stats.json` holds the fetched statistics and `site/pages/` holds pages.
    Usable counts enter the newsroom's `statistics.jsonl` once per date.
+   From the coverage record and the articles it names, the collector writes
+   `days/<date>/published.md`, what Gazette has published: every story and
+   brief in order of publication with its id, date, headline and standfirst,
+   and the notice of a corrected one, or a single sentence while nothing is
+   published. The observer, the desk at the conference and both finishes,
+   each reporter and writer, and the reader's editor receive it as
+   `published stories`.
 2. **Corrections.** The desk reads pending notices from earlier days. For
    each it files the corrected article through `file_article`, which writes
    `article.json`, and writes `notice.md`, the notice readers see. Corrected
    pages wait for the edition's press run. A correction whose hand-over fails
    after its repair leaves the day running: its notice stays pending for the
    next day, and the day's result names it under `correction_failures`.
-3. **Observer.** The observer reads the capture, notebook, last edition and
-   memo, then walks the beat. It writes `budget.md`, `snapshot.md` and
-   `notebook.md`, and records each source through `record_source`, which keeps
-   the copy and writes its descriptor in `sources/`. The runtime copies the
-   notebook to the newsroom's `notebook.md` and retains the sources.
-4. **News conference.** The desk files `front-page.md`, opening with the
-   headlines and first sentences under `## Front page`. It commissions
-   reporting in `assignments/<slug>.md`, full stories that can be written
-   from the budget in `budget-stories/<slug>.md`, and briefs in
-   `briefs/<slug>.md`.
+3. **Observer.** The observer reads the capture, what Gazette has published,
+   the notebook, last edition and memo, then walks the beat and reads the
+   week's reporting on the world its reader follows. It records each source
+   through `record_source`, which keeps the copy and writes its descriptor in
+   `sources/`, and files the budget through `file_budget`. Each entry answers
+   in turn what happened; what Gazette has told readers, as an introduction, a
+   follow-up or a development that overturns earlier stories; why it matters
+   to a reader following the agentic internet; and what would establish that.
+   It ends with a line a stranger would repeat. The world items say what the
+   wider reporting found and, where it bears on the day, how. The tool answers
+   at once with the filing or every problem, such as a follow-up naming a
+   story Gazette never published. On a clean filing the runtime writes
+   `budget.json` and renders `budget.md`, the prose the desk, reporters,
+   writers and reader's editor read: each entry's line first, then its
+   significance and what would establish it, then what happened and what
+   readers were told, then its sources, with the world after the entries.
+   The observer writes `snapshot.md` and `notebook.md` as prose. The runtime
+   copies the notebook to the newsroom's `notebook.md` and retains the
+   sources.
+4. **News conference.** The desk reads the budget, the snapshot, the day's
+   changes, what Gazette has published, the last edition and any held
+   stories. It files `front-page.md`, opening with the headlines and first
+   sentences under `## Front page`. It commissions reporting in
+   `assignments/<slug>.md`, full stories that can be written from the budget
+   in `budget-stories/<slug>.md`, and briefs in `briefs/<slug>.md`.
 5. **Reporting.** Each assignment gets a reporter's shift, in slug order.
    The reporter writes `reporting.md` and records its sources through
    `record_source`. The reporting opens with the news and the headline it
@@ -77,12 +99,15 @@ to that output unless a newsroom path is given.
 6. **Writing.** Each assigned story gets a writer's shift, followed by each
    budget story. Each group runs in slug order. A writer files its article
    through `file_article`, which writes `article.json` and renders it into
-   `preview/`. One further shift files the commissioned briefs through
-   `file_brief`, each as `briefs/<slug>/article.json`. A returned briefs shift
-   writes every brief of the day, including those the first finish
-   commissioned. Each arrives as `brief (<slug>)` with its commission and, when
-   available, `current brief (<slug>)` with the desk’s revision or the first
-   writer’s version.
+   `preview/`, and writes `writing.md` beside it: its note to the desk saying
+   where the piece departs from its commission and why, left empty when the
+   piece follows the commission. Each finish receives every story's note as
+   `writer's note (<slug>)`. One further shift files the commissioned briefs
+   through `file_brief`, each as `briefs/<slug>/article.json`. A returned
+   briefs shift writes every brief of the day, including those the first
+   finish commissioned. Each arrives as `brief (<slug>)` with its commission
+   and, when available, `current brief (<slug>)` with the desk’s revision or
+   the first writer’s version.
 7. **Standards.** Standards files `findings.md` on the edition. Its input index
    is `days/<date>/tasks/standards-<n>/edition.json`. The index names stories,
    briefs, sources, snapshot and corrections. The runtime also writes each
@@ -101,23 +126,25 @@ to that output unless a newsroom path is given.
 10. **Reader's editor.** The reader's editor opens the public edition and
     files `memo.md`. Optional `reader.md` and `skills/<role>/<name>/SKILL.md`
     propose craft revisions. Notices at `corrections/<story-id>.md` request
-    corrections on later days. When a correction failed today, the shift
-    receives `failed corrections`, `days/<date>/failed-corrections.json`; a
-    new notice for that story replaces its pending one. The runtime commits
-    the memo and revisions to the craft repository and retains
-    `days/<date>/result.json`.
+    corrections on later days. Beside what Gazette has published, the
+    reader's editor receives `delivered coverage`, the coverage record as
+    JSON, and each notice names a story or brief that record holds. When a
+    correction failed today, the shift receives `failed corrections`,
+    `days/<date>/failed-corrections.json`; a new notice for that story
+    replaces its pending one. The runtime commits the memo and revisions to
+    the craft repository and retains `days/<date>/result.json`.
 
-The article, the makeup and the returns are filed through the shift's tools,
-whose signatures are generated from the types the runtime parses, so the types
-are the only description of each shape. The makeup places every story and
-brief written today exactly once among `lead`, `talker`, `stories`, `briefs`,
-`held` and `folded`. An article whose news runs inside another story of the
-edition goes in `folded`; it is not published and does not return to the
-budget, and `finish.md` says where its news went. The `folded` list defaults
-to empty when omitted. A brief in a story place gets a permanent story page; a
-story in `briefs` runs as a brief on the front page, with no story page. The
-lead is required; the talker may be `null`. The snapshot and corrections take
-their standing places.
+The budget, the article, the makeup and the returns are filed through the
+shift's tools, whose signatures are generated from the types the runtime
+parses, so the types are the only description of each shape. The makeup
+places every story and brief written today exactly once among `lead`,
+`talker`, `stories`, `briefs`, `held` and `folded`. An article whose news runs
+inside another story of the edition goes in `folded`; it is not published and
+does not return to the budget, and `finish.md` says where its news went. The
+`folded` list defaults to empty when omitted. A brief in a story place gets a
+permanent story page; a story in `briefs` runs as a brief on the front page,
+with no story page. The lead is required; the talker may be `null`. The
+snapshot and corrections take their standing places.
 
 ## One round of returns
 

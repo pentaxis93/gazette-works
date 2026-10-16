@@ -148,6 +148,30 @@ fn a_return_to_the_reporter_reruns_reporting_writing_and_standards_before_a_seco
             .unwrap()
             .ends_with("tasks/desk-finish-1/attempt-1/output/finish.md")
     );
+    for task in [
+        "reporter-client-arrives-2",
+        "writer-client-arrives-2",
+        "desk-finish-2",
+    ] {
+        let prompt = world.prompt(task);
+        let published = value(&prompt, "published stories").unwrap();
+        assert!(
+            published.ends_with(&format!("days/{DATE}/published.md")),
+            "{task}: {published}"
+        );
+    }
+    let finish = world.prompt("desk-finish-2");
+    let note = value(&finish, "writer's note (client-arrives)").unwrap();
+    assert!(
+        note.ends_with("tasks/writer-client-arrives-2/attempt-1/output/writing.md"),
+        "{note}"
+    );
+    assert_eq!(fs::read_to_string(note).unwrap(), "");
+    let other_note = value(&finish, "writer's note (registration-delay)").unwrap();
+    assert!(
+        other_note.ends_with("tasks/writer-registration-delay-1/attempt-1/output/writing.md"),
+        "{other_note}"
+    );
     assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
@@ -164,6 +188,12 @@ fn a_return_to_the_writer_and_the_briefs_skips_reporting() {
             world.tasks()[8..],
             names(&[rerun, "standards-2", "desk-finish-2", "readers-editor"]),
             "{mode}"
+        );
+        let prompt = world.prompt(rerun);
+        let published = value(&prompt, "published stories").unwrap();
+        assert!(
+            published.ends_with(&format!("days/{DATE}/published.md")),
+            "{rerun}: {published}"
         );
         let index = value(&world.prompt("standards-2"), "edition")
             .unwrap()

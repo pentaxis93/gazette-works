@@ -30,6 +30,14 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
         "WeForge's published statistics, one JSON line per day Gazette collected them.",
     ),
     (
+        "published stories",
+        "Every story and brief Gazette has published, in order of publication, each with its id, date, headline and standfirst, and the notice of a corrected one; this is what readers have been told.",
+    ),
+    (
+        "writer's note",
+        "The writer's note to the desk, saying where the piece departs from its commission and why; empty when it does not depart.",
+    ),
+    (
         "delivered coverage",
         "Every story Gazette has published, as JSON: each version's article, sources, receipt and page.",
     ),
@@ -106,6 +114,8 @@ mod tests {
             "changes",
             "site",
             "statistics series",
+            "published stories",
+            "writer's note (client-arrives)",
             "delivered coverage",
             "edition",
             "edition address",

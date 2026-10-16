@@ -1,11 +1,14 @@
 //! The writer's shifts: one article per story, and the day's briefs.
 
 use super::{
-    Step, Work, commission, complete, current_brief, current_story, held_sources, need, notebook,
+    Step, Work, commission, complete, current_brief, current_story, day_dir, held_sources, need,
+    notebook,
 };
 use crate::article::Article;
 use crate::error::Result;
+use crate::handover;
 use crate::ids::{Slug, StoryId};
+use crate::published;
 use crate::record::Done;
 use crate::render;
 use crate::roles::{Role, Round};
@@ -17,7 +20,7 @@ use std::fs;
 use std::path::Path;
 
 const STORY: Filing = Filing {
-    write: "",
+    write: "writing.md",
     tools: &["file_article"],
 };
 
@@ -38,6 +41,10 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
     let story = StoryId::of(&day.date, slug);
     let task = format!("writer-{slug}-{}", round.number());
     let mut inputs = Inputs::default()
+        .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
         .path(
             "front page",
             &day.at(&conference.output).join("front-page.md"),
@@ -80,8 +87,20 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             story: Some(story.clone()),
         }),
         |output| {
-            render_article(&store, output, &accepted, &base_url, "file_article")
-                .map_err(|problem| vec![problem])
+            let mut problems = Vec::new();
+            if let Err(problem) =
+                render_article(&store, output, &accepted, &base_url, "file_article")
+            {
+                problems.push(problem);
+            }
+            if let Err(problem) = handover::note(&output.join("writing.md"), "writing.md") {
+                problems.push(problem);
+            }
+            if problems.is_empty() {
+                Ok(())
+            } else {
+                Err(problems)
+            }
         },
     )?;
     let output = match handed {
@@ -156,6 +175,10 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
     let conference = need(active.conference(), &work, "the conference")?;
     let briefs = active.briefs();
     let mut inputs = Inputs::default()
+        .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
         .path(
             "front page",
             &day.at(&conference.output).join("front-page.md"),

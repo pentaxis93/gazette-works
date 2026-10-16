@@ -195,16 +195,21 @@ fn check_return(shift: Shift, story: &str, returnable: &Returnable) -> Result<()
 
 /// A regular, nonblank UTF-8 file.
 pub fn prose(path: &Path, label: &str) -> Result<String, String> {
+    let text = note(path, label)?;
+    if text.trim().is_empty() {
+        return Err(format!("{label} is empty"));
+    }
+    Ok(text)
+}
+
+/// A regular UTF-8 file, including a blank note.
+pub fn note(path: &Path, label: &str) -> Result<String, String> {
     let meta = fs::symlink_metadata(path).map_err(|_| format!("{label} is missing"))?;
     if !meta.is_file() {
         return Err(format!("{label} is not a regular file"));
     }
     let bytes = fs::read(path).map_err(|error| format!("{label} cannot be read: {error}"))?;
-    let text = String::from_utf8(bytes).map_err(|_| format!("{label} is not UTF-8"))?;
-    if text.trim().is_empty() {
-        return Err(format!("{label} is empty"));
-    }
-    Ok(text)
+    String::from_utf8(bytes).map_err(|_| format!("{label} is not UTF-8"))
 }
 
 /// A retained source: where a reader can see it, when Gazette captured it,
@@ -503,6 +508,38 @@ mod tests {
     }
 
     const DESCRIPTOR: &str = r#"{"public_url":"https://example.org/source","captured_at":"2026-10-01T00:00:00Z","description":"Example source","file":"sources/example.txt","revision":"abc123"}"#;
+
+    #[test]
+    fn a_note_may_be_blank_but_must_exist_as_a_regular_utf8_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("writing.md");
+        assert_eq!(
+            note(&path, "writing.md").unwrap_err(),
+            "writing.md is missing"
+        );
+        fs::write(&path, "").unwrap();
+        assert_eq!(note(&path, "writing.md").unwrap(), "");
+        fs::write(&path, "The reporting changed the headline.\n").unwrap();
+        assert_eq!(
+            note(&path, "writing.md").unwrap(),
+            "The reporting changed the headline.\n"
+        );
+        let link = dir.path().join("link.md");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert_eq!(
+            note(&link, "writing.md").unwrap_err(),
+            "writing.md is not a regular file"
+        );
+        assert_eq!(
+            note(dir.path(), "writing.md").unwrap_err(),
+            "writing.md is not a regular file"
+        );
+        fs::write(&path, [0xff]).unwrap();
+        assert_eq!(
+            note(&path, "writing.md").unwrap_err(),
+            "writing.md is not UTF-8"
+        );
+    }
 
     #[test]
     fn prose_is_a_regular_nonblank_utf8_file() {

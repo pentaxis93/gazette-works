@@ -15,7 +15,7 @@ use support::World;
 const DATE: &str = "2026-10-15";
 const OBSERVER: &str = "days/2026-10-15/tasks/observer-1";
 const FILING: Filing = Filing {
-    write: "budget.md, snapshot.md, notebook.md",
+    write: "budget.json, snapshot.md, notebook.md",
     tools: &[],
 };
 
@@ -25,6 +25,7 @@ fn day(world: &World) -> Day {
     newsroom
         .update(|record| record.day = Some(ActiveDay::new(DATE.parse().unwrap(), None)))
         .unwrap();
+    gazette::published::write_day_page(newsroom.store(), &DATE.parse().unwrap()).unwrap();
     Day {
         date: DATE.parse().unwrap(),
         newsroom,
@@ -36,11 +37,18 @@ fn day(world: &World) -> Day {
 }
 
 fn inputs(world: &World) -> Inputs {
-    Inputs::default().path("capture", &world.newsroom.join("baselines"))
+    Inputs::default()
+        .path("capture", &world.newsroom.join("baselines"))
+        .path(
+            "published stories",
+            &world.newsroom.join(format!("days/{DATE}/published.md")),
+        )
 }
 
 fn budget(output: &Path) -> Result<usize, Vec<String>> {
-    gazette::handover::prose(&output.join("budget.md"), "budget.md").map_err(|p| vec![p])?;
+    let bytes = fs::read(output.join("budget.json"))
+        .map_err(|_| vec!["budget.json is missing".to_string()])?;
+    gazette::budget::Budget::parse(&bytes).map_err(|problem| vec![problem])?;
     let count = fs::read_dir(output.join("sources"))
         .map_err(|_| vec!["sources/ is missing".to_string()])?
         .count();
@@ -53,7 +61,7 @@ fn budget(output: &Path) -> Result<usize, Vec<String>> {
 
 fn two_problems(output: &Path) -> Result<(), Vec<String>> {
     let mut problems = Vec::new();
-    for file in ["budget.md", "snapshot.md"] {
+    for file in ["budget.json", "snapshot.md"] {
         if let Err(problem) = gazette::handover::prose(&output.join(file), file) {
             problems.push(problem);
         }
@@ -86,7 +94,7 @@ fn a_usable_return_is_accepted_on_the_first_attempt() {
     let Handed::Accepted { output, value } = handed else {
         panic!("the budget was not accepted")
     };
-    assert_eq!(value, 2);
+    assert_eq!(value, 4);
     assert!(output.ends_with(format!("{OBSERVER}/attempt-1/output")));
     let active = day.newsroom.active().unwrap();
     assert_eq!(active.invocation, None);
@@ -103,7 +111,7 @@ fn a_usable_return_is_accepted_on_the_first_attempt() {
     assert!(prompt.contains(&format!("# The reader\n\n{}", doctrine::READER.trim())));
     assert!(prompt.contains("# Yesterday's memo\n\nNone.\n"));
     assert!(
-        prompt.contains("Write in the output directory: budget.md, snapshot.md, notebook.md.\n")
+        prompt.contains("Write in the output directory: budget.json, snapshot.md, notebook.md.\n")
     );
     let launched: serde_json::Value =
         serde_json::from_slice(&fs::read(task_dir.join("attempt-1/launch.json")).unwrap()).unwrap();
@@ -136,9 +144,9 @@ fn an_unusable_return_gets_one_repair_that_names_its_problem() {
     assert!(output.ends_with("attempt-2/output"));
     let prompts = world.prompts("observer-1");
     assert!(!prompts[0].contains("Problem:"));
-    assert!(prompts[1].ends_with(&format!("{REPAIR}\n\nProblem: budget.md is missing\n")));
+    assert!(prompts[1].ends_with(&format!("{REPAIR}\n\nProblem: budget.json is missing\n")));
     assert!(
-        prompts[1].contains("Problem: budget.md is missing"),
+        prompts[1].contains("Problem: budget.json is missing"),
         "{}",
         prompts[1]
     );
@@ -163,7 +171,7 @@ fn a_repair_lists_every_problem() {
     assert_eq!(prompts.len(), 2);
     assert!(
         prompts[1].ends_with(&format!(
-            "{REPAIR}\n\nProblems:\n- budget.md is missing\n- snapshot.md is missing\n"
+            "{REPAIR}\n\nProblems:\n- budget.json is missing\n- snapshot.md is missing\n"
         )),
         "{}",
         prompts[1]
@@ -188,7 +196,7 @@ fn a_second_unusable_return_is_recorded_as_the_tasks_failure() {
     let Handed::Failed(problem) = handed else {
         panic!("the task was accepted")
     };
-    assert!(problem.contains("budget.md"));
+    assert!(problem.contains("budget.json"));
     let recorded = &day.newsroom.active().unwrap().tasks["observer-1"];
     assert!(
         matches!(recorded, TaskResult::Failed { attempt: 2, .. }),

@@ -1,13 +1,15 @@
 //! The reporter's shift: the reporting and its retained sources.
 
 use super::{
-    Step, Work, commission, complete, held_story_sources, interview_command, need, notebook,
+    Step, Work, commission, complete, day_dir, held_story_sources, interview_command, need,
+    notebook,
 };
 use crate::error::Result;
 use crate::handover::{self, SourceDescriptor};
 use crate::ids::Slug;
 use crate::json;
 use crate::png_check;
+use crate::published;
 use crate::record::Done;
 use crate::roles::{Role, Round};
 use crate::store::{Ref, Store};
@@ -34,6 +36,10 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
     let (_, assignment) = need(commission(day, &active, slug), &work, "the assignment")?;
     let budget = day.at(&observed.output);
     let mut inputs = Inputs::default()
+        .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
         .path("assignment", &assignment)
         .path(
             "front page",

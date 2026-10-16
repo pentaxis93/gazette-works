@@ -3,7 +3,9 @@
 
 use super::conference::commissions;
 use super::writing::{check_brief, render_article};
-use super::{Step, Work, commission, complete, current_brief, current_story, day_dir, need};
+use super::{
+    Step, Work, commission, complete, current_brief, current_story, day_dir, need, output_of,
+};
 use crate::article::Article;
 use crate::collect;
 use crate::corrections;
@@ -11,6 +13,7 @@ use crate::error::{Context, Error, Result};
 use crate::handover::{self, Makeup, Return, Returnable, Returns, Shift};
 use crate::ids::{Slug, StoryId};
 use crate::publish::candidate::{self, Corrected, Edition, Placed, Snapshot};
+use crate::published;
 use crate::record::{ActiveDay, Done, FinishOutcome};
 use crate::roles::{Role, Round};
 use crate::store::{Ref, Store};
@@ -67,6 +70,10 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let budget = day.at(&observed.output);
     let mut inputs = Inputs::default()
         .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
+        .path(
             "front page",
             &day.at(&conference.output).join("front-page.md"),
         )
@@ -74,6 +81,14 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         .path("standards findings", &day.at(findings))
         .path("budget", &budget.join("budget.md"))
         .path("snapshot", &budget.join("snapshot.md"));
+    for slug in active.stories() {
+        if let Some(written) = active.latest_written(&slug) {
+            inputs = inputs.path(
+                &format!("writer's note ({slug})"),
+                &output_of(day, &written.article).join("writing.md"),
+            );
+        }
+    }
     let task = format!("desk-finish-{}", round.number());
     if round == Round::Second {
         let (note, _) = need(active.finish(Round::First), &work, "the first finish")?;

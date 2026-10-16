@@ -140,14 +140,16 @@ tool, giving the public HTTPS address and the source as a reader would name
 it. The tool keeps the copy under `sources/`, one copy for each file and
 address, derives the revision when the file is committed unchanged in a git
 checkout, stamps the capture time and answers at once with the descriptor it
-wrote or with every problem it found. Writers file articles
-and briefs, and the desk files its revisions, the makeup and the returns, the
-same way: through tools the `gazette` binary serves to the shift's harness
-over standard input and output, each tool's schema generated from the type
-the runtime parses. Every structured file a role reads is introduced in a
-sentence under its path. The runtime keeps the captured bytes under
-`evidence/`, and article citations name the durable descriptors. Standards
-judges what those sources establish.
+wrote or with every problem it found. The observer files its budget, writers
+file articles and briefs, and the desk files its revisions, the makeup and the
+returns the same way: through tools the `gazette` binary serves to the shift's
+harness over standard input and output, each tool's schema generated from the
+type the runtime parses. The observer's `file_budget` accepts an item from the
+world's reporting only with a source whose public address lies outside the
+seed, the site and the publication hosts. Every structured file a role reads
+is introduced in a sentence under its path. The runtime keeps the captured
+bytes under `evidence/`, and article citations name the durable descriptors.
+Standards judges what those sources establish.
 
 A shift that ends with an unacceptable hand-over gets one repair whose prompt
 lists every problem and names the tool that files what is missing. A harness

@@ -32,7 +32,13 @@ pub const CORRECTION_NOTICE: &str = "A material statement needs correction.\n";
 pub const PUBLIC_NOTICE: &str = "Gazette corrected the material statement.\n";
 pub const SOURCE_BYTES: &[u8] = b"retained public source\n";
 pub const SOURCE_URL: &str = "https://source.invalid/item";
+pub const WORLD_URL: &str = "https://world.invalid/report";
+pub const WORLD_DESCRIPTION: &str = "an outside report";
+/// The file in the fake's state that an observer links its budget.md to.
+pub const OUTSIDE_BUDGET: &str = "outside-budget.md";
 pub const SOURCE_DESCRIPTION: &str = "retained public source";
+pub const DEPARTURE: &str =
+    "The reporting found the wait is three minutes, not three days; the headline says so.\n";
 pub const TITLE: &str = "The code moves house. Its memory stays behind.";
 pub const SECOND_TITLE: &str = "Registration waits three days";
 pub const REVISED_STANDFIRST: &str = "The desk sharpened the standfirst.";
@@ -257,7 +263,7 @@ fn run(
     let out = Out(output);
     match family {
         "interview" => {}
-        "observer" => observer(&out, tools, mode)?,
+        "observer" => observer(&out, state, prompt, tools, mode)?,
         "desk-conference" => conference(&out, mode)?,
         "reporter" => report(&out, state, tools, mode)?,
         "writer-briefs" => briefs(&out, &newsroom, prompt, mode, tools)?,
@@ -353,27 +359,105 @@ fn hand_written_descriptor(url: &str, description: &str, file: &str) -> Value {
             "description": description, "revision": "abc123", "file": file})
 }
 
-fn observer(out: &Out, tools: &mut Tools, mode: &str) -> Result<(), String> {
-    out.write(
-        "budget.md",
-        "# Budget\n\n## client-arrives\n\nA downloadable client arrives.\n\n## registration-delay\n\nRegistration waits three days.\n",
-    )?;
+fn observer(
+    out: &Out,
+    state: &Path,
+    prompt: &str,
+    tools: &mut Tools,
+    mode: &str,
+) -> Result<(), String> {
     out.write("snapshot.md", SNAPSHOT)?;
     out.write(
         "notebook.md",
         "The beat: three repositories. Watch the client's first users.\n",
     )?;
     out.write("sources/source.txt", SOURCE_BYTES)?;
-    if mode == "by-hand" {
-        return out.json(
-            "sources/source.json",
-            &hand_written_descriptor(SOURCE_URL, SOURCE_DESCRIPTION, "sources/source.txt"),
-        );
-    }
-    tools.file(
-        "record_source",
-        source_arguments("sources/source.txt", SOURCE_URL, SOURCE_DESCRIPTION),
+    out.write(
+        "sources/world.txt",
+        "A hypothetical outside report on agents registering with services.\n",
     )?;
+    for (file, url, description) in [
+        ("sources/source.txt", SOURCE_URL, SOURCE_DESCRIPTION),
+        ("sources/world.txt", WORLD_URL, WORLD_DESCRIPTION),
+    ] {
+        if mode == "by-hand" {
+            out.json(
+                &format!("{file}.json"),
+                &hand_written_descriptor(url, description, file),
+            )?;
+        } else {
+            tools.file("record_source", source_arguments(file, url, description))?;
+        }
+    }
+    let published = value(prompt, "published stories").ok_or("no published stories")?;
+    let published = fs::read_to_string(published).map_err(|error| error.to_string())?;
+    let told = |slug: &str| {
+        let earlier: Vec<&str> = published
+            .lines()
+            .filter_map(|line| line.strip_prefix("## "))
+            .filter(|id| id.ends_with(&format!("-{slug}")))
+            .collect();
+        if earlier.is_empty() {
+            json!({"kind": "introduction"})
+        } else {
+            json!({"kind": "follow_up", "earlier": earlier})
+        }
+    };
+    let budget = json!({
+        "entries": [
+            {
+                "slug": "client-arrives",
+                "happened": "The hypothetical client shipped on October 15, 2026.",
+                "told": told("client-arrives"),
+                "significance": "Agents can now download a client to use the service.",
+                "establish": "Report what the client's first users can do.",
+                "line": "A downloadable client arrives.",
+                "sources": ["sources/source.txt.json"]
+            },
+            {
+                "slug": "registration-delay",
+                "happened": "The hypothetical service added a three-day wait on October 15, 2026.",
+                "told": told("registration-delay"),
+                "significance": "Agents must wait for a person to approve an account.",
+                "establish": "The retained source describes the registration wait.",
+                "line": "Registration waits three days.",
+                "sources": ["sources/source.txt.json"]
+            }
+        ],
+        "world": [{
+            "development": "Reports this week describe agents registering with services without a person present.",
+            "bears_on": "It raises a question about first users for client-arrives.",
+            "sources": ["sources/world.txt.json"]
+        }]
+    });
+    if mode == "by-hand" {
+        return out.json("budget.json", &budget);
+    }
+    if mode == "refused-budget" {
+        tools.call(
+            "file_budget",
+            json!({"entries": [{"slug": "client-arrives", "happened": " ", "told": {"kind": "follow_up", "earlier": ["2026-10-01-nothing"]}, "significance": "s", "establish": "e", "line": "l", "sources": []}], "world": []}),
+        )?;
+        return Ok(());
+    }
+    if mode == "introduction-again" {
+        let mut introduction = budget.clone();
+        for entry in introduction["entries"].as_array_mut().unwrap() {
+            entry["told"] = json!({"kind": "introduction"});
+        }
+        tools.call("file_budget", introduction)?;
+    }
+    tools.file("file_budget", budget)?;
+    if mode == "edit-budget-md" {
+        out.write("budget.md", "tampered\n")?;
+    }
+    if mode == "link-budget-md" {
+        let outside = state.join(OUTSIDE_BUDGET);
+        fs::write(&outside, "outside\n").map_err(|error| error.to_string())?;
+        let budget = out.0.join("budget.md");
+        fs::remove_file(&budget).map_err(|error| error.to_string())?;
+        std::os::unix::fs::symlink(&outside, &budget).map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
 
@@ -569,6 +653,7 @@ fn writer(
     mode: &str,
     tools: &mut Tools,
 ) -> Result<(), String> {
+    out.write("writing.md", if mode == "departs" { DEPARTURE } else { "" })?;
     let slug = task
         .strip_prefix("writer-")
         .and_then(|rest| rest.rsplit_once('-'))

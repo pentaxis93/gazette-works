@@ -183,8 +183,15 @@ fn the_fake_harness_follows_its_plan_and_journals_each_launch() {
     let output = dir
         .path()
         .join("days/2026-10-15/tasks/observer-1/attempt-1/output");
+    let published = dir.path().join("published.md");
+    fs::write(
+        &published,
+        "# What Gazette has published\n\nGazette has published nothing yet.\n",
+    )
+    .unwrap();
     let prompt = format!(
-        "# Charter\n\nx\n\n# Concrete paths\n\n- output directory: {}\n",
+        "# Charter\n\nx\n\n# Concrete paths\n\n- published stories: {}\n- output directory: {}\n",
+        published.display(),
         output.display()
     );
     let codex = as_program(dir.path(), "codex");
@@ -198,13 +205,21 @@ fn the_fake_harness_follows_its_plan_and_journals_each_launch() {
     );
     assert_eq!(code, 0);
     for file in [
-        "budget.md",
+        "budget.json",
         "snapshot.md",
         "notebook.md",
-        "sources/source.json",
+        "sources/source.txt.json",
+        "sources/world.txt.json",
     ] {
         assert!(output.join(file).is_file(), "{file}");
     }
+    let budget: Value =
+        serde_json::from_slice(&fs::read(output.join("budget.json")).unwrap()).unwrap();
+    assert_eq!(
+        budget["entries"][0]["told"],
+        json!({"kind": "introduction"})
+    );
+    fs::write(&published, "# What Gazette has published\n\n## 2026-10-13-client-arrives\n\nAn earlier hypothetical story.\n\n## 2026-10-14-client-arrives\n\nA later hypothetical story.\n").unwrap();
     assert!(fs::read_to_string(&last).unwrap().contains("observer-1"));
     let journal: Value = serde_json::from_str(
         fs::read_to_string(state.join("journal.jsonl"))
@@ -231,6 +246,12 @@ fn the_fake_harness_follows_its_plan_and_journals_each_launch() {
     assert_eq!(
         code, 0,
         "the plan's list is consumed in launch order after the first default launch"
+    );
+    let budget: Value =
+        serde_json::from_slice(&fs::read(output.join("budget.json")).unwrap()).unwrap();
+    assert_eq!(
+        budget["entries"][0]["told"],
+        json!({"kind": "follow_up", "earlier": ["2026-10-13-client-arrives", "2026-10-14-client-arrives"]})
     );
     let (code, out) = run(
         &claude,

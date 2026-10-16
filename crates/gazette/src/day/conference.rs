@@ -1,9 +1,10 @@
 //! The desk's news conference: the front page and the day's commissions.
 
-use super::{Step, Work, complete, held_stories, last_edition, need};
+use super::{Step, Work, complete, day_dir, held_stories, last_edition, need};
 use crate::error::Result;
 use crate::handover;
 use crate::ids::Slug;
+use crate::published;
 use crate::record::Done;
 use crate::roles::Role;
 use crate::tasks::{Day, Filing, Handed, Inputs, run_task};
@@ -41,7 +42,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
     if let Some(held) = held_stories(day)? {
         inputs = inputs.path("held stories", &held);
     }
-    inputs = inputs.path("delivered coverage", &day.root().join("coverage.json"));
+    inputs = inputs.path(
+        "published stories",
+        &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+    );
     let handed = run_task(
         day,
         Role::Desk,
