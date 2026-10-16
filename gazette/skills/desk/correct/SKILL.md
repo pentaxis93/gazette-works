@@ -1,0 +1,56 @@
+# Correct the record
+
+Repair a published story and tell its readers plainly what it got wrong and what is right.
+
+The reader’s editor’s notice names the story, the claim that was wrong, the
+right account and the evidence for it. Establish the right account from that
+evidence and the story’s held sources. Then read the published article for
+every place the wrong claim reached: the headline, the standfirst, a caption,
+a table, and each later passage built on it. A corrected claim takes with it
+what rested on it. Write the corrected article as the story the evidence
+supports, keeping everything the error left untouched; the preview shows it
+with the notice above its first paragraph.
+
+`notice.md` is what readers read. The page prints it as plain text under the
+heading “Correction” at the top of the corrected story, beside the story in
+the edition where it first ran, and in the corrections on today’s front
+page, followed there by a link to the corrected story. Write it to make sense
+in all three places: name the story by its subject and the day it ran, say
+what it said, and say what is right, in a short paragraph of plain sentences.
+The reader needs the error and the fact; how the newsroom came to make the
+error belongs in the memo.
+
+On 4 March 2014 The New York Times printed a correction to an article of
+20 January 1853. It named the story by its date and subject, “An article on
+Jan. 20, 1853, recounting the story of Solomon Northup”, whose memoir had
+just become the film that won the Oscar for best picture, and then gave each
+error where it stood: the article “misspelled his surname as Northrop. And the
+headline misspelled it as Northrup.” The right spelling stood in the sentence
+that named the story. A reader who had met either name learned which story
+was wrong, in which places, and what was right, 161 years on. A notice that
+names its story this way reads the same at the top of the corrected page and
+among the day’s corrections.
+
+A published article can carry an `uncertainty` field, and its text then
+reaches the shift as `earlier uncertainty`: doubts the story first carried,
+which no page prints. Read each qualification in it against the
+article’s claims. One that changes what a claim means is a limit, and goes on
+the page as the charter places limits, whether or not the notice concerns
+that claim. The rest is the newsroom’s account of its own work, and the
+corrected article leaves it out.
+
+Suppose, hypothetically, the notice says that a story on 14 October reported
+an outage at the document service Plinth deleting its customers’ files, and
+that the service’s incident record shows the outage destroyed the search
+index while every file stayed open at its own address. The headline
+“Outage wipes out Plinth customers’ files” carries the loss, and so does a
+later paragraph telling readers to restore from their backups. The corrected
+article leads with what customers lost, search, and how they reached their
+files meanwhile; the backup advice goes with the claim it rested on. The
+story’s earlier uncertainty note says the newsroom read the status page
+without testing the service itself, and that the outage struck Plinth’s
+European servers alone. The European servers belong beside the account of
+the outage; the newsroom’s reading is dropped. `notice.md` reads: “A Gazette
+story on 14 October said an outage at Plinth deleted customers’ files. The
+outage destroyed Plinth’s search index; every file remained and could be
+opened at its own address.”
