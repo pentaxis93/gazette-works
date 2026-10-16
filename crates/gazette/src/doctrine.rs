@@ -53,6 +53,11 @@ pub const SKILLS: &[(Role, &str, &str)] = &[
     ),
     (
         Role::Desk,
+        "commission-the-writing",
+        include_str!("../../../gazette/skills/desk/commission-the-writing/SKILL.md"),
+    ),
+    (
+        Role::Desk,
         "finish",
         include_str!("../../../gazette/skills/desk/finish/SKILL.md"),
     ),

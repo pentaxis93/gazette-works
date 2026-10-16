@@ -5,8 +5,9 @@ Give the newsroom the headlines and first sentences the day’s news deserves.
 Decide what happened or what is coming, and name it in words a reader would
 use. Work on the headline until its subject and verb announce the discovery.
 Then write a first sentence that keeps that promise and introduces the
-undertaking to someone meeting it for the first time. The gap between the
-sentence you want and the evidence you have becomes a reporting question.
+undertaking to someone meeting it for the first time, by what the thing is
+and what it makes possible. The gap between the sentence you want and the
+evidence you have becomes a reporting question.
 
 Open `front-page.md` with `## Front page`. Put the lead’s headline and first
 sentence there, then the talker’s headline and first sentence, then the
@@ -46,8 +47,10 @@ its true size. Suppose, hypothetically, a storage library’s release notes
 describe a new structure for merging edits, and its tests show two laptops
 that edited the same file offline reconciling it directly with each other,
 with no server anywhere in the test. The headline and the first sentence say
-what a team can now do without a server; the structure’s name follows, and
-the page claims no more than the tests show.
+what a team can now do without a server, and the structure’s name follows.
+The tests are the evidence the page gives for that capability. A limit goes
+on the page as a fact about the library, such as that the structure ships as
+a preview.
 
 Work the same turn through the facts available today: find the development
 that changes what the reader knows, give it the headline, and use the first

@@ -2,7 +2,8 @@
 
 Give the reporter a question whose answer can change the front page.
 
-Begin with the discovery the reader should understand at the end. Identify
+Begin with the subject at its size, what it is and what it makes possible,
+and with the discovery the reader should understand at the end. Identify
 what the budget establishes and what the headline still asks the reporter to
 prove. Commission the finding that could change the headline’s central verb,
 the story’s scale or its place on the page. Give the reporter a useful
