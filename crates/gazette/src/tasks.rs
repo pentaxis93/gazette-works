@@ -114,8 +114,10 @@ pub enum Handed<T> {
     Failed(String),
 }
 
-/// What a shift files: the files to write in the output directory, and the
-/// tools it files structured hand-overs through.
+/// What a shift files: the files the role writes in the output directory
+/// itself, and the tools it files structured hand-overs through. A file a
+/// tool writes is never listed among the files to write, so the role files
+/// it through the tool's checks and preview.
 #[derive(Clone, Copy, Debug)]
 pub struct Filing {
     pub write: &'static str,
@@ -171,13 +173,17 @@ pub fn prompt(
         })
         .collect();
     paths.push(format!("- output directory: {}", output.display()));
-    let mut filing_line = format!("Write in the output directory: {}.", filing.write);
+    let mut filing_parts = Vec::new();
+    if !filing.write.is_empty() {
+        filing_parts.push(format!("Write in the output directory: {}.", filing.write));
+    }
     if !filing.tools.is_empty() {
-        filing_line.push_str(&format!(
-            " File through the tools: {}.",
+        filing_parts.push(format!(
+            "File through the tools: {}.",
             filing.tools.join(", ")
         ));
     }
+    let filing_line = filing_parts.join(" ");
     let mut sections = vec![
         format!("# Charter\n\n{}", charter.trim()),
         format!("# The reader\n\n{}", reader.trim()),

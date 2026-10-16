@@ -116,25 +116,32 @@ fn the_filing_line_names_each_shifts_tools() {
     let first = world.prompt("desk-finish-1");
     assert!(
         first.contains(
-            "Write in the output directory: finish.md, articles/<slug>/article.json, makeup.json or returns.json, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md. File through the tools: revise_article, make_up, return_work.\n"
+            "Write in the output directory: finish.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md. File through the tools: revise_article, make_up, return_work.\n"
         ),
         "{first}"
     );
     let second = world.prompt("desk-finish-2");
     assert!(
         second.contains(
-            "Write in the output directory: finish.md, articles/<slug>/article.json, makeup.json. File through the tools: revise_article, make_up.\n"
+            "Write in the output directory: finish.md. File through the tools: revise_article, make_up.\n"
         ),
         "{second}"
     );
-    assert!(world.prompt("writer-client-arrives-1").contains(
-        "Write in the output directory: article.json. File through the tools: file_article.\n"
-    ));
-    assert!(
-        world
-            .prompt("writer-briefs-1")
-            .contains("File through the tools: file_brief.\n")
-    );
+    // A file a tool writes is filed through the tool, never written by hand.
+    for (task, tool) in [
+        ("writer-client-arrives-1", "file_article"),
+        ("writer-briefs-1", "file_brief"),
+    ] {
+        let prompt = world.prompt(task);
+        assert!(
+            prompt.contains(&format!("\n\nFile through the tools: {tool}.\n")),
+            "{prompt}"
+        );
+        assert!(
+            !prompt.contains("Write in the output directory"),
+            "{prompt}"
+        );
+    }
     assert!(
         world
             .prompt("observer-1")

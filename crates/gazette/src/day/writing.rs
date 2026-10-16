@@ -17,12 +17,12 @@ use std::fs;
 use std::path::Path;
 
 const STORY: Filing = Filing {
-    write: "article.json",
+    write: "",
     tools: &["file_article"],
 };
 
 const BRIEFS: Filing = Filing {
-    write: "briefs/<slug>/article.json",
+    write: "",
     tools: &["file_brief"],
 };
 

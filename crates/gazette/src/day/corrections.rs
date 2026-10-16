@@ -17,7 +17,7 @@ use crate::tools::ShiftKind;
 use std::fs;
 
 const FILING: Filing = Filing {
-    write: "article.json, notice.md",
+    write: "notice.md",
     tools: &["file_article"],
 };
 

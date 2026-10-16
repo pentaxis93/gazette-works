@@ -23,12 +23,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const FIRST: Filing = Filing {
-    write: "finish.md, articles/<slug>/article.json, makeup.json or returns.json, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
+    write: "finish.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
     tools: &["revise_article", "make_up", "return_work"],
 };
 
 const SECOND: Filing = Filing {
-    write: "finish.md, articles/<slug>/article.json, makeup.json",
+    write: "finish.md",
     tools: &["revise_article", "make_up"],
 };
 

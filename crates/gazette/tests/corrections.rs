@@ -44,6 +44,12 @@ fn a_pending_correction_is_handed_to_the_desk_after_collection_and_published_wit
     assert_eq!(tasks[0], format!("correction-{id}"));
     assert_eq!(tasks[1], "observer-1");
     let prompt = world.prompt(&tasks[0]);
+    assert!(
+        prompt.contains(
+            "Write in the output directory: notice.md. File through the tools: file_article.\n"
+        ),
+        "{prompt}"
+    );
     assert!(value(&prompt, "earlier uncertainty").is_none());
     assert!(
         value(&prompt, "correction notice")
