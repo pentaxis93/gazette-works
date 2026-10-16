@@ -328,15 +328,60 @@ fn full_story(
     })
 }
 
+/// Each published count under a label naming what it counts: WeForge
+/// counts Radicle's own records, so a Git tag or a download is not a
+/// Radicle release.
 fn counts(statistics: &Statistics) -> [(&'static str, u64); 6] {
     [
-        ("identities", statistics.identities),
-        ("repositories", statistics.repositories),
-        ("issues", statistics.issues),
-        ("patches", statistics.patches),
-        ("commits", statistics.commits),
-        ("releases", statistics.releases),
+        ("Radicle identities", statistics.identities),
+        ("Radicle repositories", statistics.repositories),
+        ("Radicle issues", statistics.issues),
+        ("Radicle patches", statistics.patches),
+        ("Commits", statistics.commits),
+        ("Radicle releases", statistics.releases),
     ]
+}
+
+/// The observer's line as plain text, without Markdown's heading, quote and
+/// list markers, emphasis, code marks or link targets.
+fn plain(line: &str) -> String {
+    let mut text = line.trim();
+    loop {
+        let stripped = if let Some(rest) = text.strip_prefix('#') {
+            rest.trim_start_matches('#')
+        } else if let Some(rest) = text.strip_prefix('>') {
+            rest
+        } else if let Some(rest) = ["- ", "* ", "+ "]
+            .iter()
+            .find_map(|marker| text.strip_prefix(marker))
+        {
+            rest
+        } else {
+            break;
+        };
+        text = stripped.trim_start();
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let link = rest[open..].find("](").and_then(|middle| {
+            let close = rest[open + middle..].find(')')?;
+            Some((open + middle, open + middle + close))
+        });
+        match link {
+            Some((middle, close)) => {
+                out.push_str(&rest[..open]);
+                out.push_str(&rest[open + 1..middle]);
+                rest = &rest[close + 1..];
+            }
+            None => {
+                out.push_str(&rest[..=open]);
+                rest = &rest[open + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out.replace(['*', '`'], "").replace("__", "")
 }
 
 fn snapshot_place(snapshot: &Snapshot) -> Markup {
@@ -359,7 +404,7 @@ fn snapshot_place(snapshot: &Snapshot) -> Markup {
                     } }
                 } }
             }
-            @if !snapshot.line.is_empty() { p { (snapshot.line) } }
+            @if !plain(&snapshot.line).is_empty() { p { (plain(&snapshot.line)) } }
             p class="source-line" { "Source: WeForge’s published statistics, " (instant(&snapshot.current.generated_at)) }
         }
     }
@@ -812,10 +857,11 @@ mod tests {
         assert!(positions.windows(2).all(|w| w[0] < w[1]));
         assert!(page.contains("Thursday, October 15, 2026"));
         assert!(
-            page.contains("<th>commits</th><td>2764</td><td>+12</td>"),
+            page.contains("<th>Commits</th><td>2764</td><td>+12</td>"),
             "{page}"
         );
-        assert!(page.contains("<th>issues</th><td>4</td><td>-2</td>"));
+        assert!(page.contains("<th>Radicle issues</th><td>4</td><td>-2</td>"));
+        assert!(page.contains("<th>Radicle releases</th><td>0</td><td>+0</td>"));
         assert!(
             page.contains(r#"Change since <time datetime="2026-10-14">October 14, 2026</time>"#),
             "{page}"
@@ -1040,6 +1086,32 @@ mod tests {
     }
 
     #[test]
+    fn the_snapshot_line_prints_as_plain_text() {
+        assert_eq!(
+            plain(
+                "## **One** Radicle release, `v1`, per [the seed](https://seed.example.invalid)."
+            ),
+            "One Radicle release, v1, per the seed."
+        );
+        assert_eq!(plain("> - Patches doubled."), "Patches doubled.");
+        assert_eq!(plain("-3 issues [closed]."), "-3 issues [closed].");
+        assert_eq!(plain("**"), "");
+        let (_dir, store, mut edition, articles) = fixture();
+        edition.snapshot.as_mut().unwrap().line = "**3** repositories".into();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
+        assert!(page.contains("<p>3 repositories</p>"), "{page}");
+    }
+
+    #[test]
     fn the_snapshot_without_a_previous_edition_has_no_change() {
         let (_dir, store, mut edition, articles) = fixture();
         edition.snapshot.as_mut().unwrap().previous = None;
@@ -1053,7 +1125,7 @@ mod tests {
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
-        assert!(page.contains("<th>commits</th><td>2764</td><td>—</td>"));
+        assert!(page.contains("<th>Commits</th><td>2764</td><td>—</td>"));
         assert!(!page.contains("Change since"));
     }
 }

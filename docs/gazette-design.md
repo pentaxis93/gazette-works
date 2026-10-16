@@ -30,8 +30,11 @@ Each edition has a date and a front page with these places:
   also told in full. The desk can leave this place empty.
 - **Briefs.** The other news, each told whole in a paragraph. The number follows
   what the day offers.
-- **Snapshot.** WeForge's published counts of identities, repositories, issues,
-  patches, commits and releases, with the observer's line on what moved.
+- **Snapshot.** WeForge's published counts of Radicle identities,
+  repositories, issues, patches and releases, and of commits, each labelled by
+  what it counts, with the observer's line on what moved printed as plain
+  text. A Radicle release is a record on the network, not a Git tag or a
+  download.
 - **Corrections.** Public notices linked to the corrected stories.
 
 Additional full stories appear under “Also today” with headlines and

@@ -564,7 +564,8 @@ fn edition(
 }
 
 /// The observer's line for the snapshot: the first nonblank line of
-/// `snapshot.md` that is not a source line, since the page prints its own.
+/// `snapshot.md` that is neither a heading nor a source line, since the page
+/// prints its own.
 fn snapshot_line(text: &str) -> String {
     text.lines()
         .map(str::trim)
@@ -572,7 +573,10 @@ fn snapshot_line(text: &str) -> String {
             let bare = line
                 .trim_start_matches(['*', '_', '>', '-', ' '])
                 .to_ascii_lowercase();
-            !line.is_empty() && !bare.starts_with("source:") && !bare.starts_with("sources:")
+            !line.is_empty()
+                && !line.starts_with('#')
+                && !bare.starts_with("source:")
+                && !bare.starts_with("sources:")
         })
         .unwrap_or_default()
         .to_string()
@@ -702,6 +706,14 @@ mod tests {
         assert_eq!(
             snapshot_line("Source: WeForge's published statistics.\n"),
             ""
+        );
+    }
+
+    #[test]
+    fn the_snapshot_line_skips_a_heading() {
+        assert_eq!(
+            snapshot_line("## Snapshot\n\nNo release yet.\n"),
+            "No release yet."
         );
     }
 }
