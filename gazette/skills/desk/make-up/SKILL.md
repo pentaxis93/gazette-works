@@ -12,10 +12,11 @@ front page earns a correction there.
 Resolve the words before placing them. Keep the final decisions in
 `makeup.json`, using the supplied shape and naming the finished articles and
 all the other elements that belong in the edition. The press reads this
-makeup as the placement decision. Explain a move or a held story in
-`finish.md`, and keep any article you changed at
-`articles/<slug>/article.json`. A story held for another day carries its
-reporting back to the budget.
+makeup as the placement decision. A story or brief whose news runs inside
+another story goes in `folded`, and `finish.md` says where its news went.
+Explain a move or a held story in `finish.md`, and keep any article you
+changed at `articles/<slug>/article.json`. A story held for another day
+carries its reporting back to the budget.
 
 Suppose, hypothetically, a storage service’s incident displaces a routine
 release as the lead. Put the finished incident story first, preserve the
