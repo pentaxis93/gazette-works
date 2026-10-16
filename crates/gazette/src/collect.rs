@@ -210,6 +210,7 @@ pub fn capture_site(
     }
     let root_url = format!("{}/", site.base_url);
     let mut readable = Readable::default();
+    let known = site.problems.len();
     let root = capture_page(
         client,
         store,
@@ -218,12 +219,9 @@ pub fn capture_site(
         &mut site,
         &mut readable,
     );
-    if !site.pages.iter().any(|page| page.url == root_url)
-        && !site
-            .problems
-            .iter()
-            .any(|problem| problem.starts_with(&root_url))
-    {
+    // A root that was not kept and named no problem of its own was served as
+    // something other than a page.
+    if !site.pages.iter().any(|page| page.url == root_url) && site.problems.len() == known {
         site.problems
             .push(format!("{root_url} is not served as an HTML page"));
     }

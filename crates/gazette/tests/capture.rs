@@ -931,6 +931,37 @@ fn a_root_that_is_not_an_html_page_is_a_capture_problem() {
 }
 
 #[test]
+fn a_root_that_is_not_an_html_page_is_named_beside_a_statistics_problem() {
+    use gazette_fakes::http::{Response, Server};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = Store::new(directory.path());
+    let server = Server::start(
+        None,
+        Arc::new(|request| match request.path.as_str() {
+            "/stats.json" => Response::status(404),
+            _ => Response::typed("text/plain", "Moved to another host."),
+        }),
+    );
+    let site_url = format!("http://127.0.0.1:{}", server.port());
+    let reference = collect::capture_site(
+        &gazette::http::client().unwrap(),
+        &site_url,
+        &store,
+        &r("days/plain"),
+    )
+    .unwrap();
+    let site: SiteCapture = store.read_json(&reference).unwrap();
+    assert_eq!(
+        site.problems,
+        [
+            format!("{site_url}/stats.json returned HTTP 404"),
+            format!("{site_url}/ is not served as an HTML page"),
+        ]
+    );
+}
+
+#[test]
 fn a_capture_moves_through_a_symlinked_parent_directory() {
     let world = World::new();
     world.seed.publish_repository(RID);
