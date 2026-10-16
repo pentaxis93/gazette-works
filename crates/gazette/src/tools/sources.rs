@@ -133,7 +133,7 @@ pub fn record_source(
             earlier.public_url
         ));
     }
-    let (owed, stray) = unrecorded(&sources);
+    let (owed, stray, linked) = unrecorded(&sources);
     if !owed.is_empty() {
         text.push_str(&format!(
             "\nfiles under sources/ with no descriptor yet: {}",
@@ -143,6 +143,11 @@ pub fn record_source(
     for name in stray {
         text.push_str(&format!(
             "\nsources/{name} is not a source descriptor, so acceptance will refuse it; record it with record_source to move it under sources/{COPIES}/, or remove it"
+        ));
+    }
+    for name in linked {
+        text.push_str(&format!(
+            "\nsources/{name} is a symbolic link, which acceptance passes over; record the file it points to with record_source, or remove it"
         ));
     }
     Ok(text)
@@ -420,9 +425,10 @@ fn derive_revision(original: &Path) -> Option<String> {
 
 /// What under `sources/` no descriptor accounts for: every file below the
 /// top, and every top-level file other than a descriptor, that no descriptor
-/// names; and, apart, each top-level `.json` file that is not a descriptor,
-/// which acceptance refuses. Symbolic links to directories are not followed.
-fn unrecorded(sources: &Path) -> (Vec<String>, Vec<String>) {
+/// names; apart, each top-level `.json` file that is not a descriptor, which
+/// acceptance refuses; and each top-level `.json` symbolic link, which
+/// acceptance passes over. Symbolic links to directories are not followed.
+fn unrecorded(sources: &Path) -> (Vec<String>, Vec<String>, Vec<String>) {
     let mut files = Vec::new();
     walk(sources, sources, &mut files);
     let descriptors = descriptors(sources);
@@ -432,17 +438,24 @@ fn unrecorded(sources: &Path) -> (Vec<String>, Vec<String>) {
         .collect();
     let mut owed = Vec::new();
     let mut stray = Vec::new();
+    let mut linked = Vec::new();
     for file in files {
         if descriptors.iter().any(|(name, _)| *name == file) {
             continue;
         }
         if !file.contains('/') && file.ends_with(".json") {
-            stray.push(file);
+            let link = fs::symlink_metadata(sources.join(&file))
+                .is_ok_and(|meta| meta.file_type().is_symlink());
+            if link {
+                linked.push(file);
+            } else {
+                stray.push(file);
+            }
         } else if !recorded.contains(&format!("sources/{file}")) {
             owed.push(file);
         }
     }
-    (owed, stray)
+    (owed, stray, linked)
 }
 
 fn walk(root: &Path, directory: &Path, files: &mut Vec<String>) {
@@ -623,6 +636,28 @@ mod tests {
             ),
             "{text}"
         );
+        drop(dir);
+    }
+
+    #[test]
+    fn the_answer_says_a_symlinked_json_file_at_the_top_of_sources_is_passed_over() {
+        let (dir, context) = context(ShiftKind::Report);
+        fs::create_dir_all(context.output.join("sources")).unwrap();
+        fs::write(context.output.join("sources/a.txt"), b"a").unwrap();
+        fs::write(dir.path().join("elsewhere.json"), b"{}").unwrap();
+        std::os::unix::fs::symlink(
+            dir.path().join("elsewhere.json"),
+            context.output.join("sources/linked.json"),
+        )
+        .unwrap();
+        let text = record(&context, "sources/a.txt").unwrap();
+        assert!(
+            text.ends_with(
+                "sources/linked.json is a symbolic link, which acceptance passes over; record the file it points to with record_source, or remove it"
+            ),
+            "{text}"
+        );
+        assert_eq!(accept_sources(&context.output).unwrap().len(), 1);
         drop(dir);
     }
 
