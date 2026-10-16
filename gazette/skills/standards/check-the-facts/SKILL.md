@@ -33,7 +33,13 @@ identify their units, populations and periods. Read visuals for the meaning
 their arrangement creates. Every attribution should name what the record
 names; every source description should identify something a reader would
 recognise. A headline that claims more than the reporting establishes is
-material, and so is one that announces less.
+material. A page announces less when it tells a capability smaller than the
+record shows, when one of its tests stands in for what the tested thing
+does, or when it never says what its subject is. That finding carries the
+same weight as an overclaim. Its repair names what the record establishes,
+what the thing is, what it already does and how far it reaches, and keeps
+the status the record gives it: an open patch is restored as an open patch
+doing all its record shows, and a release as a release.
 
 Suppose, hypothetically, a build service reports halved waiting times. The
 retained measurements show a drop, but the service also stopped accepting
@@ -64,9 +70,24 @@ releases is still running. The record establishes an exposed token with
 the power to publish; the headline’s verb carries that at full force, and
 a verb of harm waits for the audit to find a release published with it.
 
+Each limit the page states is a claim about the subject, traced like any
+other. The patch the page calls unmerged is open in the record; the beta is
+the version the project released as one. The registry’s unfinished audit is
+a limit of this kind, a fact about the registry that the page can print
+beside the exposed token. A sentence about what the newsroom read, ran or
+left untested describes the paper, and the reader finishes it knowing no
+more about the software. Its repair is the fact about the subject that the
+record holds, such as a run someone recorded or a count of the people using
+it, or else a cut. Where the claim that sentence hedged then reaches past
+the record, the claim itself is the finding.
+
 Keep the trace in `findings.md`: the passage, its source, what it establishes
 and what the reader would believe differently after a repair. Propose the
-smallest correction that preserves the discovery. Where the premise fails,
-give the decisive evidence plainly. Name a material claim you could not
-check, and withdraw an objection when the reporting answers it. Leave the
-desk with a clear factual decision to make.
+smallest correction that preserves the discovery, or that restores it where
+the page announced less. Where the premise fails, give the decisive evidence
+plainly. Name for the desk each material claim you could not examine, stated
+as what the record establishes about the subject and where it stops: the
+project’s announcement describes the feature, and the record holds no run of
+it. The desk weighs that note in deciding how far the claim reaches, and the
+page carries the facts about the subject. Withdraw an objection when the
+reporting answers it. Leave the desk with a clear factual decision to make.
