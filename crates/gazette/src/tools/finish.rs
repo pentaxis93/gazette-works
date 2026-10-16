@@ -2,7 +2,8 @@
 //! filings superseding each other.
 
 use super::{Problems, ToolContext, write_output};
-use crate::handover::{Makeup, Returnable, Returns};
+use crate::day::finishing::{Commissioned, commissions_beside_makeup, judge_returns};
+use crate::handover::{Makeup, Returns};
 use crate::ids::Slug;
 use crate::json;
 use std::fs;
@@ -15,7 +16,11 @@ pub fn make_up(context: &ToolContext, makeup: Makeup) -> std::result::Result<Str
         .chain(&context.briefs)
         .cloned()
         .collect();
-    let problems = makeup.check(&articles);
+    let mut problems = makeup.check(&articles);
+    problems.extend(commissions_beside_makeup(
+        &context.output,
+        context.tools.iter().any(|tool| tool == "return_work"),
+    ));
     if !problems.is_empty() {
         return Err(problems);
     }
@@ -29,38 +34,22 @@ pub fn make_up(context: &ToolContext, makeup: Makeup) -> std::result::Result<Str
 
 /// Returns work for a second round, withdrawing any makeup filed earlier in
 /// the shift. A return may name a commission the desk has already filed in
-/// this shift. The returns new commissions imply are added when the shift is
-/// accepted, so the list may be empty.
+/// this shift, and the commissions filed so far are judged as the acceptance
+/// judges them. The returns new commissions imply are added when the shift
+/// is accepted, so the list may be empty.
 pub fn return_work(
     context: &ToolContext,
     returns: Returns,
 ) -> std::result::Result<String, Problems> {
-    let filed = |directory: &str| {
-        crate::day::conference::commissions(&context.output, directory).unwrap_or_default()
-    };
-    let assignments: Vec<Slug> = context
-        .assignments
-        .iter()
-        .cloned()
-        .chain(filed("assignments"))
-        .collect();
-    let stories: Vec<Slug> = context
-        .stories
-        .iter()
-        .cloned()
-        .chain(filed("budget-stories"))
-        .collect();
-    let briefs: Vec<Slug> = context
-        .briefs
-        .iter()
-        .cloned()
-        .chain(filed("briefs"))
-        .collect();
-    let problems = returns.check(&Returnable {
-        assignments: &assignments,
-        stories: &stories,
-        briefs: &briefs,
-    });
+    let (_, problems) = judge_returns(
+        &context.output,
+        &returns,
+        &Commissioned {
+            stories: &context.stories,
+            briefs: &context.briefs,
+            assignments: &context.assignments,
+        },
+    );
     if !problems.is_empty() {
         return Err(problems);
     }
@@ -211,6 +200,48 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(problems.len(), 1, "{problems:?}");
+        drop(dir);
+    }
+
+    #[test]
+    fn return_work_refuses_every_commission_acceptance_would_refuse() {
+        let (dir, context) = finish();
+        let write = |name: &str| {
+            let path = context.output.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "Establish it.\n").unwrap();
+        };
+        write("assignments/registration-delay.md");
+        write("assignments/late-release.md");
+        write("briefs/late-release.md");
+        let problems = return_work(&context, Returns { returns: vec![] }).unwrap_err();
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("\"registration-delay\" is already commissioned today")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("commissioned in both")),
+            "{problems:?}"
+        );
+        write("budget-stories/Bad Slug.md");
+        let problems = return_work(&context, Returns { returns: vec![] }).unwrap_err();
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert!(!context.output.join("returns.json").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn make_up_refuses_beside_commission_files() {
+        let (dir, context) = finish();
+        std::fs::create_dir_all(context.output.join("briefs")).unwrap();
+        std::fs::write(context.output.join("briefs/late-note.md"), "Note it.\n").unwrap();
+        let problems = make_up(&context, makeup()).unwrap_err();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("briefs/late-note.md"), "{problems:?}");
+        assert!(!context.output.join("makeup.json").exists());
         drop(dir);
     }
 

@@ -232,30 +232,91 @@ fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, V
                 .chain(&judging.briefs)
                 .cloned()
                 .collect();
-            let problems = parsed.check(&articles);
+            let mut problems = parsed.check(&articles);
+            problems.extend(commissions_beside_makeup(
+                output,
+                judging.round == Round::First,
+            ));
             if problems.is_empty() {
                 Ok(Finished::Makeup(parsed))
             } else {
                 Err(problems)
             }
         }
+        (false, false) if judging.round == Round::First => Err(vec![
+            "the finish files neither makeup.json nor returns.json; make up the edition with the make_up tool, or return work with the return_work tool".into(),
+        ]),
         (false, false) => Err(vec![
             "makeup.json is missing; file it with the make_up tool".into(),
         ]),
     }
 }
 
-/// The returns the desk named, with the returns its new commissions imply
-/// added, so the desk names only returns of work that already existed.
-fn accept_returns(
+/// The directories a finish files new commissions in.
+const COMMISSIONS: [&str; 3] = ["assignments", "budget-stories", "briefs"];
+
+/// The problem with commission files beside a makeup, which publishes the
+/// edition and commissions nothing, when there are any. `can_return` says
+/// whether the finish may return work instead.
+pub(crate) fn commissions_beside_makeup(output: &Path, can_return: bool) -> Vec<String> {
+    let mut files = Vec::new();
+    for directory in COMMISSIONS {
+        let Ok(entries) = fs::read_dir(output.join(directory)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".md") {
+                files.push(format!("{directory}/{name}"));
+            }
+        }
+    }
+    if files.is_empty() {
+        return Vec::new();
+    }
+    files.sort();
+    let them = if files.len() == 1 { "it" } else { "them" };
+    let mut problem = format!(
+        "a makeup commissions nothing, so {} would be dropped; remove {them}",
+        files.join(", "),
+    );
+    if can_return {
+        problem.push_str(&format!(
+            ", or return work with the return_work tool to commission {them}"
+        ));
+    }
+    vec![problem]
+}
+
+/// What returns are judged against: the day's stories, briefs and
+/// assignments.
+pub(crate) struct Commissioned<'a> {
+    pub stories: &'a [Slug],
+    pub briefs: &'a [Slug],
+    pub assignments: &'a [Slug],
+}
+
+/// The commissions a finish filed beside its returns, by directory.
+#[derive(Debug, Default)]
+pub(crate) struct NewCommissions {
+    pub assignments: Vec<Slug>,
+    pub budget_stories: Vec<Slug>,
+    pub briefs: Vec<Slug>,
+}
+
+/// The new commissions in a finish's output, with every problem in them and
+/// in `returns`, judged as the acceptance judges them: a commission must be
+/// a prose file with a slug for a name, new today, and in one directory; a
+/// return must name work that exists, counting the new commissions.
+pub(crate) fn judge_returns(
     output: &Path,
-    judging: &Judging,
-    returns: &Path,
-) -> std::result::Result<Finished, Vec<String>> {
+    returns: &Returns,
+    day: &Commissioned,
+) -> (NewCommissions, Vec<String>) {
     let mut problems = Vec::new();
     let mut new: BTreeMap<Slug, &str> = BTreeMap::new();
     let mut found = Vec::new();
-    for directory in ["assignments", "budget-stories", "briefs"] {
+    for directory in COMMISSIONS {
         let slugs = match commissions(output, directory) {
             Ok(slugs) => slugs,
             Err(problem) => {
@@ -264,7 +325,7 @@ fn accept_returns(
             }
         };
         for slug in &slugs {
-            if judging.stories.contains(slug) || judging.briefs.contains(slug) {
+            if day.stories.contains(slug) || day.briefs.contains(slug) {
                 problems.push(format!("\"{slug}\" is already commissioned today"));
             }
             if let Some(first) = new.insert(slug.clone(), directory) {
@@ -275,20 +336,58 @@ fn accept_returns(
         }
         found.push(slugs);
     }
-    let new_briefs = found.pop().unwrap_or_default();
-    let written = found.pop().unwrap_or_default();
-    let added = found.pop().unwrap_or_default();
-    let bytes =
-        fs::read(returns).map_err(|error| vec![format!("returns.json cannot be read: {error}")])?;
-    let parsed: Returns = crate::json::parse(&bytes, "returns.json").map_err(|p| vec![p])?;
-    let eligible: Vec<Slug> = judging.assignments.iter().chain(&added).cloned().collect();
-    let writable: Vec<Slug> = judging.stories.iter().chain(&written).cloned().collect();
-    let all_briefs: Vec<Slug> = judging.briefs.iter().chain(&new_briefs).cloned().collect();
-    problems.extend(parsed.check(&Returnable {
+    let briefs = found.pop().unwrap_or_default();
+    let budget_stories = found.pop().unwrap_or_default();
+    let assignments = found.pop().unwrap_or_default();
+    let eligible: Vec<Slug> = day
+        .assignments
+        .iter()
+        .chain(&assignments)
+        .cloned()
+        .collect();
+    let writable: Vec<Slug> = day.stories.iter().chain(&budget_stories).cloned().collect();
+    let all_briefs: Vec<Slug> = day.briefs.iter().chain(&briefs).cloned().collect();
+    problems.extend(returns.check(&Returnable {
         assignments: &eligible,
         stories: &writable,
         briefs: &all_briefs,
     }));
+    (
+        NewCommissions {
+            assignments,
+            budget_stories,
+            briefs,
+        },
+        problems,
+    )
+}
+
+/// The returns the desk named, with the returns its new commissions imply
+/// added, so the desk names only returns of work that already existed.
+fn accept_returns(
+    output: &Path,
+    judging: &Judging,
+    returns: &Path,
+) -> std::result::Result<Finished, Vec<String>> {
+    let bytes =
+        fs::read(returns).map_err(|error| vec![format!("returns.json cannot be read: {error}")])?;
+    let parsed: Returns = crate::json::parse(&bytes, "returns.json").map_err(|p| vec![p])?;
+    let (
+        NewCommissions {
+            assignments: added,
+            budget_stories: written,
+            briefs: new_briefs,
+        },
+        mut problems,
+    ) = judge_returns(
+        output,
+        &parsed,
+        &Commissioned {
+            stories: &judging.stories,
+            briefs: &judging.briefs,
+            assignments: &judging.assignments,
+        },
+    );
     let mut combined = parsed.returns;
     let implied = added
         .iter()
@@ -511,7 +610,70 @@ fn hold(
 
 #[cfg(test)]
 mod tests {
-    use super::snapshot_line;
+    use super::*;
+
+    fn slug(name: &str) -> Slug {
+        Slug::new(name).unwrap()
+    }
+
+    fn judging(dir: &Path, round: Round) -> Judging {
+        Judging {
+            store: Store::new(dir),
+            base_url: "https://gazette.example.org".into(),
+            date: "2026-10-16".parse().unwrap(),
+            round,
+            stories: vec![slug("client-arrives")],
+            briefs: vec![slug("cache-rules")],
+            assignments: vec![slug("client-arrives")],
+        }
+    }
+
+    fn write(output: &Path, name: &str, text: &str) {
+        let path = output.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn problems(output: &Path, judging: &Judging) -> Vec<String> {
+        match decision(output, judging) {
+            Ok(_) => Vec::new(),
+            Err(problems) => problems,
+        }
+    }
+
+    #[test]
+    fn a_first_finish_filing_neither_decision_names_both_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let problems = problems(dir.path(), &judging(dir.path(), Round::First));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("make_up"), "{problems:?}");
+        assert!(problems[0].contains("return_work"), "{problems:?}");
+        let problems = super::tests::problems(dir.path(), &judging(dir.path(), Round::Second));
+        assert_eq!(
+            problems,
+            ["makeup.json is missing; file it with the make_up tool"]
+        );
+    }
+
+    #[test]
+    fn a_makeup_beside_commission_files_names_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(
+            output,
+            "makeup.json",
+            r#"{"lead":"client-arrives","talker":null,"stories":[],"briefs":["cache-rules"],"held":[]}"#,
+        );
+        assert!(problems(output, &judging(output, Round::First)).is_empty());
+        write(output, "assignments/late-release.md", "Establish it.\n");
+        let problems = problems(output, &judging(output, Round::First));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("assignments/late-release.md")
+                && problems[0].contains("return_work"),
+            "{problems:?}"
+        );
+    }
 
     #[test]
     fn the_snapshot_line_skips_a_source_line_the_page_prints_itself() {

@@ -195,6 +195,30 @@ fn a_missing_hand_over_names_its_tool() {
 }
 
 #[test]
+fn a_finish_filing_neither_decision_is_told_both_tools() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["commission-unfiled", "commission-only", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("desk-finish-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains(
+            "Problem: the finish files neither makeup.json nor returns.json; make up the edition with the make_up tool, or return work with the return_work tool"
+        ),
+        "{}",
+        prompts[1]
+    );
+    assert!(
+        world
+            .tasks()
+            .contains(&"reporter-late-release-2".to_string()),
+        "{:?}",
+        world.tasks()
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
 fn the_implied_returns_of_new_commissions_are_added_at_acceptance() {
     let world = World::new();
     world.plan(json!({"desk-finish": ["commission-only", "default"]}));

@@ -730,6 +730,14 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
             tools.file("return_work", returns(json!([])))?;
             return Ok(());
         }
+        "commission-unfiled" => {
+            // Commissions written, but neither the makeup nor the returns
+            // filed.
+            return out.write(
+                "assignments/late-release.md",
+                "Establish what the late release changes.\n",
+            );
+        }
         "revise-brief" => {
             let brief = briefs.first().ok_or("the edition has no brief")?;
             let current = edition["briefs"][brief]["article"]
