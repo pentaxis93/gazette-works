@@ -2,14 +2,16 @@
 
 use crate::bindings::Bindings;
 use crate::collect::Changes;
+use crate::coverage::Coverage;
 use crate::craft::Skill;
 use crate::day::conference;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
 use crate::handover;
 use crate::observe::compare::{Comparison, Gaps, LIMITS, Mode};
+use crate::published;
 use crate::roles::Role;
-use crate::store::Ref;
+use crate::store::{Ref, Store};
 use crate::tasks::{self, Filing, Inputs};
 use std::fs;
 use std::path::Path;
@@ -52,9 +54,12 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
             .context(|| "cannot serialize exercise changes".to_string())?,
     )
     .context(|| "cannot write exercise changes".to_string())?;
-    let coverage = output.join("coverage.json");
-    fs::write(&coverage, b"{\"stories\":[]}")
-        .context(|| "cannot write exercise coverage".to_string())?;
+    let published = output.join(published::PAGE);
+    fs::write(
+        &published,
+        published::render(&Store::new(&output), &Coverage::default())?,
+    )
+    .context(|| "cannot write exercise published stories".to_string())?;
     let skills: Vec<Skill> = doctrine::SKILLS
         .iter()
         .filter(|(role, _, _)| *role == Role::Desk)
@@ -69,7 +74,7 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
         .path("budget", &budget)
         .path("snapshot", &snapshot)
         .path("changes", &changes)
-        .path("delivered coverage", &coverage);
+        .path("published stories", &published);
     let prompt = tasks::prompt(
         doctrine::CHARTER,
         doctrine::READER,

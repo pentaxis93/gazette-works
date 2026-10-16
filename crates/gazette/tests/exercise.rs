@@ -63,12 +63,14 @@ fn the_desk_exercise_runs_the_conference_on_the_prepared_budget() {
     assert!(changes.comparison.previous.is_none());
     assert!(changes.commits.is_empty());
     assert!(changes.statistics.is_none());
-    let coverage_path = Path::new(value(prompt, "delivered coverage").unwrap());
-    assert_eq!(coverage_path, out.join("coverage.json"));
+    let published_path = Path::new(value(prompt, "published stories").unwrap());
+    assert_eq!(published_path, out.join("published.md"));
     assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&fs::read(coverage_path).unwrap()).unwrap(),
-        serde_json::json!({"stories": []})
+        fs::read_to_string(published_path).unwrap(),
+        "# What Gazette has published\n\nGazette has published nothing yet.\n"
     );
+    assert_eq!(value(prompt, "delivered coverage"), None);
+    assert!(!out.join("coverage.json").exists());
 
     // Every commissioned file reaches the reader beside the accepted front page.
     let handover = Path::new(value(prompt, "output directory").unwrap());

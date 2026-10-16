@@ -5,6 +5,7 @@ use super::{Step, Work, complete, day_dir};
 use crate::collect::{self, SiteCapture};
 use crate::error::{Context, Error, Result};
 use crate::observe;
+use crate::published;
 use crate::record::Done;
 use crate::store::{Ref, Store};
 use crate::tasks::Day;
@@ -97,6 +98,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let changes = collect::changes(&store, &baseline, statistics.as_ref(), &date)?;
     let changes_ref = directory.join("changes.json")?;
     store.replace_json(&changes_ref, &changes)?;
+    published::write_day_page(&store, &date)?;
     if let Some(statistics) = &statistics {
         collect::append_statistics(&store, &date, statistics)?;
     }

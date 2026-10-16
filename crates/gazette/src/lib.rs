@@ -24,6 +24,7 @@ pub mod observe;
 pub mod png_check;
 pub mod preflight;
 pub mod publish;
+pub mod published;
 pub mod record;
 pub mod render;
 pub mod roles;
