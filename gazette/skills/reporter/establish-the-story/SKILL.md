@@ -28,10 +28,10 @@ review or release note that names the models, tools or people who wrote,
 reviewed or approved it is a source about its own making: report each name,
 its part in the work and what it found or decided, attributed to that record.
 The names are the finding; a category such as coding agents tells the reader
-less. What a signature cannot prove is a limit of that account: a record
-signed by one key shows who signed it, and the names inside it are the
-record’s own account of who did the work. State that limit once, beside the
-attributed account. Ask the same question of the whole beat: count who
+less. A signature proves which identity filed the record; the names inside it
+are the record’s own account of who did the work. Report both, the signer as
+established and the names as attributed, and state the difference once,
+beside the account. Ask the same question of the whole beat: count who
 authored or signed every issue, patch and review in the listings you hold,
 because that count gives an undertaking its real size.
 

@@ -38,19 +38,27 @@ claim so the more arresting headline remains the supported one.
 
 A limit can reach the page as a general truth where the reporting holds the
 particular fact. A sentence true of every key on every forge tells the reader
-nothing about this one. Find each such sentence and ask what the reporting
-counted or found that it stands for: who acted, how many of them, and whether
-the roles the record keeps apart, the author, the reviewer and whoever merged,
-belong to separate people or keys. Print that fact in place of the general
-sentence, beside the claim it limits. The reader knows how hard it is to know
-whom to trust, and a count of who acted is a size they can hold. When the
-reporting establishes something about the whole forge, it belongs in each
-story whose claim it changes, told once in each, in the same words. Suppose,
-hypothetically, a page says that a signature shows only which key signed,
-while the reporting counted one key signing every issue, change and review
-across a project’s three repositories, with the reviews credited to several
-models: the finish prints that count and that credit where the general
-sentence stood.
+nothing about this one. Find each such sentence, ask what the reporting
+counted or found that it stands for, and print that fact in its place, beside
+the claim it limits. A count of who acted is a size the reader can hold. When
+the reporting establishes something about the whole forge, it belongs in each
+story whose claim it changes, told once in each, in the same words.
+
+Read a count of signers for what a signature establishes. Each signature
+proves which identity filed the issue, change or review, and anyone holding a
+copy of the repository can check it without taking the forge’s word. The
+models or people a record credits with the work are the record’s own account,
+carried under that signature. Print each as what it is: the signer as the
+proven fact, the credit as the record’s account. The reader knows how hard it
+is to know whom to trust, and a signature they can check tells them, record by
+record, who stands behind the work. Suppose, hypothetically, a page says that
+a signature shows only which key signed, while the reporting counted one key
+signing every issue, change and review across three repositories, found that
+the key belongs to the development server that runs the forge, and found the
+reviews credited to several models. The finish prints what the reporting shows
+where the general sentence stood, one fact to a sentence. Every record carries
+a signature anyone can check. All of them come from that one server. The
+records credit the reviews to those models.
 
 Once the top announces the news the reporting established, read the whole
 page through once as the reader on the reader page, and mark each sentence
