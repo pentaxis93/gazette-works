@@ -21,6 +21,14 @@ start from what readers know. A material public error also needs its
 correction notice at `corrections/<story-id>.md` so the desk can repair the
 published account.
 
+Name each word the reader stopped at to the role that introduced it, with
+the sentence it stopped them in and what they took it to mean, and give the
+description that would have carried them through. Carry forward a
+description that worked: when a page told a thing by what it does and the
+reader read on, quote it, so tomorrow’s writer has a reader’s word the paper
+has already used. A description that keeps working can become a worked
+example of a revised skill.
+
 Peter Prichard records one of Neuharth’s notes, a Pumpkingram on his
 peach-coloured paper, as “Too much prose, not enough facts” in *The Making of
 McPaper* (1987, p. 308). Work that judgment down to

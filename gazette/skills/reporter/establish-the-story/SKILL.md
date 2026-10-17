@@ -22,6 +22,19 @@ it meaning. For a decision, establish who could act, who acted and what the
 decision changed. Bring a finding that could change the front page to the
 desk as soon as you establish it.
 
+Establish who did the work as the record names them. Gazette’s reader
+follows agents and wants to know who did a thing, human or machine. A patch,
+review or release note that names the models, tools or people who wrote,
+reviewed or approved it is a source about its own making: report each name,
+its part in the work and what it found or decided, attributed to that record.
+The names are the finding; a category such as coding agents tells the reader
+less. What a signature cannot prove is a limit of that account: a record
+signed by one key shows who signed it, and the names inside it are the
+record’s own account of who did the work. State that limit once, beside the
+attributed account. Ask the same question of the whole beat: count who
+authored or signed every issue, patch and review in the listings you hold,
+because that count gives an undertaking its real size.
+
 Time magazine had called Linux “volunteer-created”, and in LWN.net’s “Who
 wrote 2.6.20?”, posted 21 February 2007, Jonathan Corbet set the word
 against the kernel’s own repository. His scripts read the 4,983 non-merge

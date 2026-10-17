@@ -29,24 +29,37 @@ guide, a fellow passenger and the company itself told one visitor.
 
 Check the headline, body, attribution, captions and source descriptions, as
 well as the snapshot line and corrected pages. Recalculate numbers and
-identify their units, populations and periods. Read visuals for the meaning
-their arrangement creates. Every attribution should name what the record
-names; every source description should identify something a reader would
-recognise. A headline that claims more than the reporting establishes is
-material. A page announces less when it tells a capability smaller than the
-record shows, when one of its tests stands in for what the tested thing
-does, or when it never says what its subject is. That finding carries the
-same weight as an overclaim. Its repair names what the record establishes,
-what the thing is, what it already does and how far it reaches, and keeps
-the status the record gives it: an open patch is restored as an open patch
-doing all its record shows, and a release as a release.
+identify their units, populations and periods, and follow a changed
+population through any comparison. A build service that halved its waiting
+times after it stopped accepting the slowest jobs has measured the jobs it
+still accepts. A claim that the same work now runs faster needs a comparison
+of that work. Read visuals for the meaning their arrangement
+creates. Every attribution should name what the record names; every source
+description should identify something a reader would recognise. A headline
+that claims more than the reporting establishes is material. A page
+announces less when it tells a capability smaller than the record shows,
+when one of its tests stands in for what the tested thing does, or when it
+never says what its subject is. That finding carries the same weight as an
+overclaim. Its repair names what the record establishes, what the thing is,
+what it already does and how far it reaches, and keeps the status the record
+gives it: an open patch is restored as an open patch doing all its record
+shows, and a release as a release.
 
-Suppose, hypothetically, a build service reports halved waiting times. The
-retained measurements show a drop, but the service also stopped accepting
-the slowest jobs. Follow the changed population through the comparison.
-The overall average establishes what happened among accepted jobs; a claim
-that the same work now runs faster needs a comparison of that work. The
-finding identifies the missing distinction and the records that reveal it.
+A description in the reader’s words is checked for its meaning. Where the
+page names a thing by what it does and the record names it by the project’s
+own term, read the description against the record: it means what the record
+means, or it says more or less. A description that is exact passes as the
+record’s own term would. Suppose, hypothetically, one page calls a seed the
+server that keeps a copy of each project registered with it, and another
+calls it the server that runs the forge. The first means what the record
+means. The second means more: the record shows a server keeping copies, a
+smaller job than running the forge. A description that says more or less
+than the record is a finding. Every repair standards proposes is written in
+the reader’s words, a plainer description that is exact, so the page never
+returns to the record’s term through a repair. A repair that puts the
+record’s term back would leave the page accurate and the reader stopped at a
+word they never had, trading the reader’s understanding for the newsroom’s
+ease.
 
 On 29 March 2024 Ars Technica posted Dan Goodin’s “Backdoor found in widely
 used Linux utility breaks encrypted SSH connections”, on malicious code in

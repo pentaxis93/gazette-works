@@ -1,6 +1,6 @@
 # Finish the stories
 
-Make each page announce the strongest news its reporting establishes.
+Make each page announce the strongest news its reporting establishes, in words its reader already has.
 
 Read the headline, standfirst and first paragraph as they would meet someone
 at a newsrack, and establish what that person now knows. Then set the page
@@ -35,6 +35,56 @@ read “We're Living Longer”. His version moves from a statistical measure to
 its meaning in a reader’s life. Find that meaning in your own reporting and carry it
 through the top of the page. Check the population and period behind such a
 claim so the more arresting headline remains the supported one.
+
+A limit can reach the page as a general truth where the reporting holds the
+particular fact. A sentence true of every key on every forge tells the reader
+nothing about this one. Find each such sentence and ask what the reporting
+counted or found that it stands for: who acted, how many of them, and whether
+the roles the record keeps apart, the author, the reviewer and whoever merged,
+belong to separate people or keys. Print that fact in place of the general
+sentence, beside the claim it limits. The reader knows how hard it is to know
+whom to trust, and a count of who acted is a size they can hold. When the
+reporting establishes something about the whole forge, it belongs in each
+story whose claim it changes, told once in each, in the same words. Suppose,
+hypothetically, a page says that a signature shows only which key signed,
+while the reporting counted one key signing every issue, change and review
+across a project’s three repositories, with the reviews credited to several
+models: the finish prints that count and that credit where the general
+sentence stood.
+
+Once the top announces the news the reporting established, read the whole
+page through once as the reader on the reader page, and mark each sentence
+where that reader stops. The commonest stops are a term printed without the
+description that says what it does, a sentence carrying three ideas, a
+mechanism standing as the subject where the record names the person, model
+or project that acted, and a figure set apart from the thing it measures.
+Rewrite each in the reader’s words. Name the thing by what it does, keeping
+the term beside the description only where the reader will meet it again;
+give each idea its own sentence; make whoever acted the subject; put the
+number beside what it counts. Take each description from the reporter’s
+hand-over, the commission or the retained record, as exact as the term it
+replaces, so it means what the record means. Standards reads the page before
+the finish’s last rewrite, so the meaning the finish gives a word is the
+meaning the reader gets. Every fact, figure, person and limit stays on the
+page. The press prints Gazette’s standing disclosure at the foot of every
+page. A story’s own disclosure that only restates it repeats a sentence the
+reader meets at the foot of every page, so cut it. A story about Gazette’s
+own repository, runtime or publication keeps the sentence that names that
+particular stake. The finish is the last hand on the words before the
+edition goes to press.
+
+Suppose, hypothetically, a lead’s third paragraph reads: “Revision 3 of the
+patch makes canonical reference updates from the command line require
+signatures from a threshold of two of the repository’s three delegates.” The
+reader stops at canonical reference and at delegates, and the sentence
+carries the rule, its count, the revision and its reach at once. The finish
+takes the delegates’ description from the reporting and rewrites the
+sentence: “Under the proposed change, or patch, the project’s official
+version of its code changes only when two of the three people or agents
+allowed to change it sign the change with their keys. The rule arrives in the
+patch’s third revision. It covers changes made from the command line.” The
+rule, the signatures, the count, the revision and the reach are all still on
+the page, one idea to a sentence.
 
 Standards’ list of the claims it could not examine, and the newsroom’s own
 procedure, what it ran and what it only read, are the desk’s reasons: they

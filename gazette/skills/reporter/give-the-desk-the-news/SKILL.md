@@ -15,11 +15,16 @@ find it.
 
 Build the body from what establishes that account. Give the writer enough
 understanding to select and explain the revealing details, including the
-relationships a stranger needs, and connect each claim to its source, named
-as a reader would name it: the migration guide, the hospital’s migration log,
-the release record. Keep what another outlet reported apart from what the
-record established, each tied to its own source. Standards checks each claim
-against the copy kept and the address it came from.
+relationships a stranger needs. The first time the account names a thing the
+story turns on, name it by what it does, with the record’s own term beside
+it: the server that keeps a copy of each project registered with it, which
+the record calls a seed. The writer then has the reader’s word and the
+record’s word together, and standards can follow either one to the source.
+Connect each claim to its source, named as a reader would name it: the
+migration guide, the hospital’s migration log, the release record. Keep what
+another outlet reported apart from what the record established, each tied to
+its own source. Standards checks each claim against the copy kept and the
+address it came from.
 
 Close with one section, `## What the record does not establish`. State the
 remaining questions as facts about the record and show which would change

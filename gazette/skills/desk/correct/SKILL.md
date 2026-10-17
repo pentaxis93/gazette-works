@@ -8,15 +8,18 @@ sources: the story’s own, and each descriptor the notice names by its path
 under `evidence/`. The corrected article cites the sources that bear it out.
 Where they bear out part of it, the article states that part and takes the
 wrong claim out. Where no held source bears it out, the wrong claim comes out
-of the article, and `notice.md` says what the story said and that Gazette
-has withdrawn it. Then read the
-published article for every place the wrong claim reached: the headline, the
-standfirst, a caption, a table, and each later passage built on it. A
-corrected claim takes with it what rested on it. Write the corrected article
-as the story the evidence supports, keeping everything the error left
-untouched. Write `notice.md` before filing the article, and the preview
-`file_article` returns shows the notice above the first paragraph, where
-readers meet it.
+of the article, and `notice.md` says what the story said and that Gazette has
+withdrawn it. Then read the published article for every place the wrong claim
+reached: the headline, the standfirst, a caption, a table, and each later
+passage built on it. A corrected claim takes with it what rested on it. Write
+the corrected article as the story the evidence supports, keeping everything
+the error left untouched. The press prints Gazette’s standing disclosure at
+the foot of every page, so the corrected article carries a sentence of
+disclosure only for a particular stake Gazette has in its subject, as the
+finish does, and a published article’s general sentence about Gazette and
+WeForge comes out with the correction. Write `notice.md` before filing the
+article, and the preview `file_article` returns shows the notice above the
+first paragraph, where readers meet it.
 
 `notice.md` is what readers read. The page prints it as plain text under the
 heading “Correction” at the top of the corrected story, beside the story in

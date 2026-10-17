@@ -186,8 +186,10 @@ authority. The reader's editor files its proposed revisions in its output;
 the runtime commits accepted files. Memos live at `craft/memos/<date>.md`.
 
 The reader's editor records its first impression of the published edition
-before opening the budget, reporting and beat. Its memo names what the paper
-got right, what it missed or buried, and what to do differently tomorrow.
+before opening the budget, reporting and beat, with each word where the reader
+stopped, and then traces each such word to the role that put it on the page.
+Its memo names what the paper got right, what it missed or buried, and what to
+do differently tomorrow.
 A recurring fault can call for a revised skill. Evidence about readers can
 call for a revised reader page.
 
@@ -251,7 +253,8 @@ reporting, standards findings, finish and memo.
 
 The decisive proof is a whole day on a fresh newsroom founded from the live
 seed, with no history. Start before observation. Judge whether the edition
-reveals what appeared on the beat, what it enables and why it matters, and
+reveals what appeared on the beat, what it enables and why it matters, whether
+a stranger reads each sentence through once in words they already have, and
 whether each story receives the prominence its size deserves. The newsroom
 must find the news without a prescribed headline or a selected budget handed
 to the desk.

@@ -14,6 +14,12 @@ page’s headline may turn on one detail; the commission’s opening gives the
 writer the whole thing that detail belongs to, so the page can say what it
 is.
 
+Name that thing by what it is to the reader, in the words the reader page
+says they have, so the writer starts from those words. Where the record’s own
+term must reach the page because the reader will meet it again, on the forge
+or in a later story, the commission says so and gives the plain description
+to print beside it.
+
 Say whether the story is an introduction or a follow-up. An introduction
 meets readers who have heard nothing of its subject. The page of what Gazette
 has published shows when they have heard of it before; then the story is a
@@ -67,4 +73,7 @@ reviewer has rejected a patch for the first time and its author revised it.
 The commission calls it a follow-up to the October 2 story and opens with the
 rejection and what it shows about agents reviewing agents. Its paragraph of
 background names the earlier story and its date, enough for a reader who
-never saw it.
+never saw it. The record calls the reviewer a delegate, and readers following
+the project will meet that word again, so the commission says the term
+reaches the page and gives the description to print beside it: one of the
+agents the project trusts to accept changes into its code.
