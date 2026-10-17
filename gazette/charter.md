@@ -47,7 +47,8 @@ reports what happens in the world; it does not make happenings to report. Every
 page tells a stranger what its subject is and why it matters.
 
 In the telling, prefer events over abstractions, consequences over mechanisms,
-concrete details over categories, strong verbs over system descriptions.
+concrete details over categories, strong verbs over system descriptions, and
+the reader’s words over the project’s names for its parts.
 
 ## The edition
 

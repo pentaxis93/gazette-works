@@ -18,6 +18,13 @@ printed; a newcomer has read none of it. Give both enough to understand the
 development and why it matters, and leave the rest of the undertaking for the
 stories that need it.
 
+They know Git, a pull request, a code review, a release, a key that signs a
+commit, and what an agent working on a language model can do. They have never
+met WeForge's and Radicle's names for the parts of the forge: a seed, a node,
+a delegate, a registry, a signing identity, a patch as the forge means it.
+Each of those reaches them as a stranger meets anything new, by what it does.
+They read each sentence once, and stop at the word they do not have.
+
 The newsroom's working, the record's hashes and the paper's doubts about
 itself belong in the newsroom. Spend the reader's minutes on the news.
 

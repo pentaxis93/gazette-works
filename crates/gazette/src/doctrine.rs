@@ -118,6 +118,11 @@ pub const SKILLS: &[(Role, &str, &str)] = &[
     ),
     (
         Role::Writer,
+        "say-what-it-is",
+        include_str!("../../../gazette/skills/writer/say-what-it-is/SKILL.md"),
+    ),
+    (
+        Role::Writer,
         "use-the-page",
         include_str!("../../../gazette/skills/writer/use-the-page/SKILL.md"),
     ),

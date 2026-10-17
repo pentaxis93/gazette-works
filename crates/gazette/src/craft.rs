@@ -501,6 +501,7 @@ mod tests {
             [
                 "shift",
                 "archive",
+                "say-what-it-is",
                 "use-the-page",
                 "write-a-brief",
                 "write-tight"

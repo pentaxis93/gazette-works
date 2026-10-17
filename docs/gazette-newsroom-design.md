@@ -20,7 +20,7 @@ sets out its work and a small set of techniques it calls on.
 | Observer | Walk the beat, read the world's news, weigh the numbers, file a budget and keep the notebook. | `shift`, `walk-the-beat`, `read-the-world`, `read-the-numbers`, `interview`, `file-the-budget`, `keep-the-notebook` |
 | Desk | Choose and write the front page, assign reporting, commission the writing, finish stories, make up the edition and correct published stories. | `shift`, `news-conference`, `write-the-front-page`, `assign`, `commission-the-writing`, `finish`, `make-up`, `correct` |
 | Reporter | Establish the assigned story and bring the desk the news with its sources. | `shift`, `establish-the-story`, `interview`, `give-the-desk-the-news` |
-| Writer | Tell the story quickly and clearly, using the page to make it understood. | `shift`, `write-tight`, `use-the-page`, `write-a-brief` |
+| Writer | Tell the story quickly and clearly in the reader's words, using the page to make it understood. | `shift`, `write-tight`, `say-what-it-is`, `use-the-page`, `write-a-brief` |
 | Standards | Check the edition's facts against reporting and retained sources. | `shift`, `check-the-facts` |
 | Reader's editor | Read the published edition as the reader, write the memo and revise craft. | `shift`, `read-as-the-reader`, `write-the-memo`, `revise-a-skill` |
 

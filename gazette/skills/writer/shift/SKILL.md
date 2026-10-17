@@ -17,10 +17,12 @@ place on the page, its length and the detail the desk chose to show it.
 Choose one idea and write its news first, as an introduction or a follow-up
 as `write-tight` describes. The first paragraph says what happened and why it
 matters, and the test, figure or person that shows it follows as the detail
-that bears it out. Use the page when a table, box or captured figure makes a
-relationship clearer. Keep source references with the body elements they
-support and attribution in the sentences that need it. File the story with
-`file_article`, then read the preview it returns as a reader will meet the
+that bears it out. Where the commission or the reporting names a thing as the
+record names it, tell it in the words of the reader on the reader page, as
+`say-what-it-is` describes. Use the page when a table, box or captured figure
+makes a relationship clearer. Keep source references with the body elements
+they support and attribution in the sentences that need it. File the story
+with `file_article`, then read the preview it returns as a reader will meet the
 page. In the briefs shift, file each brief by its slug with `file_brief`; its
 answer names the briefs still to file. The filed article is what standards
 checks and the desk finishes.

@@ -45,13 +45,16 @@ paragraph. A stranger who had never heard of Ritchie learned in one sentence
 what his work made possible and why his death was news, and came to C and
 Unix already knowing where they led.
 
-The limits a page needs belong to its subject: a beta, a single operating
-system, a change still under review, a feature held for the next version. Each
-goes in once, next to the sentence whose meaning it changes. The first doubts
-a reader brings to a new thing are whether it works and whether anyone uses
-it. Where the reporting holds a fact that answers them, a count of users, a
-run that succeeded, a repair that followed a failure, print the fact in place
-of the doubt.
+A sentence carries one idea. The limits a page needs belong to its subject:
+a beta, a single operating system, a change still under review, a feature
+held for the next version. Give each limit once, in a sentence of its own
+beside the claim whose meaning it changes. The reader then takes in the claim
+first and each limit after it, where the same limits folded into the claim as
+clauses ask the reader to hold them all at once. The first doubts a reader
+brings to a new thing are whether it works and whether anyone uses it. Where
+the reporting holds a fact that answers them, a count of users, a run that
+succeeded, a repair that followed a failure, print the fact in place of the
+doubt.
 
 Wikinews ran “First beta of Windows API ‘Wine’ released” on 27 October 2005
 (Creative Commons Attribution 2.5), opening on the arrival:

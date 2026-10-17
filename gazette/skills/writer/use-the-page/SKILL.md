@@ -5,8 +5,9 @@ Let a table, box or captured figure make a relationship visible at a glance.
 Find the passage where the reader must hold several facts together to
 understand one thing. A comparison may need a table; a sequence or mechanism
 may become clear in a box. Choose the arrangement that exposes the
-relationship, then let the prose tell the reader what it means. Keep the
-labels concrete and the units comparable.
+relationship, then let the prose tell the reader what it means. Label the
+rows and columns with the reader’s words for the things compared, and keep
+the units comparable.
 
 Use a captured image when the image itself shows something the story needs.
 Give it a caption saying what to notice and make that point available in

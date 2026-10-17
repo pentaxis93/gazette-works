@@ -275,3 +275,16 @@ fn the_writers_skills_name_the_note_and_the_desks_the_hypothesis() {
         );
     }
 }
+
+#[test]
+fn the_writers_skills_say_what_it_is() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let writer = world.prompt("writer-client-arrives-1");
+    assert!(
+        skills(&writer).contains("# Say what it is"),
+        "the writer's skills lack the new technique"
+    );
+    let standards = world.prompt("standards-1");
+    assert!(!skills(&standards).contains("# Say what it is"));
+}
