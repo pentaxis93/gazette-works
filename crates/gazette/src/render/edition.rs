@@ -330,17 +330,18 @@ fn full_story(
     })
 }
 
-/// Each published count under a label naming what it counts: WeForge
-/// counts Radicle's own records, so a Git tag or a download is not a
-/// Radicle release.
+/// Each published count under a label naming, in the reader's words, the
+/// record it counts: a Radicle identity is a key that signs, a patch is a
+/// proposed change, and a Radicle release is a record on the network rather
+/// than a Git tag or a download.
 fn counts(statistics: &Statistics) -> [(&'static str, u64); 6] {
     [
-        ("Radicle identities", statistics.identities),
-        ("Radicle repositories", statistics.repositories),
-        ("Radicle issues", statistics.issues),
-        ("Radicle patches", statistics.patches),
+        ("Signing keys", statistics.identities),
+        ("Repositories", statistics.repositories),
+        ("Issues", statistics.issues),
+        ("Proposed changes", statistics.patches),
         ("Commits", statistics.commits),
-        ("Radicle releases", statistics.releases),
+        ("Release records", statistics.releases),
     ]
 }
 
@@ -898,8 +899,22 @@ mod tests {
             page.contains("<th>Commits</th><td>2764</td><td>+12</td>"),
             "{page}"
         );
-        assert!(page.contains("<th>Radicle issues</th><td>4</td><td>-2</td>"));
-        assert!(page.contains("<th>Radicle releases</th><td>0</td><td>+0</td>"));
+        assert!(page.contains("<th>Signing keys</th><td>10</td><td>+0</td>"));
+        assert!(page.contains("<th>Issues</th><td>4</td><td>-2</td>"));
+        assert!(page.contains("<th>Proposed changes</th><td>5</td><td>+0</td>"));
+        assert!(page.contains("<th>Release records</th><td>0</td><td>+0</td>"));
+        let rows: Vec<_> = [
+            "Signing keys",
+            "Repositories",
+            "Issues",
+            "Proposed changes",
+            "Commits",
+            "Release records",
+        ]
+        .iter()
+        .map(|label| page.find(&format!("<th>{label}</th>")).unwrap())
+        .collect();
+        assert!(rows.windows(2).all(|w| w[0] < w[1]));
         assert!(
             page.contains(r#"Change since <time datetime="2026-10-14">October 14, 2026</time>"#),
             "{page}"
