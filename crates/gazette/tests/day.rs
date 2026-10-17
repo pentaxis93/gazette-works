@@ -25,6 +25,36 @@ fn feed(world: &World) -> Value {
 }
 
 #[test]
+fn every_page_discloses_once_and_a_particular_stake_prints_with_its_story() {
+    let world = World::new();
+    world.plan(json!({"writer": ["stake", "default", "default"]}));
+    succeeded(&world.day(DATE));
+    let standing = "Gazette is WeForge’s own newspaper and a project on the forge it covers.";
+    let stake = "Gazette’s own runtime is this story’s subject.";
+    let front = text(&world, "index.html");
+    assert_eq!(front.matches(standing).count(), 1, "{front}");
+    assert_eq!(front.matches(stake).count(), 1, "{front}");
+    let archive = text(&world, "editions/index.html");
+    assert_eq!(archive.matches(standing).count(), 1, "{archive}");
+    let dated = text(&world, &format!("editions/{DATE}/index.html"));
+    assert_eq!(dated.matches(standing).count(), 1, "{dated}");
+    assert_eq!(dated.matches(stake).count(), 1, "{dated}");
+    let lead = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    assert_eq!(lead.matches(standing).count(), 1, "{lead}");
+    assert_eq!(lead.matches(stake).count(), 1, "{lead}");
+    let talker = text(
+        &world,
+        &format!("stories/{DATE}-registration-delay/index.html"),
+    );
+    assert_eq!(talker.matches(standing).count(), 1, "{talker}");
+    assert_eq!(
+        talker.matches(r#"class="disclosure""#).count(),
+        1,
+        "{talker}"
+    );
+}
+
+#[test]
 fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_reviews() {
     let world = World::new();
     succeeded(&world.day(DATE));

@@ -174,6 +174,7 @@ fn no_prompt_describes_a_field() {
             "budget.json",
             "\"entries\"",
             "source_ref",
+            "\"disclosure\"",
         ] {
             let skills = prompt.split("# Yesterday's memo").next().unwrap_or("");
             assert!(!skills.contains(word), "{task}'s skills say {word}");

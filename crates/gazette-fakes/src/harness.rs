@@ -581,8 +581,7 @@ fn base_article(title: &str) -> Value {
     json!({
         "title": title,
         "standfirst": standfirst,
-        "body": [{"type": "paragraph", "text": paragraph}],
-        "disclosure": "Gazette reports on the forge of which it is a part."
+        "body": [{"type": "paragraph", "text": paragraph}]
     })
 }
 
@@ -672,6 +671,9 @@ fn writer(
     let held = held(prompt)?;
     cite(&mut article, newsroom, &held);
     match mode {
+        "stake" => {
+            article["disclosure"] = json!("Gazette’s own runtime is this story’s subject.");
+        }
         "figure" => {
             let figure = held
                 .iter()
@@ -732,8 +734,7 @@ fn briefs(
             None => json!({
                 "title": format!("Brief: {slug}"),
                 "standfirst": "A whole story in a paragraph.",
-                "body": [{"type": "paragraph", "text": "In this hypothetical change, a cache now keeps pages for a day."}],
-                "disclosure": "Gazette reports on the forge of which it is a part."
+                "body": [{"type": "paragraph", "text": "In this hypothetical change, a cache now keeps pages for a day."}]
             }),
         };
         cite(&mut article, newsroom, &held);

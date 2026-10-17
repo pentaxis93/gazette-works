@@ -155,7 +155,7 @@ mod tests {
                 text: "A paragraph.".into(),
                 citations: vec![citation.into()],
             }],
-            disclosure: "Gazette reports on the forge of which it is a part.".into(),
+            disclosure: Some("Gazette reports on the forge of which it is a part.".into()),
         }
     }
 

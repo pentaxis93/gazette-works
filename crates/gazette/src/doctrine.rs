@@ -8,6 +8,11 @@ pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
 pub const INTERVIEW_BRIEF: &str = include_str!("../../../gazette/interview.md");
 
+/// Gazette's standing disclosure of its stake in WeForge, which the press
+/// prints once in the footer of every page.
+pub const DISCLOSURE: &str =
+    "Gazette is WeForge’s own newspaper and a project on the forge it covers.";
+
 /// The founding skills as `(role, name, text)`, each role's shift first and
 /// the rest by name.
 pub const SKILLS: &[(Role, &str, &str)] = &[

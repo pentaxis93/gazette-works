@@ -119,10 +119,13 @@ pub fn render(
                             (correction(notice.text, notice.corrected))
                         }
                         @for block in &blocks { (block) }
+                        @if let Some(disclosure) = &article.disclosure {
+                            p class="disclosure" { (disclosure) }
+                        }
                     }
                 }
                 footer {
-                    p class="disclosure" { (article.disclosure) }
+                    p class="disclosure" { (doctrine::DISCLOSURE) }
                     p { a href={ "/stories/" (story) "/sources/" } { "Sources" } }
                     p { "Published by Gazette." }
                 }
@@ -149,6 +152,10 @@ pub fn render(
                             }
                         }
                     }
+                }
+                footer {
+                    p class="disclosure" { (doctrine::DISCLOSURE) }
+                    p { "Published by Gazette." }
                 }
             }
         }
@@ -583,7 +590,11 @@ mod tests {
         assert!(!html.contains("citation-marker"));
         assert!(!html.contains("<h2>Sources</h2>"));
         assert!(!html.contains("Uncertainty"));
-        assert!(html.contains(r#"<footer><p class="disclosure">D</p><p><a href="/stories/story-1/sources/">Sources</a></p><p>Published by Gazette.</p></footer>"#), "{html}");
+        assert!(html.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p><a href="/stories/story-1/sources/">Sources</a></p><p>Published by Gazette.</p></footer>"#), "{html}");
+        assert!(
+            html.contains(r#"<p class="disclosure">D</p></article>"#),
+            "{html}"
+        );
         assert_eq!(html.matches(">Sources</a>").count(), 1);
         assert_eq!(rendered.sources_page, "stories/story-1/sources/index.html");
         let sources = String::from_utf8(rendered.files[&rendered.sources_page].clone()).unwrap();
@@ -591,6 +602,7 @@ mod tests {
             sources.contains(r#"<body><header><p><a href="/">Gazette</a></p></header><main>"#),
             "{sources}"
         );
+        assert!(sources.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p>Published by Gazette.</p></footer>"#), "{sources}");
         assert!(sources.contains(r#"<a class="source" href="https://example.org/one">"#));
         assert!(sources.contains("revision abc123"));
         assert!(

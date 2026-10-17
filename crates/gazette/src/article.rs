@@ -1,24 +1,30 @@
 //! The one article shape every writer, finishing editor and correction returns.
 
+use crate::doctrine;
 use crate::json;
 use crate::store::Ref;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// An article as the page prints it: the headline, the standfirst, the body
-/// in order, and the disclosure that closes it. Every text is plain; markup
-/// is printed as written.
+/// in order, and an optional sentence disclosing its particular stake.
+/// Every text is plain; markup is printed as written.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Article {
     /// The headline.
     pub title: String,
-    /// The sentence under the headline that gives the news its size.
+    /// The sentence under the headline that tells a stranger what happened
+    /// and what it means, read once.
     pub standfirst: String,
     /// The body, element by element, in reading order; at least one element.
     pub body: Vec<Element>,
-    /// The sentence that tells the reader Gazette's relation to its subject.
-    pub disclosure: String,
+    /// Gazette's particular stake in this story's subject, beyond being
+    /// WeForge's own newspaper, when it has one: a story about Gazette's own
+    /// repository, runtime or publication says so here, in one sentence.
+    /// The press prints the standing disclosure on every page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disclosure: Option<String>,
 }
 
 /// One element of the body. A citation is the newsroom-relative path of a
@@ -201,12 +207,16 @@ impl Article {
     /// reading order.
     pub fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
-        for (name, text) in [
-            ("title", &self.title),
-            ("standfirst", &self.standfirst),
-            ("disclosure", &self.disclosure),
-        ] {
+        for (name, text) in [("title", &self.title), ("standfirst", &self.standfirst)] {
             nonblank(text, &format!("the article's {name}"), &mut problems);
+        }
+        match self.disclosure.as_deref().map(str::trim) {
+            Some("") => problems.push("the article's disclosure is blank".into()),
+            Some(doctrine::DISCLOSURE) => problems.push(
+                "the article's disclosure restates the standing one; say Gazette's particular stake or leave it out"
+                    .into(),
+            ),
+            _ => {}
         }
         if self.body.is_empty() {
             problems.push("the article's body is empty".into());
@@ -338,6 +348,45 @@ mod tests {
       {"type":"comparison","headers":[{"text":"A"}],"rows":[[{"text":"B","citations":["evidence/sources/a.json"]}]]},
       {"type":"figure","asset":"evidence/assets/x.png","alt":"Alt","caption":"C","citations":["evidence/sources/e.json"]}
     ]"#;
+
+    #[test]
+    fn a_blank_stake_is_refused_and_an_absent_one_is_not() {
+        let text = article(EVERY);
+        let blank = text.replace(r#""disclosure":"D""#, r#""disclosure":"  ""#);
+        assert_eq!(
+            Article::parse(blank.as_bytes()).unwrap_err(),
+            "the article's disclosure is blank"
+        );
+        let absent = text.replace(r#","disclosure":"D""#, "");
+        let parsed = Article::parse(absent.as_bytes()).unwrap();
+        assert_eq!(parsed.disclosure, None);
+        assert!(
+            serde_json::to_value(&parsed)
+                .unwrap()
+                .get("disclosure")
+                .is_none()
+        );
+        let stake = "Gazette's runtime is this story's subject.";
+        let text = text.replace(r#""disclosure":"D""#, &format!(r#""disclosure":"{stake}""#));
+        let parsed = Article::parse(text.as_bytes()).unwrap();
+        assert_eq!(parsed.disclosure, Some(stake.into()));
+        assert_eq!(
+            Article::parse_retained(text.as_bytes()).unwrap(),
+            (parsed, None)
+        );
+    }
+
+    #[test]
+    fn a_stake_that_restates_the_standing_disclosure_is_refused() {
+        let text = article(EVERY).replace(
+            r#""disclosure":"D""#,
+            &format!(r#""disclosure":" {} ""#, doctrine::DISCLOSURE),
+        );
+        assert_eq!(
+            Article::parse(text.as_bytes()).unwrap_err(),
+            "the article's disclosure restates the standing one; say Gazette's particular stake or leave it out"
+        );
+    }
 
     #[test]
     fn top_is_the_headline_standfirst_and_first_paragraph() {

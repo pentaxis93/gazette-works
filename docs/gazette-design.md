@@ -97,11 +97,15 @@ has `date` and `url`. Story entries sort by publication date, newest first,
 then URL. Edition entries sort by date, newest first. Feed changes add fields
 without renaming or removing the four established story fields.
 
-Each story page carries a Gazette byline, its publication date, disclosure and
-one Sources link at the foot. The front page and dated edition page print the
-lead's disclosure once in the footer. A story with a different disclosure
-keeps its own beside the story. The article has four fields: `title`,
-`standfirst`, `body` and `disclosure`. Body elements hold paragraphs, headings,
+Each story page carries a Gazette byline, its publication date and one Sources
+link at the foot. Every page the press renders prints Gazette's standing
+disclosure once in its footer: “Gazette is WeForge’s own newspaper and a
+project on the forge it covers.” An article carries a disclosure sentence of
+its own only for a particular stake, such as a story about Gazette's own
+repository, runtime or publication, and the page prints that sentence once
+with the story, after its body. Filing refuses a blank stake and one that
+repeats the standing sentence. The article's fields are `title`, `standfirst`,
+`body` and the optional `disclosure`. Body elements hold paragraphs, headings,
 lists, comparisons and captured PNG figures. Attribution belongs in the
 sentence where the reader needs to know who recorded, released, wrote or
 reported a thing, and for claims, allegations and theories.
@@ -123,9 +127,11 @@ such as `Correction: October 16, 2026`. Its original publication date stays
 attached. The day's edition lists the notice in its corrections place. On the
 dated page that printed the story, the press prints the corrected story and its
 notice in the story's block, keeping the other stories, briefs and snapshot
-intact. The build refuses a correction when the feed names a dated page that is
-missing or carries no block for the story. A story whose feed entry names no
-edition receives its correction on the story page alone.
+intact, and makes the standing disclosure the one disclosure in that page's
+footer, in place of any sentence the footer carried. The build refuses a
+correction when the feed names a dated page that is missing or carries no
+block for the story. A story whose feed entry names no edition receives its
+correction on the story page alone.
 
 A brief is corrected where it ran. Each brief's block on the dated page
 carries its story ID, as in `<article class="brief" id="2026-10-15-map-export">`

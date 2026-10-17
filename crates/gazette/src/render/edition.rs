@@ -55,35 +55,20 @@ pub fn render_edition(
         edition.date,
         true,
         None,
-        false,
     )?;
     let talker = edition
         .talker
         .as_ref()
         .map(|placed| {
             let article = article_for(articles, placed)?;
-            full_story(
-                store,
-                &placed.story,
-                article,
-                edition.date,
-                false,
-                None,
-                article.disclosure != lead_article.disclosure,
-            )
+            full_story(store, &placed.story, article, edition.date, false, None)
         })
         .transpose()?;
     let mut briefs = Vec::new();
     for placed in &edition.briefs {
         let article = article_for(articles, placed)?;
         files.extend(resolve_figures(store, article)?);
-        briefs.push(brief(
-            store,
-            &placed.story,
-            article,
-            None,
-            article.disclosure != lead_article.disclosure,
-        )?);
+        briefs.push(brief(store, &placed.story, article, None)?);
     }
     let mut stories = Vec::new();
     for placed in &edition.stories {
@@ -131,7 +116,7 @@ pub fn render_edition(
             }
         }
         footer {
-            p class="disclosure" { (lead_article.disclosure) }
+            p class="disclosure" { (doctrine::DISCLOSURE) }
             p { a href="/editions/" { "All editions" } }
             p { "Published by Gazette." }
         }
@@ -187,7 +172,10 @@ pub fn render_edition(
                         }
                     }
                 }
-                footer { p { "Published by Gazette." } }
+                footer {
+                    p class="disclosure" { (doctrine::DISCLOSURE) }
+                    p { "Published by Gazette." }
+                }
             }
         }
     };
@@ -213,7 +201,8 @@ fn page_head(title: &str) -> Markup {
 }
 
 /// The dated page of `date` with the story corrected in the edition of
-/// `corrected_on`, its notice and the current stylesheet link.
+/// `corrected_on`, its notice, the current stylesheet link and the standing
+/// disclosure as its footer's one disclosure.
 pub fn correct_edition_page(
     store: &Store,
     page: &[u8],
@@ -241,22 +230,10 @@ pub fn correct_edition_page(
         let block = &page[start..end];
         if block.starts_with(&brief_marker) || block.contains(&target) {
             let lead = block.starts_with(r#"<article class="lead">"#);
-            let disclosure = html! { p class="disclosure" { (article.disclosure) } }.into_string();
-            let footer_has_disclosure = page
-                .split_once("<footer>")
-                .is_some_and(|(_, footer)| footer.contains(&disclosure));
             let replacement = if block.starts_with(&brief_marker) {
-                brief(store, story, article, Some(notice), !footer_has_disclosure)?
+                brief(store, story, article, Some(notice))?
             } else if lead || block.starts_with(r#"<article class="talker">"#) {
-                full_story(
-                    store,
-                    story,
-                    article,
-                    date,
-                    lead,
-                    Some(notice),
-                    !footer_has_disclosure,
-                )?
+                full_story(store, story, article, date, lead, Some(notice))?
             } else {
                 html! {
                     article {
@@ -268,6 +245,24 @@ pub fn correct_edition_page(
             };
             let mut corrected = page.to_owned();
             corrected.replace_range(start..end, &replacement.into_string());
+            if let Some(start) = corrected.find("<footer>") {
+                let start = start + "<footer>".len();
+                let footer = corrected[start..]
+                    .split("</footer>")
+                    .next()
+                    .unwrap_or_default();
+                let opening = r#"<p class="disclosure">"#;
+                let disclosure = footer.find(opening).and_then(|offset| {
+                    let end = footer[offset..].find("</p>")? + "</p>".len();
+                    Some(start + offset..start + offset + end)
+                });
+                let standing =
+                    html! { p class="disclosure" { (doctrine::DISCLOSURE) } }.into_string();
+                match disclosure {
+                    Some(range) => corrected.replace_range(range, &standing),
+                    None => corrected.insert_str(start, &standing),
+                }
+            }
             let stylesheet_link = r#"<link rel="stylesheet" href=""#;
             if let Some(start) = corrected.find(stylesheet_link) {
                 let start = start + stylesheet_link.len();
@@ -299,7 +294,6 @@ fn brief(
     story: &StoryId,
     article: &Article,
     notice: Option<Notice>,
-    disclosure: bool,
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let blocks = article_blocks(article, &sources);
@@ -308,7 +302,7 @@ fn brief(
             h3 { (article.title) }
             @if let Some(notice) = notice { (super::correction(notice.text, notice.corrected)) }
             @for block in &blocks { (block) }
-            @if disclosure { p class="disclosure" { (article.disclosure) } }
+            @if let Some(disclosure) = &article.disclosure { p class="disclosure" { (disclosure) } }
         }
     })
 }
@@ -320,7 +314,6 @@ fn full_story(
     date: EditionDate,
     lead: bool,
     notice: Option<Notice>,
-    disclosure: bool,
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let blocks = article_blocks(article, &sources);
@@ -332,7 +325,7 @@ fn full_story(
             p class="byline" { "By Gazette · " time datetime=(date) { (long_date(date.date())) } }
             @if let Some(notice) = notice { (super::correction(notice.text, notice.corrected)) }
             @for block in blocks { (block) }
-            @if disclosure { p class="disclosure" { (article.disclosure) } }
+            @if let Some(disclosure) = &article.disclosure { p class="disclosure" { (disclosure) } }
         }
     })
 }
@@ -480,7 +473,7 @@ mod tests {
             if figure {
                 body.push(serde_json::json!({"type":"figure", "asset":"evidence/assets/pixel.png", "alt":"A pixel", "caption":"One pixel."}));
             }
-            let article = Article::parse(&serde_json::to_vec(&serde_json::json!({"title":title,"standfirst":"The standfirst.","body":body,"disclosure":"Disclosed <fully>."})).unwrap()).unwrap();
+            let article = Article::parse(&serde_json::to_vec(&serde_json::json!({"title":title,"standfirst":"The standfirst.","body":body,"disclosure": if name == "client-arrives" { Some("Disclosed <fully>.") } else { None }})).unwrap()).unwrap();
             articles.insert(slug.clone(), article);
             Placed {
                 story: StoryId::of(&date, &slug),
@@ -572,7 +565,10 @@ mod tests {
         assert!(lead.contains("Corrected &lt;title&gt;"), "{lead}");
         assert!(lead.contains(r#"</time></p><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside><p>Corrected &lt;text&gt;.</p>"#), "{lead}");
         assert!(!lead.contains("News &lt;today&gt;."), "{lead}");
-        assert!(!lead.contains(r#"class="disclosure""#), "{lead}");
+        assert!(
+            lead.ends_with(r#"<p class="disclosure">Disclosed &lt;fully&gt;.</p></article>"#),
+            "{lead}"
+        );
         let original = std::str::from_utf8(original).unwrap();
         for (opening, closing) in [
             (r#"<article class="talker">"#, "</article>"),
@@ -630,12 +626,16 @@ mod tests {
     }
 
     #[test]
-    fn a_page_with_a_disclosure_in_every_block_keeps_one_in_the_corrected_block() {
+    fn a_corrected_block_replaces_the_footers_earlier_disclosure_with_the_standing_one() {
         let (_dir, store, edition, _articles) = fixture();
-        let original = concat!(
-            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Gazette — 2026-10-15</title><link rel="stylesheet" href="/site-old.css"></head><body><header><p>Gazette</p><time datetime="2026-10-15">Thursday, October 15, 2026</time></header><main><article class="lead"><h1><a href="/stories/2026-10-15-client-arrives/">A client arrives</a></h1><p class="standfirst">S.</p><p class="byline">By Gazette · <time datetime="2026-10-15">Thursday, October 15, 2026</time></p><p>Old text.</p><p class="disclosure">Disclosed &lt;fully&gt;.</p></article></main><footer><p><a href="/editions/">All editions</a></p><p>Published by Gazette.</p></footer></body></html>"#,
-            "\n"
+        let earlier = "Gazette is WeForge’s own open-source newspaper.";
+        let original = format!(
+            "{}{earlier}{}\n",
+            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gazette — 2026-10-15</title><link rel="stylesheet" href="/site-old.css"></head><body><header><p><a href="/">Gazette</a></p><p class="edition">This is the paper of <time datetime="2026-10-15">Thursday, October 15, 2026</time>. <a href="/">Read today’s paper</a></p></header><main><article class="lead"><h1><a href="/stories/2026-10-15-client-arrives/">A client arrives</a></h1><p class="standfirst">S.</p><p class="byline">By Gazette · <time datetime="2026-10-15">October 15, 2026</time></p><p>Old text.</p></article></main><footer><p class="disclosure">"#,
+            r#"</p><p><a href="/editions/">All editions</a></p><p>Published by Gazette.</p></footer></body></html>"#,
         );
+        let mut article = corrected_article();
+        article.disclosure = None;
         let page = String::from_utf8(
             correct_edition_page(
                 &store,
@@ -643,17 +643,48 @@ mod tests {
                 edition.date,
                 "2026-10-16".parse().unwrap(),
                 &edition.lead.story,
-                &corrected_article(),
+                &article,
+                "The page misnamed the <host>.",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            page_part(&page, "<footer>", "</footer>"),
+            r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p><a href="/editions/">All editions</a></p><p>Published by Gazette.</p></footer>"#
+        );
+        assert_eq!(page.matches(doctrine::DISCLOSURE).count(), 1, "{page}");
+        assert_eq!(page.matches(r#"class="disclosure""#).count(), 1, "{page}");
+        assert!(!page.contains(earlier), "{page}");
+        assert!(page.contains("Corrected &lt;title&gt;"), "{page}");
+        assert!(page.ends_with("</html>\n"), "{page}");
+    }
+
+    #[test]
+    fn a_corrected_block_on_a_page_whose_footer_has_no_disclosure_adds_the_standing_one() {
+        let (_dir, store, edition, _articles) = fixture();
+        let original = concat!(
+            r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Gazette — 2026-10-15</title><link rel="stylesheet" href="/site-old.css"></head><body><header><p>Gazette</p><time datetime="2026-10-15">Thursday, October 15, 2026</time></header><main><article class="lead"><h1><a href="/stories/2026-10-15-client-arrives/">A client arrives</a></h1><p class="standfirst">S.</p><p class="byline">By Gazette · <time datetime="2026-10-15">Thursday, October 15, 2026</time></p><p>Old text.</p><p class="disclosure">Disclosed &lt;fully&gt;.</p></article></main><footer><p><a href="/editions/">All editions</a></p><p>Published by Gazette.</p></footer></body></html>"#,
+            "\n"
+        );
+        let mut article = corrected_article();
+        article.disclosure = None;
+        let page = String::from_utf8(
+            correct_edition_page(
+                &store,
+                original.as_bytes(),
+                edition.date,
+                "2026-10-16".parse().unwrap(),
+                &edition.lead.story,
+                &article,
                 "The page misnamed the <host>.",
             )
             .unwrap(),
         )
         .unwrap();
         let lead = page_part(&page, r#"<article class="lead">"#, "</article>");
-        assert!(
-            lead.ends_with(r#"<p class="disclosure">Disclosed &lt;fully&gt;.</p></article>"#),
-            "{lead}"
-        );
+        assert!(!lead.contains(r#"class="disclosure""#), "{lead}");
+        assert!(page.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p><a href="/editions/">"#), "{page}");
         assert!(!page.contains("Old text."), "{page}");
         assert_eq!(
             page_part(&page, "<header>", "</header>"),
@@ -881,9 +912,18 @@ mod tests {
         assert!(page.contains("Cache &lt;rules&gt;"));
         assert!(!page.contains("<today>"));
         assert!(page.contains("News &lt;today&gt;."));
-        assert_eq!(page.matches("class=\"disclosure\"").count(), 1);
+        assert_eq!(page.matches("class=\"disclosure\"").count(), 2);
+        let lead = page_part(&page, r#"<article class="lead">"#, "</article>");
+        assert_eq!(
+            lead.matches(r#"<p class="disclosure">Disclosed &lt;fully&gt;.</p>"#)
+                .count(),
+            1,
+            "{lead}"
+        );
+        let talker = page_part(&page, r#"<article class="talker">"#, "</article>");
+        assert!(!talker.contains(r#"class="disclosure""#), "{talker}");
         assert!(page.contains(
-            r#"<footer><p class="disclosure">Disclosed &lt;fully&gt;.</p><p><a href="/editions/">All editions</a></p>"#
+            r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p><a href="/editions/">All editions</a></p>"#
         ), "{page}");
         assert!(
             !rendered
@@ -893,16 +933,16 @@ mod tests {
     }
 
     #[test]
-    fn a_story_whose_disclosure_differs_from_the_leads_keeps_its_own() {
+    fn each_story_prints_its_particular_stake_with_its_body() {
         let (_dir, store, edition, mut articles) = fixture();
         articles
             .get_mut(&edition.talker.as_ref().unwrap().slug)
             .unwrap()
-            .disclosure = "The talker's subject is Gazette.".into();
+            .disclosure = Some("The talker's subject is Gazette.".into());
         articles
             .get_mut(&edition.briefs[0].slug)
             .unwrap()
-            .disclosure = "The brief's subject is Gazette.".into();
+            .disclosure = Some("The brief's subject is Gazette.".into());
         let rendered = render_edition(
             &store,
             &edition,
@@ -914,7 +954,7 @@ mod tests {
         .unwrap();
         for path in ["index.html", "editions/2026-10-15/index.html"] {
             let page = String::from_utf8(rendered.files[path].clone()).unwrap();
-            assert_eq!(page.matches("class=\"disclosure\"").count(), 3, "{page}");
+            assert_eq!(page.matches("class=\"disclosure\"").count(), 4, "{page}");
             assert!(
                 page.contains(
                     r#"<p class="disclosure">The talker's subject is Gazette.</p></article>"#
@@ -933,7 +973,7 @@ mod tests {
                 "{page}"
             );
             assert!(
-                page.contains(r#"<footer><p class="disclosure">Disclosed &lt;fully&gt;.</p>"#),
+                page.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p>"#),
                 "{page}"
             );
         }
@@ -953,7 +993,6 @@ mod tests {
                     text: "The host was <misnamed>.\n",
                     corrected: Some(time::macros::date!(2026 - 10 - 16)),
                 }),
-                true,
             )
             .unwrap()
             .into_string();
@@ -988,6 +1027,7 @@ mod tests {
             archive.contains(r#"<header><p><a href="/">Gazette</a></p></header>"#),
             "{archive}"
         );
+        assert!(archive.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p>Published by Gazette.</p></footer>"#), "{archive}");
         assert!(!archive.contains("<title>Gazette — 2026-10-15</title>"));
     }
 
@@ -1035,7 +1075,7 @@ mod tests {
         assert_eq!(page.matches("Source: WeForge").count(), 1, "{page}");
         assert!(
             page.contains(
-                "<footer><p class=\"disclosure\">Disclosed &lt;fully&gt;.</p><p><a href=\"/editions/\">All editions</a></p><p>Published by Gazette.</p></footer>"
+                "<footer><p class=\"disclosure\">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p><a href=\"/editions/\">All editions</a></p><p>Published by Gazette.</p></footer>"
             ),
             "{page}"
         );
@@ -1127,7 +1167,10 @@ mod tests {
             block.starts_with(r#"<article class="brief" id="2026-10-15-cache-rules"><h3>Corrected &lt;title&gt;</h3><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The brief misnamed the &lt;host&gt;.</p></aside><p>Corrected &lt;text&gt;.</p>"#),
             "{block}"
         );
-        assert!(!block.contains("class=\"disclosure\""), "{block}");
+        assert!(
+            block.ends_with(r#"<p class="disclosure">Disclosed &lt;fully&gt;.</p></article>"#),
+            "{block}"
+        );
         for (opening, closing) in [
             (r#"<article class="lead">"#, "</article>"),
             (r#"<article class="talker">"#, "</article>"),
