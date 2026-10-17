@@ -32,9 +32,9 @@ pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
             } else {
                 "A story"
             };
-            page.push_str(&format!("{kind} published on {}. ", long_date(date.date())));
+            page.push_str(&format!("{kind} published on {}: ", long_date(date.date())));
         }
-        page.push_str(&format!("{} {}\n\n", article.title, article.standfirst));
+        page.push_str(&format!("“{}”. {}\n\n", article.title, article.standfirst));
         if version.kind == VersionKind::Correction {
             let notice = correction_notice(store, &story.story_id, version)?;
             page.push_str(&format!("Corrected: {}\n\n", notice.trim()));
@@ -190,9 +190,9 @@ mod tests {
             render(&store, &coverage).unwrap(),
             concat!(
                 "# What Gazette has published\n\n",
-                "## 2026-10-15-client-arrives\n\nA story published on October 15, 2026. A hypothetical client arrives The trial opens to readers.\n\n",
-                "## 2026-10-15-trial-brief\n\nA brief published on October 15, 2026. A hypothetical client arrives The trial opens to readers.\n\n",
-                "## 2026-10-15-client-count\n\nA story published on October 15, 2026. A hypothetical client reaches ten readers The trial has ten readers, not twenty.\n\n",
+                "## 2026-10-15-client-arrives\n\nA story published on October 15, 2026: “A hypothetical client arrives”. The trial opens to readers.\n\n",
+                "## 2026-10-15-trial-brief\n\nA brief published on October 15, 2026: “A hypothetical client arrives”. The trial opens to readers.\n\n",
+                "## 2026-10-15-client-count\n\nA story published on October 15, 2026: “A hypothetical client reaches ten readers”. The trial has ten readers, not twenty.\n\n",
                 "Corrected: Wrong.\n\n"
             )
         );
@@ -264,7 +264,7 @@ mod tests {
         coverage.stories[0].story_id = "legacy-story".parse().unwrap();
         assert_eq!(
             render(&store, &coverage).unwrap(),
-            "# What Gazette has published\n\n## legacy-story\n\nA hypothetical client arrives The trial opens to readers.\n\n"
+            "# What Gazette has published\n\n## legacy-story\n\n“A hypothetical client arrives”. The trial opens to readers.\n\n"
         );
     }
 
