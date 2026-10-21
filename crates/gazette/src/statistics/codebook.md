@@ -1,12 +1,14 @@
 # The statistics record
 
-This directory is Gazette's daily record of what it observes of WeForge.
-Gazette is WeForge's newspaper. WeForge is a software forge on Radicle, a
-peer-to-peer network for git repositories: a seed node serves WeForge's
-repositories, and WeForge's site publishes counts of them. Once a day Gazette
-reads the seed's listing of repositories, keeps a git mirror of each listed
-repository, and fetches the counts the site publishes. Each daily reading
-adds rows here.
+This directory, `statistics/` in Gazette's newsroom, is Gazette's daily
+record of what it observes of WeForge. The newsroom is the directory where
+Gazette keeps its working files, including the seed observations this record
+is built from. Gazette is WeForge's newspaper. WeForge is a software forge
+on Radicle, a peer-to-peer network for git repositories: a seed node serves
+WeForge's repositories, and WeForge's site publishes counts of them. Once a
+day Gazette reads the seed's listing of repositories, keeps a git mirror of
+each listed repository, and fetches the counts the site publishes. Each
+daily reading adds rows here.
 
 The record has two tables. The ledger holds first observations: one row for
 each commit, patch, issue, tag, repository and delegate identity, dated by
@@ -59,7 +61,9 @@ row can be matched to the exact definitions that produced it.
 ## Collections: `collections.jsonl`
 
 A collection is one run of the collector over one seed observation, which
-Gazette calls a baseline. Each baseline is covered by exactly one collection.
+Gazette calls a baseline. A baseline is usable when Gazette read the seed's
+repository listing in full. Each usable baseline is covered by exactly one
+collection; an unusable baseline has no collection and adds no rows.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -73,11 +77,11 @@ Gazette calls a baseline. Each baseline is covered by exactly one collection.
 | `sources` | object | The status of each source this collection read, keyed by source. |
 | `detail` | array of strings | One line for each gap or failure, naming the source and what it lacked. |
 
-The collection day is the date a collection's rows are filed under.
-For the baseline Gazette captured for that day's newspaper, it is the
-newspaper's edition date. A baseline can also be covered later: the record's
-first run replays every baseline Gazette already held, and a later run
-catches up a baseline that an unfinished day left behind. Such a collection's
+The collection day is the date a collection's rows are filed under. For the
+baseline Gazette captured for that day's newspaper, it is the newspaper's
+edition date. A baseline can also be covered later: the record's first run
+replays every usable baseline Gazette already held, and a later run catches
+up a usable baseline that an unfinished day left behind. Such a collection's
 day is the UTC date on which the baseline's capture ended, and its `detail`
 begins with the line `replayed`. The ledger's `observed` and the state
 table's `day` carry the collection day of the collection that wrote them,
@@ -147,9 +151,9 @@ that sign its canonical state. `name`, `default_branch` and `visibility` are
 null when the listing omits them. Source: the seed listing.
 
 **`repository.withdrawn`**: a repository the seed listed at the record's
-previous observation of it and lists no longer. `subject` and `id` are the repository ID, `occurred` is
-null and `attributes` is empty. The repository's earlier rows stay in the
-ledger. Source: the seed listing.
+previous observation of it and lists no longer. `subject` and `id` are the
+repository ID, `occurred` is null and `attributes` is empty. The
+repository's earlier rows stay in the ledger. Source: the seed listing.
 
 **`repository.returned`**: a withdrawn repository the seed lists again.
 `subject` and `id` are the repository ID, `occurred` is null and
@@ -216,8 +220,9 @@ first seen delegating. Source: the seed listing.
 
 Each row records a level, the value as it stood when Gazette looked. A
 change is the difference between two rows of the same metric and scope.
-Two collections can share a day, and then the day has two rows for each
-metric and scope; the one with the later `collected_at` is the later
+Two collections can share a day. Each writes a row for every metric and
+scope it observed, so a metric and scope that both observed has two rows
+that day, and the one with the later `collected_at` is the later
 observation.
 
 An example row:
@@ -235,16 +240,22 @@ An example row:
 - `failed`: `value` is `null`. The collection row's `detail` gives the
   reason.
 
-A zero is a measured zero. Every metric gets a row in every collection that
-reads its source, so an absent row means no collection ran, and
-`collections.jsonl` shows the gap too.
+A zero is a measured zero. A collection writes a row for each metric whose
+source it read, in each scope that applies at that moment: `seed.repositories`,
+`seed.identities`, `seed.issues` and `seed.patches` in every collection,
+`seed.seeders` for each repository the seed lists at that moment, and the
+`site.*` metrics in the collection of each day's own baseline. A row is
+therefore absent for a repository the seed did not list, for the `site.*`
+metrics of a replayed collection, and for a day on which no collection ran.
+`collections.jsonl` is the evidence of which collections ran, and each row's
+`sources` says which sources that collection read.
 
 ### State metrics
 
 Every metric below was introduced on 2026-10-21 and is in force. The `seed.*`
-metrics have `source` `seed listing` and empty `attributes`, and are written
-by every collection. They count what the seed's public repository listing
-shows.
+metrics have `source` `seed listing` and empty `attributes`. Every
+collection writes them, `seed.seeders` once for each listed repository.
+They count what the seed's public repository listing shows.
 
 **`seed.repositories`**: the number of repositories the seed lists. Unit:
 repositories. Scope: the seed's node ID.
@@ -309,7 +320,7 @@ seed at the first baseline the record covers falls on that baseline's day.
 for each repository. Counting distinct commits across forks is a query over
 `id`.
 
-**One collection per baseline.** Each baseline appears in
+**One collection per usable baseline.** Each usable baseline appears in
 `collections.jsonl` once, and its rows are written once.
 
 ## Limitations
@@ -319,8 +330,13 @@ for each repository. Counting distinct commits across forks is a query over
   outside the record.
 - `observed` is a collection day, and an item may have arrived at any time
   since the previous collection. A day without a collection widens that
-  interval, and the next collection catches up everything that arrived in
-  it.
+  interval and costs each level that day's row. The next collection records
+  everything still present when it looks: every repository the seed then
+  lists, every commit reachable from their branch heads, and every issue,
+  patch and tag they then hold. What appeared and vanished within the
+  interval leaves no row, such as a repository listed and withdrawn between
+  two collections, or a commit a force-push made unreachable before the next
+  capture.
 - `patch.changed` and `issue.changed` record the difference between two
   observations. Two changes within one interval appear as one row, and a
   change undone within one interval leaves no row.
