@@ -184,3 +184,72 @@ fn activity_reads_every_page_and_skips_entries_missing_an_id_or_status() {
         Some("2026-10-15T14:20:00Z")
     );
 }
+
+#[test]
+fn the_seed_infers_listing_counts_only_when_neither_location_has_a_usable_count() {
+    let world = World::new();
+    let client = client();
+    for kind in ["issues", "patches"] {
+        for (top, meta, inferred) in [
+            (None, None, true),
+            (Some(json!(null)), None, true),
+            (Some(json!({})), None, true),
+            (None, Some(json!(null)), true),
+            (None, Some(json!({})), true),
+            (Some(json!(null)), Some(json!({})), true),
+            (Some(json!({"open": "2"})), None, true),
+            (Some(json!({"open": 2, "closed": null})), None, true),
+            (Some(json!({"open": -1})), None, true),
+            (Some(json!({"open": 0})), None, false),
+            (
+                Some(json!({"open": 7, "closed": 2})),
+                Some(json!(null)),
+                false,
+            ),
+            (None, Some(json!({"open": 0})), false),
+            (
+                Some(json!(null)),
+                Some(json!({"open": 7, "closed": 2})),
+                false,
+            ),
+            (Some(json!({"open": 7})), Some(json!({"closed": 9})), false),
+        ] {
+            let mut entry = json!({"rid": RID});
+            if let Some(count) = &top {
+                entry[kind] = count.clone();
+            }
+            if let Some(count) = &meta {
+                entry["payloads"]["xyz.radicle.project"]["meta"][kind] = count.clone();
+            }
+            world.seed.update(|state| {
+                state.listing = vec![json!([entry])];
+                state.activity.insert(
+                    format!("{RID}/{kind}"),
+                    vec![
+                        json!([{"id": "one"}, {"id": "two"}]),
+                        json!([{"id": "three"}]),
+                    ],
+                );
+            });
+            let bytes = client
+                .get(format!("{}/api/v1/repos?page=0", world.seed.url()))
+                .send()
+                .unwrap()
+                .bytes()
+                .unwrap();
+            let response: Value = serde_json::from_slice(&bytes).unwrap();
+            let repo = &response[0];
+            assert_eq!(repo.get(kind), top.as_ref());
+            let expected = if inferred {
+                Some(json!({"open": 3}))
+            } else {
+                meta.clone()
+            };
+            assert_eq!(
+                repo.pointer(&format!("/payloads/xyz.radicle.project/meta/{kind}")),
+                expected.as_ref(),
+                "{kind}: top={top:?}, meta={meta:?}"
+            );
+        }
+    }
+}

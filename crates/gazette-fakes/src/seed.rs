@@ -210,7 +210,14 @@ fn answer(state: &SeedState, git: &Path, request: &Request) -> Response {
             };
             for kind in ["issues", "patches"] {
                 let pointer = format!("/payloads/xyz.radicle.project/meta/{kind}");
-                if item.get(kind).is_none() && item.pointer(&pointer).is_none() {
+                let counted = [item.get(kind), item.pointer(&pointer)]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_object)
+                    .any(|counts| {
+                        !counts.is_empty() && counts.values().all(|count| count.as_u64().is_some())
+                    });
+                if !counted {
                     let count: usize = state
                         .activity
                         .get(&format!("{rid}/{kind}"))
