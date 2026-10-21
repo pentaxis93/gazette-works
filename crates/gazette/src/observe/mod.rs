@@ -280,7 +280,7 @@ fn head_ref(value: &str) -> bool {
 
 /// The issue or patch counts a listing entry reports, from either place it
 /// may report them.
-fn listed_counts(item: &Value, kind: &str) -> Vec<u64> {
+pub(crate) fn listed_counts(item: &Value, kind: &str) -> Vec<u64> {
     [
         item.get(kind),
         item.pointer(&format!("/payloads/xyz.radicle.project/meta/{kind}")),

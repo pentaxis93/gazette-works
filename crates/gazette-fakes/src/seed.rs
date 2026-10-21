@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 
 pub const RID: &str = "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5";
 pub const NODE_ID: &str = "z6MkusZXALaFL46hkVKbJEXNV3VHz3yd2qNBdD6t6rt8RHo2";
+pub const DELEGATE: &str = "did:key:z6MkFixtureDelegateIdentity";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SeedState {
@@ -162,7 +163,14 @@ impl Seed {
 }
 
 pub fn listing(rid: &str, head: &str) -> Value {
-    json!({"rid": rid, "refs": {"refs": {"refs/heads/main": head}}})
+    json!({
+        "rid": rid,
+        "seeding": 3,
+        "visibility": {"type": "public"},
+        "delegates": [{"id": DELEGATE, "alias": "fixture"}],
+        "payloads": {"xyz.radicle.project": {"data": {"name": "fixture", "defaultBranch": "main"}}},
+        "refs": {"refs": {"refs/heads/main": head}}
+    })
 }
 
 fn answer(state: &SeedState, git: &Path, request: &Request) -> Response {
@@ -195,7 +203,27 @@ fn answer(state: &SeedState, git: &Path, request: &Request) -> Response {
                 100
             ]));
         }
-        return Response::json(state.listing.get(page).unwrap_or(&json!([])));
+        let mut listing = state.listing.get(page).cloned().unwrap_or(json!([]));
+        for item in listing.as_array_mut().into_iter().flatten() {
+            let Some(rid) = item.get("rid").and_then(Value::as_str).map(String::from) else {
+                continue;
+            };
+            for kind in ["issues", "patches"] {
+                let pointer = format!("/payloads/xyz.radicle.project/meta/{kind}");
+                if item.get(kind).is_none() && item.pointer(&pointer).is_none() {
+                    let count: usize = state
+                        .activity
+                        .get(&format!("{rid}/{kind}"))
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_array)
+                        .map(Vec::len)
+                        .sum();
+                    item["payloads"]["xyz.radicle.project"]["meta"][kind] = json!({"open": count});
+                }
+            }
+        }
+        return Response::json(&listing);
     }
     if let Some(rest) = path.strip_prefix("/api/v1/repos/") {
         let items = state
