@@ -1,6 +1,7 @@
 //! The statistics record: its files, and the codebook that defines every name
 //! in them.
 
+pub mod planning;
 pub mod reading;
 pub mod rows;
 
