@@ -19,6 +19,82 @@ fn client() -> reqwest::blocking::Client {
     gazette::http::client().unwrap()
 }
 
+#[test]
+fn new_commits_are_listed_from_the_heads_once_and_a_vanished_exclusion_is_dropped() {
+    let world = World::new();
+    let first = world.seed.publish_repository(RID);
+    let second = world.seed.commit(RID);
+    let (config, newsroom) = open(&world);
+    observe::capture(&config, newsroom.store(), &client()).unwrap();
+    let mirror = world.newsroom.join("sources").join(RID);
+    let main = ("refs/heads/main".to_string(), second.clone());
+    let all = reading::new_commits(&mirror, std::slice::from_ref(&main), &[]).unwrap();
+    assert_eq!(
+        all.iter().map(|c| c.sha.as_str()).collect::<Vec<_>>(),
+        [second.as_str(), first.as_str()]
+    );
+    assert_eq!(
+        (
+            all[0].author_name.as_str(),
+            all[0].author_email.as_str(),
+            all[0].head.as_str()
+        ),
+        ("Fixture", "fixture@example.invalid", "refs/heads/main")
+    );
+    assert!(all[0].authored_at.starts_with("20"));
+    let since = reading::new_commits(
+        &mirror,
+        std::slice::from_ref(&main),
+        std::slice::from_ref(&first),
+    )
+    .unwrap();
+    assert_eq!(since.len(), 1);
+    assert_eq!(since[0].sha, second);
+    let gone =
+        reading::new_commits(&mirror, std::slice::from_ref(&main), &["0".repeat(40)]).unwrap();
+    assert_eq!(gone.len(), 2);
+    let twice = reading::new_commits(
+        &mirror,
+        &[main.clone(), ("refs/heads/other".into(), second.clone())],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        twice.len(),
+        2,
+        "a commit reachable from two heads is listed under the first"
+    );
+    assert!(twice.iter().all(|commit| commit.head == "refs/heads/main"));
+    let ordered = reading::new_commits(
+        &mirror,
+        &[("refs/heads/other".into(), first.clone()), main.clone()],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        ordered
+            .iter()
+            .map(|commit| (commit.sha.as_str(), commit.head.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (first.as_str(), "refs/heads/other"),
+            (second.as_str(), "refs/heads/main")
+        ]
+    );
+    assert!(
+        reading::new_commits(&mirror, &[main], &[second])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(reading::new_commits(&mirror, &[], &[]).unwrap().is_empty());
+    let missing = reading::new_commits(&mirror, &[("refs/heads/x".into(), "1".repeat(40))], &[]);
+    let error = missing
+        .err()
+        .expect("a missing head is an error")
+        .to_string();
+    assert!(error.contains("refs/heads/x"), "{error}");
+}
+
 fn evidence(store: &Store, value: Value) -> Ref {
     let bytes = gazette::json::to_bytes(&value);
     let file = Ref::new(format!("evidence/{}", gazette::json::sha256_hex(&bytes))).unwrap();

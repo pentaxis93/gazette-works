@@ -1,10 +1,12 @@
 //! Repository attributes and activity read from a baseline's retained evidence.
 
 use crate::error::{Context, Result};
+use crate::git::git;
 use crate::observe::{Activity, Baseline, listed_counts, valid_rid};
 use crate::store::{Ref, Store};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::Path;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -148,4 +150,63 @@ pub fn activity_items(store: &Store, kind: &str, activity: &Activity) -> Result<
         }
     }
     Ok(result)
+}
+
+pub struct NewCommit {
+    pub sha: String,
+    pub author_name: String,
+    pub author_email: String,
+    pub authored_at: String,
+    pub head: String,
+}
+
+/// Lists commits beyond the recorded history, attributing shared history to the first head.
+pub fn new_commits(
+    mirror: &Path,
+    heads: &[(String, String)],
+    exclude: &[String],
+) -> Result<Vec<NewCommit>> {
+    let mut exclusions: Vec<String> = exclude
+        .iter()
+        .filter(|sha| {
+            let commit = format!("{sha}^{{commit}}");
+            git(
+                mirror,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    "--end-of-options",
+                    &commit,
+                ],
+            )
+            .is_ok()
+        })
+        .map(|sha| format!("^{sha}"))
+        .collect();
+    let mut commits = Vec::new();
+    for (head, commit) in heads {
+        let mut args = vec![
+            "log",
+            "--format=%H%x00%an%x00%ae%x00%aI",
+            "--end-of-options",
+            commit,
+        ];
+        args.extend(exclusions.iter().map(String::as_str));
+        args.push("--");
+        let bytes =
+            git(mirror, &args).context(|| format!("cannot read commits for head {head}"))?;
+        commits.extend(String::from_utf8_lossy(&bytes).lines().map(|line| {
+            let mut fields = line.splitn(4, '\0');
+            NewCommit {
+                sha: fields.next().unwrap_or_default().to_string(),
+                author_name: fields.next().unwrap_or_default().to_string(),
+                author_email: fields.next().unwrap_or_default().to_string(),
+                authored_at: fields.next().unwrap_or_default().to_string(),
+                head: head.clone(),
+            }
+        }));
+        exclusions.push(format!("^{commit}"));
+    }
+    Ok(commits)
 }
