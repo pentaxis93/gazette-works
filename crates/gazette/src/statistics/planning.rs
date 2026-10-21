@@ -192,10 +192,16 @@ pub fn plan(
     } else {
         Status::Incomplete
     };
-    let mut sources = BTreeMap::from([
-        ("seed".to_string(), planner.seed),
-        ("mirrors".to_string(), mirrors),
-    ]);
+    let seed = if state
+        .iter()
+        .any(|row| row.metric.starts_with("seed.") && row.status != Status::Ok)
+    {
+        planner.seed.max(Status::Incomplete)
+    } else {
+        planner.seed
+    };
+    let mut sources =
+        BTreeMap::from([("seed".to_string(), seed), ("mirrors".to_string(), mirrors)]);
     if let Some(site) = &context.site {
         let status = match &site.statistics {
             Some(statistics) => {

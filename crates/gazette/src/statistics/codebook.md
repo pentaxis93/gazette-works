@@ -92,8 +92,11 @@ metrics keep the dates of the series they came from.
 status below:
 
 - `seed`: the seed's repository listing and each repository's issue and
-  patch pages. It is `ok`, or `incomplete` when the collection could read
-  only part of them; the `detail` lines say which part.
+  patch pages. It is `incomplete` when a repository's issue or patch pages
+  were incomplete, when entries without an id or state were skipped, or
+  when any `seed.*` row is `incomplete` or `failed`, such as a repository
+  listed without a seeding count; otherwise it is `ok`. The `detail` lines
+  say which part.
 - `mirrors`: Gazette's git mirrors of the listed repositories, which give
   commits and tags. It is `ok` when every listed repository's commits were
   written, `failed` when none were, and `incomplete` in between.
@@ -102,11 +105,13 @@ status below:
   baseline's collection row has no `site` key.
 
 After `replayed`, each `detail` line starts with its source, and most go
-on to name the repository. These are the forms the lines take:
+on to name the repository. These are the forms the lines take, the `site`
+line carrying the site capture's own account of `stats.json` as it
+reported it:
 
 ```
 replayed
-site: stats.json returned HTTP 503
+site: https://<site>/stats.json returned HTTP 503
 seed <repository ID>: no seeding count listed
 seed <repository ID>: no issues count listed
 seed <repository ID> patches: listing incomplete

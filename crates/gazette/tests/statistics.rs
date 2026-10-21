@@ -730,3 +730,24 @@ fn missing_counts_and_statistics_are_failed_rows_with_a_reason() {
         ])
     );
 }
+
+#[test]
+fn a_missing_count_alone_leaves_the_seed_incomplete() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    world.seed.update(|state| {
+        state.listing[0][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("seeding");
+    });
+    let (config, newsroom) = open(&world);
+    let (_, plan) = capture_and_plan(&config, &newsroom, &Bookmarks::default(), None);
+    let collection = plan.collection.as_ref().unwrap();
+    assert_eq!(
+        collection.detail,
+        [format!("seed {RID}: no seeding count listed")]
+    );
+    assert_eq!(collection.sources["seed"], Status::Incomplete);
+    assert_eq!(collection.sources["mirrors"], Status::Ok);
+}
