@@ -171,6 +171,12 @@ impl EditionDate {
     }
 }
 
+impl From<time::Date> for EditionDate {
+    fn from(value: time::Date) -> Self {
+        Self(value)
+    }
+}
+
 impl std::str::FromStr for EditionDate {
     type Err = String;
 
