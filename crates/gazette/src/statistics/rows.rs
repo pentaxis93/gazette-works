@@ -220,6 +220,9 @@ pub fn stage(store: &Store, cursor: &mut Cursor, plan: Plan) -> Result<()> {
     save_cursor(store, cursor)
 }
 
+/// Writes the pending plan's rows, removes the file it retires, and only then
+/// moves the bookmarks and clears the plan, so a run interrupted at any point
+/// finishes the same plan next time without writing a line twice.
 pub fn apply(store: &Store, cursor: &mut Cursor) -> Result<()> {
     let Some(plan) = cursor.pending.as_ref() else {
         return Ok(());
@@ -247,20 +250,18 @@ pub fn apply(store: &Store, cursor: &mut Cursor) -> Result<()> {
             &lines(std::slice::from_ref(collection)),
         )?;
     }
-    let retire = plan.retire.clone();
-    cursor.bookmarks = plan.after.clone();
-    cursor.pending = None;
-    save_cursor(store, cursor)?;
-    if let Some(file) = retire
-        && store.exists(&file)?
+    if let Some(file) = &plan.retire
+        && store.exists(file)?
     {
-        match fs::remove_file(store.path(&file)) {
+        match fs::remove_file(store.path(file)) {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => return Err(Error::new(format!("cannot remove {file}: {error}"))),
         }
     }
-    Ok(())
+    cursor.bookmarks = plan.after.clone();
+    cursor.pending = None;
+    save_cursor(store, cursor)
 }
 
 #[cfg(test)]
@@ -366,6 +367,61 @@ mod tests {
                 json!({"value": 1})
             ]
         );
+    }
+
+    #[test]
+    fn an_apply_interrupted_after_retiring_its_file_finishes_without_duplicates() {
+        let (_dir, store) = store();
+        let day: EditionDate = "2026-10-18".parse().unwrap();
+        let state = StateRow {
+            day,
+            collected_at: "2026-10-22T00:04:11Z".into(),
+            metric: "site.commits".into(),
+            scope: "https://weforge.example.invalid/".into(),
+            value: Some(5),
+            status: Status::Ok,
+            source: "site capture".into(),
+            attributes: BTreeMap::from([(
+                "imported_from".to_string(),
+                serde_json::json!("statistics.jsonl"),
+            )]),
+        };
+        let after = Bookmarks {
+            identities: BTreeSet::from(["hypothetical-node".into()]),
+            ..Bookmarks::default()
+        };
+        let retire = r("statistics.jsonl");
+        let plan = Plan {
+            collection: None,
+            ledger: Vec::new(),
+            state: vec![state.clone()],
+            after: after.clone(),
+            retire: Some(retire.clone()),
+        };
+
+        // The retired file is removed before the cursor moves: when it cannot
+        // be removed, the plan stays pending.
+        let mut cursor = load_cursor(&store).unwrap();
+        stage(&store, &mut cursor, plan.clone()).unwrap();
+        std::os::unix::fs::symlink("elsewhere", store.path(&retire)).unwrap();
+        assert!(apply(&store, &mut cursor).is_err());
+        assert_eq!(load_cursor(&store).unwrap().pending, Some(plan.clone()));
+        fs::remove_file(store.path(&retire)).unwrap();
+
+        // What the interrupted apply left behind: its rows written and the
+        // retired file gone, with the cursor still pending.
+        let state_file = month_file("state", &day).unwrap();
+        assert_eq!(
+            read_rows::<StateRow>(&store, &state_file).unwrap(),
+            std::slice::from_ref(&state)
+        );
+        let mut cursor = load_cursor(&store).unwrap();
+        apply(&store, &mut cursor).unwrap();
+        assert_eq!(read_rows::<StateRow>(&store, &state_file).unwrap(), [state]);
+        assert!(!store.exists(&retire).unwrap());
+        assert_eq!(load_cursor(&store).unwrap(), cursor);
+        assert!(cursor.pending.is_none());
+        assert_eq!(cursor.bookmarks, after);
     }
 
     #[test]
