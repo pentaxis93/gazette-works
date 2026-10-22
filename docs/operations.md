@@ -13,10 +13,10 @@ cargo install --locked --path crates/gazette
 ```
 
 The binary carries the charter, founding reader page and skills, the
-hand-over tools it serves to each shift, harness bindings and stylesheet. An
-installed newsroom
-needs `git`, `rad`, `ssh` and every bound harness on `PATH`. Production
-reporting runs without a development checkout or development tools.
+hand-over tools it serves to each shift, harness bindings, stylesheet and
+fonts. An installed newsroom needs `git`, `rad`, `ssh` and every bound harness
+on `PATH`. Production reporting runs without a development checkout or
+development tools.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds each role and the interview
 agent to a harness, model and effort. A binding change requires rebuilding

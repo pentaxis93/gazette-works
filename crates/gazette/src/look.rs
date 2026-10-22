@@ -227,6 +227,32 @@ mod tests {
     }
 
     #[test]
+    fn the_three_faces_are_declared_once_each_and_swap_in() {
+        let faces: Vec<&str> = source().split("@font-face").skip(1).collect();
+        assert_eq!(faces.len(), 3);
+        for (face, family) in faces
+            .iter()
+            .zip(["\"Jost\"", "\"Newsreader\"", "\"Fira Code\""])
+        {
+            let block = &face[..face.find('}').unwrap()];
+            assert!(
+                block.contains(family) && block.contains("font-display: swap"),
+                "{block}"
+            );
+        }
+        for level in [
+            "font-family: \"Jost\"",
+            "font-family: \"Newsreader\"",
+            "font-family: \"Fira Code\"",
+        ] {
+            assert!(
+                source().matches(level).count() >= 2,
+                "{level} is declared but never used"
+            );
+        }
+    }
+
+    #[test]
     fn the_shipped_look_compiles_to_one_stylesheet_and_three_fonts() {
         let look = look();
         assert!(look.stylesheet.starts_with("site-") && look.stylesheet.ends_with(".css"));

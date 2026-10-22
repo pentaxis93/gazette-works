@@ -1271,4 +1271,69 @@ mod tests {
         assert!(page.contains("<th>Commits</th><td>2764</td><td>—</td>"));
         assert!(!page.contains("Change since"));
     }
+
+    #[test]
+    fn write_a_preview_when_asked() {
+        let Ok(dir) = std::env::var("GAZETTE_PREVIEW") else {
+            eprintln!(
+                "set GAZETTE_PREVIEW to a directory to write the fixture edition there for viewing"
+            );
+            return;
+        };
+        let (_store_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+        )
+        .unwrap();
+        // Cargo runs tests from the package directory; a relative directory
+        // is taken from the repository root.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(dir);
+        let dir = dir.as_path();
+        let relative = |text: &str| {
+            text.replace("href=\"/", "href=\"")
+                .replace("src=\"/", "src=\"")
+        };
+        std::fs::create_dir_all(dir.join("fonts")).unwrap();
+        for (path, bytes) in &crate::look::look().files {
+            if path.ends_with(".css") {
+                std::fs::write(
+                    dir.join(path),
+                    std::str::from_utf8(bytes)
+                        .unwrap()
+                        .replace("url(\"/", "url(\""),
+                )
+                .unwrap();
+            } else {
+                std::fs::write(dir.join(path), bytes).unwrap();
+            }
+        }
+        for (path, bytes) in rendered
+            .files
+            .iter()
+            .filter(|(path, _)| path.starts_with("evidence/"))
+        {
+            std::fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(path), bytes).unwrap();
+        }
+        for (name, path) in [
+            ("front", "index.html"),
+            ("dated", "editions/2026-10-15/index.html"),
+            ("story", "stories/2026-10-15-client-arrives/index.html"),
+            (
+                "sources",
+                "stories/2026-10-15-client-arrives/sources/index.html",
+            ),
+            ("editions", "editions/index.html"),
+        ] {
+            let page = relative(std::str::from_utf8(&rendered.files[path]).unwrap());
+            std::fs::write(dir.join(format!("{name}.html")), page).unwrap();
+        }
+    }
 }

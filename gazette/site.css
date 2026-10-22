@@ -20,7 +20,7 @@
 }
 
 :root {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
   color: var(--ink);
   background: var(--ground);
 }
@@ -29,6 +29,7 @@ body {
   margin: 0 auto;
   max-width: 44rem;
   padding: 2rem 1.25rem 4rem;
+  font-size: 1.1875rem;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -40,49 +41,164 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
-header, footer { color: var(--ink-muted); }
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+  color: var(--ink-muted);
+  border-bottom: 3px solid var(--ink);
+  padding-bottom: 0.75rem;
+  margin-bottom: 2rem;
+}
 
-h1, h2 { line-height: 1.15; }
+/* The nameplate is the header's home link. Pages carried from earlier
+   releases keep their own header markup, where the home link leads the
+   header's first paragraph and the paragraph's remaining words read as the
+   dateline; the second selector gives those pages the same nameplate. */
+.nameplate,
+header > p:first-child > a[href="/"]:first-child {
+  display: inline-block;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 3rem;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  padding: 0.15em 0.35em 0.2em;
+  text-decoration: none;
+}
 
-.standfirst { font-size: 1.2rem; }
+p.dateline, header > p:first-child { margin: 0; }
 
-.citations { font-size: 0.9rem; padding-inline-start: 1.4rem; }
+header > p:first-child > a[href="/"]:first-child { margin-inline-end: 0.75rem; }
 
-.source-line { font-size: 0.85rem; color: var(--ink-muted); margin-top: 0.25rem; }
+p.edition { flex-basis: 100%; margin: 0; font-size: 1rem; }
 
-.disclosure { font-size: 0.9rem; }
+h1, h2, h3, h4, .nameplate, header > p:first-child > a[href="/"]:first-child, aside.correction h2 {
+  font-family: "Jost", Futura, "Avenir Next", "Century Gothic", sans-serif;
+  font-weight: 700;
+}
+
+h1, h2, h3, h4 {
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 a, h2 a, h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1 a:hover, h2 a:hover, h3 a:hover { text-decoration: underline; }
+
+h1 { font-size: 1.875rem; margin-block: 0 0.75rem; }
+
+h2 { font-size: 1.5rem; margin-block: 2rem 0.5rem; }
+
+h3 { font-size: 1.25rem; margin-block: 1.5rem 0.25rem; }
+
+h4 { font-size: 1.05rem; margin-block: 1.25rem 0.25rem; }
+
+main > section > h2 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border-top: 3px solid var(--ink);
+  padding-top: 0.5rem;
+  margin-block: 2.5rem 1rem;
+}
+
+article.lead h1, main > article > h1 {
+  font-size: clamp(2.25rem, 7vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+article.talker h2 { font-size: 1.875rem; line-height: 1.1; margin-top: 0; }
+
+.standfirst {
+  font-size: 1.35rem;
+  font-weight: 300;
+  font-variation-settings: "opsz" 36;
+  line-height: 1.35;
+  margin-block: 0 0.75rem;
+}
+
+.dateline, header > p:first-child, .byline, .source-line, .citations li, .snapshot table, p.edition time {
+  font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+}
+
+.byline { color: var(--ink-muted); margin-block: 0 1.25rem; }
+
+.citations { padding-inline-start: 2.5rem; }
+
+.citations li { color: var(--ink-muted); line-height: 1.6; margin-bottom: 1rem; }
+
+.citations a.source {
+  display: block;
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-size: 1.1875rem;
+  line-height: 1.4;
+  margin-bottom: 0.125rem;
+}
+
+.source-line { color: var(--ink-muted); font-size: 0.75rem; line-height: 1.55; margin-top: 0.5rem; }
+
+.disclosure { font-size: 0.95rem; color: var(--ink-muted); }
 
 figure { margin-inline: 0; max-inline-size: 100%; }
 
 figure img { block-size: auto; display: block; max-inline-size: 100%; }
 
-.comparison { max-inline-size: 100%; overflow-x: auto; }
+figcaption { font-size: 0.95rem; color: var(--ink-muted); margin-top: 0.5rem; }
 
-.comparison table { border-collapse: collapse; min-inline-size: 100%; }
+.comparison { max-inline-size: 100%; overflow-x: auto; margin-block: 1.25rem 0; }
 
-@media (max-width: 32rem) {
-  body { padding-inline: 1rem; }
-
-  .citations { padding-inline-start: 1.1rem; }
+.comparison table {
+  border-collapse: collapse;
+  min-inline-size: 100%;
+  font-size: 1rem;
+  line-height: 1.4;
 }
 
-article.lead h1 { font-size: clamp(2rem, 6vw, 3.25rem); }
+.comparison th, .comparison td {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.comparison th {
+  font-family: "Jost", Futura, "Avenir Next", "Century Gothic", sans-serif;
+  font-weight: 600;
+  border-bottom-width: 2px;
+}
 
 article.talker {
   border-block: 2px solid var(--brand);
-  margin-block: 2rem;
-  padding-block: 1rem;
+  margin-block: 2.5rem;
+  padding-block: 1.25rem;
 }
 
 section.briefs h3 { margin-bottom: 0.25rem; line-height: 1.2; }
 
 .snapshot table { border-collapse: collapse; width: 100%; }
 
-.snapshot th, .snapshot td { border-bottom: 1px solid var(--rule); padding: 0.25rem 0.5rem; text-align: right; }
+.snapshot th, .snapshot td { border-bottom: 1px solid var(--rule); padding: 0.4rem 0.5rem; text-align: right; }
 
-.snapshot th:first-child { text-align: left; }
+.snapshot thead th { color: var(--ink-muted); font-weight: 400; }
 
-section.corrections { border-top: 1px solid var(--correction); margin-top: 2rem; }
+.snapshot tbody th { font-weight: 500; }
+
+.snapshot th:first-child { text-align: left; padding-inline-start: 0; }
+
+section.corrections { border-top: 3px solid var(--correction); margin-top: 2.5rem; }
+
+section.corrections > h2 { border-top: 0; margin-top: 0; }
 
 aside.correction {
   border-inline-start: 3px solid var(--correction);
@@ -92,4 +208,33 @@ aside.correction {
 
 aside.correction h2 { font-size: 1rem; margin-block: 0 0.25rem; }
 
-.nameplate { background: var(--brand); color: var(--on-brand); }
+footer {
+  color: var(--ink-muted);
+  border-top: 1px solid var(--rule);
+  margin-top: 3rem;
+  padding-top: 0.5rem;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 32rem) {
+  body { padding-inline: 1rem; font-size: 1.125rem; }
+
+  .nameplate, header > p:first-child > a[href="/"]:first-child { font-size: 2rem; }
+
+  header > p:first-child > a[href="/"]:first-child {
+    display: table;
+    margin: 0 0 0.5rem;
+  }
+
+  h1 { font-size: 1.625rem; }
+
+  article.lead h1, main > article > h1 { font-size: 2.125rem; }
+
+  article.talker h2 { font-size: 1.625rem; }
+
+  .standfirst { font-size: 1.25rem; }
+
+  .citations { padding-inline-start: 2rem; }
+
+  .citations a.source { font-size: 1.125rem; }
+}

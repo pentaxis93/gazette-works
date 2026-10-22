@@ -136,7 +136,8 @@ gazette render \
 ```
 
 The output contains `stories/story-id/index.html`, its `sources/index.html`,
-the stylesheet and any figures. The command prints the rendered files' hashes.
+the stylesheet, its fonts and any figures. The command prints the rendered
+files' hashes.
 
 ## Development
 
@@ -154,6 +155,27 @@ Run the checks from the repository root:
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
+```
+
+The page's look lives in `gazette/site.css`, `gazette/palette.toml` and
+`gazette/fonts/`. The stylesheet takes every colour from a palette token, such
+as `var(--ink)`, and names each face as `/fonts/<name>.woff2`; the binary
+compiles them into one content-hashed stylesheet and refuses a colour or face
+the paper does not have. `sh gazette/fonts/subset.sh` rebuilds the faces from
+google/fonts; it needs `curl`, `uvx` and network access. To see a change,
+write the fixture edition's pages to a directory and open them in a browser,
+in both colour schemes and at phone width:
+
+```sh
+GAZETTE_PREVIEW=/path/to/preview cargo test -p gazette --lib write_a_preview
+```
+
+Each palette token names the WeForge token it takes its colour from. Before a
+patch merges, the palette check compares them with the explorer's live
+stylesheet:
+
+```sh
+GAZETTE_COLORS=https://weforge.build/colors.css cargo test -p gazette --test palette
 ```
 
 Judge craft changes by the front page and the reporting behind it. The
