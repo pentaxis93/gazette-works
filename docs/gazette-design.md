@@ -87,8 +87,10 @@ The homepage at `/` carries the current front page. Each edition has a dated
 address at `/editions/YYYY-MM-DD/`, carrying the front page's contents with a
 header line naming its day: `This is the paper of <date>.` A “Read today’s
 paper” link leads to `/`. Every page the press renders links its Gazette
-masthead home. Pages carried forward keep the bytes they were published with
-unless a correction touches them. The archive at `/editions/`, titled
+masthead home. Pages carried forward keep the content they were published
+with unless a correction touches it; each release points their heads at its
+own stylesheet and fonts, so the whole archive wears the current look. The
+archive at `/editions/`, titled
 “Editions — Gazette”, lists editions newest first, linked from the footer of
 every front page and dated edition page. The press publishes one edition for
 a date, later than the edition it replaces at `/`, and carries earlier

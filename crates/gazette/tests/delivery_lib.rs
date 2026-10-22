@@ -126,26 +126,48 @@ fn a_release_archive_is_sorted_and_timeless() {
 }
 
 #[test]
-fn a_new_page_that_would_overwrite_a_different_preserved_file_is_refused() {
+fn a_release_carries_every_page_on_the_current_look_and_retires_the_previous_one() {
     let desk = desk();
     let store = desk.newsroom.store();
-    let mut first = edition_built(store, &first_edition(store), None);
-    first.files.insert(
-        gazette::render::stylesheet_name(),
-        b"another stylesheet".to_vec(),
-    );
-    let selection = edition_for(store, "2026-10-16", "b", None, &[]);
-    let (edition, sha) = candidate::load_edition(store, &selection).unwrap();
-    let error = release::build_edition(&release::EditionBuild {
+    let mut first = edition_built(
         store,
-        edition: &edition,
-        selection_sha256: &sha,
-        previous: Some(&first),
-        base_url: "https://gazette.example.invalid",
-    })
-    .unwrap_err()
-    .to_string();
-    assert!(error.contains("overwrite"), "{error}");
+        &edition_for(store, "2026-10-14", "one", None, &[]),
+        None,
+    );
+    let links = gazette::look::head_links().into_string();
+    let old = r#"<link rel="preload" href="/fonts/old-0.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/site-0.css">"#;
+    first
+        .files
+        .insert("site-0.css".into(), b"an earlier look".to_vec());
+    first
+        .files
+        .insert("fonts/old-0.woff2".into(), b"wOF2".to_vec());
+    let page = "stories/2026-10-14-one/index.html";
+    let aged = String::from_utf8(first.files[page].clone())
+        .unwrap()
+        .replace(&links, old);
+    assert!(aged.contains("/site-0.css"));
+    first.files.insert(page.into(), aged.into_bytes());
+    let second = edition_built(
+        store,
+        &edition_for(store, "2026-10-15", "two", None, &[]),
+        Some(&first),
+    );
+    assert!(!second.files.contains_key("site-0.css"));
+    assert!(!second.files.contains_key("fonts/old-0.woff2"));
+    for path in gazette::look::look().files.keys() {
+        assert!(second.files.contains_key(path), "{path}");
+    }
+    for (path, bytes) in &second.files {
+        if path.ends_with(".html") {
+            let html = String::from_utf8(bytes.clone()).unwrap();
+            assert_eq!(html.matches(&links).count(), 1, "{path}");
+            assert!(!html.contains("site-0.css"), "{path}");
+        }
+    }
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&second.files["release.json"]).unwrap();
+    assert!(manifest["files"].get("site-0.css").is_none());
 }
 
 #[test]

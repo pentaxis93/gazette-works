@@ -352,8 +352,16 @@ fn carried_files(previous: Option<&Release>) -> BTreeMap<String, Vec<u8>> {
                 .iter()
                 .filter(|(path, _)| {
                     !matches!(path.as_str(), "index.html" | "feed.json" | "release.json")
+                        && !crate::look::is_look_file(path)
                 })
-                .map(|(path, bytes)| (path.clone(), bytes.clone()))
+                .map(|(path, bytes)| {
+                    let bytes = if path.ends_with(".html") {
+                        crate::look::carry_page(bytes)
+                    } else {
+                        bytes.clone()
+                    };
+                    (path.clone(), bytes)
+                })
                 .collect()
         })
         .unwrap_or_default()

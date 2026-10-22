@@ -342,8 +342,10 @@ before recording a receipt and updating coverage and correction resolutions.
 An activation command's successful exit alone cannot establish delivery.
 
 Each release carries earlier story pages, sources pages, edition pages and
-assets forward. Only named corrections change existing story pages and the
-dated pages that printed them. The homepage, archive index, feed and release
+assets forward and links every carried page to the release's own stylesheet
+and fonts, leaving out the previous ones. Only named corrections change the
+text of existing story pages and the dated pages that printed them. The
+homepage, archive index, feed and release
 manifest describe the selected release. Recovery preserves the edition's
 identity and content.
 
