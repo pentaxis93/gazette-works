@@ -104,6 +104,16 @@ Three were considered.
 The publisher chose 2. It fixes the one place the rule leaks, costs a few
 lines, and leaves judgment with the roles.
 
+## What is on the forge
+
+A story is on the forge when what it reports happened on the forge or exists
+there: what WeForge and the projects on the seed run, ship, decide or do. The
+world is the measure of that happening. A disclosure about software the forge
+runs is the measure; the forge running and shipping that software is the
+story, and the story's headline names the forge's thing, not the world's. A
+story whose headline names only something off the forge is a world story,
+whatever it cites.
+
 ## The rule, where it lives
 
 ### Charter
@@ -130,9 +140,10 @@ an undertaking, a repository, a release, a way of working that exists on the
 forge and that the page of what Gazette has published has never told. Each is
 an ordinary entry whose `told` is an introduction and whose sources are on the
 forge, with what it does and what it shows as its significance, at its true
-size. The skill says that on a day with no event these are the budget, and that
-a subject the paper has told is no longer a standing candidate. It also says
-plainly that a world report is never an entry.
+size. How many is the observer's judgment: at least one while untold subjects
+remain, and on a day with no event enough for the desk to choose between.
+A subject the paper has told is no longer a standing candidate. The skill also
+says plainly that a world report is never an entry.
 
 `walk-the-beat` and `keep-the-notebook` carry the untold subjects: the
 notebook keeps the list of what the forge holds that the paper has not told,
@@ -145,8 +156,8 @@ reading on the world beside the beat.
 is the introduction the most readers would want, sized by what the thing does
 and how far it reaches, and the world's reporting on the budget is the measure
 the desk can set it against. The world is never the lead, the talker or a
-brief. A line in the charter's spirit: a quiet day's best true news is on the
-forge.
+brief, and a lead's headline names the forge's thing. A line in the charter's
+spirit: a quiet day's best true news is on the forge.
 
 `write-the-front-page`, `assign`, `commission-the-writing` and `make-up` are
 read against the rule by the builder and change only where they could be read
@@ -183,11 +194,13 @@ say the same. Tests cover an entry with only an outside source, an entry with
 one forge source among outside ones, and the existing world-item rule
 unchanged.
 
-The desk exercise supplies no `own_hosts` from a configuration; its budget is
-prose, not a filing, so the check does not run there. The prepared quiet day
-under `gazette/exercises/days/quiet/` runs through the observer and the check,
-and its hosts are the local servers the preparation script captures; the
-builder confirms the quiet day still files.
+The check applies to a live day. A day run from a capture (`--capture`, which
+`publication.trial` permits) reports hypothetical material whose addresses are
+local servers, so its sources cannot be on the configured hosts; on such a day
+the runtime does not apply the forge-source check, and the prepared days file
+as they do today. The desk exercise supplies no configuration; its budget is
+prose, not a filing, so the check does not run there either. The builder
+confirms the prepared quiet day still files.
 
 `docs/gazette-newsroom-design.md` describes the budget's entries and world
 items in step 3 and the desk exercise; both paragraphs change to say what the
@@ -204,15 +217,27 @@ and the guest stay.
 
 Order:
 
-1. Merge the open statistics record patch (`be4c020`) after its one owed
-   documentation fix, so the permanent record keeps statistics from its first
-   day. Merge this design's patch. Both reach `main` through the project's
-   patch process.
+1. Merge the open statistics record patch (`be4c020`), so the permanent
+   record keeps statistics from its first day. Its one owed fix is in
+   `docs/operations.md`, whose restore advice lets one statistics file be
+   restored from a retained copy while the others are kept; an older file
+   leaves `collections.jsonl` claiming its rows as covered, so they are never
+   rewritten. The fix: restore a file alone only when it has its exact
+   original bytes, otherwise restore the whole `statistics/` directory from
+   one copy. This work makes that fix on the patch and ships it, then rebases
+   this branch onto the merge; both branches touch `day/observing.rs`,
+   `docs/gazette-newsroom-design.md` and `docs/operations.md`. Then merge this
+   design's patch. Both reach `main` through the project's patch process.
 2. Prove the craft from this machine before touching the guest, from zero
    history each time: the desk exercise above, the prepared quiet day, and one
-   live day against the seed with a trial publication target, read as a
-   stranger. The live day's front page must lead with the forge. If it does
-   not, the craft changes before the reset, and the proof runs again.
+   live day against the seed, read as a stranger. No trial site exists and
+   none will; the proof days deliver nowhere. The runtime seals the edition
+   under `publications/candidates/edition-<date>/` before the press step, so
+   the proof is read from that sealed edition and the day's working files in
+   the trial newsroom, with a publication destination that is unreachable.
+   The day ends with its delivery failed and its journalism complete. The live
+   day's front page must lead with the forge. If it does not, the craft
+   changes before the reset, and the proof runs again.
 3. Pin the merged commit in weforge-infra's `os/guest/gazette/runtime.nix`
    and deploy `metal-1` with `weforge.gazette.scheduled` off, so no timer
    firing runs the old or the new binary on a half-cleared newsroom.
@@ -245,9 +270,8 @@ The previous editions are let go. Nothing in the new archive refers to them.
   joins, with no reference to past editions or to this decision.
 - Whether the quiet-day desk exercise is a new directory or a second budget.
 - The shape of the problem message and the doc comments.
-- The trial publication target for the live proof day and the trial's
-  directory under the gazette-trials state, following the existing trial
-  practice.
+- The trial's directory under the gazette-trials state and how the sealed
+  edition is rendered for reading, following the existing trial practice.
 - How the proof's three readings are recorded for the publisher to read.
 
 ## Acceptance
@@ -259,9 +283,10 @@ The previous editions are let go. Nothing in the new archive refers to them.
   source is accepted; the world-item rule is unchanged.
 - The desk exercise with a silent forge and a strong world report leads with
   an introduction of something on the forge.
-- The prepared quiet day publishes an edition whose lead is on the forge.
-- One zero-history live day against the seed, read as a stranger, leads with
-  the forge, and no lead, talker or brief on its page is about something off
-  the forge.
+- The prepared quiet day seals an edition whose lead is on its hypothetical
+  forge.
+- One zero-history live day against the seed seals an edition that, read as a
+  stranger, leads with the forge, and no lead, talker or brief on its page is
+  about something off the forge: each headline names the forge's thing.
 - The first edition of the restarted archive leads with the forge, and the
   next scheduled edition is published by the timer.
