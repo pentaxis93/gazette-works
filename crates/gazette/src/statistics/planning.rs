@@ -9,7 +9,7 @@ use super::rows::{
 use crate::collect::{SiteCapture, Statistics};
 use crate::error::{Error, Result};
 use crate::ids::EditionDate;
-use crate::observe::{self, Baseline, Repository, RetrievalOutcome};
+use crate::observe::{self, Baseline, Gap, Repository, RetrievalOutcome};
 use crate::store::{Ref, Store};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -90,8 +90,10 @@ pub fn plan(
         detail: Vec::new(),
         after: before.clone(),
         baselines: BTreeMap::new(),
+        gaps: &baseline.manifest.gaps,
         seed: Status::Ok,
         mirrored: 0,
+        gapped: 0,
     };
     for (repository, entry) in &listed {
         planner.repository(repository, entry);
@@ -185,7 +187,7 @@ pub fn plan(
         ));
     }
 
-    let mirrors = if planner.mirrored == listed.len() {
+    let mirrors = if planner.mirrored == listed.len() && planner.gapped == 0 {
         Status::Ok
     } else if planner.mirrored == 0 {
         Status::Failed
@@ -275,9 +277,13 @@ struct Planner<'a> {
     after: Bookmarks,
     /// Baselines the bookmarks name, read once each.
     baselines: BTreeMap<Ref, Baseline>,
+    /// What the baseline's capture recorded it could not observe.
+    gaps: &'a [Gap],
     seed: Status,
     /// Listed repositories whose commit rows were written.
     mirrored: usize,
+    /// Of those, the repositories whose mirror lacks a listed head.
+    gapped: usize,
 }
 
 impl Planner<'_> {
@@ -380,6 +386,25 @@ impl Planner<'_> {
                 }
                 cursor.heads = retrieval.heads.clone();
                 self.mirrored += 1;
+                if retrieval.outcome == RetrievalOutcome::FetchedWithGaps {
+                    self.gapped += 1;
+                    let heads: Vec<String> = self
+                        .gaps
+                        .iter()
+                        .filter_map(|gap| match gap {
+                            Gap::HeadNotRetrieved {
+                                rid: gapped,
+                                name,
+                                commit,
+                            } if gapped == rid => Some(format!("{name} at {commit}")),
+                            _ => None,
+                        })
+                        .collect();
+                    self.detail.push(format!(
+                        "mirrors {rid}: heads not retrieved: {}",
+                        heads.join(", ")
+                    ));
+                }
             }
             Err(problem) => self.detail.push(format!("mirrors {rid}: {problem}")),
         }

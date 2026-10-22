@@ -779,6 +779,33 @@ fn missing_counts_and_statistics_are_failed_rows_with_a_reason() {
 }
 
 #[test]
+fn a_head_the_mirror_did_not_retrieve_leaves_the_mirrors_incomplete() {
+    let world = World::new();
+    let first = world.seed.publish_repository(RID);
+    let unretrieved = "ab".repeat(20);
+    world.seed.update(|state| {
+        state.listing[0] = json!([gazette_fakes::seed::listing(RID, &unretrieved)]);
+    });
+    let (config, newsroom) = open(&world);
+    let (_, plan) = capture_and_plan(&config, &newsroom, &Bookmarks::default(), None);
+    let collection = plan.collection.as_ref().unwrap();
+    assert_eq!(collection.sources["mirrors"], Status::Incomplete);
+    assert_eq!(
+        collection.detail,
+        [format!(
+            "mirrors {RID}: heads not retrieved: refs/heads/main at {unretrieved}"
+        )]
+    );
+    let commits: Vec<&str> = plan
+        .ledger
+        .iter()
+        .filter(|row| row.kind.name() == "commit.observed")
+        .map(|row| row.id.as_str())
+        .collect();
+    assert_eq!(commits, [first.as_str()]);
+}
+
+#[test]
 fn an_unreadable_earlier_baseline_leaves_the_kind_incomplete_and_keeps_its_bookmark() {
     let world = World::new();
     world.seed.publish_repository(RID);

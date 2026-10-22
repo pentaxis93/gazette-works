@@ -102,7 +102,12 @@ status below:
   next collection that reads those pages in full.
 - `mirrors`: Gazette's git mirrors of the listed repositories, which give
   commits and tags. It is `ok` when every listed repository's commits were
-  written, `failed` when none were, and `incomplete` in between.
+  written from a mirror holding every branch head the listing names,
+  `failed` when no repository's commits were written, and `incomplete`
+  otherwise. A mirror can lack a head the listing names; its repository
+  still gets rows for the commits reachable from the heads the mirror
+  holds, and the commits behind the missing head get theirs from the first
+  collection whose mirror holds it.
 - `site`: the counts WeForge publishes in its site's `stats.json`. It is
   `ok` or `failed`. The day's own collection reads the site; a replayed
   baseline's collection row has no `site` key.
@@ -122,6 +127,7 @@ seed <repository ID> issues: 2 entries without an id or state were skipped
 seed <repository ID> issues: 1 entries have a timestamp that is not whole seconds in range, so occurred is null: <issue ID>
 seed <repository ID> patches: <why the pages could not be read>
 mirrors <repository ID>: <the error the fetch or git reported>
+mirrors <repository ID>: heads not retrieved: refs/heads/main at <commit SHA>
 ```
 
 ## The ledger: `ledger/YYYY-MM.jsonl`
