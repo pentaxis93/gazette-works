@@ -1,8 +1,28 @@
+@font-face {
+  font-family: "Jost";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/jost.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/newsreader.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fira Code";
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("/fonts/fira-code.woff2") format("woff2");
+}
+
 :root {
-  color-scheme: light;
   font-family: Georgia, "Times New Roman", serif;
-  color: #1e2933;
-  background: #f8f5ef;
+  color: var(--ink);
+  background: var(--ground);
 }
 
 body {
@@ -13,14 +33,14 @@ body {
   overflow-wrap: anywhere;
 }
 
-a { color: #155e75; }
+a { color: var(--brand); }
 
 a:focus-visible {
-  outline: 3px solid #b45309;
+  outline: 3px solid var(--brand);
   outline-offset: 3px;
 }
 
-header, footer { color: #475569; }
+header, footer { color: var(--ink-muted); }
 
 h1, h2 { line-height: 1.15; }
 
@@ -28,7 +48,7 @@ h1, h2 { line-height: 1.15; }
 
 .citations { font-size: 0.9rem; padding-inline-start: 1.4rem; }
 
-.source-line { font-size: 0.85rem; color: #475569; margin-top: 0.25rem; }
+.source-line { font-size: 0.85rem; color: var(--ink-muted); margin-top: 0.25rem; }
 
 .disclosure { font-size: 0.9rem; }
 
@@ -49,7 +69,7 @@ figure img { block-size: auto; display: block; max-inline-size: 100%; }
 article.lead h1 { font-size: clamp(2rem, 6vw, 3.25rem); }
 
 article.talker {
-  border-block: 2px solid #475569;
+  border-block: 2px solid var(--brand);
   margin-block: 2rem;
   padding-block: 1rem;
 }
@@ -58,16 +78,18 @@ section.briefs h3 { margin-bottom: 0.25rem; line-height: 1.2; }
 
 .snapshot table { border-collapse: collapse; width: 100%; }
 
-.snapshot th, .snapshot td { padding: 0.25rem 0.5rem; text-align: right; }
+.snapshot th, .snapshot td { border-bottom: 1px solid var(--rule); padding: 0.25rem 0.5rem; text-align: right; }
 
 .snapshot th:first-child { text-align: left; }
 
-section.corrections { border-top: 1px solid #475569; margin-top: 2rem; }
+section.corrections { border-top: 1px solid var(--correction); margin-top: 2rem; }
 
 aside.correction {
-  border-inline-start: 3px solid #b45309;
+  border-inline-start: 3px solid var(--correction);
   padding-inline-start: 1rem;
   margin-block: 1rem;
 }
 
 aside.correction h2 { font-size: 1rem; margin-block: 0 0.25rem; }
+
+.nameplate { background: var(--brand); color: var(--on-brand); }

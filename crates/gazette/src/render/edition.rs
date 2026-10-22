@@ -9,6 +9,7 @@ use crate::article::Article;
 use crate::collect::Statistics;
 use crate::doctrine;
 use crate::ids::{EditionDate, Slug, StoryId};
+use crate::look;
 use crate::publish::candidate::{Edition, Placed, Snapshot};
 use crate::store::Store;
 use maud::{DOCTYPE, Markup, html};
@@ -81,8 +82,8 @@ pub fn render_edition(
         });
     }
     let stylesheet = stylesheet_name();
-    files.insert(stylesheet.clone(), doctrine::STYLESHEET.to_vec());
-    let head = page_head(&format!("Gazette — {}", edition.date));
+    files.extend(look::look().files.clone());
+    let head = super::head(&format!("Gazette — {}", edition.date));
     let content = html! {
         main {
             (lead)
@@ -126,8 +127,10 @@ pub fn render_edition(
             (head)
             body {
                 header {
-                    p { a href="/" { "Gazette" } }
-                    time datetime=(edition.date) { (edition_date(edition.date.date())) }
+                    a class="nameplate" href="/" { "Gazette" }
+                    p class="dateline" {
+                        time datetime=(edition.date) { (edition_date(edition.date.date())) }
+                    }
                 }
                 (content)
             }
@@ -138,7 +141,7 @@ pub fn render_edition(
             (head)
             body {
                 header {
-                    p { a href="/" { "Gazette" } }
+                    a class="nameplate" href="/" { "Gazette" }
                     p class="edition" {
                         "This is the paper of "
                         time datetime=(edition.date) { (edition_date(edition.date.date())) }
@@ -161,9 +164,9 @@ pub fn render_edition(
     let archive = html! {
         (DOCTYPE)
         html lang="en" {
-            (page_head("Editions — Gazette"))
+            (super::head("Editions — Gazette"))
             body {
-                header { p { a href="/" { "Gazette" } } }
+                header { a class="nameplate" href="/" { "Gazette" } }
                 main {
                     h1 { "Editions" }
                     ul {
@@ -187,17 +190,6 @@ pub fn render_edition(
         stylesheet,
         source_urls,
     })
-}
-
-fn page_head(title: &str) -> Markup {
-    html! {
-        head {
-            meta charset="utf-8";
-            meta name="viewport" content="width=device-width, initial-scale=1";
-            title { (title) }
-            link rel="stylesheet" href={ "/" (stylesheet_name()) };
-        }
-    }
 }
 
 /// The dated page of `date` with the story corrected in the edition of
@@ -263,14 +255,7 @@ pub fn correct_edition_page(
                     None => corrected.insert_str(start, &standing),
                 }
             }
-            let stylesheet_link = r#"<link rel="stylesheet" href=""#;
-            if let Some(start) = corrected.find(stylesheet_link) {
-                let start = start + stylesheet_link.len();
-                if let Some(end) = corrected[start..].find('"') {
-                    corrected.replace_range(start..start + end, &format!("/{}", stylesheet_name()));
-                }
-            }
-            return Ok(corrected.into_bytes());
+            return Ok(look::carry_page(corrected.as_bytes()));
         }
         cursor = end;
     }
@@ -562,6 +547,9 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
+        let links = crate::look::head_links().into_string();
+        assert_eq!(page.matches(&links).count(), 1, "{page}");
+        assert_eq!(page.matches(r#"rel="preload""#).count(), 1, "{page}");
         let lead = page_part(&page, r#"<article class="lead">"#, "</article>");
         assert!(lead.contains("Corrected &lt;title&gt;"), "{lead}");
         assert!(lead.contains(r#"</time></p><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside><p>Corrected &lt;text&gt;.</p>"#), "{lead}");
@@ -864,20 +852,20 @@ mod tests {
             "editions/2026-10-15/index.html".to_string(),
             "editions/index.html".into(),
             "evidence/assets/pixel.png".into(),
-            crate::render::stylesheet_name(),
             "index.html".into(),
             "stories/2026-10-15-client-arrives/index.html".into(),
             "stories/2026-10-15-client-arrives/sources/index.html".into(),
             "stories/2026-10-15-registration-delay/index.html".into(),
             "stories/2026-10-15-registration-delay/sources/index.html".into(),
         ];
+        expected.extend(crate::look::look().files.keys().cloned());
         expected.sort();
         assert_eq!(rendered.files.keys().cloned().collect::<Vec<_>>(), expected);
         let front = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
         let dated =
             String::from_utf8(rendered.files["editions/2026-10-15/index.html"].clone()).unwrap();
-        assert!(front.contains(r#"<header><p><a href="/">Gazette</a></p><time datetime="2026-10-15">Thursday, October 15, 2026</time></header>"#), "{front}");
-        assert!(dated.contains(r#"<header><p><a href="/">Gazette</a></p><p class="edition">This is the paper of <time datetime="2026-10-15">Thursday, October 15, 2026</time>. <a href="/">Read today’s paper</a></p></header>"#), "{dated}");
+        assert!(front.contains(r#"<header><a class="nameplate" href="/">Gazette</a><p class="dateline"><time datetime="2026-10-15">Thursday, October 15, 2026</time></p></header>"#), "{front}");
+        assert!(dated.contains(r#"<header><a class="nameplate" href="/">Gazette</a><p class="edition">This is the paper of <time datetime="2026-10-15">Thursday, October 15, 2026</time>. <a href="/">Read today’s paper</a></p></header>"#), "{dated}");
         assert_eq!(
             front.split("</header>").nth(1),
             dated.split("</header>").nth(1)
@@ -1039,7 +1027,7 @@ mod tests {
             "{archive}"
         );
         assert!(
-            archive.contains(r#"<header><p><a href="/">Gazette</a></p></header>"#),
+            archive.contains(r#"<header><a class="nameplate" href="/">Gazette</a></header>"#),
             "{archive}"
         );
         assert!(archive.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p>Published by Gazette.</p></footer>"#), "{archive}");

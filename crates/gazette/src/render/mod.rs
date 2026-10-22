@@ -7,7 +7,7 @@ use crate::article::{Article, Element, ListStyle};
 use crate::doctrine;
 use crate::handover::SourceDescriptor;
 use crate::ids::StoryId;
-use crate::json;
+use crate::look;
 use crate::png_check;
 use crate::store::{Ref, Store};
 use maud::{DOCTYPE, Markup, html};
@@ -23,7 +23,7 @@ const MARKER_BYTES: &[u8] = b"gazette.render/1\n";
 
 #[derive(Clone, Debug)]
 pub struct Rendered {
-    /// The stylesheet, the story and sources pages, and every figure, keyed by release path.
+    /// The look, the story and sources pages, and every figure, keyed by release path.
     pub files: BTreeMap<String, Vec<u8>>,
     pub page: String,
     pub sources_page: String,
@@ -33,7 +33,18 @@ pub struct Rendered {
 }
 
 pub fn stylesheet_name() -> String {
-    format!("site-{}.css", json::sha256_hex(doctrine::STYLESHEET))
+    look::look().stylesheet.clone()
+}
+
+pub(crate) fn head(title: &str) -> Markup {
+    html! {
+        head {
+            meta charset="utf-8";
+            meta name="viewport" content="width=device-width, initial-scale=1";
+            title { (title) }
+            (look::head_links())
+        }
+    }
 }
 
 pub fn page_path(story: &StoryId) -> String {
@@ -91,20 +102,16 @@ pub fn render(
     let figures = resolve_figures(store, article)?;
     let blocks = article_blocks(article, &sources);
     let stylesheet = stylesheet_name();
-    let head = html! {
-        head {
-            meta charset="utf-8";
-            meta name="viewport" content="width=device-width, initial-scale=1";
-            title { (article.title) " — Gazette" }
-            link rel="stylesheet" href={ "/" (stylesheet) };
-        }
-    };
+    let head = head(&format!("{} — Gazette", article.title));
     let page = html! {
         (DOCTYPE)
         html lang="en" {
             (head)
             body {
-                header { p { a href="/" { "Gazette" } " · " (base_url) } }
+                header {
+                    a class="nameplate" href="/" { "Gazette" }
+                    p class="dateline" { (base_url) }
+                }
                 main {
                     article {
                         h1 { (article.title) }
@@ -137,7 +144,7 @@ pub fn render(
         html lang="en" {
             (head)
             body {
-                header { p { a href="/" { "Gazette" } } }
+                header { a class="nameplate" href="/" { "Gazette" } }
                 main {
                     h1 { "Sources for " (article.title) }
                     p { a href={ "/stories/" (story) "/" } { "Back to the story" } }
@@ -163,7 +170,7 @@ pub fn render(
     let page_path = page_path(story);
     let sources_path = sources_path(story);
     let mut files = figures;
-    files.insert(stylesheet.clone(), doctrine::STYLESHEET.to_vec());
+    files.extend(look::look().files.clone());
     let mut bytes = page.into_string().into_bytes();
     bytes.push(b'\n');
     files.insert(page_path.clone(), bytes);
@@ -559,15 +566,36 @@ mod tests {
             positions.windows(2).all(|pair| pair[0] < pair[1]),
             "{positions:?}"
         );
-        assert_eq!(
-            rendered.files.keys().cloned().collect::<Vec<_>>(),
-            [
-                "evidence/assets/pixel.png".to_string(),
-                stylesheet_name(),
-                rendered.page.clone(),
-                rendered.sources_page.clone()
-            ]
-        );
+        let mut expected = vec![
+            "evidence/assets/pixel.png".to_string(),
+            rendered.page.clone(),
+            rendered.sources_page.clone(),
+        ];
+        expected.extend(crate::look::look().files.keys().cloned());
+        expected.sort();
+        assert_eq!(rendered.files.keys().cloned().collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn every_page_preloads_the_body_face_then_links_the_stylesheet() {
+        let (_dir, store) = newsroom();
+        let rendered = render(
+            &store,
+            &article(BODY),
+            &story(),
+            "https://g.invalid",
+            None,
+            None,
+        )
+        .unwrap();
+        let html = page(&rendered);
+        let sources = String::from_utf8(rendered.files[&rendered.sources_page].clone()).unwrap();
+        let links = crate::look::head_links().into_string();
+        assert!(html.contains(&format!("</title>{links}</head>")), "{html}");
+        assert!(sources.contains(&links));
+        for path in crate::look::look().files.keys() {
+            assert!(rendered.files.contains_key(path), "{path}");
+        }
     }
 
     #[test]
@@ -584,7 +612,7 @@ mod tests {
         .unwrap();
         let html = page(&rendered);
         assert!(
-            html.contains(r#"<header><p><a href="/">Gazette</a> · https://g.invalid</p></header>"#),
+            html.contains(r#"<header><a class="nameplate" href="/">Gazette</a><p class="dateline">https://g.invalid</p></header>"#),
             "{html}"
         );
         assert!(!html.contains("citation-marker"));
@@ -599,7 +627,9 @@ mod tests {
         assert_eq!(rendered.sources_page, "stories/story-1/sources/index.html");
         let sources = String::from_utf8(rendered.files[&rendered.sources_page].clone()).unwrap();
         assert!(
-            sources.contains(r#"<body><header><p><a href="/">Gazette</a></p></header><main>"#),
+            sources.contains(
+                r#"<body><header><a class="nameplate" href="/">Gazette</a></header><main>"#
+            ),
             "{sources}"
         );
         assert!(sources.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p>Published by Gazette.</p></footer>"#), "{sources}");
