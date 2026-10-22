@@ -75,19 +75,7 @@ impl Seed {
         git(&work, &["init", "-q", "-b", "main"]);
         fs::write(work.join("README.md"), "fixture\n").expect("a file");
         git(&work, &["add", "README.md"]);
-        git(
-            &work,
-            &[
-                "-c",
-                "user.name=Fixture",
-                "-c",
-                "user.email=fixture@example.invalid",
-                "commit",
-                "-q",
-                "-m",
-                "Start the fixture",
-            ],
-        );
+        git(&work, &["commit", "-q", "-m", "Start the fixture"]);
         let bare = self.git.join(format!("{rid}.git"));
         git(
             &self.git,
@@ -132,19 +120,7 @@ impl Seed {
         let readme = work.join("README.md");
         let text = fs::read_to_string(&readme).expect("the fixture file") + "more\n";
         fs::write(&readme, text).expect("a change");
-        git(
-            &work,
-            &[
-                "-c",
-                "user.name=Fixture",
-                "-c",
-                "user.email=fixture@example.invalid",
-                "commit",
-                "-q",
-                "-am",
-                "Continue the fixture",
-            ],
-        );
+        git(&work, &["commit", "-q", "-am", "Continue the fixture"]);
         let bare = self.git.join(format!("{rid}.git"));
         git(
             &work,
@@ -253,6 +229,10 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .arg("-C")
         .arg(dir)
         .args(args)
+        .env("GIT_AUTHOR_NAME", "Fixture")
+        .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+        .env("GIT_COMMITTER_NAME", "Fixture")
+        .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
         .output()
         .expect("git runs");
     assert!(

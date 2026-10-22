@@ -1,5 +1,6 @@
-//! The `git` command line, with Gazette's commit identity on every call and
-//! no automatic maintenance, so no git process outlives the call.
+//! The `git` command line, with Gazette's default commit identity on every
+//! call and no automatic maintenance, so no git process outlives the call.
+//! A caller's explicit environment takes precedence over the defaults.
 
 use crate::error::{Context, Error, Result};
 use std::ffi::OsStr;
@@ -8,16 +9,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 
-const SETTINGS: [&str; 8] = [
-    "-c",
-    "user.name=Gazette",
-    "-c",
-    "user.email=gazette@weforge.build",
-    "-c",
-    "maintenance.auto=false",
-    "-c",
-    "gc.auto=0",
-];
+const SETTINGS: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
     git_with(dir, args, &[], None)
@@ -34,6 +26,10 @@ pub fn git_with(
         .arg(dir)
         .args(SETTINGS)
         .args(args)
+        .env("GIT_AUTHOR_NAME", "Gazette")
+        .env("GIT_AUTHOR_EMAIL", "gazette@weforge.build")
+        .env("GIT_COMMITTER_NAME", "Gazette")
+        .env("GIT_COMMITTER_EMAIL", "gazette@weforge.build")
         .envs(env.iter().copied())
         .stdin(if stdin.is_some() {
             Stdio::piped()
