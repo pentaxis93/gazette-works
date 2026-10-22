@@ -67,7 +67,7 @@ brief. It can hold unfinished work for a later budget. A quiet day still has
 a lead: the best true news available, however small.
 
 The snapshot uses the configured site's `/stats.json`. It shows the change
-since the latest earlier entry in the newsroom's statistics series and names
+since the latest earlier day in the newsroom's statistics record and names
 that date. Its source line gives the time the statistics were generated, in
 UTC.
 

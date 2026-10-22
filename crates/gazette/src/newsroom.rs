@@ -14,8 +14,8 @@ use std::path::Path;
 
 pub const FORMAT: &str = "gazette-newsroom/2";
 /// The directories a new newsroom starts with. The craft repository is
-/// founded beside them; `notebook.md` and `statistics.jsonl` appear when
-/// first written.
+/// founded beside them; `notebook.md` and `statistics/` appear when first
+/// written.
 pub const LAYOUT: [&str; 6] = [
     "baselines",
     "sources",

@@ -3,8 +3,11 @@
 mod support;
 
 use gazette_fakes::harness::{MEMO, REVISED_STANDFIRST, SECOND_TITLE, TITLE, value};
+use gazette_fakes::seed::RID;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use support::{World, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
@@ -18,6 +21,36 @@ fn text(world: &World, path: &str) -> String {
     let (status, body) = world.public(path);
     assert_eq!(status, 200, "{path}");
     String::from_utf8(body).unwrap()
+}
+
+/// The JSON Lines of a statistics table file, one value per line.
+fn table(world: &World, relative: &str) -> Vec<Value> {
+    fs::read_to_string(world.newsroom.join(relative))
+        .unwrap_or_else(|error| panic!("{relative}: {error}"))
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// Every file under `statistics/` but the cursor, by its path, with its bytes.
+fn record_files(world: &World) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(root, &path, files);
+            } else {
+                let name = path.strip_prefix(root).unwrap().to_string_lossy();
+                if name != "cursor.json" {
+                    files.insert(name.into_owned(), fs::read(&path).unwrap());
+                }
+            }
+        }
+    }
+    let root = world.newsroom.join("statistics");
+    let mut files = BTreeMap::new();
+    walk(&root, &root, &mut files);
+    files
 }
 
 fn feed(world: &World) -> Value {
@@ -57,6 +90,7 @@ fn every_page_discloses_once_and_a_particular_stake_prints_with_its_story() {
 #[test]
 fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_reviews() {
     let world = World::new();
+    world.seed.publish_repository(RID);
     succeeded(&world.day(DATE));
     assert_eq!(
         world.tasks(),
@@ -116,6 +150,28 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     assert_eq!(collections.lines().count(), 1);
     assert!(world.newsroom.join("statistics/codebook.md").is_file());
     assert_eq!(world.statistics_dates(), [DATE]);
+    let store = gazette::store::Store::new(&world.newsroom);
+    let baseline = gazette::store::Ref::new(result["baseline"].as_str().unwrap()).unwrap();
+    let baseline = gazette::observe::read_baseline(&store, &baseline).unwrap();
+    let listed: Vec<String> = baseline
+        .manifest
+        .repositories
+        .iter()
+        .filter(|(_, repository)| repository.membership.listing)
+        .map(|(rid, _)| rid.clone())
+        .collect();
+    assert_eq!(listed, [RID]);
+    let observed: Vec<String> = table(&world, "statistics/ledger/2026-10.jsonl")
+        .into_iter()
+        .filter(|row| row["kind"] == "repository.observed")
+        .map(|row| row["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(observed, listed);
+    assert!(observed.iter().all(|id| gazette::observe::valid_rid(id)));
+    let state = table(&world, "statistics/state/2026-10.jsonl");
+    for metric in gazette::statistics::rows::METRICS {
+        assert!(state.iter().any(|row| row["metric"] == metric), "{metric}");
+    }
     assert_eq!(
         world.craft_log(),
         [format!("File the memo for {DATE}"), "Founding craft".into()]
@@ -143,6 +199,60 @@ fn a_day_publishes_when_its_statistics_series_cannot_be_written() {
     let index = world.read(&format!("days/{DATE}/tasks/standards-1/edition.json"));
     let index: Value = serde_json::from_slice(&index).unwrap();
     assert!(index["statistics"].is_null(), "{index}");
+}
+
+#[test]
+fn a_day_without_published_statistics_publishes_and_records_six_failed_rows() {
+    let world = World::new();
+    world.site.set_statistics(json!({"invalid": true}));
+    let output = world.day(DATE);
+    succeeded(&output);
+    assert!(
+        stderr(&output).contains("gazette: statistics: site: "),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    assert!(!text(&world, "index.html").contains("WeForge by the numbers"));
+    let failed: Vec<Value> = table(&world, "statistics/state/2026-10.jsonl")
+        .into_iter()
+        .filter(|row| row["status"] == "failed")
+        .collect();
+    assert_eq!(failed.len(), 6, "{failed:?}");
+    assert!(failed.iter().all(|row| {
+        row["value"].is_null() && row["metric"].as_str().unwrap().starts_with("site.")
+    }));
+    let collection = &table(&world, "statistics/collections.jsonl")[0];
+    assert_eq!(collection["sources"]["site"], "failed");
+    assert!(
+        collection["detail"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|detail| detail.as_str().unwrap().starts_with("site: ")),
+        "{collection}"
+    );
+}
+
+#[test]
+fn a_second_day_appends_to_the_record_and_changes_no_earlier_line() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let before = record_files(&world);
+    succeeded(&world.day(NEXT));
+    let after = record_files(&world);
+    for (name, bytes) in &before {
+        assert!(after[name].starts_with(bytes), "{name} changed");
+    }
+    assert_eq!(table(&world, "statistics/collections.jsonl").len(), 2);
+    let dated = text(&world, &format!("editions/{NEXT}/index.html"));
+    let snapshot = dated.split(r#"<section class="snapshot">"#).nth(1).unwrap();
+    assert!(
+        snapshot.contains(&format!(
+            r#"Change since <time datetime="{DATE}">October 15, 2026</time>"#
+        )),
+        "{snapshot}"
+    );
 }
 
 #[test]

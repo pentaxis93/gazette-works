@@ -141,7 +141,7 @@ refused.
 | `craft/skills/<role>/<name>/SKILL.md` | Each role's committed skills. |
 | `craft/memos/<date>.md` | Accepted reader's-editor memos. |
 | `notebook.md` | The observer's current notebook, created on its first filing. |
-| `statistics.jsonl` | One usable statistics entry per collected date, created on its first append. |
+| `statistics/` | The statistics record: `codebook.md`, `collections.jsonl`, monthly `ledger/` and `state/` tables, and the collector's `cursor.json`. Append-only; copy the directory to analyse it. |
 | `baselines/` | Seed observation manifests. |
 | `sources/` | Retained bare repositories. |
 | `evidence/` | Captured records, durable source descriptors and figure assets. |
@@ -289,6 +289,13 @@ evidence, source repositories and publication records. The record and
 receipts refer to those files. Retain immutable releases on the publication
 target. Source growth is not garbage-collected; measure it before introducing
 a retention policy.
+
+The statistics record under `statistics/` is part of the newsroom, so the
+retained copy carries it whole. Its `codebook.md` says how to read every file
+beside it. When collection cannot read a source, the day goes on and
+`gazette day` prints one `gazette: statistics:` line on standard error naming
+that source and the reason; the day's collection row keeps the same reason in
+its `detail`.
 
 Finish or abandon active work before changing the installed binary. The
 charter, tools, bindings and renderer come from that binary. Founding seeds

@@ -53,7 +53,9 @@ to that output unless a newsroom path is given.
    `days/<date>/collect.json` checkpoints collection. `changes.json` in that
    directory records differences. `site/site.json` describes the site capture;
    `site/stats.json` holds the fetched statistics and `site/pages/` holds pages.
-   Usable counts enter the newsroom's `statistics.jsonl` once per date.
+   The statistics record under `statistics/` gains a collection for the
+   baseline: first observations in the ledger, levels in the state table, and
+   the day's published counts beside them.
    From the coverage record and the articles it names, the collector writes
    `days/<date>/published.md`, what Gazette has published: every story and
    brief in order of publication with its id, date, headline and standfirst,
