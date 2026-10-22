@@ -237,13 +237,18 @@ fn a_day_without_published_statistics_publishes_and_records_six_failed_rows() {
 #[test]
 fn a_second_day_appends_to_the_record_and_changes_no_earlier_line() {
     let world = World::new();
+    world.seed.publish_repository(RID);
     succeeded(&world.day(DATE));
     let before = record_files(&world);
+    let ledger = "ledger/2026-10.jsonl";
+    assert!(!before[ledger].is_empty());
+    world.seed.commit(RID);
     succeeded(&world.day(NEXT));
     let after = record_files(&world);
     for (name, bytes) in &before {
         assert!(after[name].starts_with(bytes), "{name} changed");
     }
+    assert!(after[ledger].len() > before[ledger].len());
     assert_eq!(table(&world, "statistics/collections.jsonl").len(), 2);
     let dated = text(&world, &format!("editions/{NEXT}/index.html"));
     let snapshot = dated.split(r#"<section class="snapshot">"#).nth(1).unwrap();
