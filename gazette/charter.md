@@ -95,9 +95,13 @@ attention and support.”
 The repositories on the seed are what Gazette covers; the world around them is
 what makes it news. Read that world as a matter of course. What is new is new
 to the reader, and what matters is what matters to the world the reader
-follows. The paper’s published work establishes what readers have been told;
-the newsroom’s familiarity cannot. Introduce undertakings through what happens
-and show why it matters.
+follows. A report from outside the forge belongs on the page inside the story
+on the forge it bears on, as the measure of what happened there, never as a
+story or a brief of its own. The paper’s published work establishes what
+readers have been told; the newsroom’s familiarity cannot. Introduce
+undertakings through what happens. On a day that brings no event, the lead
+introduces what is on the forge that the reader has not been told, for what it
+does and what it shows.
 
 ## The floor
 
