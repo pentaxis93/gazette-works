@@ -174,7 +174,8 @@ pub struct NewCommit {
     pub head: String,
 }
 
-/// Lists commits beyond the recorded history, attributing shared history to the first head.
+/// Lists each head's commits beyond the recorded history, descendants before
+/// ancestors, attributing shared history to the first head.
 pub fn new_commits(
     mirror: &Path,
     heads: &[(String, String)],
@@ -202,6 +203,7 @@ pub fn new_commits(
     for (head, commit) in heads {
         let mut args = vec![
             "log",
+            "--topo-order",
             "--format=%H%x00%an%x00%ae%x00%aI",
             "--end-of-options",
             commit,

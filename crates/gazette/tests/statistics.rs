@@ -28,6 +28,53 @@ fn client() -> reqwest::blocking::Client {
 }
 
 #[test]
+fn new_commits_list_descendants_before_ancestors_when_timestamps_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = dir.path();
+    gazette::git::git(mirror, &["init", "-q", "-b", "main"]).unwrap();
+    let tree = gazette::git::git(mirror, &["write-tree"]).unwrap();
+    let tree = String::from_utf8(tree).unwrap();
+    let commit = |message: &str, parents: &[&str]| {
+        let mut args = vec!["commit-tree", tree.trim(), "-m", message];
+        for parent in parents {
+            args.extend(["-p", parent]);
+        }
+        let date = std::ffi::OsStr::new("2026-10-22T00:00:00Z");
+        let bytes = gazette::git::git_with(
+            mirror,
+            &args,
+            &[("GIT_AUTHOR_DATE", date), ("GIT_COMMITTER_DATE", date)],
+            None,
+        )
+        .unwrap();
+        String::from_utf8(bytes).unwrap().trim().to_string()
+    };
+    let root = commit("Root", &[]);
+    let first = commit("First", &[&root]);
+    let second = commit("Second", &[&first]);
+    let third = commit("Third", &[&second]);
+    let side = commit("Side", &[&root]);
+    let merge = commit("Merge", &[&third, &side]);
+
+    let commits =
+        reading::new_commits(mirror, &[("refs/heads/main".into(), merge.clone())], &[]).unwrap();
+
+    let listed: Vec<&str> = commits.iter().map(|c| c.sha.as_str()).collect();
+    let at = |sha: &str| listed.iter().position(|listed| *listed == sha).unwrap();
+    assert_eq!(listed.len(), 6);
+    for (child, parent) in [
+        (&merge, &third),
+        (&merge, &side),
+        (&third, &second),
+        (&second, &first),
+        (&first, &root),
+        (&side, &root),
+    ] {
+        assert!(at(child) < at(parent), "{child} is listed after {parent}");
+    }
+}
+
+#[test]
 fn new_commits_are_listed_from_the_heads_once_and_a_vanished_exclusion_is_dropped() {
     let world = World::new();
     let first = world.seed.publish_repository(RID);
