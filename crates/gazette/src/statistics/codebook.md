@@ -40,18 +40,20 @@ each collection row names in `node`.
 | `state/YYYY-MM.jsonl` | State rows, one file per calendar month of `day`. |
 | `cursor.json` | The collector's bookmark. An analyst ignores the whole file. |
 
-The three tables are JSON Lines: one compact JSON object per line, with its
-keys in the order the sections below give. Lines are only ever appended; a
-line, once written, stays as it is. DuckDB reads `ledger/*.jsonl` or
-`state/*.jsonl` as one table, and a query over a period can open just the
-months it needs.
+The three tables are JSON Lines: one compact JSON object per line. A row's
+fields appear in the order the sections below give, and the keys inside its
+`attributes` or `sources` object appear in alphabetical order. Lines are
+only ever appended; a line, once written, stays as it is. DuckDB reads
+`ledger/*.jsonl` or `state/*.jsonl` as one table, and a query over a period
+can open just the months it needs.
 
 `cursor.json` holds what the collector has already written rows for: each
 repository's branch heads, tags and last-read issue and patch pages, and the
 identities seen so far. Between preparing a collection and writing it, it
 also holds that collection as a `pending` plan. The collector rewrites this
-file on every run, and everything in it is derivable from the ledger and
-Gazette's stored seed observations.
+file each time it prepares or writes a collection, and a run with nothing new
+to cover leaves it as it is. Everything in it is derivable from the ledger
+and Gazette's stored seed observations.
 
 Gazette writes `codebook.md` from the text built into its program, and
 rewrites it whenever the file differs from that text. Each collection row
@@ -127,6 +129,8 @@ seed <repository ID> issues: 2 entries without an id or state were skipped
 seed <repository ID> issues: 1 entries have a timestamp that is not whole seconds in range, so occurred is null: <issue ID>
 seed <repository ID> patches: <why the pages could not be read>
 mirrors <repository ID>: <the error the fetch or git reported>
+mirrors <repository ID>: the mirror was not fetched
+mirrors <repository ID>: the baseline names no mirror
 mirrors <repository ID>: heads not retrieved: refs/heads/main at <commit SHA>
 ```
 
@@ -150,7 +154,7 @@ ten years of history from one whose work happened this week.
 An example row, with hypothetical author fields:
 
 ```json
-{"observed":"2026-10-22","kind":"commit.observed","subject":"rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW","id":"b160ed9…","occurred":"2026-10-21T18:02:40+00:00","attributes":{"author_name":"A. Writer","author_email":"writer@example.invalid","head":"refs/heads/main"}}
+{"observed":"2026-10-22","kind":"commit.observed","subject":"rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW","id":"b160ed9…","occurred":"2026-10-21T18:02:40+02:00","attributes":{"author_email":"writer@example.invalid","author_name":"A. Writer","head":"refs/heads/main"}}
 ```
 
 ### Ledger kinds
@@ -177,22 +181,24 @@ repository's earlier rows stay in the ledger. Source: the seed listing.
 where the record left them, so only items new since then get rows. Source:
 the seed listing.
 
-**`commit.observed`**: a commit first reachable from one of a listed
-repository's branch heads in Gazette's mirror. `subject` is the repository
-ID and `id` the full 40-digit commit SHA. `occurred` is the author date as
-git holds it, with the author's own UTC offset, such as
-`2026-10-21T18:02:40+00:00`. Attributes: `author_name` and `author_email`,
-as git holds them; `head`, the branch ref the commit was first reached from,
-such as `refs/heads/main`. When a commit is reachable from several heads it
-is attributed to the default branch first, then to the others in name
-order. Source: the mirrors.
+**`commit.observed`**: a commit newly reachable from one of a listed
+repository's branch heads in Gazette's mirror: reachable now, and not from
+the heads up to which the record last wrote that repository's commits.
+`subject` is the repository ID and `id` the full 40-digit commit SHA.
+`occurred` is the author date as git writes it in strict ISO 8601, with the
+author's own UTC offset, such as `2026-10-21T18:02:40+02:00`. An offset of
+zero appears as `Z` from current git and as `+00:00` from older versions.
+Attributes: `author_name` and `author_email`, as git holds them; `head`, the
+branch ref the commit was first reached from, such as `refs/heads/main`.
+When a commit is reachable from several heads it is attributed to the
+default branch first, then to the others in name order. Source: the mirrors.
 
 **`patch.observed`**: a patch ID first listed for a repository. `subject` is
 the repository ID and `id` the patch ID. `occurred` is the time of the
-patch's earliest revision, in UTC, or null when the page gives none or
-gives a timestamp that is not whole seconds in range.
-Attribute: `state`, the patch's state as the seed reports it, such as
-`open`, `draft`, `merged` or `archived`. Source: the seed's patch pages.
+patch's earliest revision, in UTC, or null when the page gives none or gives
+a timestamp that is not whole seconds in range. Attribute: `state`, the
+patch's state as the seed reports it, such as `open`, `draft`, `merged` or
+`archived`. Source: the seed's patch pages.
 
 **`patch.changed`**: a listed patch whose state differs from the state the
 record last observed for it. `subject` is the repository ID and `id` the
@@ -202,8 +208,9 @@ patch ID; `occurred` is null. Attributes: `from`, the state last observed;
 **`issue.observed`**: an issue ID first listed for a repository. `subject`
 is the repository ID and `id` the issue ID. `occurred` is the time of the
 issue's earliest comment, its opening, in UTC, or null when the page gives
-none or gives a timestamp that is not whole seconds in range. Attribute: `state`, the issue's state as the seed reports it, such as
-`open` or `closed`. Source: the seed's issue pages.
+none or gives a timestamp that is not whole seconds in range. Attribute:
+`state`, the issue's state as the seed reports it, such as `open` or
+`closed`. Source: the seed's issue pages.
 
 **`issue.changed`**: a listed issue whose state differs from the state the
 record last observed for it. `subject` is the repository ID and `id` the
@@ -360,6 +367,11 @@ for each repository. Counting distinct commits across forks is a query over
   change undone within one interval leaves no row.
 - A commit's `occurred` is the author date its author's git recorded, which
   can be set to any time and survives a rebase.
+- A commit that stops being reachable from a repository's branch heads and
+  later becomes reachable again, such as one on a branch that is
+  force-pushed away and then restored, has a second `commit.observed` row in
+  that repository, filed under the collection that saw it return. Counting
+  distinct commits in a repository is a query over `subject` and `id`.
 - Author names and email addresses are recorded as git holds them. They are
   the only contributor identity a commit carries, and the repositories are
   public. A request to forget one would be met by rewriting the record once,

@@ -294,8 +294,26 @@ The statistics record under `statistics/` is part of the newsroom, so the
 retained copy carries it whole. Its `codebook.md` says how to read every file
 beside it. When collection cannot read a source, the day goes on and
 `gazette day` prints one `gazette: statistics:` line on standard error naming
-that source and the reason; the day's collection row keeps the same reason in
-its `detail`.
+that source and the reason, such as `gazette: statistics: site: stats.json
+unavailable`; the day's collection row keeps the same reason in its `detail`.
+
+A `gazette: statistics:` line that begins `cannot`, such as `cannot plan
+baselines/<id>.json: …` or `cannot parse statistics/collections.jsonl: …`,
+means the collector could not read or write a file it works from, and the line
+names that file. The day still publishes, and the record pauses: it writes no
+rows until the file reads again. Repair the file in place, or restore it from a
+retained copy of the newsroom. Restore one file alone only when the copy holds
+its exact original bytes. Otherwise restore the whole `statistics/` directory
+from one copy: the files decide together what is new, and an older file beside
+newer ones loses rows that `collections.jsonl` records as written, which the
+collector never writes again. Keep every record file, including `cursor.json`.
+Once the file reads, the next day's collection covers each baseline the paused
+days left behind, as replays, so the ledger misses nothing and the state table
+gains each paused day's seed levels. The figures WeForge's site published on a
+day are read only by that day's own collection, so a paused day has no
+`site.*` rows. A copy older than the last collection rolls the record back to
+that copy's day: the next collection replays the days after it, and they too
+have no `site.*` rows.
 
 Finish or abandon active work before changing the installed binary. The
 charter, tools, bindings and renderer come from that binary. Founding seeds

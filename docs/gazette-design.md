@@ -67,9 +67,9 @@ brief. It can hold unfinished work for a later budget. A quiet day still has
 a lead: the best true news available, however small.
 
 The snapshot uses the configured site's `/stats.json`. It shows the change
-since the latest earlier day in the newsroom's statistics record and names
-that date. Its source line gives the time the statistics were generated, in
-UTC.
+since the latest earlier day with usable published statistics in the
+newsroom's statistics record and names that date. Its source line gives the
+time the statistics were generated, in UTC.
 
 Dates a reader sees follow one house style: `October 16, 2026`, with the
 weekday added where a page names an edition's day, as in `Friday, October 16,
