@@ -1033,3 +1033,42 @@ fn an_interrupted_apply_finishes_on_the_next_run_without_duplicates() {
     }
     assert!(rows::load_cursor(store).unwrap().pending.is_none());
 }
+
+#[test]
+fn two_replays_on_one_day_with_nothing_new_each_keep_their_rows() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let store = newsroom.store();
+    let captured: Vec<Ref> = (0..3)
+        .map(|_| observe::capture(&config, store, &client()).unwrap())
+        .collect();
+    let day = today();
+    statistics::run(store, SITE, &day, &captured[2], None).unwrap();
+
+    let made = collections(store);
+    assert_eq!(
+        made.iter().map(|row| &row.baseline).collect::<Vec<_>>(),
+        captured.iter().collect::<Vec<_>>()
+    );
+    assert!(made.iter().all(|row| row.day == day));
+    let state = rows::read_table::<StateRow>(store, "state").unwrap();
+    for metric in [
+        "seed.repositories",
+        "seed.identities",
+        "seed.issues",
+        "seed.patches",
+        "seed.seeders",
+    ] {
+        assert_eq!(
+            state
+                .iter()
+                .filter(|row| row.metric == metric && row.day == day)
+                .count(),
+            3,
+            "{metric}"
+        );
+    }
+    assert_eq!(ledger_ids(store, "repository.observed").len(), 1);
+    assert_eq!(ledger_ids(store, "commit.observed").len(), 1);
+}

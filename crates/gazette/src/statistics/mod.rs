@@ -120,6 +120,7 @@ pub fn run(
             state,
             after: cursor.bookmarks.clone(),
             retire: Some(retired),
+            offsets: BTreeMap::new(),
         };
         rows::stage(store, &mut cursor, plan)?;
         rows::apply(store, &mut cursor)?;

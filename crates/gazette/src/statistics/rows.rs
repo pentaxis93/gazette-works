@@ -149,6 +149,9 @@ pub struct Plan {
     pub state: Vec<StateRow>,
     pub after: Bookmarks,
     pub retire: Option<Ref>,
+    /// The length in bytes of each file the plan appends to, as it stood when
+    /// the plan was staged: where the plan's rows begin. `stage` fills it.
+    pub offsets: BTreeMap<Ref, u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -175,13 +178,50 @@ pub fn lines<T: Serialize>(rows: &[T]) -> Vec<u8> {
     bytes
 }
 
-pub fn append_once(store: &Store, file: &Ref, block: &[u8]) -> Result<()> {
+/// Appends `block` to `file` at `offset`, the file's length when the plan
+/// that carries the block was staged. A file still that long gets the block;
+/// a file whose bytes from `offset` are the block already has it; any other
+/// content means the record changed under the plan, and is an error.
+pub fn append_at(store: &Store, file: &Ref, offset: u64, block: &[u8]) -> Result<()> {
     let mut bytes = store.read_if_present(file)?.unwrap_or_default();
-    if bytes.ends_with(block) {
-        return Ok(());
+    let start = usize::try_from(offset)
+        .ok()
+        .filter(|start| *start <= bytes.len());
+    match start {
+        Some(start) if start == bytes.len() => {
+            bytes.extend_from_slice(block);
+            store.replace(file, &bytes)
+        }
+        Some(start) if bytes[start..] == *block => Ok(()),
+        _ => Err(Error::new(format!(
+            "{file} changed under the pending statistics plan"
+        ))),
     }
-    bytes.extend_from_slice(block);
-    store.replace(file, &bytes)
+}
+
+/// The bytes the plan appends to each file, the collection row last.
+fn blocks(plan: &Plan) -> Result<Vec<(Ref, Vec<u8>)>> {
+    let mut tables: BTreeMap<Ref, Vec<u8>> = BTreeMap::new();
+    for row in &plan.ledger {
+        tables
+            .entry(month_file("ledger", &row.observed)?)
+            .or_default()
+            .extend(lines(std::slice::from_ref(row)));
+    }
+    for row in &plan.state {
+        tables
+            .entry(month_file("state", &row.day)?)
+            .or_default()
+            .extend(lines(std::slice::from_ref(row)));
+    }
+    let mut blocks: Vec<_> = tables.into_iter().collect();
+    if let Some(collection) = &plan.collection {
+        blocks.push((
+            Ref::new(COLLECTIONS)?,
+            lines(std::slice::from_ref(collection)),
+        ));
+    }
+    Ok(blocks)
 }
 
 pub fn read_rows<T: DeserializeOwned>(store: &Store, file: &Ref) -> Result<Vec<T>> {
@@ -215,40 +255,36 @@ pub fn save_cursor(store: &Store, cursor: &Cursor) -> Result<()> {
     store.replace_json(&Ref::new(CURSOR)?, cursor)
 }
 
-pub fn stage(store: &Store, cursor: &mut Cursor, plan: Plan) -> Result<()> {
+/// Records where the plan's rows will begin in each file it appends to, and
+/// saves the plan in the cursor as pending.
+pub fn stage(store: &Store, cursor: &mut Cursor, mut plan: Plan) -> Result<()> {
+    plan.offsets.clear();
+    for (file, _) in blocks(&plan)? {
+        let length = store.read_if_present(&file)?.map_or(0, |bytes| bytes.len());
+        plan.offsets.insert(
+            file,
+            u64::try_from(length).expect("a file length fits in u64"),
+        );
+    }
     cursor.pending = Some(plan);
     save_cursor(store, cursor)
 }
 
-/// Writes the pending plan's rows, removes the file it retires, and only then
-/// moves the bookmarks and clears the plan, so a run interrupted at any point
-/// finishes the same plan next time without writing a line twice.
+/// Writes the pending plan's rows at the offsets `stage` recorded, removes
+/// the file it retires, and only then moves the bookmarks and clears the
+/// plan, so a run interrupted at any point finishes the same plan next time
+/// without writing a line twice.
 pub fn apply(store: &Store, cursor: &mut Cursor) -> Result<()> {
     let Some(plan) = cursor.pending.as_ref() else {
         return Ok(());
     };
-    let mut blocks: BTreeMap<Ref, Vec<u8>> = BTreeMap::new();
-    for row in &plan.ledger {
-        blocks
-            .entry(month_file("ledger", &row.observed)?)
-            .or_default()
-            .extend(lines(std::slice::from_ref(row)));
-    }
-    for row in &plan.state {
-        blocks
-            .entry(month_file("state", &row.day)?)
-            .or_default()
-            .extend(lines(std::slice::from_ref(row)));
-    }
-    for (file, block) in blocks {
-        append_once(store, &file, &block)?;
-    }
-    if let Some(collection) = &plan.collection {
-        append_once(
-            store,
-            &Ref::new(COLLECTIONS)?,
-            &lines(std::slice::from_ref(collection)),
-        )?;
+    for (file, block) in blocks(plan)? {
+        let offset = *plan.offsets.get(&file).ok_or_else(|| {
+            Error::new(format!(
+                "the pending statistics plan has no offset for {file}"
+            ))
+        })?;
+        append_at(store, &file, offset, &block)?;
     }
     if let Some(file) = &plan.retire
         && store.exists(file)?
@@ -327,29 +363,42 @@ mod tests {
     }
 
     #[test]
-    fn a_block_is_appended_once() {
+    fn a_block_is_appended_at_its_offset_once() {
         let (_dir, store) = store();
         let file = r("statistics/ledger/2026-10.jsonl");
         assert!(read_rows::<Value>(&store, &file).unwrap().is_empty());
         assert!(read_table::<Value>(&store, "ledger").unwrap().is_empty());
-        append_once(&store, &file, b"").unwrap();
-        assert!(!store.exists(&file).unwrap());
-        append_once(&store, &file, b"a\n").unwrap();
-        append_once(&store, &file, b"a\n").unwrap();
-        append_once(&store, &file, b"b\n").unwrap();
+        append_at(&store, &file, 0, b"a\n").unwrap();
+        append_at(&store, &file, 0, b"a\n").unwrap();
+        append_at(&store, &file, 2, b"b\n").unwrap();
+        assert_eq!(store.read(&file).unwrap(), b"a\nb\n");
+        for (offset, block) in [
+            (0, &b"b\n"[..]),
+            (2, b"a\n"),
+            (6, b"c\n"),
+            (u64::MAX, b"c\n"),
+        ] {
+            let error = append_at(&store, &file, offset, block)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(file.as_str()), "{error}");
+        }
         assert_eq!(store.read(&file).unwrap(), b"a\nb\n");
 
         let error = read_rows::<Value>(&store, &file).unwrap_err().to_string();
         assert!(error.contains(file.as_str()), "{error}");
         let file = r("statistics/state/2026-10.jsonl");
-        append_once(&store, &file, b"{\"value\":1}\n").unwrap();
-        append_once(&store, &file, b"{\"value\":1}\n").unwrap();
-        append_once(&store, &file, b"{\"value\":2}\n").unwrap();
+        let one = b"{\"value\":1}\n";
+        append_at(&store, &file, 0, one).unwrap();
+        append_at(&store, &file, 0, one).unwrap();
+        append_at(&store, &file, 12, b"{\"value\":2}\n").unwrap();
         assert_eq!(
             read_rows::<Value>(&store, &file).unwrap(),
             [json!({"value": 1}), json!({"value": 2})]
         );
-        append_once(&store, &file, b"{\"value\":1}\n").unwrap();
+        // An identical block staged at the file's new length is another
+        // plan's rows, and is written.
+        append_at(&store, &file, 24, one).unwrap();
         assert_eq!(read_rows::<Value>(&store, &file).unwrap().len(), 3);
 
         store
@@ -397,15 +446,18 @@ mod tests {
             state: vec![state.clone()],
             after: after.clone(),
             retire: Some(retire.clone()),
+            offsets: BTreeMap::new(),
         };
 
         // The retired file is removed before the cursor moves: when it cannot
         // be removed, the plan stays pending.
         let mut cursor = load_cursor(&store).unwrap();
-        stage(&store, &mut cursor, plan.clone()).unwrap();
+        stage(&store, &mut cursor, plan).unwrap();
+        let staged = cursor.pending.clone();
+        assert!(staged.is_some());
         std::os::unix::fs::symlink("elsewhere", store.path(&retire)).unwrap();
         assert!(apply(&store, &mut cursor).is_err());
-        assert_eq!(load_cursor(&store).unwrap().pending, Some(plan.clone()));
+        assert_eq!(load_cursor(&store).unwrap().pending, staged);
         fs::remove_file(store.path(&retire)).unwrap();
 
         // What the interrupted apply left behind: its rows written and the
@@ -481,16 +533,25 @@ mod tests {
             state: vec![state.clone()],
             after: after.clone(),
             retire: Some(retire.clone()),
+            offsets: BTreeMap::from([(r("stale"), 9)]),
         };
+        let ledger_file = r("statistics/ledger/2026-10.jsonl");
+        let state_file = r("statistics/state/2026-10.jsonl");
         stage(&store, &mut cursor, plan.clone()).unwrap();
         assert_eq!(load_cursor(&store).unwrap(), cursor);
-        assert_eq!(cursor.pending, Some(plan.clone()));
+        let staged = Plan {
+            offsets: BTreeMap::from([
+                (r(COLLECTIONS), 0),
+                (ledger_file.clone(), 0),
+                (state_file.clone(), 0),
+            ]),
+            ..plan.clone()
+        };
+        assert_eq!(cursor.pending, Some(staged));
         assert_eq!(cursor.bookmarks, Bookmarks::default());
         assert!(!store.exists(&r(COLLECTIONS)).unwrap());
 
-        let ledger_file = r("statistics/ledger/2026-10.jsonl");
-        let state_file = r("statistics/state/2026-10.jsonl");
-        append_once(&store, &ledger_file, &lines(&plan.ledger)).unwrap();
+        append_at(&store, &ledger_file, 0, &lines(&plan.ledger)).unwrap();
         cursor = load_cursor(&store).unwrap();
         apply(&store, &mut cursor).unwrap();
         apply(&store, &mut cursor).unwrap();
@@ -503,7 +564,7 @@ mod tests {
             [ledger]
         );
         assert_eq!(read_rows::<StateRow>(&store, &state_file).unwrap(), [state]);
-        for file in [r(COLLECTIONS), ledger_file, state_file] {
+        for file in [r(COLLECTIONS), ledger_file, state_file.clone()] {
             assert_eq!(
                 store
                     .read(&file)
@@ -519,17 +580,28 @@ mod tests {
         assert_eq!(load_cursor(&store).unwrap(), cursor);
         assert!(!store.exists(&retire).unwrap());
 
-        stage(&store, &mut cursor, plan).unwrap();
+        // The same rows staged again are a new plan: they begin at the
+        // files' new ends, and are written.
+        stage(&store, &mut cursor, plan.clone()).unwrap();
         apply(&store, &mut cursor).unwrap();
-        assert_eq!(read_table::<LedgerRow>(&store, "ledger").unwrap().len(), 1);
-        assert_eq!(read_table::<StateRow>(&store, "state").unwrap().len(), 1);
+        assert_eq!(read_table::<LedgerRow>(&store, "ledger").unwrap().len(), 2);
+        assert_eq!(read_table::<StateRow>(&store, "state").unwrap().len(), 2);
         assert_eq!(
             read_rows::<CollectionRow>(&store, &r(COLLECTIONS))
                 .unwrap()
                 .len(),
-            1
+            2
         );
         assert!(load_cursor(&store).unwrap().pending.is_none());
+
+        // A pending plan whose file changed under it stops, and stays pending.
+        stage(&store, &mut cursor, plan).unwrap();
+        let mut changed = store.read(&state_file).unwrap();
+        changed.extend_from_slice(b"{}\n");
+        store.replace(&state_file, &changed).unwrap();
+        let error = apply(&store, &mut cursor).unwrap_err().to_string();
+        assert!(error.contains(state_file.as_str()), "{error}");
+        assert!(load_cursor(&store).unwrap().pending.is_some());
         assert!(
             String::from_utf8(store.read(&r(CURSOR)).unwrap())
                 .unwrap()

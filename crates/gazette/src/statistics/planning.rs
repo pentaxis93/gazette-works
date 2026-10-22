@@ -261,6 +261,7 @@ pub fn plan(
         state,
         after: planner.after,
         retire: None,
+        offsets: BTreeMap::new(),
     })
 }
 
