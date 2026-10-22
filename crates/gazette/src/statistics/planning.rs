@@ -498,7 +498,7 @@ fn count(value: usize) -> u64 {
     u64::try_from(value).expect("a count fits in u64")
 }
 
-const SITE_METRICS: [&str; 6] = [
+pub(super) const SITE_METRICS: [&str; 6] = [
     "site.identities",
     "site.repositories",
     "site.issues",
@@ -508,7 +508,7 @@ const SITE_METRICS: [&str; 6] = [
 ];
 
 /// The published figures in the order of `SITE_METRICS`.
-fn site_values(statistics: &Statistics) -> [u64; 6] {
+pub(super) fn site_values(statistics: &Statistics) -> [u64; 6] {
     [
         statistics.identities,
         statistics.repositories,

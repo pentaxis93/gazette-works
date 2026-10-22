@@ -1,16 +1,20 @@
 mod support;
 
-use gazette::collect::Statistics;
+use gazette::collect::{self, SiteCapture, Statistics};
 use gazette::config::Config;
+use gazette::ids::EditionDate;
 use gazette::newsroom::Newsroom;
 use gazette::observe::{self, Activity};
 use gazette::statistics::planning::{self, Context, SiteFigures};
-use gazette::statistics::reading;
-use gazette::statistics::rows::{Bookmarks, Plan, Status};
+use gazette::statistics::rows::{
+    self, Bookmarks, CollectionRow, LedgerRow, Plan, StateRow, Status,
+};
+use gazette::statistics::{self, reading};
 use gazette::store::{Ref, Store};
 use gazette_fakes::seed::{DELEGATE, NODE_ID, RID};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::path::Path;
 use support::World;
 
 fn open(world: &World) -> (Config, Newsroom) {
@@ -377,7 +381,7 @@ fn kinds(plan: &Plan) -> Vec<&'static str> {
     plan.ledger.iter().map(|row| row.kind.name()).collect()
 }
 
-fn state<'a>(plan: &'a Plan, metric: &str) -> Vec<&'a gazette::statistics::rows::StateRow> {
+fn state<'a>(plan: &'a Plan, metric: &str) -> Vec<&'a StateRow> {
     plan.state
         .iter()
         .filter(|row| row.metric == metric)
@@ -750,4 +754,282 @@ fn a_missing_count_alone_leaves_the_seed_incomplete() {
     );
     assert_eq!(collection.sources["seed"], Status::Incomplete);
     assert_eq!(collection.sources["mirrors"], Status::Ok);
+}
+
+fn today() -> EditionDate {
+    EditionDate::from(time::OffsetDateTime::now_utc().date())
+}
+
+fn collections(store: &Store) -> Vec<CollectionRow> {
+    rows::read_rows(store, &Ref::new(statistics::COLLECTIONS).unwrap()).unwrap()
+}
+
+fn ledger_ids(store: &Store, kind: &str) -> Vec<String> {
+    rows::read_table::<LedgerRow>(store, "ledger")
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.kind.name() == kind)
+        .map(|row| row.id)
+        .collect()
+}
+
+/// Every file under `statistics/`, by its path inside the newsroom.
+fn record_files(world: &World) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(root, &path, files);
+            } else {
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
+                files.insert(name, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut files = BTreeMap::new();
+    walk(
+        &world.newsroom,
+        &world.newsroom.join("statistics"),
+        &mut files,
+    );
+    files
+}
+
+#[test]
+fn the_first_run_replays_every_usable_baseline_in_order_and_imports_the_series() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let store = newsroom.store();
+    let a = observe::capture(&config, store, &client()).unwrap();
+    world.seed.commit(RID);
+    let b = observe::capture(&config, store, &client()).unwrap();
+    let series = ["2026-10-18", "2026-10-19"]
+        .map(|date| {
+            format!(
+                "{{\"date\":\"{date}\",\"generated_at\":\"{date}T00:00:00Z\",\"identities\":1,\"repositories\":1,\"issues\":0,\"commits\":5,\"patches\":0,\"releases\":0}}\n"
+            )
+        })
+        .concat();
+    std::fs::write(world.newsroom.join("statistics.jsonl"), series).unwrap();
+    let site_ref = collect::capture_site(
+        &client(),
+        &world.site.url(),
+        store,
+        &Ref::new("days/2026-10-20").unwrap(),
+    )
+    .unwrap();
+    let site: SiteCapture = store.read_json(&site_ref).unwrap();
+    let date: EditionDate = "2026-10-20".parse().unwrap();
+
+    let lines = statistics::run(store, SITE, &date, &b, Some(&site)).unwrap();
+
+    assert!(lines.is_empty(), "{lines:?}");
+    assert_eq!(
+        store
+            .read(&Ref::new(statistics::CODEBOOK_FILE).unwrap())
+            .unwrap(),
+        statistics::CODEBOOK.as_bytes()
+    );
+    let made = collections(store);
+    assert_eq!(
+        made.iter().map(|row| &row.baseline).collect::<Vec<_>>(),
+        [&a, &b]
+    );
+    assert_eq!(made[0].detail.first().map(String::as_str), Some("replayed"));
+    assert_eq!(made[0].day, today());
+    assert_eq!(made[0].previous, None);
+    assert!(!made[0].sources.contains_key("site"));
+    assert!(made[1].detail.is_empty(), "{:?}", made[1].detail);
+    assert_eq!(made[1].day, date);
+    assert_eq!(made[1].previous.as_ref(), Some(&a));
+    assert_eq!(made[1].sources["site"], Status::Ok);
+    for row in &made {
+        assert!(
+            row.collected_at.ends_with('Z') && !row.collected_at.contains('.'),
+            "{}",
+            row.collected_at
+        );
+    }
+
+    let state = rows::read_table::<StateRow>(store, "state").unwrap();
+    for day in ["2026-10-18", "2026-10-19"] {
+        let day: EditionDate = day.parse().unwrap();
+        let imported: Vec<_> = state.iter().filter(|row| row.day == day).collect();
+        assert_eq!(
+            imported
+                .iter()
+                .map(|row| row.metric.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "site.identities",
+                "site.repositories",
+                "site.issues",
+                "site.commits",
+                "site.patches",
+                "site.releases"
+            ]
+        );
+        for row in imported {
+            assert_eq!(row.status, Status::Ok);
+            assert_eq!(
+                (row.scope.as_str(), row.source.as_str()),
+                (SITE, "site capture")
+            );
+            assert_eq!(
+                row.attributes,
+                BTreeMap::from([
+                    (
+                        "generated_at".to_string(),
+                        json!(format!("{day}T00:00:00Z"))
+                    ),
+                    ("imported_from".to_string(), json!("statistics.jsonl")),
+                ])
+            );
+        }
+    }
+    let commits = state
+        .iter()
+        .find(|row| row.day.to_string() == "2026-10-18" && row.metric == "site.commits")
+        .unwrap();
+    assert_eq!(commits.value, Some(5));
+    assert!(!world.newsroom.join("statistics.jsonl").exists());
+    assert_eq!(ledger_ids(store, "commit.observed").len(), 2);
+    assert!(rows::load_cursor(store).unwrap().pending.is_none());
+    let cursor = String::from_utf8(world.read("statistics/cursor.json")).unwrap();
+    assert!(cursor.contains("\"pending\": null"), "{cursor}");
+}
+
+#[test]
+fn a_second_run_appends_and_changes_no_earlier_line() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let store = newsroom.store();
+    let date: EditionDate = "2026-10-20".parse().unwrap();
+    let a = observe::capture(&config, store, &client()).unwrap();
+    statistics::run(store, SITE, &date, &a, None).unwrap();
+    let mut before = record_files(&world);
+    before.remove("statistics/cursor.json");
+
+    world.seed.commit(RID);
+    let c = observe::capture(&config, store, &client()).unwrap();
+    let next: EditionDate = "2026-10-21".parse().unwrap();
+    statistics::run(store, SITE, &next, &c, None).unwrap();
+    let after = record_files(&world);
+    for (name, bytes) in &before {
+        assert!(
+            after[name].starts_with(bytes),
+            "{name} changed an earlier line"
+        );
+    }
+    assert_eq!(collections(store).len(), 2);
+
+    let lines = statistics::run(store, SITE, &next, &c, None).unwrap();
+    assert!(lines.is_empty(), "{lines:?}");
+    assert_eq!(record_files(&world), after);
+}
+
+#[test]
+fn an_uncovered_baseline_from_an_unfinished_day_is_caught_up_by_the_next_run() {
+    let world = World::new();
+    let first = world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let store = newsroom.store();
+    let a = observe::capture(&config, store, &client()).unwrap();
+    let lines = statistics::run(store, SITE, &"2026-10-20".parse().unwrap(), &a, None).unwrap();
+    assert_eq!(lines, ["site: stats.json unavailable"]);
+    let b = observe::capture(&config, store, &client()).unwrap();
+    let second = world.seed.commit(RID);
+    let c = observe::capture(&config, store, &client()).unwrap();
+    statistics::run(store, SITE, &"2026-10-21".parse().unwrap(), &c, None).unwrap();
+
+    let made = collections(store);
+    assert_eq!(
+        made.iter().map(|row| &row.baseline).collect::<Vec<_>>(),
+        [&a, &b, &c]
+    );
+    assert_eq!(made[1].detail.first().map(String::as_str), Some("replayed"));
+    assert_eq!(made[1].previous.as_ref(), Some(&a));
+    assert_eq!(made[2].previous.as_ref(), Some(&b));
+    assert_eq!(ledger_ids(store, "commit.observed"), [first, second]);
+}
+
+#[test]
+fn two_usable_baselines_on_one_day_each_get_a_collection_and_the_ledger_grows_once() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let store = newsroom.store();
+    let a = observe::capture(&config, store, &client()).unwrap();
+    let b = observe::capture(&config, store, &client()).unwrap();
+    let day = today();
+    statistics::run(store, SITE, &day, &b, None).unwrap();
+
+    let made = collections(store);
+    assert_eq!(
+        made.iter().map(|row| &row.baseline).collect::<Vec<_>>(),
+        [&a, &b]
+    );
+    assert_eq!(made[0].detail.first().map(String::as_str), Some("replayed"));
+    assert_ne!(made[1].detail.first().map(String::as_str), Some("replayed"));
+    assert!(made.iter().all(|row| row.day == day));
+    let state = rows::read_table::<StateRow>(store, "state").unwrap();
+    assert_eq!(
+        state
+            .iter()
+            .filter(|row| row.metric == "seed.repositories" && row.day == day)
+            .count(),
+        2
+    );
+    assert_eq!(ledger_ids(store, "repository.observed").len(), 1);
+    assert_eq!(ledger_ids(store, "commit.observed").len(), 1);
+}
+
+#[test]
+fn an_interrupted_apply_finishes_on_the_next_run_without_duplicates() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let store = newsroom.store();
+    let a = observe::capture(&config, store, &client()).unwrap();
+    let baseline = observe::read_baseline(store, &a).unwrap();
+    let date: EditionDate = "2026-10-20".parse().unwrap();
+    let mut cursor = rows::load_cursor(store).unwrap();
+    let context = Context {
+        day: date,
+        collected_at: "2026-10-20T00:04:11Z".into(),
+        site_url: SITE,
+        previous: None,
+        site: None,
+        replayed: false,
+    };
+    let plan = planning::plan(store, &context, &a, &baseline, &cursor.bookmarks).unwrap();
+    let written = plan.ledger.len();
+    rows::stage(store, &mut cursor, plan).unwrap();
+
+    let lines = statistics::run(store, SITE, &date, &a, None).unwrap();
+
+    assert!(lines.is_empty(), "{lines:?}");
+    let made = collections(store);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].baseline, a);
+    assert_eq!(
+        rows::read_table::<LedgerRow>(store, "ledger")
+            .unwrap()
+            .len(),
+        written
+    );
+    for kind in [
+        "repository.observed",
+        "identity.observed",
+        "commit.observed",
+    ] {
+        assert_eq!(ledger_ids(store, kind).len(), 1, "{kind}");
+    }
+    assert!(rows::load_cursor(store).unwrap().pending.is_none());
 }
