@@ -19,6 +19,7 @@ pub mod http;
 pub mod ids;
 pub mod interview;
 pub mod json;
+pub mod look;
 pub mod newsroom;
 pub mod observe;
 pub mod png_check;

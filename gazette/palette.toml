@@ -1,0 +1,40 @@
+# The Gazette's colours. Each token names the WeForge semantic token it takes
+# its value from, resolved under the explorer's light and dark themes in its
+# colors.css at the revision below. A note records a value moved one step
+# along the same WeForge scale for contrast.
+revision = "25af07b3"
+
+[tokens.ground]
+weforge = "surface-base"
+light = "#f0f3f2"
+dark = "#040907"
+
+[tokens.ink]
+weforge = "text-primary"
+light = "#28302d"
+dark = "#dae4e1"
+
+[tokens.ink-muted]
+weforge = "text-secondary"
+light = "#3c4542"
+dark = "#c0cac7"
+
+[tokens.rule]
+weforge = "border-strong"
+light = "#b6c0bd"
+dark = "#3d4643"
+
+[tokens.brand]
+weforge = "surface-brand-primary"
+light = "#016e5b"
+dark = "#49b49b"
+
+[tokens.on-brand]
+weforge = "text-on-brand"
+light = "#f8fbfa"
+dark = "#101816"
+
+[tokens.correction]
+weforge = "feedback-warning-border"
+light = "#d48806"
+dark = "#ad6800"

@@ -6,6 +6,7 @@ pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
 pub const READER: &str = include_str!("../../../gazette/reader.md");
 pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
+pub const PALETTE: &str = include_str!("../../../gazette/palette.toml");
 pub const FONTS: [(&str, &[u8]); 3] = [
     (
         "jost",
@@ -209,6 +210,7 @@ mod tests {
         assert_eq!(READER, source("reader.md"));
         assert_eq!(BINDINGS, source("agents.toml"));
         assert_eq!(INTERVIEW_BRIEF, source("interview.md"));
+        assert_eq!(PALETTE, source("palette.toml"));
         assert_eq!(STYLESHEET, source("site.css").as_bytes());
         for (role, name, text) in SKILLS {
             assert_eq!(
