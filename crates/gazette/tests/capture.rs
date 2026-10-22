@@ -329,19 +329,6 @@ fn the_collector_keeps_statistics_pages_and_changes_for_the_day() {
     );
     assert_eq!(stats.generated_at, "2026-10-14T23:56:54Z");
     let date: EditionDate = "2026-10-15".parse().unwrap();
-    collect::append_statistics(store, &date, &stats).unwrap();
-    let mut changed = stats.clone();
-    changed.commits = 9000;
-    collect::append_statistics(store, &date, &changed).unwrap();
-    let lines = store.read(&r(collect::SERIES)).unwrap();
-    let line: serde_json::Value = serde_json::from_slice(&lines).unwrap();
-    assert_eq!(line["date"], "2026-10-15");
-    assert_eq!(line["commits"], 2764);
-    assert_eq!(line["generated_at"], "2026-10-14T23:56:54Z");
-    assert_eq!(
-        collect::previous_statistics(store, &"2026-10-16".parse().unwrap()).unwrap(),
-        Some((date, stats.clone()))
-    );
     let changes = collect::changes(store, &baseline, Some(&stats), &date).unwrap();
     assert!(changes.statistics.unwrap().previous.is_none());
     let commits = &changes.commits[RID]["refs/heads/main"];
@@ -723,7 +710,7 @@ fn captures_refuse_symlinked_sources() {
 }
 
 #[test]
-fn initial_heads_have_commits_and_the_series_uses_the_latest_earlier_date() {
+fn initial_heads_have_commits() {
     let world = World::new();
     let head = world.seed.publish_repository(RID);
     let config = world.config();
@@ -741,23 +728,6 @@ fn initial_heads_have_commits_and_the_series_uses_the_latest_earlier_date() {
             .unwrap()
             .commits
             .is_empty()
-    );
-    let stats = Statistics::parse(statistics().to_string().as_bytes()).unwrap();
-    for date in ["2026-10-14", "2026-10-12", "2026-10-16"] {
-        collect::append_statistics(store, &date.parse().unwrap(), &stats).unwrap();
-    }
-    assert_eq!(
-        collect::previous_statistics(store, &day)
-            .unwrap()
-            .unwrap()
-            .0
-            .to_string(),
-        "2026-10-14"
-    );
-    assert!(
-        collect::previous_statistics(store, &"2026-10-12".parse().unwrap())
-            .unwrap()
-            .is_none()
     );
 }
 

@@ -1,15 +1,17 @@
 //! Standards' shift: the facts of the whole edition, read from an index the
 //! runtime writes of every story, brief, snapshot and corrected page.
 
-use super::{Step, Work, commission, complete, current_brief, current_story, held_sources, need};
+use super::{
+    Step, Work, commission, complete, current_brief, current_story, day_dir, held_sources, need,
+};
 use crate::article::Article;
-use crate::collect::SERIES;
 use crate::corrections;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
 use crate::handover;
 use crate::record::{ActiveDay, Done};
 use crate::roles::{Role, Round};
+use crate::statistics::DAY_SERIES;
 use crate::store::Ref;
 use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task_prepared, task_dir};
 use serde_json::{Map, Value, json};
@@ -142,7 +144,7 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
             }),
         );
     }
-    let series = Ref::new(SERIES)?;
+    let series = day_dir(&day.date)?.join(DAY_SERIES)?;
     let index = json!({
         "date": day.date,
         "stories": stories,

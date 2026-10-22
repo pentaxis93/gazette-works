@@ -9,7 +9,7 @@ use gazette::statistics::planning::{self, Context, SiteFigures};
 use gazette::statistics::rows::{
     self, Bookmarks, CollectionRow, LedgerRow, Plan, StateRow, Status,
 };
-use gazette::statistics::{self, reading};
+use gazette::statistics::{self, reading, series};
 use gazette::store::{Ref, Store};
 use gazette_fakes::seed::{DELEGATE, NODE_ID, RID};
 use serde_json::{Value, json};
@@ -1071,4 +1071,156 @@ fn two_replays_on_one_day_with_nothing_new_each_keep_their_rows() {
     }
     assert_eq!(ledger_ids(store, "repository.observed").len(), 1);
     assert_eq!(ledger_ids(store, "commit.observed").len(), 1);
+}
+
+fn published_row(day: &str, collected_at: &str, metric: &str, value: u64) -> Value {
+    json!({
+        "day": day,
+        "collected_at": collected_at,
+        "metric": metric,
+        "scope": "https://weforge.example",
+        "value": value,
+        "status": "ok",
+        "source": "site capture",
+        "attributes": {"generated_at": "2026-10-12T09:00:00Z"}
+    })
+}
+
+#[test]
+fn the_published_figures_are_read_from_the_state_table_by_the_latest_earlier_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let mut state = Vec::new();
+    for (day, collected_at, commits) in [
+        ("2026-10-14", "2026-10-14T12:00:00Z", 9000),
+        ("2026-10-14", "2026-10-14T10:00:00Z", 2764),
+        ("2026-10-12", "2026-10-12T10:00:00Z", 2764),
+        ("2026-10-16", "2026-10-16T10:00:00Z", 2764),
+        ("2026-10-13", "2026-10-13T10:00:00Z", 2764),
+    ] {
+        for (metric, value) in [
+            ("site.identities", 3),
+            ("site.repositories", 3),
+            ("site.issues", 25),
+            ("site.commits", commits),
+            ("site.patches", 54),
+            ("site.releases", 0),
+        ] {
+            if day != "2026-10-13" || metric != "site.releases" {
+                state.push(published_row(day, collected_at, metric, value));
+            }
+        }
+    }
+    let mut failed = published_row("2026-10-12", "2026-10-17T10:00:00Z", "site.commits", 0);
+    failed["status"] = json!("failed");
+    failed["value"] = Value::Null;
+    state.push(failed);
+    let mut incomplete = published_row("2026-10-12", "2026-10-17T10:00:00Z", "site.commits", 1);
+    incomplete["status"] = json!("incomplete");
+    state.push(incomplete);
+    state.push(published_row(
+        "2026-10-11",
+        "2026-10-11T10:00:00Z",
+        "seed.identities",
+        100,
+    ));
+    store
+        .replace(
+            &Ref::new("statistics/state/2026-10.jsonl").unwrap(),
+            &rows::lines(&state),
+        )
+        .unwrap();
+
+    let figures = series::site_series(&store).unwrap();
+    assert_eq!(
+        figures
+            .iter()
+            .map(|(day, _)| day.to_string())
+            .collect::<Vec<_>>(),
+        ["2026-10-12", "2026-10-14", "2026-10-16"]
+    );
+    assert_eq!(figures[1].1.commits, 9000);
+    let date = "2026-10-15".parse().unwrap();
+    let previous = series::previous_statistics(&store, &date).unwrap().unwrap();
+    assert_eq!(previous.0.to_string(), "2026-10-14");
+    assert_eq!(previous.1.commits, 9000);
+    assert!(
+        series::previous_statistics(&store, &"2026-10-12".parse().unwrap())
+            .unwrap()
+            .is_none()
+    );
+    let file = series::write_day_series(&store, &date).unwrap().unwrap();
+    assert_eq!(file.as_str(), "days/2026-10-15/statistics.jsonl");
+    let text = String::from_utf8(store.read(&file).unwrap()).unwrap();
+    assert_eq!(text.lines().count(), 3);
+    assert_eq!(
+        text.lines().next().unwrap(),
+        r#"{"date":"2026-10-12","generated_at":"2026-10-12T09:00:00Z","identities":3,"repositories":3,"issues":25,"commits":2764,"patches":54,"releases":0}"#
+    );
+    store.replace(&file, b"stale").unwrap();
+    series::write_day_series(&store, &date).unwrap();
+    assert_eq!(store.read(&file).unwrap(), text.as_bytes());
+}
+
+#[test]
+fn published_figures_with_equal_collection_times_use_the_later_table_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let day = "2026-10-14";
+    let collected_at = "2026-10-14T12:00:00Z";
+    let mut state = Vec::new();
+    for (metric, value) in [
+        ("site.identities", 3),
+        ("site.repositories", 3),
+        ("site.issues", 25),
+        ("site.commits", 2764),
+        ("site.patches", 54),
+        ("site.releases", 0),
+    ] {
+        state.push(published_row(day, collected_at, metric, value));
+    }
+    state.push(published_row(day, collected_at, "site.commits", 9000));
+    store
+        .replace(
+            &Ref::new("statistics/state/2026-10.jsonl").unwrap(),
+            &rows::lines(&state),
+        )
+        .unwrap();
+    assert_eq!(series::site_series(&store).unwrap()[0].1.commits, 9000);
+
+    let mut identities = published_row(day, collected_at, "site.identities", 4);
+    identities["attributes"]["generated_at"] = json!("2026-10-14T11:00:00Z");
+    store
+        .replace(
+            &Ref::new("statistics/state/2026-11.jsonl").unwrap(),
+            &rows::lines(&[
+                published_row(day, collected_at, "site.commits", 9100),
+                identities,
+                published_row(day, "2026-10-14T10:00:00Z", "site.commits", 1),
+            ]),
+        )
+        .unwrap();
+    let figures = series::site_series(&store).unwrap();
+    assert_eq!(figures[0].1.commits, 9100);
+    assert_eq!(figures[0].1.identities, 4);
+    assert_eq!(figures[0].1.generated_at, "2026-10-14T11:00:00Z");
+}
+
+#[test]
+fn empty_published_figures_write_no_day_series() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let date = "2026-10-15".parse().unwrap();
+    assert!(series::site_series(&store).unwrap().is_empty());
+    assert!(
+        series::previous_statistics(&store, &date)
+            .unwrap()
+            .is_none()
+    );
+    assert!(series::write_day_series(&store, &date).unwrap().is_none());
+    assert!(
+        !store
+            .exists(&Ref::new("days/2026-10-15/statistics.jsonl").unwrap())
+            .unwrap()
+    );
 }

@@ -7,7 +7,6 @@ use super::{
     Step, Work, commission, complete, current_brief, current_story, day_dir, need, output_of,
 };
 use crate::article::Article;
-use crate::collect;
 use crate::corrections;
 use crate::error::{Context, Error, Result};
 use crate::handover::{self, Makeup, Return, Returnable, Returns, Shift};
@@ -16,6 +15,7 @@ use crate::publish::candidate::{self, Corrected, Edition, Placed, Snapshot};
 use crate::published;
 use crate::record::{ActiveDay, Done, FinishOutcome};
 use crate::roles::{Role, Round};
+use crate::statistics;
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Filing, Handed, Inputs, ToolShift, run_task, task_dir};
 use crate::tools::ShiftKind;
@@ -537,7 +537,7 @@ fn edition(
             Some(Snapshot {
                 line: snapshot_line(&text),
                 current,
-                previous: collect::previous_statistics(store, &day.date)?,
+                previous: statistics::previous_statistics(store, &day.date)?,
             })
         }
         None => None,

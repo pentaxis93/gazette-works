@@ -5,13 +5,13 @@ use super::{
     last_edition, need, notebook, reporting,
 };
 use crate::budget::{self, Budget};
-use crate::collect::SERIES;
 use crate::coverage::Coverage;
 use crate::error::{Context, Result};
 use crate::handover;
 use crate::published;
 use crate::record::Done;
 use crate::roles::Role;
+use crate::statistics::DAY_SERIES;
 use crate::store::Ref;
 use crate::tasks::{self, Day, Filing, Handed, Inputs, ToolShift, run_task, saved_inputs};
 use crate::tools::{ShiftKind, sources};
@@ -40,7 +40,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         let site = day.at(site);
         inputs = inputs.path("site", site.parent().unwrap_or(&site));
     }
-    let series = Ref::new(SERIES)?;
+    let series = day_dir(&day.date)?.join(DAY_SERIES)?;
     if store.exists(&series)? {
         inputs = inputs.path("statistics series", &day.at(&series));
     }

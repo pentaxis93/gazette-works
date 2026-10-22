@@ -12,8 +12,6 @@ use std::fs;
 use std::path::Path;
 use time::OffsetDateTime;
 
-pub const SERIES: &str = "statistics.jsonl";
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Statistics {
     pub generated_at: String,
@@ -60,58 +58,6 @@ impl Statistics {
             releases: value.stats.releases,
         })
     }
-}
-
-#[derive(Serialize, Deserialize)]
-struct StatisticsLine {
-    date: EditionDate,
-    #[serde(flatten)]
-    statistics: Statistics,
-}
-
-fn statistics_lines(store: &Store) -> Result<Vec<StatisticsLine>> {
-    let bytes = store
-        .read_if_present(&Ref::new(SERIES)?)?
-        .unwrap_or_default();
-    bytes
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-        .map(|line| serde_json::from_slice(line).context(|| format!("cannot read {SERIES}")))
-        .collect()
-}
-
-pub fn append_statistics(store: &Store, date: &EditionDate, statistics: &Statistics) -> Result<()> {
-    if statistics_lines(store)?
-        .iter()
-        .any(|line| line.date == *date)
-    {
-        return Ok(());
-    }
-    let reference = Ref::new(SERIES)?;
-    let mut bytes = store.read_if_present(&reference)?.unwrap_or_default();
-    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
-        bytes.push(b'\n');
-    }
-    bytes.extend(
-        serde_json::to_vec(&StatisticsLine {
-            date: *date,
-            statistics: statistics.clone(),
-        })
-        .context(|| format!("cannot serialize {SERIES}"))?,
-    );
-    bytes.push(b'\n');
-    store.replace(&reference, &bytes)
-}
-
-pub fn previous_statistics(
-    store: &Store,
-    date: &EditionDate,
-) -> Result<Option<(EditionDate, Statistics)>> {
-    Ok(statistics_lines(store)?
-        .into_iter()
-        .filter(|line| line.date < *date)
-        .max_by_key(|line| line.date)
-        .map(|line| (line.date, line.statistics)))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -591,7 +537,7 @@ pub fn changes(
         statistics: statistics
             .map(|current| {
                 Ok(StatisticsChange {
-                    previous: previous_statistics(store, date)?,
+                    previous: crate::statistics::previous_statistics(store, date)?,
                     current: current.clone(),
                 })
             })

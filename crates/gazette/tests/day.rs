@@ -111,8 +111,11 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     );
     assert!(world.newsroom.join(format!("days/{DATE}/tasks")).is_dir());
     assert!(world.newsroom.join("notebook.md").is_file());
-    let series = fs::read_to_string(world.newsroom.join("statistics.jsonl")).unwrap();
-    assert_eq!(series.lines().count(), 1);
+    let collections =
+        fs::read_to_string(world.newsroom.join("statistics/collections.jsonl")).unwrap();
+    assert_eq!(collections.lines().count(), 1);
+    assert!(world.newsroom.join("statistics/codebook.md").is_file());
+    assert_eq!(world.statistics_dates(), [DATE]);
     assert_eq!(
         world.craft_log(),
         [format!("File the memo for {DATE}"), "Founding craft".into()]

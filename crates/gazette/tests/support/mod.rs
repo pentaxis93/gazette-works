@@ -327,16 +327,25 @@ impl World {
             .expect("a day's result is JSON")
     }
 
-    /// The dates in the newsroom's statistics series, in the order kept.
+    /// The distinct days with published identity figures, in table order.
     pub fn statistics_dates(&self) -> Vec<String> {
-        fs::read_to_string(self.newsroom.join("statistics.jsonl"))
-            .unwrap_or_default()
-            .lines()
-            .map(|line| {
-                let line: Value = serde_json::from_str(line).expect("a series line is JSON");
-                line["date"].as_str().unwrap_or_default().to_string()
-            })
-            .collect()
+        let store = gazette::store::Store::new(&self.newsroom);
+        let rows = gazette::statistics::rows::read_table::<gazette::statistics::rows::StateRow>(
+            &store, "state",
+        )
+        .expect("the statistics state rows are readable");
+        let mut dates = Vec::new();
+        for row in rows {
+            if row.metric == "site.identities"
+                && row.status == gazette::statistics::rows::Status::Ok
+            {
+                let day = row.day.to_string();
+                if !dates.contains(&day) {
+                    dates.push(day);
+                }
+            }
+        }
+        dates
     }
 
     /// Lets every fake agent waiting in `wait` mode continue.

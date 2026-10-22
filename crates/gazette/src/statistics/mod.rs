@@ -4,6 +4,9 @@
 pub mod planning;
 pub mod reading;
 pub mod rows;
+pub mod series;
+
+pub use series::{DAY_SERIES, previous_statistics, site_series, write_day_series};
 
 use crate::collect::{SiteCapture, Statistics};
 use crate::error::{Context as _, Result};

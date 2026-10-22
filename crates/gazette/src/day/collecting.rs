@@ -7,6 +7,7 @@ use crate::error::{Context, Error, Result};
 use crate::observe;
 use crate::published;
 use crate::record::Done;
+use crate::statistics;
 use crate::store::{Ref, Store};
 use crate::tasks::Day;
 use serde::{Deserialize, Serialize};
@@ -91,17 +92,30 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let Checkpoint::Captured { baseline, site } = checkpoint else {
         return Err(Error::new("the collection checkpoint did not complete"));
     };
-    let statistics = match &site {
-        Some(site) => store.read_json::<SiteCapture>(site)?.statistics,
-        None => None,
-    };
+    let capture = site
+        .as_ref()
+        .map(|site| store.read_json::<SiteCapture>(site))
+        .transpose()?;
+    let statistics = capture.as_ref().and_then(|site| site.statistics.clone());
+    match statistics::run(
+        &store,
+        &day.config.site_url,
+        &date,
+        &baseline,
+        capture.as_ref(),
+    ) {
+        Ok(lines) => {
+            for line in lines {
+                eprintln!("gazette: statistics: {line}");
+            }
+        }
+        Err(error) => eprintln!("gazette: statistics: {error}"),
+    }
+    statistics::write_day_series(&store, &date)?;
     let changes = collect::changes(&store, &baseline, statistics.as_ref(), &date)?;
     let changes_ref = directory.join("changes.json")?;
     store.replace_json(&changes_ref, &changes)?;
     published::write_day_page(&store, &date)?;
-    if let Some(statistics) = &statistics {
-        collect::append_statistics(&store, &date, statistics)?;
-    }
     complete(
         day,
         &Work::Collect,
