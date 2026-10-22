@@ -91,13 +91,15 @@ sources for assessing a whole newsroom.
 Run the desk's news conference alone on a prepared budget:
 
 ```sh
-gazette exercise --exercise gazette/exercises/desk --output /tmp/gazette-desk-exercise
+gazette exercise --exercise gazette/exercises/desk/contenders --output /tmp/gazette-desk-exercise
 ```
 
-Use a fresh output directory. The [desk exercise](gazette/exercises/desk/README.md)
-uses the compiled desk binding, skills and reader page. Read `front-page.md`
-and the commissions in `assignments/`, `budget-stories/` and `briefs/` to judge
-what the desk found worth the reader's attention.
+`gazette/exercises/desk` also holds a second exercise, `silent-forge`, for a
+day with no event on the forge. Use a fresh output directory. The
+[desk exercises](gazette/exercises/desk/README.md) use the compiled desk
+binding, skills and reader page. Read `front-page.md` and the commissions in
+`assignments/`, `budget-stories/` and `briefs/` to judge what the desk found
+worth the reader's attention.
 
 ## Interview and preview
 
