@@ -42,7 +42,11 @@ Carry these rules into every contribution:
 - When rigour and interest pull apart, lean toward interest, and invent nothing.
 
 Run `cargo test`, `cargo clippy --all-targets -- -D warnings` and
-`cargo fmt --check` from the repository root. Deliver Radicle patches to `main`.
+`cargo fmt --check` from the repository root. Before a patch merges, run the
+palette check against the live explorer:
+`GAZETTE_COLORS=https://weforge.build/colors.css cargo test -p gazette --test palette`.
+It reports each Gazette colour that no longer matches its WeForge token.
+Deliver Radicle patches to `main`.
 
 Production reporting runs without development tools.
 
