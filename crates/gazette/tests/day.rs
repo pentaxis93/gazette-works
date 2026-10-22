@@ -123,6 +123,29 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
 }
 
 #[test]
+fn a_day_publishes_when_its_statistics_series_cannot_be_written() {
+    let world = World::new();
+    drop(gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap());
+    let series = format!("days/{DATE}/statistics.jsonl");
+    fs::create_dir_all(world.newsroom.join(&series)).unwrap();
+
+    let output = world.day(DATE);
+    succeeded(&output);
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    let stderr = stderr(&output);
+    let diagnostics: Vec<_> = stderr
+        .lines()
+        .filter(|line| line.starts_with("gazette: statistics: "))
+        .collect();
+    assert_eq!(diagnostics.len(), 1, "{stderr}");
+    assert!(diagnostics[0].contains(&series), "{stderr}");
+    assert!(value(&world.prompt("observer-1"), "statistics series").is_none());
+    let index = world.read(&format!("days/{DATE}/tasks/standards-1/edition.json"));
+    let index: Value = serde_json::from_slice(&index).unwrap();
+    assert!(index["statistics"].is_null(), "{index}");
+}
+
+#[test]
 fn a_return_to_the_reporter_reruns_reporting_writing_and_standards_before_a_second_finish() {
     let world = World::new();
     world.plan(json!({"desk-finish": ["return-reporter", "default"]}));

@@ -111,7 +111,9 @@ pub fn run(day: &mut Day) -> Result<Step> {
         }
         Err(error) => eprintln!("gazette: statistics: {error}"),
     }
-    statistics::write_day_series(&store, &date)?;
+    if let Err(error) = statistics::write_day_series(&store, &date) {
+        eprintln!("gazette: statistics: {error}");
+    }
     let changes = collect::changes(&store, &baseline, statistics.as_ref(), &date)?;
     let changes_ref = directory.join("changes.json")?;
     store.replace_json(&changes_ref, &changes)?;
