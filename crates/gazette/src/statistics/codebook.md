@@ -299,12 +299,13 @@ day's own baseline. Unit: the count the field names.
 | `site.patches` | `stats.patches` |
 | `site.releases` | `stats.releases` |
 
-Every `site.*` row carries the attribute `generated_at`, the site's own
-`generatedAt` time for the figures. When `stats.json` is missing or
-unreadable, all six rows are `failed`. Figures Gazette kept before this
-record began are `site.*` rows under their original dates that also carry
-the attribute `imported_from`, whose value `statistics.jsonl` names the
-series they came from; their `collected_at` is the time of the import.
+Every `ok` `site.*` row carries the attribute `generated_at`, the site's
+own `generatedAt` time for the figures. When `stats.json` is missing or
+unreadable, all six rows are `failed`, and a `failed` row's `attributes` is
+empty. Figures Gazette kept before this record began are `site.*` rows
+under their original dates that also carry the attribute `imported_from`,
+whose value `statistics.jsonl` names the series they came from; their
+`collected_at` is the time of the import.
 
 ## Rules the record keeps
 
