@@ -267,6 +267,49 @@ fn activity_reads_every_page_and_skips_entries_missing_an_id_or_status() {
         result.items[1].occurred.as_deref(),
         Some("2026-10-15T14:20:00Z")
     );
+    assert!(result.items.iter().all(|item| !item.unreadable_timestamp));
+}
+
+#[test]
+fn activity_leaves_occurred_null_when_any_timestamp_is_not_whole_seconds_in_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let page = evidence(
+        &store,
+        json!([
+            {"id": "milliseconds", "state": {"status": "open"}, "discussion": [{"timestamp": 1792074359000_i64}]},
+            {"id": "fraction", "state": {"status": "open"}, "discussion": [{"timestamp": 1792074000}, {"timestamp": 1.5}]},
+            {"id": "text", "state": {"status": "open"}, "discussion": [{"timestamp": "yesterday"}]},
+            {"id": "seconds", "state": {"status": "open"}, "discussion": [{"timestamp": 1792074000}, {}]}
+        ]),
+    );
+    let activity = Activity {
+        complete: true,
+        returned: 4,
+        responses: vec![page.file_name().to_string()],
+    };
+    let result = reading::activity_items(&store, "issues", &activity).unwrap();
+    assert_eq!(result.skipped, 0);
+    let read: Vec<(&str, Option<&str>, bool)> = result
+        .items
+        .iter()
+        .map(|item| {
+            (
+                item.id.as_str(),
+                item.occurred.as_deref(),
+                item.unreadable_timestamp,
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("milliseconds", None, true),
+            ("fraction", None, true),
+            ("text", None, true),
+            ("seconds", Some("2026-10-15T14:20:00Z"), false),
+        ]
+    );
 }
 
 #[test]
@@ -736,6 +779,38 @@ fn missing_counts_and_statistics_are_failed_rows_with_a_reason() {
 }
 
 #[test]
+fn an_unreadable_earlier_baseline_leaves_the_kind_incomplete_and_keeps_its_bookmark() {
+    let world = World::new();
+    world.seed.publish_repository(RID);
+    let (config, newsroom) = open(&world);
+    let (first_ref, first) = capture_and_plan(&config, &newsroom, &Bookmarks::default(), None);
+    let broken = Ref::new(format!("baselines/{}.json", "0".repeat(64))).unwrap();
+    newsroom.store().replace(&broken, b"not json").unwrap();
+    let mut before = first.after.clone();
+    before
+        .repositories
+        .get_mut(RID)
+        .unwrap()
+        .activity
+        .insert("issues".into(), broken.clone());
+
+    let (second_ref, second) = capture_and_plan(&config, &newsroom, &before, None);
+
+    let collection = second.collection.as_ref().unwrap();
+    assert_eq!(collection.sources["seed"], Status::Incomplete);
+    assert_eq!(collection.detail.len(), 1, "{:?}", collection.detail);
+    assert!(
+        collection.detail[0].starts_with(&format!("seed {RID} issues: ")),
+        "{:?}",
+        collection.detail
+    );
+    let activity = &second.after.repositories[RID].activity;
+    assert_eq!(activity["issues"], broken);
+    assert_eq!(activity["patches"], second_ref);
+    assert_ne!(second_ref, first_ref);
+}
+
+#[test]
 fn a_missing_count_alone_leaves_the_seed_incomplete() {
     let world = World::new();
     world.seed.publish_repository(RID);
@@ -988,6 +1063,56 @@ fn two_usable_baselines_on_one_day_each_get_a_collection_and_the_ledger_grows_on
     );
     assert_eq!(ledger_ids(store, "repository.observed").len(), 1);
     assert_eq!(ledger_ids(store, "commit.observed").len(), 1);
+}
+
+#[test]
+fn a_timestamp_in_milliseconds_leaves_occurred_null_and_the_record_continues() {
+    let world = World::new();
+    let issue = "33".repeat(20);
+    world.seed.publish_repository(RID);
+    world.seed.update(|state| {
+        state.activity.insert(
+            format!("{RID}/issues"),
+            vec![json!([{"id": issue, "state": {"status": "open"}, "discussion": [{"timestamp": 1_792_074_359_000_i64}]}])],
+        );
+    });
+    let (config, newsroom) = open(&world);
+    let store = newsroom.store();
+    let a = observe::capture(&config, store, &client()).unwrap();
+
+    let lines = statistics::run(store, SITE, &"2026-10-20".parse().unwrap(), &a, None).unwrap();
+
+    assert_eq!(lines, ["site: stats.json unavailable"]);
+    let made = collections(store);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].sources["seed"], Status::Incomplete);
+    assert_eq!(
+        made[0].detail,
+        [
+            format!(
+                "seed {RID} issues: 1 entries have a timestamp that is not whole seconds in range, so occurred is null: {issue}"
+            ),
+            "site: stats.json unavailable".to_string()
+        ]
+    );
+    let issues: Vec<LedgerRow> = rows::read_table::<LedgerRow>(store, "ledger")
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.kind.name() == "issue.observed")
+        .collect();
+    assert_eq!(issues.len(), 1);
+    assert_eq!(
+        (issues[0].id.as_str(), &issues[0].occurred),
+        (issue.as_str(), &None)
+    );
+
+    let b = observe::capture(&config, store, &client()).unwrap();
+    statistics::run(store, SITE, &"2026-10-21".parse().unwrap(), &b, None).unwrap();
+    let made = collections(store);
+    assert_eq!(made.len(), 2);
+    assert_eq!(made[1].sources["seed"], Status::Ok);
+    assert_eq!(made[1].detail, ["site: stats.json unavailable"]);
+    assert_eq!(ledger_ids(store, "issue.observed"), [issue]);
 }
 
 #[test]

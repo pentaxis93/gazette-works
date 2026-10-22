@@ -94,7 +94,7 @@ pub fn plan(
         mirrored: 0,
     };
     for (repository, entry) in &listed {
-        planner.repository(repository, entry)?;
+        planner.repository(repository, entry);
     }
     for (rid, bookmark) in &before.repositories {
         if bookmark.listed && !listed.iter().any(|(_, entry)| entry.rid == *rid) {
@@ -304,7 +304,7 @@ impl Planner<'_> {
 
     /// Adds one listed repository's rows: itself, its identities, tags,
     /// commits, issues and patches.
-    fn repository(&mut self, repository: &Repository, entry: &Listed) -> Result<()> {
+    fn repository(&mut self, repository: &Repository, entry: &Listed) {
         let rid = entry.rid.as_str();
         let mut cursor = match self.after.repositories.get(rid).cloned() {
             None => {
@@ -395,7 +395,22 @@ impl Planner<'_> {
                     .push(format!("seed {rid} {kind}: listing incomplete"));
                 continue;
             };
-            let current = reading::activity_items(self.store, kind, activity)?;
+            let read = reading::activity_items(self.store, kind, activity).and_then(|current| {
+                let previous = match cursor.activity.get(kind) {
+                    Some(covered) => self.states(covered, rid, kind)?,
+                    None => BTreeMap::new(),
+                };
+                Ok((current, previous))
+            });
+            // The kind's bookmark stays, so the next collection reads it again.
+            let (current, previous) = match read {
+                Ok(read) => read,
+                Err(error) => {
+                    self.seed = Status::Incomplete;
+                    self.detail.push(format!("seed {rid} {kind}: {error}"));
+                    continue;
+                }
+            };
             if current.skipped > 0 {
                 self.seed = Status::Incomplete;
                 self.detail.push(format!(
@@ -403,10 +418,7 @@ impl Planner<'_> {
                     current.skipped
                 ));
             }
-            let previous = match cursor.activity.get(kind) {
-                Some(covered) => self.states(covered, rid, kind)?,
-                None => BTreeMap::new(),
-            };
+            let mut untimed = Vec::new();
             let mut seen = BTreeSet::new();
             for item in current.items {
                 if !seen.insert(item.id.clone()) {
@@ -414,6 +426,9 @@ impl Planner<'_> {
                 }
                 match previous.get(&item.id) {
                     None => {
+                        if item.unreadable_timestamp {
+                            untimed.push(item.id.clone());
+                        }
                         self.item(
                             observed,
                             rid,
@@ -434,13 +449,20 @@ impl Planner<'_> {
                     Some(_) => {}
                 }
             }
+            if !untimed.is_empty() {
+                self.seed = Status::Incomplete;
+                self.detail.push(format!(
+                    "seed {rid} {kind}: {} entries have a timestamp that is not whole seconds in range, so occurred is null: {}",
+                    untimed.len(),
+                    untimed.join(", ")
+                ));
+            }
             cursor
                 .activity
                 .insert(kind.to_string(), self.reference.clone());
         }
 
         self.after.repositories.insert(rid.to_string(), cursor);
-        Ok(())
     }
 
     /// The commits beyond the cursor's heads, or why they could not be read.

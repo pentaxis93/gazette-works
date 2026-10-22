@@ -93,10 +93,13 @@ status below:
 
 - `seed`: the seed's repository listing and each repository's issue and
   patch pages. It is `incomplete` when a repository's issue or patch pages
-  were incomplete, when entries without an id or state were skipped, or
-  when any `seed.*` row is `incomplete` or `failed`, such as a repository
-  listed without a seeding count; otherwise it is `ok`. The `detail` lines
-  say which part.
+  were incomplete or could not be read, when entries without an id or state
+  were skipped, when a newly observed issue or patch gives a timestamp that
+  is not whole seconds in range, or when any `seed.*` row is `incomplete` or
+  `failed`, such as a repository listed without a seeding count; otherwise
+  it is `ok`. The `detail` lines say which part. A repository's issues or
+  patches whose pages were incomplete or unreadable get their rows from the
+  next collection that reads those pages in full.
 - `mirrors`: Gazette's git mirrors of the listed repositories, which give
   commits and tags. It is `ok` when every listed repository's commits were
   written, `failed` when none were, and `incomplete` in between.
@@ -116,6 +119,8 @@ seed <repository ID>: no seeding count listed
 seed <repository ID>: no issues count listed
 seed <repository ID> patches: listing incomplete
 seed <repository ID> issues: 2 entries without an id or state were skipped
+seed <repository ID> issues: 1 entries have a timestamp that is not whole seconds in range, so occurred is null: <issue ID>
+seed <repository ID> patches: <why the pages could not be read>
 mirrors <repository ID>: <the error the fetch or git reported>
 ```
 
@@ -178,7 +183,8 @@ order. Source: the mirrors.
 
 **`patch.observed`**: a patch ID first listed for a repository. `subject` is
 the repository ID and `id` the patch ID. `occurred` is the time of the
-patch's earliest revision, in UTC, or null when the page gives none.
+patch's earliest revision, in UTC, or null when the page gives none or
+gives a timestamp that is not whole seconds in range.
 Attribute: `state`, the patch's state as the seed reports it, such as
 `open`, `draft`, `merged` or `archived`. Source: the seed's patch pages.
 
@@ -190,7 +196,7 @@ patch ID; `occurred` is null. Attributes: `from`, the state last observed;
 **`issue.observed`**: an issue ID first listed for a repository. `subject`
 is the repository ID and `id` the issue ID. `occurred` is the time of the
 issue's earliest comment, its opening, in UTC, or null when the page gives
-none. Attribute: `state`, the issue's state as the seed reports it, such as
+none or gives a timestamp that is not whole seconds in range. Attribute: `state`, the issue's state as the seed reports it, such as
 `open` or `closed`. Source: the seed's issue pages.
 
 **`issue.changed`**: a listed issue whose state differs from the state the

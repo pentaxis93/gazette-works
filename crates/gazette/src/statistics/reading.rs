@@ -99,6 +99,9 @@ pub struct Item {
     pub id: String,
     pub state: String,
     pub occurred: Option<String>,
+    /// A timestamp on the item is not whole seconds in range, so `occurred`
+    /// is unknown and left empty.
+    pub unreadable_timestamp: bool,
 }
 
 pub struct Items {
@@ -128,28 +131,39 @@ pub fn activity_items(store: &Store, kind: &str, activity: &Activity) -> Result<
                 result.skipped += 1;
                 continue;
             };
-            let occurred = item
-                .get(timestamps)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|entry| entry.get("timestamp").and_then(Value::as_i64))
-                .min()
-                .map(|seconds| {
-                    OffsetDateTime::from_unix_timestamp(seconds)
-                        .context(|| format!("cannot read timestamp in {file}"))?
-                        .format(&Rfc3339)
-                        .context(|| format!("cannot format timestamp in {file}"))
-                })
-                .transpose()?;
+            let occurred = earliest(
+                item.get(timestamps)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| entry.get("timestamp")),
+            );
             result.items.push(Item {
                 id: id.to_string(),
                 state: state.to_string(),
-                occurred,
+                unreadable_timestamp: occurred.is_err(),
+                occurred: occurred.unwrap_or(None),
             });
         }
     }
     Ok(result)
+}
+
+/// The earliest of `timestamps`, seconds since the epoch, as RFC 3339 UTC.
+/// `Err` when one is not whole seconds in range or the earliest falls in a
+/// year RFC 3339 cannot write.
+fn earliest<'a>(timestamps: impl Iterator<Item = &'a Value>) -> Result<Option<String>, ()> {
+    let mut earliest: Option<OffsetDateTime> = None;
+    for timestamp in timestamps {
+        let time = timestamp
+            .as_i64()
+            .and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok())
+            .ok_or(())?;
+        earliest = Some(earliest.map_or(time, |earlier| earlier.min(time)));
+    }
+    earliest
+        .map(|time| time.format(&Rfc3339).map_err(|_| ()))
+        .transpose()
 }
 
 pub struct NewCommit {
