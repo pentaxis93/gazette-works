@@ -114,6 +114,25 @@ fn a_day_from_a_capture_runs_on_a_trial_site_and_is_refused_elsewhere() {
 }
 
 #[test]
+fn a_day_from_a_capture_files_a_story_without_a_source_on_the_forge() {
+    let world = World::new();
+    world.write_config_with(true);
+    let capture = export_world(&world);
+    world.plan(json!({"observer": "off-forge-story"}));
+    succeeded(&day_from(&world, &capture));
+    let calls: Vec<serde_json::Value> = world
+        .tool_calls("observer-1")
+        .into_iter()
+        .filter(|call| call["tool"] == "file_budget")
+        .collect();
+    assert_eq!(calls.len(), 2);
+    assert!(
+        calls.iter().all(|call| call["is_error"] == false),
+        "{calls:?}"
+    );
+}
+
+#[test]
 fn a_day_from_a_capture_is_resumed_with_the_same_capture() {
     let world = World::new();
     world.write_config_with(true);

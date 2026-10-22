@@ -447,6 +447,11 @@ fn observer(
         }
         tools.call("file_budget", introduction)?;
     }
+    if mode == "off-forge-story" {
+        let mut off_forge = budget.clone();
+        off_forge["entries"][0]["sources"] = json!(["sources/world.txt.json"]);
+        tools.call("file_budget", off_forge)?;
+    }
     tools.file("file_budget", budget)?;
     if mode == "edit-budget-md" {
         out.write("budget.md", "tampered\n")?;

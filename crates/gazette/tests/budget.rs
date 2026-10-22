@@ -190,6 +190,28 @@ fn a_refused_budget_lists_every_problem_and_the_repair_names_the_tool() {
 }
 
 #[test]
+fn a_story_with_no_source_on_the_forge_is_refused_by_the_tool() {
+    let world = World::new();
+    world.plan(json!({"observer": "off-forge-story"}));
+    succeeded(&world.day(DATE));
+    let calls: Vec<Value> = world
+        .tool_calls("observer-1")
+        .into_iter()
+        .filter(|call| call["tool"] == "file_budget")
+        .collect();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["is_error"], true);
+    let text = calls[0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("entry \"client-arrives\" has no source on the forge ("),
+        "{text}"
+    );
+    assert!(text.ends_with("; record the source on the forge the story rests on, and file a report from outside the forge under the world"), "{text}");
+    assert_eq!(calls[1]["is_error"], false);
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
 fn an_introduction_of_a_published_slug_is_refused_by_the_tool() {
     let world = World::new();
     succeeded(&world.day(DATE));
@@ -247,7 +269,12 @@ fn the_observers_skills_name_both_tools_and_the_world() {
     let world = World::new();
     succeeded(&world.day(DATE));
     let observer = world.prompt("observer-1");
-    for word in ["file_budget", "record_source", "# Read the world"] {
+    for word in [
+        "file_budget",
+        "record_source",
+        "# Read the world",
+        "standing candidates",
+    ] {
         assert!(
             skills(&observer).contains(word),
             "the observer's skills lack {word}"
@@ -268,7 +295,11 @@ fn the_writers_skills_name_the_note_and_the_desks_the_hypothesis() {
         "the writer's skills lack writing.md"
     );
     let desk = world.prompt("desk-conference-1");
-    for word in ["published", "hypothesis"] {
+    for word in [
+        "published",
+        "hypothesis",
+        "A quiet day’s best true news is on the forge.",
+    ] {
         assert!(
             skills(&desk).contains(word),
             "the desk's skills lack {word}"
