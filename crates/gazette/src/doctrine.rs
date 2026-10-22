@@ -6,6 +6,20 @@ pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
 pub const READER: &str = include_str!("../../../gazette/reader.md");
 pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
+pub const FONTS: [(&str, &[u8]); 3] = [
+    (
+        "jost",
+        include_bytes!("../../../gazette/fonts/jost/jost-latin.woff2"),
+    ),
+    (
+        "newsreader",
+        include_bytes!("../../../gazette/fonts/newsreader/newsreader-latin.woff2"),
+    ),
+    (
+        "fira-code",
+        include_bytes!("../../../gazette/fonts/fira-code/fira-code-latin.woff2"),
+    ),
+];
 pub const INTERVIEW_BRIEF: &str = include_str!("../../../gazette/interview.md");
 
 /// Gazette's standing disclosure of its stake in WeForge, which the press
@@ -202,6 +216,37 @@ mod tests {
                 source(&format!("skills/{}/{name}/SKILL.md", role.name()))
             );
         }
+    }
+
+    #[test]
+    fn the_binary_carries_the_fonts_unchanged() {
+        for (name, bytes) in FONTS {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../gazette/fonts/{name}/{name}-latin.woff2"));
+            assert_eq!(*bytes, std::fs::read(path).unwrap(), "{name}");
+        }
+    }
+
+    #[test]
+    fn every_font_is_a_woff2_under_the_licence_beside_it() {
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/fonts");
+        let mut total = 0;
+        for (name, bytes) in FONTS {
+            assert!(bytes.starts_with(b"wOF2"), "{name}");
+            total += bytes.len();
+            let licence = std::fs::read_to_string(fonts.join(name).join("OFL.txt")).unwrap();
+            assert!(
+                licence.contains("SIL Open Font License, Version 1.1"),
+                "{name}"
+            );
+            let attribution = licence
+                .lines()
+                .take_while(|line| !line.starts_with("SIL OPEN FONT LICENSE"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(!attribution.contains("Reserved Font Name"), "{name}");
+        }
+        assert!(total < 512_000, "{total}");
     }
 
     #[test]
