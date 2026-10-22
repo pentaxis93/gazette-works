@@ -6,7 +6,9 @@ Record what each undertaking does, who works on it and how its repositories
 connect. Keep the promises worth returning to, what is pending and the next
 observable development that could answer a question. Give a lead its reason
 for being interesting. A date and a source let tomorrow’s observer judge
-whether the lead has ripened.
+whether the lead has ripened. Keep the list of what the forge holds that the
+paper has not told, with what each does and where its record is, and strike a
+subject when an edition tells it.
 
 Write this memory in `notebook.md`. Link the recorded sources under the budget
 slugs they support, with descriptions a reader would recognise, and keep the

@@ -27,6 +27,19 @@ story it named. An earlier story the record shows was wrong needs a
 correction, which the reader’s editor files; set down what the record shows in
 `notebook.md`.
 
+Beside the day’s events, file the forge’s standing candidates: an undertaking,
+a repository, a release or a way of working that exists on the forge and that
+the page of what Gazette has published has never told. Each is an entry like
+any other. Its answer to the first question is what the thing is and since when
+the record shows it, with that date; its answer to the second is an
+introduction; its sources are on the forge; its significance is what the thing
+does and what it shows, at its true size, and its line says so. How many to
+file is your judgment: at least one while untold subjects remain, and on a day
+that brings no event, enough for the desk to choose between. A subject the
+paper has told stops being a standing candidate. A report from outside the
+forge is never an entry; it goes under the world, and the tool refuses an entry
+with no source on the forge.
+
 Earn the third answer with what someone did, rather than with what WeForge
 hopes to become. The week’s reporting can supply the question an event answers
 or complicates, named as the reported development it is; many events carry

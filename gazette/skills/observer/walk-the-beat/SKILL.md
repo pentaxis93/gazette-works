@@ -12,12 +12,13 @@ what it shows about how the work gets made.
 Connect repositories that belong to one undertaking. Read each discovery
 against the page of what Gazette has published: a subject the paper has never
 told needs an introduction, and a subject it has told is news for what has
-changed since. Read the week’s reporting on the world the reader follows
-beside the beat. It shows what is circulating among the paper’s readers and
-the question a development on the forge answers or complicates, and outside
-research or other attempts can show what makes the development surprising.
-An interview can open an unfamiliar subject; the records it points to can
-establish the story.
+changed since. Keep the subjects the paper has never told, so the budget can
+offer the desk an introduction on any day, and above all on a day that brings
+no event. Read the week’s reporting on the world the reader follows beside the
+beat. It shows what is circulating among the paper’s readers and the question a
+development on the forge answers or complicates, and outside research or other
+attempts can show what makes the development surprising. An interview can open
+an unfamiliar subject; the records it points to can establish the story.
 
 Suppose, hypothetically, a mapping project merges a patch called a refactor.
 Start at its release page. It says the tool can now print a map for the first

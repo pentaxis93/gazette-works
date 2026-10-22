@@ -23,12 +23,14 @@ reader follows.
 Record each report you rely on with `record_source`, as you record the beat’s
 sources; each item the budget carries from the world rests on a recorded
 report from outside WeForge and Gazette. File what the scan found with the
-budget. An item that bears on a candidate story says which story and how. An
-item read and found to bear on nothing today is filed as read, and a day whose
-scan found nothing bearing on the forge still records what was read, so the
-desk knows where the reading went and tomorrow’s observer can start from it.
-What the page uses from the world is sourced like anything else and attributed
-to the outlet that reported it.
+budget. The world goes on the budget as what it is, a report read this week; it
+is never a candidate story, however strong the report, because the paper’s
+stories are what happened on the forge or what is there. An item that bears on
+a candidate story says which story and how. An item read and found to bear on
+nothing today is filed as read, and a day whose scan found nothing bearing on
+the forge still records what was read, so the desk knows where the reading went
+and tomorrow’s observer can start from it. What the page uses from the world is
+sourced like anything else and attributed to the outlet that reported it.
 
 Katharine Seelye’s “Neuharth’s technicolor baby” (*Columbia Journalism
 Review*, March/April 1983) quotes the writing guide USA Today gave its
