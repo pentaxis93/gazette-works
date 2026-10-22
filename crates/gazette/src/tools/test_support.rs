@@ -1,6 +1,7 @@
 //! A newsroom, an invocation directory and a tool context for the tools' tests.
 
 use super::{ShiftKind, ToolContext};
+use crate::budget::Material;
 use crate::handover::SourceDescriptor;
 use crate::json;
 use std::fs;
@@ -29,6 +30,7 @@ pub(crate) fn context(shift: ShiftKind) -> (tempfile::TempDir, ToolContext) {
         output,
         base_url: "https://gazette.example.org".into(),
         hosts: vec!["gazette.example.org".into()],
+        material: Material::Live,
         date: "2026-10-16".parse().unwrap(),
         story: None,
         stories: Vec::new(),

@@ -2,6 +2,7 @@
 //! produced, under the work's name; the clock derives the next shift from
 //! those outcomes.
 
+use crate::budget::Material;
 use crate::collect::Statistics;
 use crate::handover::{Return, Shift};
 use crate::ids::{EditionDate, Slug};
@@ -61,6 +62,15 @@ impl ActiveDay {
             invocation: None,
             tasks: BTreeMap::new(),
             done: BTreeMap::new(),
+        }
+    }
+
+    /// Where the day's material comes from: the retained capture or the live forge.
+    pub fn material(&self) -> Material {
+        if self.capture.is_some() {
+            Material::Captured
+        } else {
+            Material::Live
         }
     }
 

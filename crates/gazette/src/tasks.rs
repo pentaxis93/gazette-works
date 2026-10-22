@@ -629,6 +629,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
                 output: output.clone(),
                 base_url: day.config.public_base_url.clone(),
                 hosts: own_hosts(&day.config),
+                material: active.material(),
                 date: day.date,
                 story: shift.story.clone(),
                 stories: active.stories(),

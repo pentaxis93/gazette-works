@@ -78,13 +78,18 @@ to that output unless a newsroom path is given.
    follow-up or a development that overturns earlier stories; why it matters
    to a reader following the agentic internet; and what would establish that.
    It ends with a line a stranger would repeat. The world items say what the
-   wider reporting found and, where it bears on the day, how. The tool answers
-   at once with the filing or every problem, such as a follow-up naming a
-   story Gazette never published. On a clean filing the runtime writes
-   `budget.json` and renders `budget.md`, the prose the desk, reporters,
-   writers and reader's editor read: each entry's line first, then its
-   significance and what would establish it, then what happened and what
-   readers were told, then its sources, with the world after the entries.
+   wider reporting found and, where it bears on the day, how. Each entry rests
+   on at least one source on the forge: the seed, the site or the publication;
+   a report from outside the forge is a world item, never an entry, so the
+   desk never meets one as a story. A day run from a capture reports material
+   served locally, and the tool does not ask that of it. The tool answers at
+   once with the filing or every problem, such as a story with no source on
+   the forge or a follow-up naming a story Gazette never published. On a clean
+   filing the runtime writes `budget.json` and renders `budget.md`, the prose
+   the desk, reporters, writers and reader's editor read: each entry's line
+   first, then its significance and what would establish it, then what
+   happened and what readers were told, then its sources, with the world
+   after the entries.
    The observer writes `snapshot.md` and `notebook.md` as prose. The runtime
    copies the notebook to the newsroom's `notebook.md` and retains the
    sources.

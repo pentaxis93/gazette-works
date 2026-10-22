@@ -62,6 +62,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     inputs = inputs.text("interview command", interview_command(day));
     let coverage = Coverage::load(&store)?;
     let hosts = tasks::own_hosts(&day.config);
+    let material = active.material();
     let handed = run_task(
         day,
         Role::Observer,
@@ -87,6 +88,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
                             &published::ids(&coverage),
                             &descriptors,
                             &hosts,
+                            material,
                         ));
                         Some(budget)
                     }

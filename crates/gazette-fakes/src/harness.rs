@@ -31,7 +31,7 @@ pub const LEARNED_READER: &str = "# The reader\n\nA learned finding about reader
 pub const CORRECTION_NOTICE: &str = "A material statement needs correction.\n";
 pub const PUBLIC_NOTICE: &str = "Gazette corrected the material statement.\n";
 pub const SOURCE_BYTES: &[u8] = b"retained public source\n";
-pub const SOURCE_URL: &str = "https://source.invalid/item";
+pub const SOURCE_URL: &str = "https://127.0.0.1/item";
 pub const WORLD_URL: &str = "https://world.invalid/report";
 pub const WORLD_DESCRIPTION: &str = "an outside report";
 /// The file in the fake's state that an observer links its budget.md to.

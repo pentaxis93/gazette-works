@@ -10,11 +10,22 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
+/// Where the day's material came from. A prepared capture's addresses are
+/// local servers, so the forge-source check does not apply to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Material {
+    Live,
+    Captured,
+}
+
 /// The budget records the stories the desk chooses between and what the world's
 /// reporting said this week. Each entry answers separately what happened,
 /// what readers have been told and why it matters to a reader following the
-/// agentic internet. The runtime writes the filing and renders the budget
-/// the desk reads.
+/// agentic internet. Each entry rests on at least one source on the forge:
+/// the seed, the site or the publication. A report from outside the forge goes
+/// under the world, never as an entry. The runtime writes the filing and
+/// renders the budget the desk reads.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
@@ -43,7 +54,9 @@ pub struct Entry {
     /// matters, written last.
     pub line: String,
     /// The descriptors record_source answered with, such as
-    /// sources/release.html.json, with at least one source.
+    /// sources/release.html.json, with at least one source on the forge:
+    /// the seed, the site or the publication. A report from outside the forge
+    /// goes under the world, never as an entry.
     pub sources: Vec<String>,
 }
 
@@ -133,6 +146,7 @@ impl Budget {
         published: &[StoryId],
         descriptors: &BTreeMap<String, SourceDescriptor>,
         hosts: &[String],
+        material: Material,
     ) -> Vec<String> {
         let mut problems = Vec::new();
         if self.entries.is_empty() {
@@ -191,6 +205,17 @@ impl Budget {
                 nonblank(value, &format!("{label}: {name}"), &mut problems);
             }
             check_sources(&entry.sources, &label, descriptors, &mut problems);
+            if material == Material::Live
+                && !entry
+                    .sources
+                    .iter()
+                    .any(|path| host_of(descriptors, path).is_some_and(|host| own(&host, hosts)))
+            {
+                problems.push(format!(
+                    "{label} has no source on the forge ({}); record the source on the forge the story rests on, and file a report from outside the forge under the world",
+                    hosts.join(", ")
+                ));
+            }
         }
         if self.world.is_empty() {
             problems.push("the budget has no world items".into());
@@ -212,13 +237,10 @@ impl Budget {
                 ));
             }
             check_sources(&item.sources, &label, descriptors, &mut problems);
-            let outside = item.sources.iter().any(|path| {
-                descriptors
-                    .get(path)
-                    .and_then(|source| reqwest::Url::parse(&source.public_url).ok())
-                    .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
-                    .is_some_and(|host| !hosts.iter().any(|own| inside(&host, own)))
-            });
+            let outside = item
+                .sources
+                .iter()
+                .any(|path| host_of(descriptors, path).is_some_and(|host| !own(&host, hosts)));
             if !outside {
                 problems.push(format!(
                     "{label} has no source outside Gazette's own hosts ({}); record the outside report it rests on",
@@ -264,6 +286,17 @@ impl Budget {
         }
         text
     }
+}
+
+fn host_of(descriptors: &BTreeMap<String, SourceDescriptor>, path: &str) -> Option<String> {
+    descriptors
+        .get(path)
+        .and_then(|source| reqwest::Url::parse(&source.public_url).ok())
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+}
+
+fn own(host: &str, hosts: &[String]) -> bool {
+    hosts.iter().any(|own| inside(host, own))
 }
 
 /// Whether `host`, in lower case, is `own` or one of its subdomains.
@@ -346,7 +379,7 @@ mod tests {
                     significance: "Agents can now use the service.".into(),
                     establish: "The release includes a working example.".into(),
                     line: "A new client opens the service to agents.".into(),
-                    sources: vec!["sources/a.json".into()],
+                    sources: vec!["sources/forge.json".into()],
                 },
                 Entry {
                     slug: Slug::new("service-pauses").unwrap(),
@@ -373,8 +406,18 @@ mod tests {
                 SourceDescriptor {
                     public_url: "https://source.invalid/release".into(),
                     captured_at: "2026-10-16T00:00:00Z".into(),
-                    description: "The release record".into(),
+                    description: "An outside report".into(),
                     file: "sources/a.html".into(),
+                    revision: None,
+                },
+            ),
+            (
+                "sources/forge.json".into(),
+                SourceDescriptor {
+                    public_url: "https://gazette.example/release".into(),
+                    captured_at: "2026-10-16T00:00:00Z".into(),
+                    description: "The release record".into(),
+                    file: "sources/forge.html".into(),
                     revision: None,
                 },
             ),
@@ -392,7 +435,12 @@ mod tests {
     }
 
     fn problems(budget: &Budget, published: &[StoryId]) -> Vec<String> {
-        budget.check(published, &source_map(), &["gazette.example".into()])
+        budget.check(
+            published,
+            &source_map(),
+            &["gazette.example".into()],
+            Material::Live,
+        )
     }
 
     #[test]
@@ -415,6 +463,7 @@ mod tests {
                 "entry \"client-arrives\": happened must be nonblank text",
                 "nothing has been published, so entry \"client-arrives\" cannot follow up or overturn an earlier story",
                 "entry \"client-arrives\" names no sources",
+                "entry \"client-arrives\" has no source on the forge (gazette.example); record the source on the forge the story rests on, and file a report from outside the forge under the world",
                 "the budget has no world items",
             ]
         );
@@ -485,12 +534,81 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_needs_a_source_on_the_forge() {
+        let refused = |hosts: &str| {
+            format!(
+                "entry \"client-arrives\" has no source on the forge ({hosts}); record the source on the forge the story rests on, and file a report from outside the forge under the world"
+            )
+        };
+        let mut budget = sound_budget();
+        budget.entries[0].sources = vec!["sources/a.json".into()];
+        for host in ["gazette.example", "GAZETTE.EXAMPLE"] {
+            assert_eq!(
+                budget.check(&[], &source_map(), &[host.into()], Material::Live),
+                [refused(host)]
+            );
+        }
+        budget.entries[0].sources.push("sources/forge.json".into());
+        assert!(problems(&budget, &[]).is_empty());
+        let mut descriptors = source_map();
+        descriptors.insert(
+            "sources/docs.json".into(),
+            SourceDescriptor {
+                public_url: "https://docs.gazette.example/guide".into(),
+                captured_at: "2026-10-16T00:00:00Z".into(),
+                description: "A guide".into(),
+                file: "sources/docs.html".into(),
+                revision: None,
+            },
+        );
+        budget.entries[0].sources = vec!["sources/docs.json".into()];
+        assert!(
+            budget
+                .check(
+                    &[],
+                    &descriptors,
+                    &["gazette.example".into()],
+                    Material::Live
+                )
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_captured_day_files_without_the_forge_check_and_keeps_the_world_rule() {
+        let mut budget = sound_budget();
+        budget.entries[0].sources = vec!["sources/a.json".into()];
+        assert!(
+            budget
+                .check(
+                    &[],
+                    &source_map(),
+                    &["gazette.example".into()],
+                    Material::Captured
+                )
+                .is_empty()
+        );
+        budget.world[0].sources = vec!["sources/inside.json".into()];
+        assert_eq!(
+            budget.check(
+                &[],
+                &source_map(),
+                &["gazette.example".into()],
+                Material::Captured
+            ),
+            [
+                "world item 1 has no source outside Gazette's own hosts (gazette.example); record the outside report it rests on"
+            ]
+        );
+    }
+
+    #[test]
     fn a_world_item_needs_an_outside_source() {
         let mut budget = sound_budget();
         budget.world[0].sources = vec!["sources/inside.json".into()];
         for host in ["gazette.example", "GAZETTE.EXAMPLE"] {
             assert_eq!(
-                budget.check(&[], &source_map(), &[host.into()]),
+                budget.check(&[], &source_map(), &[host.into()], Material::Live),
                 [format!(
                     "world item 1 has no source outside Gazette's own hosts ({host}); record the outside report it rests on"
                 ),]
@@ -523,7 +641,12 @@ mod tests {
                 },
             );
             assert_eq!(
-                budget.check(&[], &descriptors, &["gazette.example".into()]),
+                budget.check(
+                    &[],
+                    &descriptors,
+                    &["gazette.example".into()],
+                    Material::Live
+                ),
                 expected,
                 "{host}"
             );
@@ -560,6 +683,7 @@ mod tests {
                 "entry \"client-arrives\": establish must be nonblank text",
                 "entry \"client-arrives\": line must be nonblank text",
                 "entry \"client-arrives\" names sources/missing.json, which is not a recorded source descriptor; record it with record_source",
+                "entry \"client-arrives\" has no source on the forge (gazette.example); record the source on the forge the story rests on, and file a report from outside the forge under the world",
                 "world item 1: development must be nonblank text",
                 "world item 1: bears_on must be nonblank text when given",
                 "world item 1 names sources/missing.json, which is not a recorded source descriptor; record it with record_source",
@@ -589,13 +713,13 @@ mod tests {
                 "## client-arrives\n\nA new client opens the service to agents.\n\n",
                 "Agents can now use the service. The release includes a working example.\n\n",
                 "A client shipped on October 15. Gazette has not told its readers about this before.\n\n",
-                "Sources: The release record (https://source.invalid/release).\n\n",
+                "Sources: The release record (https://gazette.example/release).\n\n",
                 "## service-pauses\n\nThe service has paused agent access.\n\n",
                 "Agents must wait for access. The status page records the pause.\n\n",
                 "The service paused on October 16. Gazette has not told its readers about this before.\n\n",
-                "Sources: The status page (https://gazette.example/status); The release record (https://source.invalid/release).\n\n",
+                "Sources: The status page (https://gazette.example/status); An outside report (https://source.invalid/release).\n\n",
                 "## The world\n\nAn outside report describes a client outage. It raises a reliability question for client-arrives.\n\n",
-                "Sources: The release record (https://source.invalid/release).\n\n",
+                "Sources: An outside report (https://source.invalid/release).\n\n",
             )
         );
         let mut budget = sound_budget();
@@ -631,6 +755,18 @@ mod tests {
     fn the_schema_lists_the_three_answers_before_the_line() {
         let schema = schema_for::<Budget>();
         let entry = &schema["properties"]["entries"]["items"];
+        assert!(
+            entry["properties"]["sources"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("on the forge")
+        );
+        assert!(
+            schema["description"]
+                .as_str()
+                .unwrap()
+                .contains("on the forge")
+        );
         assert_eq!(
             entry["properties"]
                 .as_object()

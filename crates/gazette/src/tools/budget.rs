@@ -12,7 +12,7 @@ pub fn file_budget(context: &ToolContext, budget: Budget) -> Result<String, Prob
     let coverage = Coverage::load(&store(context)).map_err(|error| vec![error.to_string()])?;
     let published = published::ids(&coverage);
     let descriptors = budget::descriptors(&context.output);
-    let problems = budget.check(&published, &descriptors, &context.hosts);
+    let problems = budget.check(&published, &descriptors, &context.hosts, context.material);
     if !problems.is_empty() {
         return Err(problems);
     }
@@ -93,7 +93,7 @@ mod tests {
                 significance: "Agents can now use the service.".into(),
                 establish: "The release includes a working example.".into(),
                 line: "A new client opens the service to agents.".into(),
-                sources: vec!["sources/a.txt.json".into()],
+                sources: vec!["sources/inside.txt.json".into()],
             }],
             world: vec![WorldItem {
                 development: "An outside report describes a client outage.".into(),
@@ -134,6 +134,7 @@ mod tests {
                 "entry \"client-arrives\": happened must be nonblank text",
                 "entry \"client-arrives\": significance must be nonblank text",
                 "entry \"client-arrives\" names sources/missing.json, which is not a recorded source descriptor; record it with record_source",
+                "entry \"client-arrives\" has no source on the forge (gazette.example.org); record the source on the forge the story rests on, and file a report from outside the forge under the world",
                 "world item 1 has no source outside Gazette's own hosts (gazette.example.org); record the outside report it rests on",
             ]
         );

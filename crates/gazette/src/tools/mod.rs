@@ -12,6 +12,7 @@ pub mod sources;
 #[cfg(test)]
 pub(crate) mod test_support;
 
+use crate::budget::Material;
 use crate::error::{Context, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::store::Store;
@@ -60,6 +61,8 @@ pub struct ToolContext {
     pub base_url: String,
     /// The hosts whose addresses are Gazette's own: the seed, the site and the publication.
     pub hosts: Vec<String>,
+    /// The material the shift works from, which decides whether a story needs a source on the forge.
+    pub material: Material,
     pub date: EditionDate,
     /// The story an article is rendered as, for a writer or a correction.
     pub story: Option<StoryId>,
@@ -283,6 +286,12 @@ mod tests {
         assert_eq!(tools[0]["inputSchema"]["additionalProperties"], false);
         assert_eq!(tools[1]["name"], "file_budget");
         assert!(!tools[1]["description"].as_str().unwrap().trim().is_empty());
+        assert!(
+            tools[1]["description"]
+                .as_str()
+                .unwrap()
+                .contains("on the forge")
+        );
         assert_eq!(
             tools[1]["inputSchema"]["properties"]
                 .as_object()
