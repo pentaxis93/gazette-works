@@ -858,8 +858,14 @@ fn a_missing_count_alone_leaves_the_seed_incomplete() {
     assert_eq!(collection.sources["mirrors"], Status::Ok);
 }
 
-fn today() -> EditionDate {
-    EditionDate::from(time::OffsetDateTime::now_utc().date())
+/// The collection day a replay of `reference` files under: the UTC date on
+/// which its capture ended.
+fn capture_day(store: &Store, reference: &Ref) -> EditionDate {
+    let ended_at = observe::read_baseline(store, reference)
+        .unwrap()
+        .manifest
+        .ended_at;
+    EditionDate::from(ended_at.to_offset(time::UtcOffset::UTC).date())
 }
 
 fn collections(store: &Store) -> Vec<CollectionRow> {
@@ -943,7 +949,7 @@ fn the_first_run_replays_every_usable_baseline_in_order_and_imports_the_series()
         [&a, &b]
     );
     assert_eq!(made[0].detail.first().map(String::as_str), Some("replayed"));
-    assert_eq!(made[0].day, today());
+    assert_eq!(made[0].day, capture_day(store, &a));
     assert_eq!(made[0].previous, None);
     assert!(!made[0].sources.contains_key("site"));
     assert!(made[1].detail.is_empty(), "{:?}", made[1].detail);
@@ -1069,7 +1075,7 @@ fn two_usable_baselines_on_one_day_each_get_a_collection_and_the_ledger_grows_on
     let store = newsroom.store();
     let a = observe::capture(&config, store, &client()).unwrap();
     let b = observe::capture(&config, store, &client()).unwrap();
-    let day = today();
+    let day = capture_day(store, &a);
     statistics::run(store, SITE, &day, &b, None).unwrap();
 
     let made = collections(store);
@@ -1195,15 +1201,18 @@ fn two_replays_on_one_day_with_nothing_new_each_keep_their_rows() {
     let captured: Vec<Ref> = (0..3)
         .map(|_| observe::capture(&config, store, &client()).unwrap())
         .collect();
-    let day = today();
-    statistics::run(store, SITE, &day, &captured[2], None).unwrap();
+    let days: Vec<EditionDate> = captured
+        .iter()
+        .map(|reference| capture_day(store, reference))
+        .collect();
+    statistics::run(store, SITE, &days[2], &captured[2], None).unwrap();
 
     let made = collections(store);
     assert_eq!(
         made.iter().map(|row| &row.baseline).collect::<Vec<_>>(),
         captured.iter().collect::<Vec<_>>()
     );
-    assert!(made.iter().all(|row| row.day == day));
+    assert_eq!(made.iter().map(|row| row.day).collect::<Vec<_>>(), days);
     let state = rows::read_table::<StateRow>(store, "state").unwrap();
     for metric in [
         "seed.repositories",
@@ -1215,9 +1224,10 @@ fn two_replays_on_one_day_with_nothing_new_each_keep_their_rows() {
         assert_eq!(
             state
                 .iter()
-                .filter(|row| row.metric == metric && row.day == day)
-                .count(),
-            3,
+                .filter(|row| row.metric == metric)
+                .map(|row| row.day)
+                .collect::<Vec<_>>(),
+            days,
             "{metric}"
         );
     }
