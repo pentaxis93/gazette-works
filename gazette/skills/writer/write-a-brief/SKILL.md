@@ -2,14 +2,17 @@
 
 Tell a whole piece of news in one paragraph, with its consequence and attribution intact.
 
-Find the happening and the reason someone would want to know it. Give the
-brief a headline that announces that news, then a paragraph that introduces
-the subject, says what changed and makes its consequence clear. Keep the
-particular detail that lets a stranger understand the scale. The paragraph
-names each thing by what it does, in the reader’s words, as `say-what-it-is`
-describes. It prints the project’s term beside that description only where
-the reader will meet the term again, since each word the term adds is a word
-the news gives up. A brief should leave the reader with a complete discovery.
+Find the happening and the reason someone would want to know it. A brief is
+forge news. A report from outside the forge enters the paragraph only as the
+measure of that news, credited in the sentence that uses it, never as the news.
+Give the brief a headline that announces that news, then a paragraph that
+introduces the subject, says what changed and makes its consequence clear.
+Keep the particular detail that lets a stranger understand the scale. The
+paragraph names each thing by what it does, in the reader’s words, as
+`say-what-it-is` describes. It prints the project’s term beside that
+description only where the reader will meet the term again, since each word the
+term adds is a word the news gives up. A brief should leave the reader with a
+complete discovery.
 
 Read the budget entry and its retained sources closely enough to distinguish
 a release from a promise, a decision from a proposal and a result from an

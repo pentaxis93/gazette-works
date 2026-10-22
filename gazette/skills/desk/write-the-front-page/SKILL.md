@@ -3,15 +3,17 @@
 Give the newsroom the headlines and first sentences the day’s news deserves.
 
 Write each headline from the desk’s answers: why the story matters, made
-concrete by what happened. Work on it until its subject and verb carry that
-meaning through the event itself. A headline is ready to run when a stranger
-could repeat it to someone else, and the words that tell what happened are
-words they already use. Then write a first sentence that keeps the promise
-to a reader who has never heard of WeForge, making the event and its
-significance intelligible together. The story may be a capability, a
-failure, a dispute or an experiment; the sentence is written for the one in
-front of you. The standfirst under the headline tells what happened and what
-it means, in one sentence that stranger reads once.
+concrete by what happened, or by what the thing does when the story introduces
+it. Work on it until its subject and verb carry that meaning through the event
+or the thing itself. A headline is ready to run when a stranger could repeat
+it to someone else, and the words that tell the news are words they already
+use. Then write a first sentence that keeps the promise to a reader who has
+never heard of WeForge, making the event or the thing and its significance
+intelligible together. The story may be a capability, a failure, a dispute or
+an experiment; the sentence is written for the one in front of you. The
+standfirst under the headline tells what happened, or what the thing does when
+the story introduces it, and what it means, in one sentence that stranger reads
+once.
 
 The headline and first sentence are the desk’s working hypothesis, a
 proposition the reporting proves or changes. The gap between the sentence you

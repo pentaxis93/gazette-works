@@ -21,8 +21,12 @@ inside the story whose question it answers, and the conference commissions
 one story that carries both. Give the top news the lead, and give that news a
 size: how many, whose, how far it reaches. The Firefox cover below sizes with
 one figure the contest a release entered, and the file-sync case sizes a
-release by its users. A quiet day still has a lead: give its best true news
-the prominence it earns.
+release by its users. A quiet day’s best true news is on the forge. When no
+entry reports an event, the lead is the introduction the most readers would
+want, sized by what its subject does and how far it reaches, and the world’s
+reporting on the budget is the measure the desk can set it against. The world
+never runs as a story or a brief of its own, anywhere on the page, and every
+headline names the forge’s thing.
 
 Give the talker a discovery people will talk about, something fun or
 interesting, or the story that most strongly competed for the lead. The talker
