@@ -74,12 +74,12 @@ pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> R
         return Ok(exit_code(outcome));
     }
     preflight::check(&config, &bindings)?;
+    let edges = Edges::production(&config)?;
     let mut newsroom = match newsroom {
         Some(newsroom) => newsroom,
         None => Newsroom::open_or_found(&config)?,
     };
     claim(&mut newsroom, &date, capture)?;
-    let edges = Edges::production(&config)?;
     let interrupt = Interrupt::register()
         .map_err(|error| Error::new(format!("cannot watch for SIGTERM and SIGINT: {error}")))?;
     let mut day = Day {

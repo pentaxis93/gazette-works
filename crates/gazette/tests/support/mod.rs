@@ -536,11 +536,8 @@ impl World {
             env: self.fake_env(),
             client: gazette::http::client().expect("an HTTP client"),
             publisher: gazette::publish::Publisher {
-                host: gazette::publish::host::Host::with_program(
-                    self.bin.join("ssh"),
-                    "gazette@record.invalid",
-                    self.fake_env(),
-                ),
+                paper: gazette::paper::Paper::open_with(&self.config(), self.fake_env())
+                    .expect("the paper opens"),
                 client: self.https_client(),
             },
         }

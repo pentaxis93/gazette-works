@@ -1,5 +1,4 @@
-//! What a day checks before it is claimed: the Gazette identity in
-//! `RAD_HOME` and every bound harness on `PATH`.
+//! The Gazette identity, running node, unlocked signing key and bound harnesses.
 
 use crate::bindings::Bindings;
 use crate::config::Config;
@@ -8,7 +7,68 @@ use std::process::Command;
 
 pub fn check(config: &Config, bindings: &Bindings) -> Result<()> {
     identity(config)?;
+    node(config)?;
+    agent(config)?;
     bindings.require_harnesses(std::env::var_os("PATH").as_deref())
+}
+
+fn node(config: &Config) -> Result<()> {
+    let output = Command::new("rad")
+        .args(["node", "status"])
+        .env("RAD_HOME", &config.rad_home)
+        .output()
+        .context(|| "rad cannot be started; install it on PATH".to_string())?;
+    if !output.status.success() {
+        return Err(Error::new(format!(
+            "rad node status failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    if !String::from_utf8_lossy(&output.stdout).contains("Node is running") {
+        return Err(Error::new(format!(
+            "Gazette's node is not running under RAD_HOME {}; start it",
+            config.rad_home.display()
+        )));
+    }
+    Ok(())
+}
+
+fn agent(config: &Config) -> Result<()> {
+    if !config.agent.exists() {
+        return Err(Error::new(format!(
+            "the signing agent socket {} does not exist",
+            config.agent.display()
+        )));
+    }
+    let key = rad(config, "--ssh-key")?;
+    let output = Command::new("ssh-add")
+        .arg("-L")
+        .env("SSH_AUTH_SOCK", &config.agent)
+        .output()
+        .context(|| "ssh-add cannot be started; install it on PATH".to_string())?;
+    // ssh-add exits 1 when the agent holds no keys and 2 when it cannot be reached.
+    if output.status.code() == Some(2) {
+        return Err(Error::new(format!(
+            "cannot reach the signing agent at {}: {}",
+            config.agent.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let mut fields = key.split_whitespace();
+    let expected = (fields.next(), fields.next());
+    let holds_key = expected.0.is_some()
+        && expected.1.is_some()
+        && String::from_utf8_lossy(&output.stdout).lines().any(|line| {
+            let mut fields = line.split_whitespace();
+            (fields.next(), fields.next()) == expected
+        });
+    if !output.status.success() || !holds_key {
+        return Err(Error::new(format!(
+            "the signing agent at {} does not hold Gazette's key {key}",
+            config.agent.display()
+        )));
+    }
+    Ok(())
 }
 
 fn identity(config: &Config) -> Result<()> {

@@ -6,7 +6,7 @@ use gazette::coverage::{Coverage, VersionKind};
 use gazette::handover::SourceDescriptor;
 use gazette::ids::{EditionDate, Slug, StoryId};
 use gazette::newsroom::Newsroom;
-use gazette::publish::host::Host;
+use gazette::paper::Paper;
 use gazette::publish::release::{self, Feed, Release};
 use gazette::publish::{self, DeliveryResult, Publisher, candidate};
 use gazette::record::DeliveryStatus;
@@ -28,11 +28,7 @@ fn desk() -> Desk {
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let publisher = Publisher {
-        host: Host::with_program(
-            world.bin.join("ssh"),
-            "gazette@record.invalid",
-            world.fake_env(),
-        ),
+        paper: Paper::open_with(&config, world.fake_env()).expect("the paper opens"),
         client: world.https_client(),
     };
     Desk {
