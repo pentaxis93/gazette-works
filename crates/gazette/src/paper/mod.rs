@@ -1,0 +1,321 @@
+//! The paper's clone: signed whole-tree commits, their verification against
+//! Gazette's key, and pushes.
+
+use crate::config::Config;
+use crate::error::{Context, Error, Result};
+use crate::git::git_with;
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub type Tree = BTreeMap<String, Vec<u8>>;
+
+pub struct Paper {
+    path: PathBuf,
+    rad_home: PathBuf,
+    agent: PathBuf,
+    key: String,
+    env: Vec<(OsString, OsString)>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Committed {
+    /// A new commit, or the tip adopted because it already was this commit.
+    At(String),
+    /// The branch tip differs from the expected parent and the requested commit.
+    Moved { tip: Option<String> },
+}
+
+impl Paper {
+    pub fn open(config: &Config) -> Result<Self> {
+        Self::open_with(config, Vec::new())
+    }
+
+    pub fn open_with(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
+        let paper = Self::identity(config, env)?;
+        let root = paper.text(&["rev-parse", "--show-toplevel"])?;
+        let root = fs::canonicalize(root).context(|| "the paper's root cannot be read".into())?;
+        let path = fs::canonicalize(&paper.path)
+            .context(|| format!("the paper {} cannot be read", paper.path.display()))?;
+        if root != path {
+            return Err(Error::new(format!(
+                "the paper {} must be a Git repository root",
+                paper.path.display()
+            )));
+        }
+        paper
+            .git(&["remote", "get-url", "rad"])
+            .context(|| format!("the paper {} needs a rad remote", paper.path.display()))?;
+        Ok(paper)
+    }
+
+    pub fn create(config: &Config) -> Result<Self> {
+        Self::create_with(config, Vec::new())
+    }
+
+    pub fn create_with(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
+        let paper = Self::identity(config, env)?;
+        if paper.path.exists() {
+            let mut entries = fs::read_dir(&paper.path)
+                .context(|| format!("the paper {} must be vacant", paper.path.display()))?;
+            if entries.next().is_some() {
+                return Err(Error::new(format!(
+                    "the paper {} must be vacant",
+                    paper.path.display()
+                )));
+            }
+        } else {
+            fs::create_dir_all(&paper.path)
+                .context(|| format!("the paper {} cannot be created", paper.path.display()))?;
+        }
+        paper.git(&["init", "-b", "main"])?;
+        Ok(paper)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub fn tip(&self, branch: &str) -> Result<Option<String>> {
+        let reference = self.reference(branch)?;
+        let refs = self.text(&[
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            &reference,
+        ])?;
+        Ok(refs.lines().find_map(|line| {
+            let (name, sha) = line.split_once(' ')?;
+            (name == reference).then(|| sha.to_string())
+        }))
+    }
+
+    pub fn has_commit(&self, sha: &str) -> Result<bool> {
+        if sha.contains(['\n', '\r', '\0']) {
+            return Err(Error::new("a commit name must be one line"));
+        }
+        let input = format!("{sha}\n");
+        let output = self.git_env(
+            &["cat-file", "--batch-check=%(objecttype)"],
+            &[],
+            Some(input.as_bytes()),
+        )?;
+        Ok(output == b"commit\n")
+    }
+
+    pub fn parent_of(&self, sha: &str) -> Result<Option<String>> {
+        let parents = self.text(&["log", "-1", "--format=%P", sha, "--"])?;
+        Ok(parents.split_whitespace().next().map(String::from))
+    }
+
+    /// Every file of a commit, keyed by path.
+    pub fn files(&self, commit: &str) -> Result<Tree> {
+        let entries = self.git(&["ls-tree", "-rz", "--full-tree", commit])?;
+        let mut tree = Tree::new();
+        for entry in entries.split(|byte| *byte == 0).filter(|e| !e.is_empty()) {
+            let entry = std::str::from_utf8(entry)
+                .context(|| "the paper's file paths must be UTF-8".into())?;
+            let (metadata, path) = entry
+                .split_once('\t')
+                .ok_or_else(|| Error::new("git ls-tree returned an unreadable entry"))?;
+            let mut fields = metadata.split_whitespace();
+            let _mode = fields.next();
+            if fields.next() != Some("blob") {
+                return Err(Error::new(format!("the paper's {path} must be a file")));
+            }
+            let sha = fields
+                .next()
+                .ok_or_else(|| Error::new("git ls-tree returned a file without an object"))?;
+            tree.insert(path.to_string(), self.git(&["cat-file", "blob", sha])?);
+        }
+        Ok(tree)
+    }
+
+    /// Commits the whole tree on the expected parent, adopting a matching tip
+    /// when a delivery repeats. The ref moves only while it equals `parent`.
+    pub fn commit(
+        &self,
+        branch: &str,
+        parent: Option<&str>,
+        tree: &Tree,
+        message: &str,
+    ) -> Result<Committed> {
+        for name in tree.keys() {
+            if name.contains('\0')
+                || name
+                    .split('/')
+                    .any(|part| matches!(part, "" | "." | ".." | ".git"))
+            {
+                return Err(Error::new(format!(
+                    "the paper's path {name:?} must be a normal relative file path"
+                )));
+            }
+            for (separator, _) in name.match_indices('/') {
+                let directory = &name[..separator];
+                if tree.contains_key(directory) {
+                    return Err(Error::new(format!(
+                        "the paper's path {name:?} uses file {directory:?} as a directory"
+                    )));
+                }
+            }
+        }
+        let reference = self.reference(branch)?;
+        let temporary = tempfile::tempdir().context(|| "the paper's private index".into())?;
+        let index = temporary.path().join("index");
+        let env = [("GIT_INDEX_FILE", index.as_os_str())];
+        self.git_env(&["read-tree", "--empty"], &env, None)?;
+        let mut entries = Vec::new();
+        for (name, contents) in tree {
+            let blob = String::from_utf8(self.git_env(
+                &["hash-object", "-w", "--no-filters", "--stdin"],
+                &env,
+                Some(contents),
+            )?)
+            .context(|| "git hash-object returned an unreadable object id".into())?;
+            entries.extend_from_slice(format!("100644 {}\t{name}\0", blob.trim()).as_bytes());
+        }
+        self.git_env(
+            &["update-index", "-z", "--index-info"],
+            &env,
+            Some(&entries),
+        )?;
+        let tree_id = String::from_utf8(self.git_env(&["write-tree"], &env, None)?)
+            .context(|| "git write-tree returned an unreadable object id".into())?;
+        let tree_id = tree_id.trim();
+        let tip = self.tip(branch)?;
+        if tip.as_deref() != parent {
+            return self.adopt(tip, parent, tree_id, message);
+        }
+        let mut args = vec!["commit-tree", "-S", tree_id];
+        if let Some(parent) = parent {
+            args.extend(["-p", parent]);
+        }
+        let sha = self
+            .git_env(&args, &env, Some(message.as_bytes()))
+            .context(|| format!("signing the paper with agent {}", self.agent.display()))?;
+        let sha = String::from_utf8(sha)
+            .context(|| "git commit-tree returned an unreadable object id".into())?;
+        let sha = sha.trim().to_string();
+        let expected = parent.unwrap_or("0000000000000000000000000000000000000000");
+        if let Err(error) = self.git(&["update-ref", &reference, &sha, expected]) {
+            let tip = self.tip(branch)?;
+            if tip.as_deref() == parent {
+                return Err(error);
+            }
+            return self.adopt(tip, parent, tree_id, message);
+        }
+        Ok(Committed::At(sha))
+    }
+
+    pub fn push(&self, branch: &str) -> Result<()> {
+        let reference = self.reference(branch)?;
+        self.git(&["push", "rad", &format!("{reference}:{reference}")])?;
+        Ok(())
+    }
+
+    /// Verifies the commit's signature against Gazette's key.
+    pub fn verify(&self, sha: &str) -> Result<()> {
+        let temporary = tempfile::tempdir().context(|| "the paper's allowed signers".into())?;
+        let signers = temporary.path().join("allowed-signers");
+        fs::write(&signers, format!("gazette@weforge.build {}\n", self.key))
+            .context(|| "the paper's allowed signers cannot be written".into())?;
+        let setting = format!("gpg.ssh.allowedSignersFile={}", signers.display());
+        self.git(&["-c", &setting, "verify-commit", sha])?;
+        Ok(())
+    }
+
+    fn identity(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
+        let output = Command::new("rad")
+            .args(["self", "--ssh-key"])
+            .envs(env.iter().map(|(key, value)| (key, value)))
+            .env("RAD_HOME", &config.rad_home)
+            .env("SSH_AUTH_SOCK", &config.agent)
+            .output()
+            .context(|| "rad cannot be started; install it on PATH".into())?;
+        if !output.status.success() {
+            return Err(Error::new(format!(
+                "rad self --ssh-key failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
+        }
+        let key = String::from_utf8(output.stdout)
+            .context(|| "rad self --ssh-key returned an unreadable key".into())?;
+        let key = key.trim().to_string();
+        if key.is_empty() {
+            return Err(Error::new("rad self --ssh-key returned an empty key"));
+        }
+        Ok(Self {
+            path: config.record.clone(),
+            rad_home: config.rad_home.clone(),
+            agent: config.agent.clone(),
+            key,
+            env,
+        })
+    }
+
+    fn reference(&self, branch: &str) -> Result<String> {
+        let reference = format!("refs/heads/{branch}");
+        self.git(&["check-ref-format", &reference])?;
+        Ok(reference)
+    }
+
+    fn adopt(
+        &self,
+        tip: Option<String>,
+        parent: Option<&str>,
+        tree: &str,
+        message: &str,
+    ) -> Result<Committed> {
+        if let Some(tip) = &tip
+            && self.text(&["log", "-1", "--format=%P", tip, "--"])? == parent.unwrap_or("")
+            && self.text(&["rev-parse", &format!("{tip}^{{tree}}")])? == tree
+            && self.text(&["log", "-1", "--format=%s", tip, "--"])?
+                == message.lines().next().unwrap_or("")
+        {
+            return Ok(Committed::At(tip.clone()));
+        }
+        Ok(Committed::Moved { tip })
+    }
+
+    fn text(&self, args: &[&str]) -> Result<String> {
+        let output = self.git(args)?;
+        let text = String::from_utf8(output)
+            .context(|| format!("git {} returned unreadable text", args.join(" ")))?;
+        Ok(text.trim_end_matches('\n').to_string())
+    }
+
+    fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
+        self.git_env(args, &[], None)
+    }
+
+    fn git_env(
+        &self,
+        args: &[&str],
+        extra: &[(&str, &OsStr)],
+        stdin: Option<&[u8]>,
+    ) -> Result<Vec<u8>> {
+        let signing_key = format!("user.signingkey=key::{}", self.key);
+        let mut settings = vec!["-c", "gpg.format=ssh", "-c", &signing_key];
+        settings.extend_from_slice(args);
+        let mut env = self
+            .env
+            .iter()
+            .map(|(name, value)| {
+                name.to_str()
+                    .map(|name| (name, value.as_os_str()))
+                    .ok_or_else(|| Error::new("the paper's environment names must be UTF-8"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        env.extend_from_slice(extra);
+        env.extend([
+            ("RAD_HOME", self.rad_home.as_os_str()),
+            ("SSH_AUTH_SOCK", self.agent.as_os_str()),
+        ]);
+        git_with(&self.path, &settings, &env, stdin)
+    }
+}

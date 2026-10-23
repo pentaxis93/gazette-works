@@ -22,6 +22,7 @@ pub mod json;
 pub mod look;
 pub mod newsroom;
 pub mod observe;
+pub mod paper;
 pub mod png_check;
 pub mod preflight;
 pub mod publish;
