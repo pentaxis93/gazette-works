@@ -1,6 +1,8 @@
 //! The paper's clone: signed whole-tree commits, their verification against
 //! Gazette's key, and pushes.
 
+pub mod export;
+
 use crate::config::Config;
 use crate::error::{Context, Error, Result};
 use crate::git::git_with;

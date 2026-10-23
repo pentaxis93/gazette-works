@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+pub mod edition;
+
 use gazette_fakes::seed::{NODE_ID, Seed};
 use gazette_fakes::site::Site;
 use gazette_fakes::target::Target;
