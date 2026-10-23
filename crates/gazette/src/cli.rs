@@ -20,6 +20,11 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Create the paper's record from the delivered editions.
+    Import {
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Retain the seed and site, or export a stored observation.
     #[command(group(clap::ArgGroup::new("capture_source").args(["seed_url", "newsroom"]).required(true)))]
     Capture {
@@ -109,6 +114,7 @@ pub enum Command {
 /// Runs one command and returns its exit status.
 pub fn run(cli: Cli) -> Result<u8> {
     match cli.command {
+        Command::Import { config } => crate::paper::import::run(&config::load(&config)?),
         Command::Capture {
             seed_url,
             node_id,

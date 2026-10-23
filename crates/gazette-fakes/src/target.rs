@@ -43,7 +43,7 @@ impl Target {
             &record,
             "pre-receive",
             &format!(
-                "#!/bin/sh\nPATH={path}\nexport PATH\nif test -e {root_word}/refuse-push; then\n  echo 'the fake node refused the push' >&2\n  exit 1\nfi\n"
+                "#!/bin/sh\nPATH={path}\nexport PATH\nif test -e {root_word}/refuse-push && test \"$GAZETTE_FAKE_REGISTERING\" != 1; then\n  echo 'the fake node refused the push' >&2\n  exit 1\nfi\n"
             ),
         );
         hook(
@@ -82,6 +82,26 @@ impl Target {
 
     pub fn refuse_push(&self, refuse: bool) {
         self.marker("refuse-push", refuse);
+    }
+
+    pub fn reset_record(&self) {
+        let hooks: Vec<_> = ["pre-receive", "post-update"]
+            .into_iter()
+            .map(|name| {
+                let script = fs::read_to_string(self.record.join("hooks").join(name))
+                    .expect("the target hook is readable");
+                (name, script)
+            })
+            .collect();
+        fs::remove_dir_all(&self.record).expect("the record is removed");
+        checked(
+            Command::new("git")
+                .args(["init", "--bare", "-b", "main"])
+                .arg(&self.record),
+        );
+        for (name, script) in hooks {
+            hook(&self.record, name, &script);
+        }
     }
 
     pub fn hold_pull(&self, hold: bool) {

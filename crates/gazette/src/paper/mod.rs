@@ -2,6 +2,7 @@
 //! Gazette's key, and pushes.
 
 pub mod export;
+pub mod import;
 
 use crate::config::Config;
 use crate::error::{Context, Error, Result};
@@ -36,6 +37,14 @@ impl Paper {
     }
 
     pub fn open_with(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
+        let paper = Self::open_clone_with(config, env)?;
+        paper
+            .git(&["remote", "get-url", "rad"])
+            .context(|| format!("the paper {} needs a rad remote", paper.path.display()))?;
+        Ok(paper)
+    }
+
+    fn open_clone_with(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
         let paper = Self::identity(config, env)?;
         let root = paper.text(&["rev-parse", "--show-toplevel"])?;
         let root = fs::canonicalize(root).context(|| "the paper's root cannot be read".into())?;
@@ -47,9 +56,6 @@ impl Paper {
                 paper.path.display()
             )));
         }
-        paper
-            .git(&["remote", "get-url", "rad"])
-            .context(|| format!("the paper {} needs a rad remote", paper.path.display()))?;
         Ok(paper)
     }
 

@@ -1,0 +1,549 @@
+//! Founds the paper's record from the editions the newsroom has delivered.
+
+use super::export::{self, Material};
+use super::{Committed, Paper, Tree};
+use crate::bindings::Bindings;
+use crate::config::Config;
+use crate::coverage::Coverage;
+use crate::error::{Context, Error, Result};
+use crate::ids::EditionDate;
+use crate::newsroom::Newsroom;
+use crate::preflight;
+use crate::publish::candidate::{self, Edition};
+use crate::publish::release::Release;
+use crate::publish::{self, Intent, Kind, PagesCommit, Pair, Public, Receipt, Steps, Target};
+use crate::store::{Ref, Store};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use time::OffsetDateTime;
+
+const README: &str = include_str!("README.md");
+const IMPORT_INTENT: &str = "publications/import/intent.json";
+
+/// The fields that identify the verified release, including a release delivered
+/// before the paper's record existed.
+#[derive(Deserialize)]
+struct DeliveredRelease {
+    action: String,
+    release_id: String,
+    manifest_sha256: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportIntent {
+    source: Ref,
+    first: EditionDate,
+    last: EditionDate,
+    clone: PathBuf,
+    works: String,
+    steps: ImportSteps,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportSteps {
+    clone_created: bool,
+    main: Option<String>,
+    pages: Option<String>,
+    /// The RID reported by Gazette's node.
+    registered: Option<String>,
+    rule_set: bool,
+    pages_pushed: bool,
+    receipt: Option<Ref>,
+}
+
+impl ImportIntent {
+    fn save(&self, store: &Store) -> Result<()> {
+        store.replace_json(&Ref::new(IMPORT_INTENT)?, self)
+    }
+}
+
+struct Prepared {
+    delivered: DeliveredRelease,
+    edition: Edition,
+    selection: Pair,
+    tree: Tree,
+    release: Release,
+    size_bytes: u64,
+}
+
+pub fn run(config: &Config) -> Result<u8> {
+    let description = README
+        .split("\n\n")
+        .nth(1)
+        .and_then(|paragraph| paragraph.split_once(". "))
+        .map(|(sentence, _)| format!("{sentence}."))
+        .ok_or_else(|| Error::new("the paper's README needs an opening sentence"))?;
+    preflight::check(config, &Bindings::compiled()?)?;
+    if !config.newsroom.exists() {
+        return Err(Error::new("nothing has been published"));
+    }
+    let mut newsroom = Newsroom::open(&config.newsroom)?;
+    if newsroom.record().day.is_some() {
+        return Err(Error::new("an active day must finish before the import"));
+    }
+    if newsroom.record().unresolved_delivery().is_some() {
+        return Err(Error::new(
+            "an unresolved delivery must finish before the import",
+        ));
+    }
+    let store = newsroom.store().clone();
+    let mut intent: ImportIntent = match store.read_if_present(&Ref::new(IMPORT_INTENT)?)? {
+        Some(bytes) => crate::json::parse(&bytes, IMPORT_INTENT).map_err(Error::new)?,
+        None => {
+            let source = newsroom
+                .record()
+                .last_receipt
+                .clone()
+                .ok_or_else(|| Error::new("nothing has been published"))?;
+            require_vacant(&config.record)?;
+            let coverage = Coverage::load(&store)?;
+            let dates: BTreeSet<_> = coverage
+                .stories
+                .iter()
+                .filter_map(|story| story.story_id.date())
+                .collect();
+            let first = *dates
+                .first()
+                .ok_or_else(|| Error::new("nothing has been published"))?;
+            let last = *dates.last().expect("at least one delivered date");
+            ImportIntent {
+                source,
+                first,
+                last,
+                clone: config.record.clone(),
+                works: crate::works_revision().into(),
+                steps: ImportSteps::default(),
+            }
+        }
+    };
+    let prepared = step("prepare editions", || {
+        if intent.clone != config.record {
+            return Err(Error::new(format!(
+                "the import intent names clone {}",
+                intent.clone.display()
+            )));
+        }
+        prepare(&store, &intent, &config.public_base_url)
+    })?;
+    step("record intent", || intent.save(&store))?;
+    let paper = step("create clone", || {
+        let paper = if intent.steps.clone_created || config.record.join(".git").exists() {
+            Paper::open_clone_with(config, Vec::new())?
+        } else {
+            Paper::create(config)?
+        };
+        intent.steps.clone_created = true;
+        intent.save(&store)?;
+        Ok(paper)
+    })?;
+    let main = step("commit main", || {
+        let main = commit(
+            &paper,
+            "main",
+            intent.steps.main.as_deref(),
+            &prepared.tree,
+            &format!(
+                "Import the editions of {} to {} as published",
+                intent.first, intent.last
+            ),
+        )?;
+        intent.steps.main = Some(main.clone());
+        intent.save(&store)?;
+        Ok(main)
+    })?;
+    step("verify main", || paper.verify(&main))?;
+    let message = format!(
+        "Release the import of the editions of {} to {}\n\nEdition: {main}\nWorks: {}\nSize: {} bytes",
+        intent.first, intent.last, intent.works, prepared.size_bytes,
+    );
+    let pages = step("commit pages", || {
+        let pages = commit(
+            &paper,
+            "pages",
+            intent.steps.pages.as_deref(),
+            &prepared.release.files,
+            &message,
+        )?;
+        intent.steps.pages = Some(pages.clone());
+        intent.save(&store)?;
+        Ok(pages)
+    })?;
+    step("verify pages", || paper.verify(&pages))?;
+    let mut output = None;
+    let rid = step("register repository", || {
+        let rid = if let Some(rid) = &intent.steps.registered {
+            paper.remote()?;
+            rid.clone()
+        } else {
+            if !paper.text(&["remote"])?.lines().any(|name| name == "rad") {
+                output = Some(rad(
+                    config,
+                    &[
+                        "init",
+                        "--name",
+                        "gazette",
+                        "--description",
+                        &description,
+                        "--default-branch",
+                        "main",
+                        "--public",
+                        "--no-confirm",
+                    ],
+                )?);
+            }
+            let bytes = rad(config, &["inspect", "--rid"])?;
+            let rid = String::from_utf8(bytes)
+                .context(|| "rad inspect returned an unreadable RID".into())?;
+            let rid = rid.trim();
+            if !rid.starts_with("rad:") || rid.chars().any(char::is_whitespace) {
+                return Err(Error::new("rad inspect must report one RID"));
+            }
+            rid.to_string()
+        };
+        intent.steps.registered = Some(rid.clone());
+        intent.save(&store)?;
+        Ok(rid)
+    })?;
+    step("set pages rule", || {
+        if !intent.steps.rule_set {
+            rad(
+                config,
+                &[
+                    "id",
+                    "update",
+                    "--no-confirm",
+                    "--title",
+                    "Govern pages",
+                    "--description",
+                    "Allow the sole delegate to update pages.",
+                    "--payload",
+                    "xyz.radicle.project",
+                    "rules",
+                    r#"{"refs/heads/pages": {"allow": {"delegates": {"threshold": 1}}}}"#,
+                ],
+            )?;
+            intent.steps.rule_set = true;
+            intent.save(&store)?;
+        }
+        Ok(())
+    })?;
+    step("push pages", || {
+        if !intent.steps.pages_pushed {
+            paper.push("pages")?;
+            intent.steps.pages_pushed = true;
+            intent.save(&store)?;
+        }
+        Ok(())
+    })?;
+    step("write receipt", || {
+        finish(&mut newsroom, &mut intent, &prepared, &paper, config)
+    })?;
+    println!("main {main}\npages {pages}");
+    if let Some(output) = output {
+        print!("{}", String::from_utf8_lossy(&output));
+    } else {
+        println!("{rid}");
+    }
+    Ok(0)
+}
+
+fn require_vacant(path: &Path) -> Result<()> {
+    if path.exists()
+        && (!path.is_dir()
+            || fs::read_dir(path)
+                .context(|| format!("cannot read {}", path.display()))?
+                .next()
+                .transpose()
+                .context(|| format!("cannot read {}", path.display()))?
+                .is_some())
+    {
+        return Err(Error::new(format!(
+            "{} is not empty; the import creates the clone",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn prepare(store: &Store, intent: &ImportIntent, public_base_url: &str) -> Result<Prepared> {
+    let delivered: DeliveredRelease = store.read_json(&intent.source)?;
+    let release = publish::check_release(
+        publish::load_release(store, &delivered.action)?,
+        &intent.source,
+        Some(&delivered.release_id),
+        Some(&delivered.manifest_sha256),
+    )?;
+    if release.manifest.edition.as_deref() != Some(&intent.last.to_string()) {
+        return Err(Error::new(
+            "the verified release must carry the last imported edition",
+        ));
+    }
+    let size_bytes = release
+        .files
+        .iter()
+        .filter(|(path, _)| path.as_str() != "release.json")
+        .map(|(_, bytes)| bytes.len() as u64)
+        .sum();
+    let coverage = Coverage::load(store)?;
+    let dates: BTreeSet<_> = coverage
+        .stories
+        .iter()
+        .filter_map(|story| story.story_id.date())
+        .filter(|date| *date >= intent.first && *date <= intent.last)
+        .collect();
+    if dates.first() != Some(&intent.first) || dates.last() != Some(&intent.last) {
+        return Err(Error::new(
+            "the delivered dates disagree with the import intent",
+        ));
+    }
+    let mut tree = export::statistics_files(store)?;
+    tree.insert(
+        "README.md".into(),
+        README
+            .replace("<public base url>", public_base_url)
+            .replace("<last imported date>", &intent.last.to_string())
+            .into_bytes(),
+    );
+    let mut selected = None;
+    for date in dates {
+        let reference = Ref::new(format!(
+            "publications/candidates/edition-{date}/edition.json"
+        ))?;
+        let (edition, sha256) = candidate::load_edition(store, &reference)?;
+        tree.extend(edition_tree(store, &coverage, &edition)?);
+        selected = Some((edition, Pair { reference, sha256 }));
+    }
+    let (edition, selection) = selected.expect("the delivered dates include the last edition");
+    Ok(Prepared {
+        delivered,
+        edition,
+        selection,
+        tree,
+        release,
+        size_bytes,
+    })
+}
+
+fn commit(
+    paper: &Paper,
+    branch: &str,
+    recorded: Option<&str>,
+    tree: &Tree,
+    message: &str,
+) -> Result<String> {
+    if let Some(recorded) = recorded
+        && paper.tip(branch)?.as_deref() != Some(recorded)
+    {
+        return Err(Error::new(format!(
+            "{branch} tip disagrees with the import intent"
+        )));
+    }
+    match paper.commit(branch, None, tree, message)? {
+        Committed::At(sha) => Ok(sha),
+        Committed::Moved { .. } => Err(Error::new(format!(
+            "{branch} tip disagrees with the import intent"
+        ))),
+    }
+}
+
+fn finish(
+    newsroom: &mut Newsroom,
+    journal: &mut ImportIntent,
+    prepared: &Prepared,
+    paper: &Paper,
+    config: &Config,
+) -> Result<()> {
+    let store = newsroom.store().clone();
+    let main = journal.steps.main.as_ref().expect("main is committed");
+    let pages = journal.steps.pages.as_ref().expect("pages is committed");
+    let action = &prepared.delivered.action;
+    let intent_ref = Ref::new(format!("publications/{action}/import-intent.json"))?;
+    let receipt_ref = Ref::new(format!("publications/{action}/import-receipt.json"))?;
+    let kind = Kind::Edition { date: journal.last };
+    let corrections: Vec<_> = prepared
+        .edition
+        .corrections
+        .iter()
+        .map(|correction| correction.notice_id.clone())
+        .collect();
+    store.write_json_once(
+        &intent_ref,
+        &Intent {
+            action: action.clone(),
+            kind: kind.clone(),
+            selection: prepared.selection.clone(),
+            corrections: corrections.clone(),
+            parent: None,
+            pages_parent: None,
+            target: Target {
+                public_base_url: config.public_base_url.clone(),
+                remote: paper.remote()?,
+            },
+            steps: Steps {
+                corrections: corrections
+                    .into_iter()
+                    .map(|notice| (notice, main.clone()))
+                    .collect(),
+                main: Some(main.clone()),
+                pages: Some(PagesCommit {
+                    commit: pages.clone(),
+                    release_id: prepared.release.id.clone(),
+                    size_bytes: prepared.size_bytes,
+                }),
+                pushed: BTreeSet::from(["main".into(), "pages".into()]),
+            },
+        },
+    )?;
+    if store.exists(&receipt_ref)? {
+        let receipt: Receipt = store.read_json(&receipt_ref)?;
+        if receipt.main_commit != *main
+            || receipt.pages_commit.as_ref() != Some(pages)
+            || receipt.intent != intent_ref
+            || receipt.release_id.as_deref() != Some(&prepared.release.id)
+            || receipt.manifest_sha256.as_deref() != Some(&prepared.delivered.manifest_sha256)
+        {
+            return Err(Error::new(
+                "the import receipt disagrees with its recorded steps",
+            ));
+        }
+    } else {
+        store.write_json_once(
+            &receipt_ref,
+            &Receipt {
+                action: action.clone(),
+                kind,
+                release_id: Some(prepared.release.id.clone()),
+                manifest_sha256: Some(prepared.release.manifest_sha256()),
+                verified_at: OffsetDateTime::now_utc(),
+                intent: intent_ref,
+                main_commit: main.clone(),
+                pages_commit: Some(pages.clone()),
+                public: Public {
+                    article_url: format!("{}/{}", config.public_base_url, prepared.release.page()),
+                    edition_url: Some(format!(
+                        "{}/editions/{}/",
+                        config.public_base_url, journal.last
+                    )),
+                    manifest_url: format!("{}/release.json", config.public_base_url),
+                    source_urls: prepared.release.source_urls(),
+                },
+            },
+        )?;
+    }
+    journal.steps.receipt = Some(receipt_ref.clone());
+    journal.save(&store)?;
+    newsroom.update(|record| record.last_receipt = Some(receipt_ref))
+}
+
+fn step<T>(name: &str, operation: impl FnOnce() -> Result<T>) -> Result<T> {
+    operation().context(|| format!("import step {name} failed; rerun gazette import to resume"))
+}
+
+fn edition_tree(store: &Store, coverage: &Coverage, edition: &Edition) -> Result<Tree> {
+    let tasks = store.root().join(format!("days/{}/tasks", edition.date));
+    let mut interviews = BTreeMap::new();
+    for placed in std::iter::once(&edition.lead)
+        .chain(&edition.talker)
+        .chain(&edition.stories)
+    {
+        if let Some(output) =
+            latest_output(&tasks, &format!("reporter-{}-", placed.slug), "interviews")?
+        {
+            interviews.insert(placed.slug.clone(), vec![output]);
+        }
+    }
+    let mut tree = export::edition_files(&Material {
+        store,
+        edition,
+        interviews,
+        imported: true,
+    })?;
+    for correction in &edition.corrections {
+        tree.extend(export::correction_files(
+            store,
+            coverage,
+            correction,
+            &edition.date,
+        )?);
+    }
+    if let Some(bytes) =
+        store.read_if_present(&Ref::new(format!("craft/memos/{}.md", edition.date))?)?
+    {
+        let text = std::str::from_utf8(&bytes)
+            .context(|| format!("the memo on {} must be UTF-8", edition.date))?;
+        let (path, bytes) = export::memo_file(&edition.date, text);
+        tree.insert(path, bytes);
+    }
+    Ok(tree)
+}
+
+/// The highest numbered round and attempt that retained the named material.
+fn latest_output(tasks: &Path, prefix: &str, material: &str) -> Result<Option<PathBuf>> {
+    let mut latest = None;
+    for (round, task) in numbered_directories(tasks, prefix)? {
+        for (attempt, path) in numbered_directories(&task, "attempt-")? {
+            let output = path.join("output");
+            if output.join(material).exists()
+                && latest
+                    .as_ref()
+                    .is_none_or(|(number, _)| (round, attempt) > *number)
+            {
+                latest = Some(((round, attempt), output));
+            }
+        }
+    }
+    Ok(latest.map(|(_, output)| output))
+}
+
+fn numbered_directories(directory: &Path, prefix: &str) -> Result<Vec<(u32, PathBuf)>> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(Error::new(format!(
+                "cannot read {}: {error}",
+                directory.display()
+            )));
+        }
+    };
+    let mut directories = Vec::new();
+    for entry in entries {
+        let entry = entry.context(|| format!("cannot read {}", directory.display()))?;
+        if entry
+            .file_type()
+            .context(|| format!("cannot inspect {}", entry.path().display()))?
+            .is_dir()
+            && let Some(number) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_prefix(prefix))
+                .and_then(|number| number.parse().ok())
+        {
+            directories.push((number, entry.path()));
+        }
+    }
+    Ok(directories)
+}
+
+fn rad(config: &Config, args: &[&str]) -> Result<Vec<u8>> {
+    let output = Command::new("rad")
+        .args(args)
+        .current_dir(&config.record)
+        .env("RAD_HOME", &config.rad_home)
+        .env("SSH_AUTH_SOCK", &config.agent)
+        .output()
+        .context(|| "rad cannot be started; install it on PATH".into())?;
+    if !output.status.success() {
+        return Err(Error::new(format!(
+            "rad {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    Ok(output.stdout)
+}

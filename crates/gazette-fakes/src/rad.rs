@@ -61,11 +61,25 @@ pub fn main(args: &[String]) -> i32 {
             if !added.is_ok_and(|status| status.success()) {
                 return 1;
             }
+            // Registration writes main into storage independently of branch pushes.
             if !Command::new("git")
                 .args(["push", "rad", "main"])
+                .env("GAZETTE_FAKE_REGISTERING", "1")
                 .status()
                 .is_ok_and(|status| status.success())
             {
+                return 1;
+            }
+            println!("rad:zFakeGazetteRecord");
+            return 0;
+        }
+        ["inspect", "--rid"] => {
+            if !Command::new("git")
+                .args(["remote", "get-url", "rad"])
+                .output()
+                .is_ok_and(|output| output.status.success())
+            {
+                eprintln!("rad: the repository needs a rad remote");
                 return 1;
             }
             println!("rad:zFakeGazetteRecord");

@@ -1084,10 +1084,24 @@ fn receipted(store: &Store, receipt_ref: &Ref) -> Result<Receipted> {
 /// The release a receipt verified, checked against the receipt.
 fn receipted_release(store: &Store, receipt_ref: &Ref) -> Result<Release> {
     let receipt: Receipt = store.read_json(receipt_ref)?;
-    let release = load_release(store, &receipt.action)?
-        .ok_or_else(|| Error::new(format!("the release of {receipt_ref} is missing")))?;
-    if receipt.release_id.as_deref() != Some(release.id.as_str())
-        || receipt.manifest_sha256 != Some(release.manifest_sha256())
+    check_release(
+        load_release(store, &receipt.action)?,
+        receipt_ref,
+        receipt.release_id.as_deref(),
+        receipt.manifest_sha256.as_deref(),
+    )
+}
+
+pub(crate) fn check_release(
+    release: Option<Release>,
+    receipt_ref: &Ref,
+    release_id: Option<&str>,
+    manifest_sha256: Option<&str>,
+) -> Result<Release> {
+    let release =
+        release.ok_or_else(|| Error::new(format!("the release of {receipt_ref} is missing")))?;
+    if release_id != Some(release.id.as_str())
+        || manifest_sha256 != Some(release.manifest_sha256().as_str())
     {
         return Err(Error::new(format!(
             "{receipt_ref} disagrees with its local release"
@@ -1100,7 +1114,7 @@ fn release_dir(store: &Store, action: &str) -> Result<PathBuf> {
     Ok(store.path(&Ref::new(format!("publications/{action}/release"))?))
 }
 
-fn load_release(store: &Store, action: &str) -> Result<Option<Release>> {
+pub(crate) fn load_release(store: &Store, action: &str) -> Result<Option<Release>> {
     let dir = release_dir(store, action)?;
     if !dir.is_dir() {
         return Ok(None);
