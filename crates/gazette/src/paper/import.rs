@@ -20,7 +20,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use time::OffsetDateTime;
 
-const README: &str = include_str!("README.md");
 const IMPORT_INTENT: &str = "publications/import/intent.json";
 
 /// The fields that identify the verified release, including a release delivered
@@ -72,12 +71,7 @@ struct Prepared {
 }
 
 pub fn run(config: &Config) -> Result<u8> {
-    let description = README
-        .split("\n\n")
-        .nth(1)
-        .and_then(|paragraph| paragraph.split_once(". "))
-        .map(|(sentence, _)| format!("{sentence}."))
-        .ok_or_else(|| Error::new("the paper's README needs an opening sentence"))?;
+    let description = export::description()?;
     preflight::check(config, &Bindings::compiled()?)?;
     if !config.newsroom.exists() {
         return Err(Error::new("nothing has been published"));
@@ -302,13 +296,6 @@ fn prepare(store: &Store, intent: &ImportIntent, public_base_url: &str) -> Resul
         ));
     }
     let mut tree = export::statistics_files(store)?;
-    tree.insert(
-        "README.md".into(),
-        README
-            .replace("<public base url>", public_base_url)
-            .replace("<last imported date>", &intent.last.to_string())
-            .into_bytes(),
-    );
     let mut selected = None;
     for date in dates {
         let reference = Ref::new(format!(
@@ -319,6 +306,8 @@ fn prepare(store: &Store, intent: &ImportIntent, public_base_url: &str) -> Resul
         selected = Some((edition, Pair { reference, sha256 }));
     }
     let (edition, selection) = selected.expect("the delivered dates include the last edition");
+    let (path, text) = export::readme_file(public_base_url, &tree)?;
+    tree.insert(path, text);
     Ok(Prepared {
         delivered,
         edition,

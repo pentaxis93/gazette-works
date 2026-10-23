@@ -15,6 +15,68 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const README: &str = include_str!("README.md");
+const LAST_IMPORTED: &str = "<last imported date>";
+
+/// The first sentence of the paper's README, which describes the repository.
+pub fn description() -> Result<String> {
+    README
+        .split("\n\n")
+        .nth(1)
+        .and_then(|paragraph| paragraph.split_once(". "))
+        .map(|(sentence, _)| format!("{sentence}."))
+        .ok_or_else(|| Error::new("the paper's README needs an opening sentence"))
+}
+
+/// The paper's README for the site at `public_base_url`. With no imported
+/// editions, the paragraph about them is left out.
+pub fn readme(public_base_url: &str, last_imported: Option<EditionDate>) -> String {
+    README
+        .split("\n\n")
+        .filter_map(|paragraph| match last_imported {
+            Some(date) => Some(paragraph.replace(LAST_IMPORTED, &date.to_string())),
+            None if paragraph.contains(LAST_IMPORTED) => None,
+            None => Some(paragraph.to_string()),
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+        .replace("<public base url>", public_base_url)
+}
+
+/// The README file a commit on `main` holds, rendered for a record whose
+/// other files are `tree`.
+pub fn readme_file(public_base_url: &str, tree: &Tree) -> Result<(String, Vec<u8>)> {
+    Ok((
+        "README.md".into(),
+        readme(public_base_url, last_imported(tree)?).into_bytes(),
+    ))
+}
+
+/// The date of the newest edition in `tree` whose `edition.json` is marked
+/// imported.
+pub fn last_imported(tree: &Tree) -> Result<Option<EditionDate>> {
+    for (path, bytes) in tree.iter().rev() {
+        let Some(date) = path
+            .strip_prefix("editions/")
+            .and_then(|rest| rest.strip_suffix("/edition.json"))
+            .filter(|date| !date.contains('/'))
+        else {
+            continue;
+        };
+        let edition: PublicEdition = json::parse(bytes, path).map_err(Error::new)?;
+        if edition.date.to_string() != date {
+            return Err(Error::new(format!(
+                "{path} records the edition of {}",
+                edition.date
+            )));
+        }
+        if edition.imported {
+            return Ok(Some(edition.date));
+        }
+    }
+    Ok(None)
+}
+
 /// The front-page record a stranger reads: editions/<date>/edition.json.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PublicEdition {
@@ -319,4 +381,80 @@ fn insert(tree: &mut Tree, path: String, bytes: Vec<u8>) -> Result<()> {
     }
     tree.insert(path, bytes);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BASE: &str = "https://gazette.example.invalid";
+
+    #[test]
+    fn the_readme_names_the_last_imported_date_and_the_site() {
+        let text = readme(BASE, Some("2026-10-16".parse().unwrap()));
+        assert!(text.contains(
+            "The editions up to and including 2026-10-16 were published before this record existed"
+        ));
+        assert!(text.contains(&format!("The site at {BASE} is built")));
+        assert!(
+            !text.contains("<public base url>") && !text.contains("<last imported date>"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_readme_without_imported_editions_leaves_out_the_import_paragraph_whole() {
+        let text = readme(BASE, None);
+        assert!(!text.contains("imported"), "{text}");
+        assert!(!text.contains("\n\n\n"), "{text}");
+        assert!(text.contains(&format!("The site at {BASE} is built")));
+        assert!(
+            !text.contains("<public base url>") && !text.contains("<last imported date>"),
+            "{text}"
+        );
+        let with = readme(BASE, Some("2026-10-16".parse().unwrap()));
+        let paragraph = with
+            .split("\n\n")
+            .find(|paragraph| paragraph.contains("2026-10-16"))
+            .unwrap();
+        assert_eq!(with.replace(&format!("{paragraph}\n\n"), ""), text);
+    }
+
+    #[test]
+    fn the_last_imported_date_is_the_newest_imported_edition_in_the_tree() {
+        let edition = |date: &str, imported: bool| {
+            json::to_bytes(&PublicEdition {
+                date: date.parse().unwrap(),
+                lead: PublicPlaced {
+                    story: format!("{date}-lead").parse().unwrap(),
+                    slug: Slug::try_from("lead".to_string()).unwrap(),
+                },
+                talker: None,
+                stories: Vec::new(),
+                briefs: Vec::new(),
+                corrections: Vec::new(),
+                imported,
+            })
+        };
+        let mut tree = Tree::from([("README.md".to_string(), b"Gazette\n".to_vec())]);
+        assert_eq!(last_imported(&tree).unwrap(), None);
+        for (date, imported) in [
+            ("2026-10-15", true),
+            ("2026-10-16", true),
+            ("2026-10-17", false),
+        ] {
+            tree.insert(
+                format!("editions/{date}/edition.json"),
+                edition(date, imported),
+            );
+        }
+        tree.insert(
+            "editions/2026-10-17/lead/article.json".into(),
+            b"{}".to_vec(),
+        );
+        assert_eq!(
+            last_imported(&tree).unwrap(),
+            Some("2026-10-16".parse().unwrap())
+        );
+    }
 }

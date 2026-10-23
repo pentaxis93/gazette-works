@@ -12,6 +12,7 @@ const DATE: &str = "2026-10-15";
 const NEXT: &str = "2026-10-16";
 const THIRD: &str = "2026-10-17";
 const IMPORT: &str = "Import the editions of 2026-10-15 to 2026-10-16 as published";
+const IMPORTED_PARAGRAPH: &str = "were published before this record existed";
 
 fn import(world: &World) -> Output {
     world.gazette(&["import", "--config", world.config.to_str().unwrap()])
@@ -160,6 +161,26 @@ fn the_import_refuses_a_newsroom_that_published_nothing_and_a_clone_that_exists(
     assert!(!world.record.exists());
 }
 
+#[test]
+fn every_edition_commit_writes_the_readme_and_a_memo_leaves_it() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.main_log(),
+        ["Memo on the edition of 2026-10-15", "Edition of 2026-10-15"]
+    );
+    let commits = world.target.commits("main");
+    let readme = String::from_utf8(world.record_file(&commits[1], "README.md")).unwrap();
+    assert_eq!(
+        readme,
+        gazette::paper::export::readme(&world.target.url(), None)
+    );
+    assert_eq!(
+        world.record_file(&commits[0], "README.md"),
+        readme.as_bytes()
+    );
+}
+
 fn receipt_before_the_record(world: &World) {
     let path = world.record()["last_receipt"].as_str().unwrap().to_string();
     let mut receipt: Value = serde_json::from_slice(&world.read(&path)).unwrap();
@@ -243,6 +264,14 @@ fn the_next_edition_after_the_import_builds_on_the_imported_pages() {
         ]
     );
     assert_eq!(world.target.commits("pages").len(), 2);
+    let edition = &world.target.commits("main")[1];
+    let readme = world.record_file(edition, "README.md");
+    assert_eq!(readme, world.record_file(&imported, "README.md"));
+    assert!(
+        String::from_utf8(readme)
+            .unwrap()
+            .contains(&format!("{NEXT} {IMPORTED_PARAGRAPH}")),
+    );
     let (status, page) = world.public(&format!("stories/{DATE}-client-arrives/index.html"));
     assert_eq!(status, 200);
     let html = String::from_utf8(page).unwrap();

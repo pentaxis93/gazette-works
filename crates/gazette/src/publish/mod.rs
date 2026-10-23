@@ -677,7 +677,9 @@ fn run(
         Some(commit) => commit,
         None => {
             let mut tree = files(paper, previous.as_deref())?;
+            let (readme, text) = export::readme_file(&prepared.target.public_base_url, &tree)?;
             tree.extend(export::edition_files(material)?);
+            tree.insert(readme, text);
             let message = format!("Edition of {date}\n");
             match paper.commit("main", previous.as_deref(), &tree, &message)? {
                 Committed::At(commit) => {
