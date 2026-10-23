@@ -25,7 +25,13 @@ fn a_refused_push_is_pushed_by_the_next_run_without_a_second_release() {
     world.target.refuse_push(false);
     succeeded(&world.day(DATE));
     assert_eq!(world.releases(), 1);
-    assert_eq!(world.main_log(), [format!("Edition of {DATE}")]);
+    assert_eq!(
+        world.main_log(),
+        [
+            format!("Memo on the edition of {DATE}"),
+            format!("Edition of {DATE}")
+        ]
+    );
     assert_eq!(world.public(&page()).0, 200);
     assert_eq!(world.result(DATE)["outcome"], "published");
     assert_eq!(world.public(&format!("editions/{DATE}/index.html")).0, 200);

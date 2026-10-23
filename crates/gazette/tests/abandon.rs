@@ -280,3 +280,30 @@ fn a_day_whose_capture_can_no_longer_be_read_can_still_be_abandoned() {
     assert!(world.record()["day"].is_null());
     assert_eq!(world.releases(), 0);
 }
+
+#[test]
+fn an_unresolved_memo_delivery_prevents_abandonment() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "wait"}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    world.target.refuse_push(true);
+    world.release_agents();
+    let stopped = coordinator.wait_with_output().unwrap();
+    assert_eq!(stopped.status.code(), Some(1), "{}", stderr(&stopped));
+    let record = world.read("record.json");
+    let refused = abandon(&world, DATE, "Stop the day.");
+    assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
+    assert!(
+        stderr(&refused).contains("unresolved delivery"),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(world.read("record.json"), record);
+    assert!(
+        !world
+            .newsroom
+            .join(format!("days/{DATE}/result.json"))
+            .exists()
+    );
+}

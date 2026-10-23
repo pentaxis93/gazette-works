@@ -321,6 +321,13 @@ fn a_memo_revision_commits_once_across_a_restart() {
     fs::remove_file(&collision).unwrap();
     succeeded(&world.day(DATE));
     assert_eq!(world.craft_log(), log);
+    assert_eq!(
+        world.main_log(),
+        [
+            format!("Memo on the edition of {DATE}"),
+            format!("Edition of {DATE}")
+        ]
+    );
     assert_eq!(fs::read_to_string(collision).unwrap(), CORRECTION_NOTICE);
     assert_eq!(world.prompts("readers-editor").len(), 1);
     assert_eq!(world.result(DATE)["memo"], true);
@@ -574,4 +581,39 @@ fn a_rerun_leaves_a_live_standards_shift_its_edition_index() {
     assert_eq!(after.ino(), before.ino(), "the index was rewritten");
     succeeded(&world.day(DATE));
     assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_memo_committed_before_its_step_is_saved_is_adopted() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "wait"}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    world.target.refuse_push(true);
+    world.release_agents();
+    let stopped = coordinator.wait_with_output().unwrap();
+    assert_eq!(stopped.status.code(), Some(1), "{}", stderr(&stopped));
+    let record = world.record();
+    let path = record["memo_publication"]["intent"].as_str().unwrap();
+    let mut intent: Value = serde_json::from_slice(&world.read(path)).unwrap();
+    let commit = intent["steps"]["main"].clone();
+    intent["steps"]["main"] = Value::Null;
+    fs::write(
+        world.newsroom.join(path),
+        serde_json::to_vec(&intent).unwrap(),
+    )
+    .unwrap();
+    world.target.refuse_push(false);
+    succeeded(&world.day(DATE));
+    let resumed: Value = serde_json::from_slice(&world.read(path)).unwrap();
+    assert_eq!(resumed["steps"]["main"], commit);
+    assert_eq!(
+        world.main_log(),
+        [
+            format!("Memo on the edition of {DATE}"),
+            format!("Edition of {DATE}")
+        ]
+    );
+    assert_eq!(world.prompts("readers-editor").len(), 1);
+    assert_eq!(world.result(DATE)["memo"], true);
 }

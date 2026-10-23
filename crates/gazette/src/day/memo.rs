@@ -156,7 +156,18 @@ pub fn run(day: &mut Day) -> Result<Step> {
             for (position, (story, notice)) in value.corrections.iter().enumerate() {
                 corrections::queue(&store, &day.date, story, notice, saved.started_at, position)?;
             }
-            Some(day.reference(&output.join("memo.md"))?)
+            let memo = day.reference(&output.join("memo.md"))?;
+            let result = publish::deliver_memo(
+                &mut day.newsroom,
+                &day.config,
+                &day.edges.publisher,
+                day.date,
+                &memo,
+            )?;
+            if !matches!(result, publish::DeliveryResult::Delivered(_)) {
+                return Ok(Step::Waiting(result.describe()));
+            }
+            Some(memo)
         }
     };
     complete(day, &work, Done::Memo { memo })?;

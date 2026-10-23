@@ -21,6 +21,12 @@ pub fn abandon(config: Config, date: EditionDate, reason: &str) -> Result<u8> {
     let store = newsroom.store().clone();
     let waiting =
         || Error::new("run the day again to finish recording the edition before abandoning it");
+    if let Some(delivery) = newsroom.record().unresolved_delivery() {
+        return Err(Error::new(format!(
+            "delivery {} is {}; an unresolved delivery prevents abandonment; run the day again to finish recording the delivery",
+            delivery.action, delivery.status
+        )));
+    }
     if active.pressed().is_some() {
         return Err(waiting());
     }
@@ -40,12 +46,6 @@ pub fn abandon(config: Config, date: EditionDate, reason: &str) -> Result<u8> {
     {
         return Err(Error::new(format!(
             "a live role prevents abandonment: {live}"
-        )));
-    }
-    if let Some(delivery) = newsroom.record().unresolved_delivery() {
-        return Err(Error::new(format!(
-            "delivery {} is {}; an unresolved delivery prevents abandonment; run the day again to finish recording the edition",
-            delivery.action, delivery.status
         )));
     }
     if let (Some(sealed), Some(delivery)) = (active.edition(), &newsroom.record().publication)

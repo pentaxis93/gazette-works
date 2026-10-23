@@ -1,8 +1,7 @@
-//! Delivery of an edition to the paper: its corrections and the edition
-//! committed on `main`, its release on `pages`, both branches pushed to
-//! Gazette's node and the release read back from the site. Each step is
-//! recorded in the delivery intent as it completes, so a run that stops is
-//! resumed by the next one, which performs only what is missing.
+//! Delivery to the paper: corrections, editions and memos committed on
+//! `main` and pushed to Gazette's node. An edition also delivers a release
+//! on `pages` and reads it back from the site. Each completed step is
+//! recorded in the intent, so a run resumes where it stopped.
 
 pub mod candidate;
 pub mod readback;
@@ -19,7 +18,7 @@ use crate::ids::EditionDate;
 use crate::newsroom::Newsroom;
 use crate::paper::export::{self, Material};
 use crate::paper::{Committed, Paper, Tree};
-use crate::record::{Delivery, DeliveryStatus};
+use crate::record::{Delivery, DeliveryStatus, Record};
 use crate::store::{Ref, Store, sync_directory};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -57,7 +56,9 @@ impl Publisher {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipted {
     pub receipt: Ref,
+    /// The site release id, empty for a memo delivered only to `main`.
     pub release: String,
+    /// The site page, empty for a memo delivered only to `main`.
     pub page: String,
 }
 
@@ -72,6 +73,9 @@ pub enum DeliveryResult {
 impl DeliveryResult {
     pub fn describe(&self) -> String {
         match self {
+            DeliveryResult::Delivered(receipted) if receipted.release.is_empty() => {
+                format!("delivered {}", receipted.receipt)
+            }
             DeliveryResult::Delivered(receipted) => format!("delivered {}", receipted.release),
             DeliveryResult::Pending(reason) => {
                 format!("delivery is pending: {reason}; run the day again to resolve it")
@@ -125,7 +129,7 @@ pub struct PagesCommit {
 pub struct Steps {
     /// Each correction's commit on `main`, by notice id.
     pub corrections: BTreeMap<String, String>,
-    /// The edition commit on `main`.
+    /// The edition or memo commit on `main`.
     pub main: Option<String>,
     pub pages: Option<PagesCommit>,
     /// The branches pushed to Gazette's node.
@@ -214,14 +218,32 @@ impl Prepared {
     fn intent_ref(&self) -> Result<Ref> {
         intent_ref(&self.action)
     }
-
-    fn receipt_ref(&self) -> Result<Ref> {
-        Ref::new(format!("publications/{}/receipt.json", self.action))
-    }
 }
 
 fn intent_ref(action: &str) -> Result<Ref> {
     Ref::new(format!("publications/{action}/intent.json"))
+}
+
+fn delivery<'a>(record: &'a mut Record, kind: &Kind) -> &'a mut Option<Delivery> {
+    match kind {
+        Kind::Edition { .. } => &mut record.publication,
+        Kind::Memo { .. } => &mut record.memo_publication,
+    }
+}
+
+fn begin(newsroom: &mut Newsroom, intent: &Intent) -> Result<()> {
+    let reference = intent_ref(&intent.action)?;
+    newsroom.store().replace_json(&reference, intent)?;
+    newsroom.update(|record| {
+        *delivery(record, &intent.kind) = Some(Delivery {
+            action: intent.action.clone(),
+            selection: intent.selection.reference.clone(),
+            status: DeliveryStatus::Pending,
+            intent: reference.clone(),
+            receipt: None,
+            reason: None,
+        });
+    })
 }
 
 /// Delivers the sealed edition at `selection`, dated `date`, with the public
@@ -264,19 +286,8 @@ pub fn deliver(
         paper.tip("main")?,
         paper.tip("pages")?,
     )?;
-    let intent_ref = prepared.intent_ref()?;
     let intent = prepared.intent();
-    newsroom.store().replace_json(&intent_ref, &intent)?;
-    newsroom.update(|record| {
-        record.publication = Some(Delivery {
-            action: prepared.action.clone(),
-            selection: selection.clone(),
-            status: DeliveryStatus::Pending,
-            intent: intent_ref.clone(),
-            receipt: None,
-            reason: None,
-        });
-    })?;
+    begin(newsroom, &intent)?;
     run(
         newsroom,
         config,
@@ -300,40 +311,14 @@ fn resume(
 ) -> Result<DeliveryResult> {
     let paper = &publisher.paper;
     let store = newsroom.store();
-    let intent_ref = intent_ref(&saved.action)?;
-    if saved.intent != intent_ref {
-        return Err(Error::new(format!(
-            "delivery {} intent path {} does not match the canonical path {}; examine publications/{}/",
-            saved.action, saved.intent, intent_ref, saved.action
-        )));
-    }
-    let intent: Intent = store.read_json(&intent_ref)?;
-    let refuse = |field: &str| {
-        Err(Error::new(format!(
-            "delivery {} intent field {field} does not match its prepared release; examine publications/{}/",
-            saved.action, saved.action
-        )))
-    };
-    if intent.action != saved.action {
-        return refuse("action");
-    }
-    for (field, commit) in [
-        ("parent", &intent.parent),
-        ("pages_parent", &intent.pages_parent),
-    ] {
-        if let Some(commit) = commit
-            && !paper.has_commit(commit)?
-        {
-            return refuse(field);
-        }
-    }
+    let intent = saved_intent(store, paper, saved)?;
     if let Some(stored) = load_release(store, &saved.action)? {
         let previous = match &intent.pages_parent {
             Some(commit) => Some(previous_release(paper, commit)?.id),
             None => None,
         };
         if stored.manifest.previous_release != previous {
-            return refuse("pages_parent");
+            return Err(intent_mismatch(&saved.action, "pages_parent"));
         }
     }
     let prepared = prepare(
@@ -345,23 +330,7 @@ fn resume(
         intent.parent.clone(),
         intent.pages_parent.clone(),
     )?;
-    let expected = prepared.intent();
-    let mismatch = if intent.kind != expected.kind {
-        Some("kind")
-    } else if intent.selection != expected.selection {
-        Some("selection")
-    } else if intent.target != expected.target {
-        Some("target")
-    } else if prepared.action != saved.action {
-        Some("parent")
-    } else if intent.corrections != expected.corrections {
-        Some("corrections")
-    } else {
-        None
-    };
-    if let Some(field) = mismatch {
-        return refuse(field);
-    }
+    reconcile(&intent, &prepared.intent())?;
     run(
         newsroom,
         config,
@@ -370,6 +339,186 @@ fn resume(
         intent,
         material,
         saved.status,
+    )
+}
+
+fn intent_mismatch(action: &str, field: &str) -> Error {
+    Error::new(format!(
+        "delivery {action} intent field {field} does not match its prepared delivery; examine publications/{action}/"
+    ))
+}
+
+fn saved_intent(store: &Store, paper: &Paper, saved: &Delivery) -> Result<Intent> {
+    let reference = intent_ref(&saved.action)?;
+    if saved.intent != reference {
+        return Err(Error::new(format!(
+            "delivery {} intent path {} does not match the canonical path {}; examine publications/{}/",
+            saved.action, saved.intent, reference, saved.action
+        )));
+    }
+    let intent: Intent = store.read_json(&reference)?;
+    if intent.action != saved.action {
+        return Err(intent_mismatch(&saved.action, "action"));
+    }
+    for (field, commit) in [
+        ("parent", &intent.parent),
+        ("pages_parent", &intent.pages_parent),
+    ] {
+        if let Some(commit) = commit
+            && !paper.has_commit(commit)?
+        {
+            return Err(intent_mismatch(&saved.action, field));
+        }
+    }
+    Ok(intent)
+}
+
+fn reconcile(intent: &Intent, expected: &Intent) -> Result<()> {
+    let mismatch = if intent.kind != expected.kind {
+        Some("kind")
+    } else if intent.selection != expected.selection {
+        Some("selection")
+    } else if intent.target != expected.target {
+        Some("target")
+    } else if intent.action != expected.action || intent.parent != expected.parent {
+        Some("parent")
+    } else if intent.pages_parent != expected.pages_parent {
+        Some("pages_parent")
+    } else if intent.corrections != expected.corrections {
+        Some("corrections")
+    } else {
+        None
+    };
+    if let Some(field) = mismatch {
+        return Err(intent_mismatch(&intent.action, field));
+    }
+    Ok(())
+}
+
+/// Commits the accepted memo on `main` and delivers it to Gazette's node.
+pub fn deliver_memo(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    date: EditionDate,
+    memo: &Ref,
+) -> Result<DeliveryResult> {
+    let saved = newsroom.record().memo_publication.clone();
+    if let Some(saved) = &saved {
+        if saved.status == DeliveryStatus::Delivered && saved.selection == *memo {
+            let receipt = saved.receipt.as_ref().ok_or_else(|| {
+                Error::new(format!(
+                    "delivery {} is recorded delivered without a receipt",
+                    saved.action
+                ))
+            })?;
+            return receipted(newsroom.store(), receipt).map(DeliveryResult::Delivered);
+        }
+        if saved.status != DeliveryStatus::Delivered && saved.selection != *memo {
+            return Err(Error::new(format!(
+                "delivery {} of another selection is {}",
+                saved.action, saved.status
+            )));
+        }
+    }
+    let paper = &publisher.paper;
+    let store = newsroom.store().clone();
+    let saved = saved.filter(|saved| saved.status != DeliveryStatus::Delivered);
+    let stored = saved
+        .as_ref()
+        .map(|saved| saved_intent(&store, paper, saved))
+        .transpose()?;
+    let parent = match &stored {
+        Some(intent) => intent.parent.clone(),
+        None => paper.tip("main")?,
+    };
+    let bytes = store.read(memo)?;
+    let text = std::str::from_utf8(&bytes).context(|| format!("cannot read the memo {memo}"))?;
+    let sha256 = crate::json::sha256_hex(&bytes);
+    let target = Target {
+        public_base_url: config.public_base_url.clone(),
+        remote: paper.remote()?,
+    };
+    let expected = Intent {
+        action: release::action_id(
+            &sha256,
+            &target.public_base_url,
+            &target.remote,
+            parent.as_deref(),
+        ),
+        kind: Kind::Memo { date },
+        selection: Pair {
+            reference: memo.clone(),
+            sha256,
+        },
+        corrections: Vec::new(),
+        parent,
+        pages_parent: None,
+        target,
+        steps: Steps::default(),
+    };
+    let mut intent = match stored {
+        Some(intent) => {
+            reconcile(&intent, &expected)?;
+            intent
+        }
+        None => {
+            begin(newsroom, &expected)?;
+            expected
+        }
+    };
+    let reference = intent_ref(&intent.action)?;
+    let commit = match recorded(paper, intent.steps.main.as_ref())? {
+        Some(commit) => commit,
+        None => {
+            let mut tree = files(paper, intent.parent.as_deref())?;
+            let (path, bytes) = export::memo_file(&date, text);
+            tree.insert(path, bytes);
+            let message = format!("Memo on the edition of {date}\n");
+            match paper.commit("main", intent.parent.as_deref(), &tree, &message)? {
+                Committed::At(commit) => {
+                    intent.steps.main = Some(commit.clone());
+                    store.replace_json(&reference, &intent)?;
+                    commit
+                }
+                Committed::Moved { tip } => {
+                    return block(
+                        newsroom,
+                        &intent.kind,
+                        moved("main", tip, intent.parent.as_deref()),
+                    );
+                }
+            }
+        }
+    };
+    if let Err(error) = paper.verify(&commit) {
+        return block(
+            newsroom,
+            &intent.kind,
+            format!("the memo commit {commit} does not verify as Gazette's: {error}"),
+        );
+    }
+    if let Some(result) = push(newsroom, paper, &mut intent, "main", &commit)? {
+        return Ok(result);
+    }
+    finish(
+        newsroom,
+        &Receipt {
+            action: intent.action.clone(),
+            kind: intent.kind.clone(),
+            release_id: None,
+            manifest_sha256: None,
+            verified_at: OffsetDateTime::now_utc(),
+            intent: reference,
+            main_commit: commit,
+            pages_commit: None,
+            public: Public {
+                edition_url: Some(format!("{}/editions/{date}/", config.public_base_url)),
+                article_url: String::new(),
+                manifest_url: String::new(),
+                source_urls: Vec::new(),
+            },
+        },
     )
 }
 
@@ -510,13 +659,17 @@ fn run(
                         commit
                     }
                     Committed::Moved { tip } => {
-                        return block(newsroom, moved("main", tip, previous.as_deref()));
+                        return block(
+                            newsroom,
+                            &intent.kind,
+                            moved("main", tip, previous.as_deref()),
+                        );
                     }
                 }
             }
         };
         if let Some(reason) = unverified(paper, "correction", &commit) {
-            return block(newsroom, reason);
+            return block(newsroom, &intent.kind, reason);
         }
         previous = Some(commit);
     }
@@ -533,13 +686,17 @@ fn run(
                     commit
                 }
                 Committed::Moved { tip } => {
-                    return block(newsroom, moved("main", tip, previous.as_deref()));
+                    return block(
+                        newsroom,
+                        &intent.kind,
+                        moved("main", tip, previous.as_deref()),
+                    );
                 }
             }
         }
     };
     if let Some(reason) = unverified(paper, "edition", &edition_commit) {
-        return block(newsroom, reason);
+        return block(newsroom, &intent.kind, reason);
     }
     let recorded_pages = intent.steps.pages.as_ref().map(|pages| &pages.commit);
     let pages_commit = match recorded(paper, recorded_pages)? {
@@ -564,6 +721,7 @@ fn run(
                 Committed::Moved { tip } => {
                     return block(
                         newsroom,
+                        &intent.kind,
                         moved("pages", tip, prepared.pages_parent.as_deref()),
                     );
                 }
@@ -571,21 +729,12 @@ fn run(
         }
     };
     if let Some(reason) = unverified(paper, "release", &pages_commit) {
-        return block(newsroom, reason);
+        return block(newsroom, &intent.kind, reason);
     }
     for (branch, commit) in [("main", &edition_commit), ("pages", &pages_commit)] {
-        if intent.steps.pushed.contains(branch) {
-            continue;
+        if let Some(result) = push(newsroom, paper, &mut intent, branch, commit)? {
+            return Ok(result);
         }
-        let tip = paper.tip(branch)?;
-        if tip.as_deref() != Some(commit.as_str()) {
-            return block(newsroom, moved(branch, tip, Some(commit)));
-        }
-        if let Err(error) = paper.push(branch) {
-            return pending(newsroom, error.to_string());
-        }
-        intent.steps.pushed.insert(branch.to_string());
-        save(&intent)?;
     }
     let previous_release = prepared.release.manifest.previous_release.as_deref();
     match readback::await_release(
@@ -601,11 +750,16 @@ fn run(
                 || "no release".to_string(),
                 |release| format!("release {release}"),
             );
-            return pending(newsroom, format!("the site still serves {served}"));
+            return pending(
+                newsroom,
+                &intent.kind,
+                format!("the site still serves {served}"),
+            );
         }
         Await::Other(release) => {
             return block(
                 newsroom,
+                &intent.kind,
                 format!(
                     "the site serves {release}, neither {} nor the previous release",
                     prepared.release.id
@@ -613,7 +767,11 @@ fn run(
             );
         }
         Await::Unreachable(problem) => {
-            return pending(newsroom, format!("the site cannot be read: {problem}"));
+            return pending(
+                newsroom,
+                &intent.kind,
+                format!("the site cannot be read: {problem}"),
+            );
         }
     }
     verify(
@@ -699,16 +857,19 @@ fn verify(
     pages_commit: &str,
     prior: DeliveryStatus,
 ) -> Result<DeliveryResult> {
+    let kind = Kind::Edition {
+        date: prepared.edition.date,
+    };
     match readback::readback(
         &publisher.client,
         &config.public_base_url,
         &prepared.release,
     ) {
         Readback::Verified(verified_at) => {
-            let receipt_ref = prepared.receipt_ref()?;
-            if !newsroom.store().exists(&receipt_ref)? {
-                let release = &prepared.release;
-                let receipt = Receipt {
+            let release = &prepared.release;
+            finish(
+                newsroom,
+                &Receipt {
                     action: prepared.action.clone(),
                     kind: Kind::Edition {
                         date: prepared.edition.date,
@@ -729,49 +890,83 @@ fn verify(
                         manifest_url: format!("{}/release.json", config.public_base_url),
                         source_urls: release.source_urls(),
                     },
-                };
-                newsroom.store().write_json_once(&receipt_ref, &receipt)?;
-            }
-            newsroom.update(|record| {
-                if let Some(delivery) = record.publication.as_mut() {
-                    delivery.status = DeliveryStatus::Delivered;
-                    delivery.receipt = Some(receipt_ref.clone());
-                    delivery.reason = None;
-                }
-                record.last_receipt = Some(receipt_ref.clone());
-            })?;
-            Ok(DeliveryResult::Delivered(Receipted {
-                receipt: receipt_ref,
-                release: prepared.release.id.clone(),
-                page: prepared.release.page().to_string(),
-            }))
+                },
+            )
         }
-        Readback::Mismatch(reason) => block(newsroom, reason),
+        Readback::Mismatch(reason) => block(newsroom, &kind, reason),
         Readback::Unverifiable(reason)
             if matches!(prior, DeliveryStatus::Uncertain | DeliveryStatus::Blocked) =>
         {
-            block(newsroom, format!("the site remains unverifiable: {reason}"))
+            block(
+                newsroom,
+                &kind,
+                format!("the site remains unverifiable: {reason}"),
+            )
         }
         Readback::Unverifiable(reason) => {
-            mark(newsroom, DeliveryStatus::Uncertain, &reason)?;
+            mark(newsroom, &kind, DeliveryStatus::Uncertain, &reason)?;
             Ok(DeliveryResult::Uncertain(reason))
         }
     }
 }
 
-fn pending(newsroom: &mut Newsroom, reason: String) -> Result<DeliveryResult> {
-    mark(newsroom, DeliveryStatus::Pending, &reason)?;
+/// Pushes a completed branch and records its success in the intent.
+fn push(
+    newsroom: &mut Newsroom,
+    paper: &Paper,
+    intent: &mut Intent,
+    branch: &str,
+    commit: &str,
+) -> Result<Option<DeliveryResult>> {
+    if intent.steps.pushed.contains(branch) {
+        return Ok(None);
+    }
+    let tip = paper.tip(branch)?;
+    if tip.as_deref() != Some(commit) {
+        return block(newsroom, &intent.kind, moved(branch, tip, Some(commit))).map(Some);
+    }
+    if let Err(error) = paper.push(branch) {
+        return pending(newsroom, &intent.kind, error.to_string()).map(Some);
+    }
+    intent.steps.pushed.insert(branch.to_string());
+    newsroom
+        .store()
+        .replace_json(&intent_ref(&intent.action)?, intent)?;
+    Ok(None)
+}
+
+/// Records the receipt and settles the delivery it names.
+fn finish(newsroom: &mut Newsroom, receipt: &Receipt) -> Result<DeliveryResult> {
+    let reference = Ref::new(format!("publications/{}/receipt.json", receipt.action))?;
+    if !newsroom.store().exists(&reference)? {
+        newsroom.store().write_json_once(&reference, receipt)?;
+    }
+    newsroom.update(|record| {
+        if let Some(delivery) = delivery(record, &receipt.kind).as_mut() {
+            delivery.status = DeliveryStatus::Delivered;
+            delivery.receipt = Some(reference.clone());
+            delivery.reason = None;
+        }
+        if matches!(receipt.kind, Kind::Edition { .. }) {
+            record.last_receipt = Some(reference.clone());
+        }
+    })?;
+    receipted(newsroom.store(), &reference).map(DeliveryResult::Delivered)
+}
+
+fn pending(newsroom: &mut Newsroom, kind: &Kind, reason: String) -> Result<DeliveryResult> {
+    mark(newsroom, kind, DeliveryStatus::Pending, &reason)?;
     Ok(DeliveryResult::Pending(reason))
 }
 
-fn block(newsroom: &mut Newsroom, reason: String) -> Result<DeliveryResult> {
-    mark(newsroom, DeliveryStatus::Blocked, &reason)?;
+fn block(newsroom: &mut Newsroom, kind: &Kind, reason: String) -> Result<DeliveryResult> {
+    mark(newsroom, kind, DeliveryStatus::Blocked, &reason)?;
     Ok(DeliveryResult::Blocked(reason))
 }
 
-fn mark(newsroom: &mut Newsroom, status: DeliveryStatus, reason: &str) -> Result<()> {
+fn mark(newsroom: &mut Newsroom, kind: &Kind, status: DeliveryStatus, reason: &str) -> Result<()> {
     newsroom.update(|record| {
-        if let Some(delivery) = record.publication.as_mut() {
+        if let Some(delivery) = delivery(record, kind).as_mut() {
             delivery.status = status;
             delivery.reason = Some(reason.to_string());
         }
@@ -870,6 +1065,14 @@ pub fn edition_page(store: &Store, receipt: &Ref) -> Result<Option<PathBuf>> {
 }
 
 fn receipted(store: &Store, receipt_ref: &Ref) -> Result<Receipted> {
+    let receipt: Receipt = store.read_json(receipt_ref)?;
+    if matches!(receipt.kind, Kind::Memo { .. }) {
+        return Ok(Receipted {
+            receipt: receipt_ref.clone(),
+            release: String::new(),
+            page: String::new(),
+        });
+    }
     let release = receipted_release(store, receipt_ref)?;
     Ok(Receipted {
         receipt: receipt_ref.clone(),

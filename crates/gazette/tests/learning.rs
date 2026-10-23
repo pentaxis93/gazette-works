@@ -5,7 +5,7 @@ mod support;
 use gazette_fakes::harness::{CORRECTION_NOTICE, LEARNED_READER, LEARNED_SKILL, MEMO};
 use serde_json::{Value, json};
 use std::fs;
-use support::{World, succeeded};
+use support::{World, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
 const NEXT: &str = "2026-10-16";
@@ -211,6 +211,8 @@ fn failed_memo(world: &World, problem: &str) {
     let diagnostic = String::from_utf8(world.read("days/2026-10-15/memo-failure.txt")).unwrap();
     assert!(diagnostic.contains(problem), "{diagnostic}");
     assert_eq!(world.craft_log(), ["Founding craft"]);
+    assert_eq!(world.main_log(), [format!("Edition of {DATE}")]);
+    assert!(world.record()["memo_publication"].is_null());
     assert_eq!(
         world
             .public("stories/2026-10-15-client-arrives/index.html")
@@ -347,4 +349,65 @@ fn an_unrepaired_unknown_role_or_undelivered_correction_commits_nothing_and_the_
         assert!(!world.newsroom.join("corrections/notices").exists());
         assert!(!world.newsroom.join("craft/skills/boss").exists());
     }
+}
+
+#[test]
+fn a_refused_push_of_the_memo_leaves_the_day_waiting_and_the_next_run_pushes_it() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "wait"}));
+    let coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    world.target.refuse_push(true);
+    world.release_agents();
+    let stopped = coordinator.wait_with_output().unwrap();
+    assert_eq!(stopped.status.code(), Some(1), "{}", stderr(&stopped));
+    assert!(stderr(&stopped).contains("pending"), "{}", stderr(&stopped));
+    assert_eq!(world.main_log(), [format!("Edition of {DATE}")]);
+    assert_eq!(world.record()["memo_publication"]["status"], "pending");
+    assert!(
+        !world
+            .newsroom
+            .join(format!("days/{DATE}/result.json"))
+            .exists()
+    );
+    let edition = world.record()["publication"].clone();
+    let memo = world.record()["memo_publication"].clone();
+    assert_ne!(memo["action"], edition["action"]);
+    let intent_path = memo["intent"].as_str().unwrap();
+    let intent: Value = serde_json::from_slice(&world.read(intent_path)).unwrap();
+    assert_eq!(intent["kind"], json!({"type": "memo", "date": DATE}));
+    assert_eq!(
+        intent["selection"]["sha256"],
+        gazette::json::sha256_hex(MEMO.as_bytes())
+    );
+    assert!(intent["steps"]["pages"].is_null());
+    let commit = intent["steps"]["main"].as_str().unwrap();
+    world.target.refuse_push(false);
+    succeeded(&world.day(DATE));
+    let record = world.record();
+    assert_eq!(record["publication"], edition);
+    assert_eq!(record["memo_publication"]["status"], "delivered");
+    assert_eq!(world.result(DATE)["memo"], true);
+    assert_eq!(
+        world.main_log(),
+        [
+            format!("Memo on the edition of {DATE}"),
+            format!("Edition of {DATE}")
+        ]
+    );
+    assert_eq!(
+        world.record_file(commit, &format!("editions/{DATE}/memo.md")),
+        MEMO.as_bytes()
+    );
+    assert_eq!(world.pages_log().len(), 1);
+    assert_eq!(world.prompts("readers-editor").len(), 1);
+    assert_eq!(world.craft_log().len(), 2);
+    let receipt: Value = serde_json::from_slice(
+        &world.read(record["memo_publication"]["receipt"].as_str().unwrap()),
+    )
+    .unwrap();
+    assert_eq!(receipt["main_commit"], commit);
+    assert!(receipt["pages_commit"].is_null());
+    assert!(receipt["release_id"].is_null());
+    assert_eq!(record["last_receipt"], edition["receipt"]);
 }

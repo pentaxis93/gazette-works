@@ -29,15 +29,18 @@ pub struct Record {
     pub day: Option<ActiveDay>,
     /// The unresolved or last delivery action.
     pub publication: Option<Delivery>,
-    /// The receipt of the latest verified delivery.
+    /// The unresolved or last memo delivery action.
+    pub memo_publication: Option<Delivery>,
+    /// The receipt of the latest verified edition delivery.
     pub last_receipt: Option<Ref>,
 }
 
 impl Record {
     pub fn unresolved_delivery(&self) -> Option<&Delivery> {
         self.publication
-            .as_ref()
-            .filter(|delivery| delivery.status != DeliveryStatus::Delivered)
+            .iter()
+            .chain(self.memo_publication.iter())
+            .find(|delivery| delivery.status != DeliveryStatus::Delivered)
     }
 }
 

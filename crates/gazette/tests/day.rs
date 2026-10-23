@@ -137,6 +137,25 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     let record = world.record();
     assert!(record["day"].is_null());
     assert_eq!(record["publication"]["status"], "delivered");
+    assert_eq!(
+        world.main_log(),
+        [
+            format!("Memo on the edition of {DATE}"),
+            format!("Edition of {DATE}")
+        ]
+    );
+    assert_eq!(
+        world.record_file("main", &format!("editions/{DATE}/memo.md")),
+        MEMO.as_bytes()
+    );
+    let main = gazette::paper::Paper::open_with(&world.config(), world.fake_env())
+        .unwrap()
+        .files("main")
+        .unwrap();
+    assert!(main.keys().all(|path| !path.ends_with("findings.md")));
+    assert!(world.verify_commit("main"));
+    assert_eq!(world.pages_log().len(), 1);
+    assert_eq!(record["memo_publication"]["status"], "delivered");
     assert!(
         world
             .newsroom
