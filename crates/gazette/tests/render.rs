@@ -217,3 +217,41 @@ fn render_accepts_retained_uncertainty_without_printing_it() {
     assert!(!html.contains("Uncertainty"));
     assert!(!html.contains("A qualification for the correction desk."));
 }
+
+#[test]
+fn the_not_found_page_wears_the_look_and_leads_home() {
+    let html = String::from_utf8(gazette::render::not_found()).unwrap();
+    assert!(
+        html.contains("<title>Not found — Gazette</title>"),
+        "{html}"
+    );
+    assert!(
+        html.contains(&gazette::look::head_links().into_string()),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"<header><a class="nameplate" href="/">Gazette</a></header>"#),
+        "{html}"
+    );
+    assert!(
+        html.contains("<p>Gazette has no page at this address.</p>"),
+        "{html}"
+    );
+    assert!(html.contains(r#"<a href="/">Today's paper</a>"#), "{html}");
+    assert!(
+        html.contains(r#"<a href="/editions/">Editions</a>"#),
+        "{html}"
+    );
+    assert_eq!(
+        html.matches(gazette::doctrine::DISCLOSURE).count(),
+        1,
+        "{html}"
+    );
+    assert!(
+        html.contains(&format!(
+            "<footer><p class=\"disclosure\">{}</p><p>Published by Gazette.</p></footer>",
+            gazette::doctrine::DISCLOSURE
+        )),
+        "{html}"
+    );
+}

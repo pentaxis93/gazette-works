@@ -47,6 +47,33 @@ pub(crate) fn head(title: &str) -> Markup {
     }
 }
 
+pub fn not_found() -> Vec<u8> {
+    let page = html! {
+        (DOCTYPE)
+        html lang="en" {
+            (head("Not found — Gazette"))
+            body {
+                header { a class="nameplate" href="/" { "Gazette" } }
+                main {
+                    p { "Gazette has no page at this address." }
+                    nav {
+                        a href="/" { "Today's paper" }
+                        " · "
+                        a href="/editions/" { "Editions" }
+                    }
+                }
+                footer {
+                    p class="disclosure" { (doctrine::DISCLOSURE) }
+                    p { "Published by Gazette." }
+                }
+            }
+        }
+    };
+    let mut bytes = page.into_string().into_bytes();
+    bytes.push(b'\n');
+    bytes
+}
+
 pub fn page_path(story: &StoryId) -> String {
     format!("stories/{story}/index.html")
 }

@@ -67,13 +67,16 @@ fn deliver(desk: &mut Desk, selection: &Ref, date: &str) -> DeliveryResult {
 }
 
 #[test]
-fn a_release_archive_is_sorted_and_timeless() {
+fn a_release_carries_the_pages_conventions_at_its_root_and_measures_itself() {
     let desk = desk();
     let store = desk.newsroom.store();
-    let first = edition_built(store, &first_edition(store), None);
+    let mut first = edition_built(store, &first_edition(store), None);
     assert!(first.id.starts_with("release-"));
     for path in [
         "index.html",
+        "404.html",
+        "_headers",
+        "_redirects",
         "feed.json",
         "release.json",
         LEAD,
@@ -82,28 +85,87 @@ fn a_release_archive_is_sorted_and_timeless() {
         assert!(first.files.contains_key(path), "{path}");
     }
     assert!(!first.manifest.files.contains_key("release.json"));
-    let bytes = release::archive(&first);
-    let mut archive = tar::Archive::new(bytes.as_slice());
-    let entries: Vec<(String, u32, u64)> = archive
-        .entries()
-        .unwrap()
-        .map(|entry| {
-            let entry = entry.unwrap();
-            (
-                entry.path().unwrap().to_string_lossy().into_owned(),
-                entry.header().mode().unwrap(),
-                entry.header().mtime().unwrap(),
-            )
-        })
-        .collect();
-    let mut sorted = entries.clone();
-    sorted.sort();
-    assert_eq!(entries, sorted);
-    assert!(
-        entries
-            .iter()
-            .all(|(_, mode, mtime)| *mode == 0o644 && *mtime == 0)
+    assert_eq!(
+        first.files["_headers"],
+        b"/feed.json\n  Access-Control-Allow-Origin: *\n"
     );
+    assert_eq!(
+        first.files["_redirects"],
+        b"# Every address Gazette has published still serves.\n"
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&first.files["release.json"]).unwrap();
+    let size: u64 = first
+        .manifest
+        .files
+        .keys()
+        .map(|path| first.files[path].len() as u64)
+        .sum();
+    assert_eq!(first.manifest.size_bytes, size);
+    assert_eq!(manifest["size_bytes"], size);
+    for path in ["404.html", "_headers", "_redirects"] {
+        assert!(first.manifest.files.contains_key(path), "{path}");
+        first
+            .files
+            .insert(path.into(), b"an earlier convention".to_vec());
+    }
+    let second = edition_built(
+        store,
+        &edition_for(store, "2026-10-16", "two", None, &[]),
+        Some(&first),
+    );
+    assert_eq!(
+        second
+            .files
+            .keys()
+            .filter(|path| *path == "404.html")
+            .count(),
+        1
+    );
+    let page = std::str::from_utf8(&second.files["404.html"]).unwrap();
+    assert!(
+        page.contains(&gazette::look::head_links().into_string()),
+        "{page}"
+    );
+    assert!(
+        page.contains("Gazette has no page at this address."),
+        "{page}"
+    );
+    assert_eq!(
+        second.files["_headers"],
+        b"/feed.json\n  Access-Control-Allow-Origin: *\n"
+    );
+    assert_eq!(
+        second.files["_redirects"],
+        b"# Every address Gazette has published still serves.\n"
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&second.files["release.json"]).unwrap();
+    let size: u64 = second
+        .manifest
+        .files
+        .keys()
+        .map(|path| second.files[path].len() as u64)
+        .sum();
+    assert_eq!(second.manifest.size_bytes, size);
+    assert_eq!(manifest["size_bytes"], size);
+    Release::from_files(second.files).unwrap();
+}
+
+#[test]
+fn a_stored_release_without_a_size_can_be_read() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let mut release = edition_built(store, &first_edition(store), None);
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&release.files["release.json"]).unwrap();
+    manifest.as_object_mut().unwrap().remove("size_bytes");
+    release.files.insert(
+        "release.json".into(),
+        serde_json::to_vec(&manifest).unwrap(),
+    );
+    let restored = Release::from_files(release.files).unwrap();
+    assert_eq!(restored.manifest.size_bytes, 0);
+    assert_eq!(restored.page(), LEAD);
 }
 
 #[test]
@@ -581,7 +643,6 @@ fn an_edition_release_is_deterministic() {
     let first = edition_built(store, &selection, None);
     let again = edition_built(store, &selection, None);
     assert_eq!(first, again);
-    assert_eq!(release::archive(&first), release::archive(&again));
     assert_eq!(Release::from_files(first.files.clone()).unwrap(), first);
     assert_eq!(first.manifest.edition.as_deref(), Some("2026-10-15"));
     assert_eq!(first.page(), "stories/2026-10-15-client-arrives/index.html");

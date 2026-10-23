@@ -21,6 +21,8 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edition: Option<String>,
     pub files: BTreeMap<String, String>,
+    #[serde(default)]
+    pub size_bytes: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_release: Option<String>,
 }
@@ -283,6 +285,15 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
     files.remove("editions/index.html");
     merge_rendered(&mut files, rendered.files, &replaceable)?;
     files.insert("feed.json".into(), json::to_bytes(&feed));
+    files.insert("404.html".into(), render::not_found());
+    files.insert(
+        "_headers".into(),
+        b"/feed.json\n  Access-Control-Allow-Origin: *\n".to_vec(),
+    );
+    files.insert(
+        "_redirects".into(),
+        b"# Every address Gazette has published still serves.\n".to_vec(),
+    );
     finish(
         files,
         render::page_path(&edition.lead.story),
@@ -351,8 +362,15 @@ fn carried_files(previous: Option<&Release>) -> BTreeMap<String, Vec<u8>> {
                 .files
                 .iter()
                 .filter(|(path, _)| {
-                    !matches!(path.as_str(), "index.html" | "feed.json" | "release.json")
-                        && !crate::look::is_look_file(path)
+                    !matches!(
+                        path.as_str(),
+                        "index.html"
+                            | "feed.json"
+                            | "release.json"
+                            | "404.html"
+                            | "_headers"
+                            | "_redirects"
+                    ) && !crate::look::is_look_file(path)
                 })
                 .map(|(path, bytes)| {
                     let bytes = if path.ends_with(".html") {
@@ -412,6 +430,7 @@ fn finish(
         article: page,
         edition,
         files: hashes,
+        size_bytes: files.values().map(|bytes| bytes.len() as u64).sum(),
         previous_release: previous.map(|previous| previous.id.clone()),
     };
     files.insert("release.json".into(), json::to_bytes(&manifest));
@@ -450,24 +469,6 @@ pub fn action_id(
         },
     };
     format!("action-{}", json::sha256_hex(&json::to_bytes(&value)))
-}
-
-/// The release's files sorted by path, each mode 0644 with zero owner and time.
-pub fn archive(release: &Release) -> Vec<u8> {
-    let mut builder = tar::Builder::new(Vec::new());
-    for (path, bytes) in &release.files {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(u64::try_from(bytes.len()).expect("a file length fits in u64"));
-        header.set_mode(0o644);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_mtime(0);
-        header.set_entry_type(tar::EntryType::Regular);
-        builder
-            .append_data(&mut header, path, bytes.as_slice())
-            .expect("an in-memory archive accepts a release path");
-    }
-    builder.into_inner().expect("an in-memory archive finishes")
 }
 
 /// The `href` of each `<a class="source">` in a rendered page, in order.

@@ -39,3 +39,17 @@ pub mod tools;
 pub(crate) mod test_support;
 
 pub use error::{Context, Error, Result};
+
+pub fn works_revision() -> &'static str {
+    env!("GAZETTE_WORKS_REVISION")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_works_revision_is_nonempty_and_has_no_whitespace() {
+        let revision = super::works_revision();
+        assert!(!revision.is_empty());
+        assert!(!revision.contains(char::is_whitespace), "{revision:?}");
+    }
+}
