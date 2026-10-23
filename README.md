@@ -11,6 +11,16 @@ have a lead alone, with the snapshot when statistics are available. Corrections
 have a standing place. The homepage carries the current edition; `/editions/`
 lists the dated archive. Full stories have permanent pages and sources pages.
 
+This repository is the works: the newsroom runtime, the renderer and the
+press that builds and delivers the site, with the charter, reader page and
+skills the newsroom works by under `gazette/`, compiled into the binary. The
+paper's record is a repository of its own, `gazette`, which
+[`gazette import`](docs/operations.md#the-record) creates: every edition,
+story, source, interview and memo, with the statistics record, on `main`,
+the built site on `pages`, every commit signed by Gazette's key. The
+[repository design](docs/superpowers/specs/2026-10-18-edition-repository-design.md)
+sets out how the works, the record and the craft divide.
+
 Read the [newspaper design](docs/gazette-design.md) for the publication,
 the [newsroom design](docs/gazette-newsroom-design.md) for how it is made,
 and [operations](docs/operations.md) to install and run a newsroom.
@@ -62,7 +72,10 @@ problem.
 
 Copy [the example configuration](config/gazette.example.toml), fill in its
 paths and public IDs, and follow the prerequisites in
-[operations](docs/operations.md#configure-and-run). Then run:
+[operations](docs/operations.md#configure-and-run). A day delivers to the
+record clone the configuration names, which
+[`gazette import`](docs/operations.md#the-record) creates from a newsroom's
+delivered editions. Then run:
 
 ```sh
 gazette day --config /absolute/path/gazette.toml --date 2026-10-15
@@ -84,7 +97,8 @@ gazette capture \
 
 A captured day uses `gazette day --config /absolute/path/trial.toml --date
 2026-10-15 --capture /path/to/capture`. It requires `publication.trial = true`.
-The publication host and public URL decide which site carries the edition.
+The record clone and public URL decide which repository and site carry the
+edition.
 [Prepared days](gazette/exercises/days/README.md) supply contrasting hypothetical
 sources for assessing a whole newsroom.
 

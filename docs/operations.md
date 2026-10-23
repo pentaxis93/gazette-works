@@ -1,8 +1,10 @@
 # Running the Gazette newsroom
 
 `gazette day` runs one dated newspaper day. It collects the seed and public
-site, launches the six newsroom roles in order and delivers a static edition.
-The newsroom keeps its sources, notebook and craft between days.
+site, launches the six newsroom roles in order and delivers the edition as
+signed commits to [the record](#the-record), the `gazette` repository, whose
+`pages` branch is the site. The newsroom keeps its sources, notebook and
+craft between days.
 
 ## Install
 
@@ -14,9 +16,14 @@ cargo install --locked --path crates/gazette
 
 The binary carries the charter, founding reader page and skills, the
 hand-over tools it serves to each shift, harness bindings, stylesheet and
-fonts. An installed newsroom needs `git`, `rad`, `ssh` and every bound harness
-on `PATH`. Production reporting runs without a development checkout or
-development tools.
+fonts. It also carries the works revision it was built from,
+`GAZETTE_REVISION` when that is set at build time and otherwise the
+checkout's `HEAD`, and names it in every release it commits. An installed
+newsroom needs `git`, `rad`, `git-remote-rad` (every push to the `rad`
+remote goes through it), `ssh-add`, `ssh-keygen` and every bound harness on
+`PATH`, Gazette's Radicle node running and an SSH agent holding Gazette's
+key; the works checks the node and the agent and starts neither. Production
+reporting runs without a development checkout or development tools.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds each role and the interview
 agent to a harness, model and effort. A binding change requires rebuilding
@@ -37,15 +44,20 @@ these values:
 | `identity` | `public_key` | Gazette's full DID. |
 | `identity` | `alias` | `Gazette`. |
 | `newsroom` | `path` | Absolute path to the newsroom. |
-| `publication` | `public_base_url` | An HTTPS origin, with an optional port and no path, query, fragment or credentials. |
-| `publication` | `ssh_destination` | One SSH destination, without whitespace or a leading `-`. |
+| `publication` | `public_base_url` | The site's HTTPS origin, with an optional port and no path, query, fragment or credentials. |
 | `publication` | `trial` | Boolean permitting days from captures; defaults to `false`. |
+| `record` | `path` | Absolute path to Gazette's clone of the `gazette` repository, which `gazette import` creates. |
+| `record` | `agent` | Absolute path to the socket of the SSH agent holding Gazette's key unlocked. |
 
 TOML paths do not expand `~`. Unknown tables and keys are refused. Before
 claiming a day, Gazette checks the identity with `rad self --did` and
-`rad self --alias` using the configured `RAD_HOME`. It also checks that all
-bound harnesses, including the interview's, are on `PATH`. A date whose day
-has closed reports its outcome before these checks run.
+`rad self --alias` using the configured `RAD_HOME`, checks that
+`rad node status` reports Gazette's node running, and checks that the socket
+at `record.agent` exists and that `ssh-add -L` lists the key
+`rad self --ssh-key` names. It also checks that all bound harnesses,
+including the interview's, are on `PATH`, and opens the clone at
+`record.path`, which must be a Git repository root with a `rad` remote. A
+date whose day has closed reports its outcome before these checks run.
 
 Run a day with a calendar date in `YYYY-MM-DD` form:
 
@@ -62,14 +74,15 @@ site's front page; an earlier or equal date is refused.
 Exit 0 means the day closed as `published` or `abandoned`, or already has
 such a result. Exit 3 means the day's outcome is `failed`, on the run that
 closed it and on every rerun for that date, so a timer unit stays red until
-the date changes. Exit 1 means the press is waiting on delivery. A refused
-input or execution error prints `gazette:` with a reason and exits 2. Read
-the result's `outcome` and `failure` for the detail. A published day whose
-correction failed exits 0 and names the correction on standard error and in
-its result. An error after
-activation can leave a pending delivery to reconcile.
+the date changes. Exit 1 means the edition's or the memo's delivery is
+pending, uncertain or blocked, and prints why; the next run of
+the same date resumes it from its recorded intent, as
+[Delivery invariants](#delivery-invariants) describes. A refused input or
+execution error prints `gazette:` with a reason and exits 2. Read the result's
+`outcome` and `failure` for the detail. A published day whose correction
+failed exits 0 and names the correction on standard error and in its result.
 
-Inspect the record or a finished day's result:
+Inspect the newsroom's `record.json` or a finished day's result:
 
 ```sh
 gazette inspect --config /absolute/path/gazette.toml
@@ -105,21 +118,33 @@ gazette capture --newsroom /srv/gazette/newsroom \
 That form reads `baselines/BASELINE_ID.json` and exports its seed material.
 It does not add a site capture.
 
-Configure a trial publication URL and SSH destination, then set
-`trial = true` under `[publication]`:
+A trial delivers to a repository and a site of its own. Its configuration
+names, under `[identity]`, a Radicle identity of the trial's own with the
+alias `Gazette`, never Gazette's key, so every commit the trial signs is that
+identity's. `record.agent` is an agent holding that identity's key,
+`record.path` a vacant path for the trial's record clone, and
+`public_base_url` the trial's site. Set `trial = true` under
+`[publication]`, found the trial's record, then run its days:
 
 ```sh
+gazette import --config /absolute/path/trial.toml
 gazette day --config /absolute/path/trial.toml --date 2026-10-15 \
   --capture /path/to/capture
 ```
 
-A day with `--capture` is refused unless `publication.trial = true`. The flag
-permits the input; delivery still uses the configured URL and SSH destination.
-Those settings decide which site carries the edition.
+On a fresh newsroom the import founds the newsroom and an empty record, as
+[The record](#the-record) describes, and registers the record with
+`rad init --private`: the trial's repository stays on the trial identity's
+node, visible to it alone, and is never announced.
 
-Founding a fresh newsroom still checks the configured seed's node ID, so that
-seed must be reachable. Resume a captured day with the same date and capture
-path. Keep the capture available until the day finishes. The
+A day with `--capture` is refused unless `publication.trial = true`. The flag
+permits the input; delivery still commits to the configured clone, pushes to
+its `rad` remote and reads the release back from the configured URL. Those
+settings decide which repository and site carry the edition.
+
+Founding a fresh newsroom checks the configured seed's node ID, so that seed
+must be reachable when the import runs. Resume a captured day with the same
+date and capture path. Keep the capture available until the day finishes. The
 [prepared days](../gazette/exercises/days/README.md) provide hypothetical
 incident and quiet-day material. The
 [desk exercise](../gazette/exercises/desk/README.md) runs just the news conference.
@@ -141,7 +166,7 @@ refused.
 | `craft/skills/<role>/<name>/SKILL.md` | Each role's committed skills. |
 | `craft/memos/<date>.md` | Accepted reader's-editor memos. |
 | `notebook.md` | The observer's current notebook, created on its first filing. |
-| `statistics/` | The statistics record: `codebook.md`, `collections.jsonl`, monthly `ledger/` and `state/` tables, and the collector's `cursor.json`. Append-only; copy the directory to analyse it. |
+| `statistics/` | The statistics record: `codebook.md`, `collections.jsonl`, monthly `ledger/` and `state/` tables, and the collector's `cursor.json`. Append-only; copy the directory to analyse it. Every edition commit carries it to the record without `cursor.json`. |
 | `baselines/` | Seed observation manifests. |
 | `sources/` | Retained bare repositories. |
 | `evidence/` | Captured records, durable source descriptors and figure assets. |
@@ -149,7 +174,8 @@ refused.
 | `corrections/` | Queued notices, their resolutions and the notices newer ones replaced. |
 | `days/<date>/` | Collection, task inputs, attempts, outputs, held work and result. |
 | `publications/candidates/edition-<date>/` | Sealed edition and article JSON. |
-| `publications/<action>/` | Release files, delivery intent and receipt. |
+| `publications/<action>/` | One delivery: the release's files under `release/` for an edition, the delivery intent `intent.json` and, once delivered, `receipt.json`. The folder of the release the import committed to `pages` also holds the `import-intent.json` and `import-receipt.json` that `gazette import` writes. |
+| `publications/import/intent.json` | The import's intent, recording each step `gazette import` has completed. |
 
 `craft/` is a Git repository. Prompts read its committed `HEAD`. The memo
 shift records the commit `main` names when it starts, in
@@ -168,6 +194,112 @@ newsroom. The next day's observer holds those sources again, and so does a
 reporter assigned the same slug, so the writer and standards receive them
 with the story.
 Completed and abandoned day folders stay in the newsroom.
+
+## The record
+
+The record is the `gazette` repository on Radicle, registered under
+Gazette's key, its only delegate. `record.path` is Gazette's clone of it, a
+Git repository whose `rad` remote leads to Gazette's node. The works is the
+only writer of the clone. It signs every commit with Gazette's key through
+the agent at `record.agent`, verifies the signature against that key, and
+pushes to the node, which announces the commits to the seed.
+
+`main` holds the paper: `README.md`; each edition's folder under
+`editions/<date>/`, with its `edition.json`, a folder per story holding its
+article, sources, interviews and corrections, a folder per brief under
+`briefs/` holding the brief, its sources and corrections, and the reader's
+editor's `memo.md`; and the statistics record under `statistics/`. `pages`
+holds the built site and nothing else. `main` begins with the import's
+commit: `Import the editions of <first date> to <last date> as published`
+for a newsroom that has delivered editions, or `Found the record of the
+paper` for one that has published nothing. It moves by three kinds of commit
+after that, each on the current tip of `main`, so the archive is one line:
+
+- an edition, `Edition of <date>`, carrying the day's public set, the
+  statistics record as the collector left it, and `README.md` written from
+  the works' current text;
+- a correction, `Correct <story-id>`, made just before the edition commit of
+  the day that publishes it, carrying the corrected article and the sources
+  it cites into the story's or brief's folder, and the notice and the
+  article as first published under its `corrections/<date>/`;
+- a memo, `Memo on the edition of <date>`, made once the reader's editor's
+  memo is accepted, adding `memo.md` to that edition's folder.
+
+Corrections and memos carry `README.md` as their parent holds it. The README
+names the public base URL and, when the record holds imported editions, the
+date of the last of them, read from the newest `edition.json` marked
+`imported`.
+
+`pages` moves once per edition, by a release commit, `Release the edition
+of <date>`, whose message names the edition commit, each correction commit,
+the works revision and the release's size in bytes. The guest's puller
+watches Gazette's node for a new `pages` commit, checks it out into a
+directory of its own and switches the served path to it in one atomic step.
+The works never writes the served directory: it pushes, and it reads the
+site back.
+
+`gazette import` creates the record. It imports the editions a newsroom has
+delivered, or founds an empty record for a newsroom that has published
+nothing:
+
+```sh
+gazette import --config /absolute/path/gazette.toml
+```
+
+It checks the identity, the node, the signing agent and the harnesses as a
+day does, and founds the newsroom at a vacant `newsroom.path`. It refuses an
+active day, an unresolved delivery and, on its first run, a `record.path`
+that exists and is not empty.
+
+For a newsroom that has delivered editions, the import's commit on `main`
+holds every delivered edition from the first to the last, each
+`edition.json` marked `imported`, with their stories' and briefs' articles,
+sources, interviews and corrections, the memos, the statistics record and
+the README. Its commit on `pages` holds the last verified release as the
+site serves it. The import then registers the repository with `rad init`,
+named `gazette`, with `main` as its default branch, which places `main` on
+the node; adds the identity rule that lets the delegate's key update
+`pages`; pushes `pages`; and records `import-intent.json` and
+`import-receipt.json` beside the last release in `publications/<action>/`.
+That receipt becomes the newsroom's latest, so the next edition builds on
+the imported release. The command prints the `main` and `pages` commits and
+the repository's registration.
+
+For a newsroom that has published nothing, the import's one commit on `main`,
+`Found the record of the paper`, holds the README and the statistics record
+with its codebook. It registers the repository and adds the `pages` rule in
+the same way, and makes no `pages` commit and no receipt: the first edition
+commit builds on the founding commit, and its release is the first on
+`pages`. The command prints the `main` commit and the registration; once the
+founding is complete, a rerun reports that the record exists.
+
+`rad init` registers Gazette's record `--public`, and a trial's record
+(`trial = true`) `--private`, under the trial's own identity.
+
+The import records each step in `publications/import/intent.json` as it
+completes. A step that fails names itself, as in `import step push pages
+failed; rerun gazette import to resume`; rerun the command, and it continues
+from the recorded intent with the commits already made.
+
+A guest comes onto the record between newspaper days, with the day's timer
+off, in this order:
+
+1. With the works still at its earlier revision, confirm with
+   `gazette inspect` that the newsroom has no active day and no unresolved
+   delivery. The import refuses either, and only the works that began a
+   day can finish it.
+2. Prove the key's restore: a scratch container restores the guest's
+   backup, signs a throwaway commit with the key, and the signature verifies
+   against Gazette's DID.
+3. Run `gazette import`.
+4. Let the puller check out the import's `pages`, read that site back over
+   an internal address and compare it with the live site.
+5. Switch the web server to the puller's served path.
+6. Read the live site back.
+7. Remove every other writer of the served directory, so the puller is its
+   only one.
+
+Supervise the first signed edition, then turn the timer back on.
 
 ## Corrections with the edition
 
@@ -252,16 +384,24 @@ If an accepted filing, saved input or sealed candidate fails a recovery check,
 restore the named material and rerun the day. Preserve the unresolved day
 folder, candidate, release and intent while investigating.
 
-Delivery recovery checks the publication target separately from agent recovery.
-If activation's reply was lost and the intended release is current, Gazette
-reads it back and records the receipt without another upload. If the target
-still has the expected predecessor, a pending delivery can retry activation.
+Delivery recovers from its intent, separately from agent recovery. The
+edition's delivery and the memo's each keep an intent at
+`publications/<action>/intent.json`, naming the branch tips it builds on and
+recording each commit and push as it completes. A rerun
+prepares the delivery again from those tips, refuses an intent that
+disagrees with that preparation, and continues from the first step the
+intent lacks, reusing the commits the clone already holds. However often it
+stops, a day ends with one edition commit, one release and one receipt.
 
-An unexpected current release, mismatched public bytes or a second unverifiable
-readback blocks delivery. A blocked delivery resumes verification when its
-intended release is current. Inspect the saved intent, local release, target
-state and public bytes before repairing external state. A published edition's
-memo can resume without publishing the edition again.
+A blocked delivery names its cause: a branch tip that moved outside the
+works, a commit that does not verify as Gazette's, a site that serves a
+release other than this one or the previous one, a missing file or
+different bytes, or a second readback that could not complete. Each rerun
+checks again from the step that blocked. Inspect the saved intent, the local
+release under `publications/<action>/release/`, the clone's `main` and
+`pages` and the public bytes before repairing anything outside the
+newsroom. A published edition's memo delivery resumes without publishing the
+edition again.
 
 ## Abandonment
 
@@ -273,9 +413,10 @@ gazette abandon --config /absolute/path/gazette.toml --date 2026-10-15 \
 ```
 
 Abandonment requires the named active day. It is refused while a role is live,
-while delivery is unresolved, after the edition was delivered or is waiting
-to have its delivery recorded, and once the reader's editor has started.
-Resume the day to settle delivery and the memo.
+while the edition's or the memo's delivery is unresolved, after the edition
+was delivered or is waiting to have its delivery recorded, and once the
+reader's editor has started. Resume the day to settle the edition's
+delivery, the memo and the memo's delivery.
 
 An accepted abandonment writes `days/<date>/result.json` with outcome
 `abandoned` and the reason, then clears the active day. Its files remain.
@@ -285,13 +426,17 @@ again leaves that result in place.
 ## Retention and upgrades
 
 Retain the complete newsroom, including its craft Git history, day folders,
-evidence, source repositories and publication records. The record and
-receipts refer to those files. Retain immutable releases on the publication
-target. Source growth is not garbage-collected; measure it before introducing
-a retention policy.
+evidence, source repositories and publication records. `record.json` and the
+receipts refer to those files. The `gazette` repository retains every
+edition, correction, memo and release in its history, on Gazette's node and
+every seed that holds it. The newsroom keeps the clone at `record.path`
+beside it: the intents and receipts name its commits, and every delivery
+builds on its tips. Source growth is not garbage-collected; measure it
+before introducing a retention policy.
 
 The statistics record under `statistics/` is part of the newsroom, so the
-retained copy carries it whole. Its `codebook.md` says how to read every file
+retained copy carries it whole, and each edition commit carries it, without
+`cursor.json`, to the record. Its `codebook.md` says how to read every file
 beside it. When collection cannot read a source, the day goes on and
 `gazette day` prints one `gazette: statistics:` line on standard error naming
 that source and the reason, such as `gazette: statistics: site: stats.json
@@ -323,23 +468,45 @@ assess founding skills on a fresh newsroom.
 
 A format-1 newsroom (`gazette-newsroom/1`) is refused by its format, because
 this Gazette keeps `gazette-newsroom/2`. Configure a new newsroom path. Keep
-the existing newsroom and its publication record intact. A fresh newsroom's
-first delivery requires an empty initialized publication target; choose that
-target along with its public URL and SSH destination.
+the existing newsroom and its publication record intact. A fresh newsroom
+delivers to the configured clone on the tips of its `main` and `pages`, so
+its first edition must be dated after the edition `pages` carries.
 
 ## Delivery invariants
 
-Gazette calls `gazette-publish inspect` and `gazette-publish activate` through
-the configured SSH destination. The target reports its initialization, current
-release and release inventory. The first delivery expects an initialized target
-with no current release and an empty inventory. Later deliveries name the last
-verified predecessor.
+The finish seals one edition and its article bytes. Delivery builds the
+release twice from the sealed edition and the release on the tip of `pages`,
+refuses one that does not rebuild identically, and writes it to
+`publications/<action>/release/`. It then runs these steps in order, each
+recorded in the intent before the next begins:
 
-The finish seals one edition and its article bytes. Delivery writes a local
-release and intent before requesting activation. Activation is conditional on
-the verified predecessor. Gazette reads every release file back over HTTPS
-before recording a receipt and updating coverage and correction resolutions.
-An activation command's successful exit alone cannot establish delivery.
+1. The intent names the edition, the corrections it carries, the site's
+   origin, the clone's `rad` remote and the tips of `main` and `pages` it
+   builds on.
+2. Each correction commit, then the edition commit, is made on `main`, each
+   with the commit before it as parent, and the edition commit is verified
+   as Gazette's.
+3. The release commit is made on `pages`, on the tip the intent names.
+4. `main` is pushed to Gazette's node, then `pages`.
+5. Gazette reads the site's `/release.json` about once a second, for up to
+   60 seconds, until it names the new release, then reads every file of the
+   release back over HTTPS and compares it byte for byte.
+6. The receipt is recorded, and coverage and correction resolutions are
+   updated.
+
+A push that fails leaves the delivery pending; its commits stay in the
+clone, named in the intent, and the rerun pushes them. A site that still
+serves the previous release after 60 seconds, or cannot be reached, leaves
+the delivery pending while the puller catches up, and the rerun waits
+again. A readback that cannot complete leaves it uncertain, and the rerun
+reads it back again. A `main` or `pages` tip other than the one the next
+commit or push expects blocks the delivery, because the record moved
+outside the works. A push alone never establishes delivery; the byte-for-byte
+readback does.
+
+The memo's delivery commits `memo.md` on the tip of `main`, verifies the
+commit as Gazette's and pushes `main`; its receipt is recorded once the push
+succeeds. It leaves `pages` as it is.
 
 Each release carries earlier story pages, sources pages, edition pages and
 assets forward and links every carried page to the release's own stylesheet

@@ -1,14 +1,17 @@
 # The statistics record
 
-This directory, `statistics/` in Gazette's newsroom, is Gazette's daily
-record of what it observes of WeForge. The newsroom is the directory where
-Gazette keeps its working files, including the seed observations this record
-is built from. Gazette is WeForge's newspaper. WeForge is a software forge
-on Radicle, a peer-to-peer network for git repositories: a seed node serves
-WeForge's repositories, and WeForge's site publishes counts of them. Once a
-day Gazette reads the seed's listing of repositories, keeps a git mirror of
-each listed repository, and fetches the counts the site publishes. Each
-daily reading adds rows here.
+This directory, `statistics/` in the `gazette` repository, is Gazette's
+daily record of what it observes of WeForge. Gazette is WeForge's newspaper,
+and the `gazette` repository is the paper: its editions, its stories and this
+record. The record is written by the newsroom, the directory where Gazette
+keeps its working files, including the seed observations this record is
+built from. Every edition commit carries it as the newsroom left it, so a
+clone of the paper holds the figures beside the stories. WeForge is a
+software forge on Radicle, a peer-to-peer network for git repositories: a
+seed node serves WeForge's repositories, and WeForge's site publishes counts
+of them. Once a day Gazette reads the seed's listing of repositories, keeps
+a git mirror of each listed repository, and fetches the counts the site
+publishes. Each daily reading adds rows here.
 
 The record has two tables. The ledger holds first observations: one row for
 each commit, patch, issue, tag, repository and delegate identity, dated by
@@ -38,7 +41,7 @@ each collection row names in `node`.
 | `collections.jsonl` | One row per collection. |
 | `ledger/YYYY-MM.jsonl` | Ledger rows, one file per calendar month of `observed`. |
 | `state/YYYY-MM.jsonl` | State rows, one file per calendar month of `day`. |
-| `cursor.json` | The collector's bookmark. An analyst ignores the whole file. |
+| `cursor.json` | The collector's bookmark, kept only in the newsroom and absent from the repository. An analyst ignores the whole file. |
 
 The three tables are JSON Lines: one compact JSON object per line. A row's
 fields appear in the order the sections below give, and the keys inside its
@@ -74,7 +77,7 @@ collection; an unusable baseline has no collection and adds no rows.
 | `node` | string | The seed's node ID, such as `z6Mk…`. |
 | `collector` | string | The program and version that wrote the rows, such as `gazette 0.1.0`. |
 | `codebook` | string | `sha256:` and the 64 hexadecimal digits of the codebook text the collector carried. |
-| `baseline` | string | The baseline this collection covered, as its path in Gazette's newsroom, `baselines/<id>.json`. |
+| `baseline` | string | The baseline this collection covered: Gazette's internal observation of the seed, named by its path in the newsroom, `baselines/<id>.json`. Baselines stay in the newsroom and are absent from the repository. |
 | `previous` | string or null | The baseline of the collection before this one in this file; null for the first. |
 | `sources` | object | The status of each source this collection read, keyed by source. |
 | `detail` | array of strings | One line for each gap or failure, naming the source and what it lacked. |

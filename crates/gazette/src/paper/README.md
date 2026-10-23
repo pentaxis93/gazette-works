@@ -16,4 +16,4 @@ The editions up to and including <last imported date> were published before this
 
 ## The newsroom and the craft
 
-The machinery that produces this paper is `gazette-works`, and the journalism the newsroom works by, its charter, reader and skills, is `gazette-craft`; both are repositories on WeForge under Gazette's name.
+The machinery that produces this paper, and the journalism the newsroom works by, its charter, reader and skills, are `gazette-works`, a repository on WeForge.

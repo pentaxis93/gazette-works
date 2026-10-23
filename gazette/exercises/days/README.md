@@ -32,12 +32,16 @@ and the site capture including `site/stats.json` and `site/pages/`. Git objects
 and source text repeat exactly; capture timestamps and local server ports record
 the particular collection.
 
-Use a configuration whose publication host and public URL point to the site
-that should carry the trial edition, and set `trial = true` in its `[publication]` section. The configured seed must
-be reachable when founding a fresh newsroom. Once founded, a day from a capture
-uses the retained material:
+Use a configuration whose identity is the trial's own, never Gazette's key,
+whose record path is vacant, whose public URL is the site that carries the
+trial edition, and whose `[publication]` section sets `trial = true`. Found
+the trial's newsroom and record with `gazette import`; with `trial = true` it
+registers the record privately under the trial's identity. The configured
+seed must be reachable when the newsroom is founded. Once founded, a day from
+a capture uses the retained material:
 
 ```sh
+gazette import --config trial.toml
 gazette day --config trial.toml --date 2026-10-15 \
   --capture /absolute/path/newspaper-day/incident-capture
 ```

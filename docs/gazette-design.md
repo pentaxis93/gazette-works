@@ -83,6 +83,19 @@ and opening should tell a stranger what happened and why it matters.
 
 ## Pages, archive and feed
 
+The site is the `pages` branch of the `gazette` repository, the paper's
+signed record, whose `main` branch holds the editions, stories, sources and
+statistics the pages are built from. Each edition adds one release commit to
+`pages`, holding the built site and nothing else, laid out by the Radicle
+Pages conventions so that any host serving such a branch serves Gazette. The
+branch root carries `index.html`, the current front page; `404.html`, the
+page for an address Gazette never published, with links to today's paper
+and the archive; `_headers`, which lets any origin read `/feed.json`;
+`_redirects`, which lists none, because every address Gazette has published
+still serves; and `release.json`, the manifest naming every file of the
+release with its hash, the previous release and the release's size in
+bytes.
+
 The homepage at `/` carries the current front page. Each edition has a dated
 address at `/editions/YYYY-MM-DD/`, carrying the front page's contents with a
 header line naming its day: `This is the paper of <date>.` A “Read today’s
@@ -148,9 +161,9 @@ A brief is corrected where it ran. Each brief's block on the dated page
 carries its story ID, as in `<article class="brief" id="2026-10-15-map-export">`
 for a hypothetical brief, and the press reprints the corrected brief there
 with its notice. The day's corrections place links that block, and the brief
-gains no story page or feed entry. The earlier release keeps the page as first
-published; immutable releases and retained articles preserve the publication
-record.
+gains no story page or feed entry. The brief's `corrections/<date>/` folder
+on `main` keeps the brief as first published beside the notice, and every
+release commit on `pages` keeps the page as that release published it.
 
 ## Sources and territory
 

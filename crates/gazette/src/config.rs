@@ -1,5 +1,6 @@
-//! The operator's configuration: the seed, the Gazette identity, the newsroom
-//! and the publication target. Unknown tables and keys are refused.
+//! The operator's configuration: the seed, the Gazette identity, the newsroom,
+//! the site's origin and the record clone. Unknown tables and keys are
+//! refused.
 
 use crate::error::{Context, Error, Result};
 use serde::Deserialize;

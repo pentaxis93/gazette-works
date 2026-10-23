@@ -211,6 +211,8 @@ mod tests {
         }
         for word in [
             "DuckDB",
+            "the `gazette` repository",
+            "written by the newsroom",
             "cursor.json",
             "collections.jsonl",
             "observed",

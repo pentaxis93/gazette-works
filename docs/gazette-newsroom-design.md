@@ -128,9 +128,10 @@ to that output unless a newsroom path is given.
    `budget-stories/<slug>.md` or `briefs/<slug>.md` beside `returns.json`. On
    makeup, the runtime seals
    `publications/candidates/edition-<date>/edition.json` and its articles.
-9. **Press.** The press renders the sealed edition into a release, activates
-   it conditionally and reads it back over HTTPS. It records its receipt under
-   `publications/<action>/receipt.json`.
+9. **Press.** The press commits the sealed edition to the `gazette`
+   repository's `main`, commits its rendered release to `pages`, pushes both
+   to Gazette's node and reads the release back over HTTPS. It records its
+   receipt under `publications/<action>/receipt.json`.
 10. **Reader's editor.** The reader's editor opens the public edition and
     files `memo.md`. Optional `reader.md` and `skills/<role>/<name>/SKILL.md`
     propose craft revisions. Notices at `corrections/<story-id>.md` request
@@ -242,11 +243,12 @@ invocation.
 
 The **press** reads the sealed edition and articles. It renders the dated
 edition, permanent story pages, sources pages, archive and feed. It records
-intent before activation and verifies public bytes before recording delivery.
-A resumed delivery recognises an already activated release. A reader's-editor
-failure cannot publish the edition a second time.
+its intent before the first commit and each step as it completes, and
+verifies public bytes before recording delivery. A resumed delivery reuses
+the commits and pushes its intent records. A reader's-editor failure cannot
+publish the edition a second time.
 
-The **record** keeps the craft repository, notebook, statistics, sources,
+The **newsroom** keeps the craft repository, notebook, statistics, sources,
 day folders, candidates, releases and receipts. It preserves the material
 needed to explain both a published choice and an unfinished day.
 [Operations](operations.md) gives the recovery and retention rules.

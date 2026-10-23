@@ -1,7 +1,8 @@
 //! Delivery to the paper: corrections, editions and memos committed on
 //! `main` and pushed to Gazette's node. An edition also delivers a release
-//! on `pages` and reads it back from the site. Each completed step is
-//! recorded in the intent, so a run resumes where it stopped.
+//! on `pages`, waits for the guest's puller to serve it and reads it back
+//! from the site. Each completed step is recorded in the intent, so a run
+//! resumes where it stopped.
 
 pub mod candidate;
 pub mod readback;
