@@ -777,7 +777,8 @@ mod tests {
             public_key: "key".into(),
             alias: "Gazette".into(),
             newsroom: "/newsroom".into(),
-            ssh_destination: "gazette@publication".into(),
+            record: "/record".into(),
+            agent: "/agent.sock".into(),
             trial: true,
         };
         assert_eq!(

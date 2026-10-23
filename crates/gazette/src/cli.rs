@@ -132,7 +132,8 @@ pub fn run(cli: Cli) -> Result<u8> {
                         alias: String::new(),
                         newsroom: temporary.path().to_path_buf(),
                         public_base_url: String::new(),
-                        ssh_destination: String::new(),
+                        record: temporary.path().join("record"),
+                        agent: temporary.path().join("agent"),
                         trial: false,
                     };
                     let store = Store::new(temporary.path());

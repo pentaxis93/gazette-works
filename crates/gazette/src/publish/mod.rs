@@ -25,15 +25,17 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
 
+const SSH_DESTINATION: &str = "gazette@record.invalid";
+
 pub struct Publisher {
     pub host: Host,
     pub client: reqwest::blocking::Client,
 }
 
 impl Publisher {
-    pub fn new(config: &Config) -> Result<Self> {
+    pub fn new(_config: &Config) -> Result<Self> {
         Ok(Self {
-            host: Host::new(&config.ssh_destination),
+            host: Host::new(SSH_DESTINATION),
             client: http::client()?,
         })
     }
@@ -151,7 +153,7 @@ impl Prepared {
             expected_current: self.expected().map(String::from),
             target: Target {
                 public_base_url: config.public_base_url.clone(),
-                ssh_destination: config.ssh_destination.clone(),
+                ssh_destination: SSH_DESTINATION.to_string(),
             },
         }
     }
@@ -402,7 +404,7 @@ fn prepare(
     let action = release::action_id(
         &selection_sha256,
         &config.public_base_url,
-        &config.ssh_destination,
+        SSH_DESTINATION,
         predecessor.as_ref().map(|release| release.id.as_str()),
     );
     let release = match load_release(store, &action)? {

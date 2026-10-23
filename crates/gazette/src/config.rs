@@ -15,7 +15,8 @@ pub struct Config {
     pub alias: String,
     pub newsroom: PathBuf,
     pub public_base_url: String,
-    pub ssh_destination: String,
+    pub record: PathBuf,
+    pub agent: PathBuf,
     pub trial: bool,
 }
 
@@ -26,6 +27,7 @@ struct Raw {
     identity: RawIdentity,
     newsroom: RawNewsroom,
     publication: RawPublication,
+    record: RawRecord,
 }
 
 #[derive(Deserialize)]
@@ -54,8 +56,14 @@ struct RawNewsroom {
 #[serde(deny_unknown_fields)]
 struct RawPublication {
     public_base_url: String,
-    ssh_destination: String,
     trial: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRecord {
+    path: PathBuf,
+    agent: PathBuf,
 }
 
 pub fn load(path: &Path) -> Result<Config> {
@@ -79,7 +87,8 @@ pub fn parse(text: &str) -> Result<Config> {
             &raw.publication.public_base_url,
             "publication.public_base_url",
         )?,
-        ssh_destination: ssh_destination(raw.publication.ssh_destination)?,
+        record: absolute(raw.record.path, "record.path")?,
+        agent: absolute(raw.record.agent, "record.agent")?,
     })
 }
 
@@ -128,18 +137,6 @@ pub fn https_origin(value: &str, key: &str) -> Result<String> {
     Ok(url.origin().ascii_serialization())
 }
 
-fn ssh_destination(value: String) -> Result<String> {
-    if value.is_empty()
-        || value.starts_with('-')
-        || value.chars().any(|c| c.is_whitespace() || c.is_control())
-    {
-        return Err(Error::new(
-            "publication.ssh_destination must be one SSH destination with no spaces, controls or leading '-'",
-        ));
-    }
-    Ok(value)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,8 +156,12 @@ alias = "Gazette"
 path = "/srv/gazette/newsroom"
 
 [publication]
-public_base_url = "https://gazette.example.invalid/"
-ssh_destination = "gazette-delivery@example.invalid"
+public_base_url = "https://gazette.example.invalid"
+trial = false
+
+[record]
+path = "/srv/gazette/record"
+agent = "/run/gazette/agent.sock"
 "#;
 
     fn with(from: &str, to: &str) -> String {
@@ -174,7 +175,31 @@ ssh_destination = "gazette-delivery@example.invalid"
         assert_eq!(config.seed_url, "https://seed.example.invalid");
         assert_eq!(config.public_base_url, "https://gazette.example.invalid");
         assert_eq!(config.newsroom, PathBuf::from("/srv/gazette/newsroom"));
-        assert_eq!(config.ssh_destination, "gazette-delivery@example.invalid");
+    }
+
+    #[test]
+    fn the_record_names_its_clone_and_its_signing_agent() {
+        let config = parse(VALID).unwrap();
+        assert_eq!(config.record, PathBuf::from("/srv/gazette/record"));
+        assert_eq!(config.agent, PathBuf::from("/run/gazette/agent.sock"));
+    }
+
+    #[test]
+    fn record_paths_must_be_absolute_and_unknown_publication_keys_are_refused() {
+        let relative = with("/run/gazette/agent.sock", "agent.sock");
+        assert!(
+            parse(&relative)
+                .unwrap_err()
+                .to_string()
+                .contains("record.agent")
+        );
+        let unknown = with("trial = false", "trial = false\nssh_destination = \"x@y\"");
+        assert!(
+            parse(&unknown)
+                .unwrap_err()
+                .to_string()
+                .contains("ssh_destination")
+        );
     }
 
     #[test]
@@ -185,8 +210,8 @@ ssh_destination = "gazette-delivery@example.invalid"
     #[test]
     fn unknown_keys_and_tables_are_refused() {
         let key = with(
-            "ssh_destination =",
-            "release_root = \"/var/www\"\nssh_destination =",
+            "public_base_url =",
+            "release_root = \"/var/www\"\npublic_base_url =",
         );
         assert!(
             parse(&key)
@@ -225,21 +250,13 @@ ssh_destination = "gazette-delivery@example.invalid"
             "https://user:secret@gazette.example.invalid",
             "gazette.example.invalid",
         ] {
-            let text = with("https://gazette.example.invalid/", bad);
+            let text = with("https://gazette.example.invalid", bad);
             assert!(parse(&text).is_err(), "{bad}");
         }
-        let port = with("https://gazette.example.invalid/", "https://localhost:8443");
+        let port = with("https://gazette.example.invalid", "https://localhost:8443");
         assert_eq!(
             parse(&port).unwrap().public_base_url,
             "https://localhost:8443"
         );
-    }
-
-    #[test]
-    fn the_ssh_destination_is_one_safe_word() {
-        for bad in ["", "-oProxyCommand=x", "a b", "a\tb"] {
-            let text = with("gazette-delivery@example.invalid", bad);
-            assert!(parse(&text).is_err(), "{bad:?}");
-        }
     }
 }

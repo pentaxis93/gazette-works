@@ -14,5 +14,8 @@ path = "/srv/gazette/newsroom"
 
 [publication]
 public_base_url = "https://gazette.example.invalid"
-ssh_destination = "gazette-delivery@example.invalid"
 trial = false
+
+[record]
+path = "/srv/gazette/record"
+agent = "/run/gazette/agent.sock"

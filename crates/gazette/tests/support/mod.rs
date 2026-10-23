@@ -128,7 +128,7 @@ impl World {
 
     pub fn config_text(&self) -> String {
         format!(
-            "[seed]\nbase_url = \"{}\"\nsite_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\nssh_destination = \"gazette-publication\"\ntrial = false\n",
+            "[seed]\nbase_url = \"{}\"\nsite_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\ntrial = false\n\n[record]\npath = \"/record\"\nagent = \"/agent.sock\"\n",
             self.seed.url(),
             self.site.url(),
             self.rad_home.display(),
@@ -381,7 +381,6 @@ impl World {
     /// The day's edges for library tests: this build's `gazette` as the gate,
     /// the fakes on `PATH` and the test certificate trusted.
     pub fn edges(&self) -> gazette::tasks::Edges {
-        let config = self.config();
         gazette::tasks::Edges {
             gazette: PathBuf::from(GAZETTE),
             env: self.fake_env(),
@@ -389,7 +388,7 @@ impl World {
             publisher: gazette::publish::Publisher {
                 host: gazette::publish::host::Host::with_program(
                     self.bin.join("ssh"),
-                    &config.ssh_destination,
+                    "gazette@record.invalid",
                     self.fake_env(),
                 ),
                 client: self.https_client(),

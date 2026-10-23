@@ -30,7 +30,7 @@ fn desk() -> Desk {
     let publisher = Publisher {
         host: Host::with_program(
             world.bin.join("ssh"),
-            &config.ssh_destination,
+            "gazette@record.invalid",
             world.fake_env(),
         ),
         client: world.https_client(),

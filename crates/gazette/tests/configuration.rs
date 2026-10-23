@@ -9,8 +9,8 @@ use support::{World, stderr};
 fn unknown_configuration_keys_and_tables_are_refused() {
     let world = World::new();
     let with_key = world.config_text().replace(
-        "ssh_destination",
-        "release_root = \"/var/www/gazette\"\nssh_destination",
+        "public_base_url",
+        "release_root = \"/var/www/gazette\"\npublic_base_url",
     );
     world.write_config(&with_key);
     let output = world.day("2026-10-15");
