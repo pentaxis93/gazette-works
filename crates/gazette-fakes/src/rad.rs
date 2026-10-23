@@ -47,7 +47,7 @@ pub fn main(args: &[String]) -> i32 {
             _,
             "--default-branch",
             "main",
-            "--public",
+            "--public" | "--private",
             "--no-confirm",
         ] => {
             let Some(record) = std::env::var_os(RECORD) else {

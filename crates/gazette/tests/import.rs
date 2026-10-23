@@ -12,7 +12,6 @@ const DATE: &str = "2026-10-15";
 const NEXT: &str = "2026-10-16";
 const THIRD: &str = "2026-10-17";
 const IMPORT: &str = "Import the editions of 2026-10-15 to 2026-10-16 as published";
-const IMPORTED_PARAGRAPH: &str = "were published before this record existed";
 
 fn import(world: &World) -> Output {
     world.gazette(&["import", "--config", world.config.to_str().unwrap()])
@@ -133,32 +132,99 @@ fn the_import_creates_the_clone_commits_the_delivered_editions_and_registers_the
     );
 }
 
+const FOUNDING: &str = "Found the record of the paper";
+const IMPORTED_PARAGRAPH: &str = "were published before this record existed";
+
+fn rad_calls(world: &World) -> Vec<Vec<Value>> {
+    fs::read_to_string(world.state.join("rad.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<Value>(line).unwrap()["words"]
+                .as_array()
+                .unwrap()
+                .clone()
+        })
+        .collect()
+}
+
+fn init_words(world: &World) -> Vec<Value> {
+    rad_calls(world)
+        .into_iter()
+        .find(|words| words.first() == Some(&json!("init")))
+        .expect("the import registered the repository")
+}
+
 #[test]
-fn the_import_refuses_a_newsroom_that_published_nothing_and_a_clone_that_exists() {
+fn the_import_founds_an_empty_record_for_a_newsroom_that_published_nothing() {
     let world = World::new();
+    cutover(&world);
     let output = import(&world);
-    assert_eq!(output.status.code(), Some(2));
+    succeeded(&output);
+    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        stderr(&output).contains("nothing has been published"),
-        "{}",
-        stderr(&output)
+        stdout.lines().any(|line| line.starts_with("main ")),
+        "{stdout}"
     );
-    assert!(!world.newsroom.exists());
-    succeeded(&world.day(DATE));
-    let output = import(&world);
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(world.main_log(), [FOUNDING]);
+    let main = world.target.commits("main")[0].clone();
+    assert!(world.verify_commit(&main));
+    assert!(world.target.commits("pages").is_empty());
+    let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
+    let founded = paper.files(&main).unwrap();
     assert!(
-        stderr(&output).contains("is not empty; the import creates the clone"),
+        founded
+            .keys()
+            .all(|path| path == "README.md" || path.starts_with("statistics/")),
+        "{:?}",
+        founded.keys().collect::<Vec<_>>()
+    );
+    assert!(founded.contains_key("statistics/codebook.md"));
+    let readme = String::from_utf8(founded["README.md"].clone()).unwrap();
+    assert!(!readme.contains(IMPORTED_PARAGRAPH), "{readme}");
+    assert!(
+        readme.contains(&format!("The site at {} is built", world.target.url())),
+        "{readme}"
+    );
+    assert!(
+        !readme.contains("<public base url>") && !readme.contains("<last imported date>"),
+        "{readme}"
+    );
+    let init = init_words(&world);
+    assert!(init.contains(&json!("--public")), "{init:?}");
+    assert!(!init.contains(&json!("--private")), "{init:?}");
+    assert!(
+        rad_calls(&world)
+            .iter()
+            .any(|words| words.starts_with(&[json!("id"), json!("update")]))
+    );
+    assert_eq!(world.record()["last_receipt"], Value::Null);
+
+    let rerun = import(&world);
+    succeeded(&rerun);
+    assert!(
+        String::from_utf8_lossy(&rerun.stdout).contains("the record of the paper exists"),
         "{}",
-        stderr(&output)
+        String::from_utf8_lossy(&rerun.stdout)
+    );
+    assert_eq!(world.target.commits("main"), std::slice::from_ref(&main));
+    assert_eq!(init_calls(&world), 1);
+
+    succeeded(&world.day(DATE));
+    assert_eq!(
+        world.main_log(),
+        [
+            "Memo on the edition of 2026-10-15",
+            "Edition of 2026-10-15",
+            FOUNDING
+        ]
     );
     assert_eq!(world.target.commits("pages").len(), 1);
-    cutover(&world);
-    save_record(&world, |record| record["last_receipt"] = Value::Null);
-    let output = import(&world);
-    assert_eq!(output.status.code(), Some(2));
-    assert!(stderr(&output).contains("nothing has been published"));
-    assert!(!world.record.exists());
+    let edition = &world.target.commits("main")[1];
+    assert_eq!(
+        world.record_file(edition, "README.md"),
+        founded["README.md"]
+    );
 }
 
 #[test]
@@ -179,6 +245,86 @@ fn every_edition_commit_writes_the_readme_and_a_memo_leaves_it() {
         world.record_file(&commits[0], "README.md"),
         readme.as_bytes()
     );
+}
+
+#[test]
+fn a_rerun_after_a_founding_refuses_a_record_path_that_moved() {
+    let world = World::new();
+    cutover(&world);
+    succeeded(&import(&world));
+    let elsewhere = world.root().join("elsewhere");
+    world.write_config(&world.config_text().replace(
+        &format!("path = \"{}\"", world.record.display()),
+        &format!("path = \"{}\"", elsewhere.display()),
+    ));
+    let output = import(&world);
+    assert_eq!(output.status.code(), Some(2));
+    let message = stderr(&output);
+    assert!(
+        message.contains(&world.record.display().to_string())
+            && message.contains(&elsewhere.display().to_string()),
+        "{message}"
+    );
+    assert!(!message.contains("exists"), "{message}");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("exists"));
+    assert_eq!(world.target.commits("main").len(), 1);
+    assert!(!elsewhere.exists());
+}
+
+#[test]
+fn a_trial_founds_its_record_privately() {
+    let world = World::new();
+    world.write_config_with(true);
+    cutover(&world);
+    succeeded(&import(&world));
+    assert_eq!(world.main_log(), [FOUNDING]);
+    let init = init_words(&world);
+    assert!(init.contains(&json!("--private")), "{init:?}");
+    assert!(!init.contains(&json!("--public")), "{init:?}");
+}
+
+#[test]
+fn a_rerun_after_a_completed_import_and_a_later_edition_reports_the_record() {
+    let world = two_days();
+    cutover(&world);
+    succeeded(&import(&world));
+    succeeded(&world.day(THIRD));
+    let main = world.target.commits("main");
+    let pages = world.target.commits("pages");
+    let rerun = import(&world);
+    succeeded(&rerun);
+    let stdout = String::from_utf8_lossy(&rerun.stdout);
+    assert!(
+        stdout.contains("the record of the paper exists"),
+        "{stdout}"
+    );
+    assert_eq!(world.target.commits("main"), main);
+    assert_eq!(world.target.commits("pages"), pages);
+    assert_eq!(init_calls(&world), 1);
+}
+
+#[test]
+fn the_import_refuses_a_clone_that_exists_and_coverage_without_a_receipt() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let output = import(&world);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("is not empty; the import creates the clone"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(world.target.commits("pages").len(), 1);
+    cutover(&world);
+    save_record(&world, |record| record["last_receipt"] = Value::Null);
+    let output = import(&world);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("no delivery receipt"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!world.record.exists());
 }
 
 fn receipt_before_the_record(world: &World) {
@@ -503,8 +649,8 @@ fn an_import_resumes_a_refused_pages_push_without_registering_another_repository
     assert_eq!(world.target.commits("main").len(), 1);
     assert!(world.target.commits("pages").is_empty());
     let progress = import_progress(&world);
-    assert_eq!(progress["first"], DATE);
-    assert_eq!(progress["last"], NEXT);
+    assert_eq!(progress["editions"]["first"], DATE);
+    assert_eq!(progress["editions"]["last"], NEXT);
     assert_eq!(progress["steps"]["registered"], "rad:zFakeGazetteRecord");
     assert_eq!(progress["steps"]["rule_set"], true);
     assert_eq!(progress["steps"]["pages_pushed"], false);

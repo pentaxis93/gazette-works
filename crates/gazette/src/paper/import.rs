@@ -1,4 +1,5 @@
-//! Founds the paper's record from the editions the newsroom has delivered.
+//! Founds the paper's record from the editions the newsroom has delivered,
+//! or empty for a newsroom that has published nothing.
 
 use super::export::{self, Material};
 use super::{Committed, Paper, Tree};
@@ -12,6 +13,7 @@ use crate::preflight;
 use crate::publish::candidate::{self, Edition};
 use crate::publish::release::Release;
 use crate::publish::{self, Intent, Kind, PagesCommit, Pair, Public, Receipt, Steps, Target};
+use crate::statistics;
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,6 +23,8 @@ use std::process::Command;
 use time::OffsetDateTime;
 
 const IMPORT_INTENT: &str = "publications/import/intent.json";
+const FOUNDING: &str =
+    "Found the record of the paper\n\nNo edition was published before the record.\n";
 
 /// The fields that identify the verified release, including a release delivered
 /// before the paper's record existed.
@@ -34,12 +38,20 @@ struct DeliveredRelease {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ImportIntent {
-    source: Ref,
-    first: EditionDate,
-    last: EditionDate,
+    /// The delivered editions the record begins with; none when the newsroom
+    /// has published nothing and the import founds an empty record.
+    editions: Option<Imported>,
     clone: PathBuf,
     works: String,
     steps: ImportSteps,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Imported {
+    source: Ref,
+    first: EditionDate,
+    last: EditionDate,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -65,7 +77,6 @@ struct Prepared {
     delivered: DeliveredRelease,
     edition: Edition,
     selection: Pair,
-    tree: Tree,
     release: Release,
     size_bytes: u64,
 }
@@ -73,10 +84,7 @@ struct Prepared {
 pub fn run(config: &Config) -> Result<u8> {
     let description = export::description()?;
     preflight::check(config, &Bindings::compiled()?)?;
-    if !config.newsroom.exists() {
-        return Err(Error::new("nothing has been published"));
-    }
-    let mut newsroom = Newsroom::open(&config.newsroom)?;
+    let mut newsroom = Newsroom::open_or_found(config)?;
     if newsroom.record().day.is_some() {
         return Err(Error::new("an active day must finish before the import"));
     }
@@ -89,40 +97,37 @@ pub fn run(config: &Config) -> Result<u8> {
     let mut intent: ImportIntent = match store.read_if_present(&Ref::new(IMPORT_INTENT)?)? {
         Some(bytes) => crate::json::parse(&bytes, IMPORT_INTENT).map_err(Error::new)?,
         None => {
-            let source = newsroom
-                .record()
-                .last_receipt
-                .clone()
-                .ok_or_else(|| Error::new("nothing has been published"))?;
+            let editions = published(&newsroom)?;
             require_vacant(&config.record)?;
-            let coverage = Coverage::load(&store)?;
-            let dates: BTreeSet<_> = coverage
-                .stories
-                .iter()
-                .filter_map(|story| story.story_id.date())
-                .collect();
-            let first = *dates
-                .first()
-                .ok_or_else(|| Error::new("nothing has been published"))?;
-            let last = *dates.last().expect("at least one delivered date");
             ImportIntent {
-                source,
-                first,
-                last,
+                editions,
                 clone: config.record.clone(),
                 works: crate::works_revision().into(),
                 steps: ImportSteps::default(),
             }
         }
     };
-    let prepared = step("prepare editions", || {
-        if intent.clone != config.record {
-            return Err(Error::new(format!(
-                "the import intent names clone {}",
-                intent.clone.display()
-            )));
-        }
-        prepare(&store, &intent, &config.public_base_url)
+    if intent.clone != config.record {
+        return Err(Error::new(format!(
+            "the import intent names clone {}, not the configured record.path {}",
+            intent.clone.display(),
+            config.record.display()
+        )));
+    }
+    // A founding is complete once the pages rule is set, an import once its
+    // receipt is written; editions delivered since then build on either.
+    let complete = match &intent.editions {
+        Some(_) => intent.steps.receipt.is_some(),
+        None => intent.steps.rule_set,
+    };
+    if complete && let (Some(main), Some(rid)) = (&intent.steps.main, &intent.steps.registered) {
+        println!("the record of the paper exists\nmain {main}\n{rid}");
+        return Ok(0);
+    }
+    let (tree, prepared) = step("prepare record", || match &intent.editions {
+        Some(editions) => prepare(&store, editions, &config.public_base_url)
+            .map(|(tree, prepared)| (tree, Some(prepared))),
+        None => Ok((founding_tree(&store, &config.public_base_url)?, None)),
     })?;
     step("record intent", || intent.save(&store))?;
     let paper = step("create clone", || {
@@ -135,39 +140,55 @@ pub fn run(config: &Config) -> Result<u8> {
         intent.save(&store)?;
         Ok(paper)
     })?;
+    let message = match &intent.editions {
+        Some(editions) => format!(
+            "Import the editions of {} to {} as published",
+            editions.first, editions.last
+        ),
+        None => FOUNDING.into(),
+    };
     let main = step("commit main", || {
         let main = commit(
             &paper,
             "main",
             intent.steps.main.as_deref(),
-            &prepared.tree,
-            &format!(
-                "Import the editions of {} to {} as published",
-                intent.first, intent.last
-            ),
+            &tree,
+            &message,
         )?;
         intent.steps.main = Some(main.clone());
         intent.save(&store)?;
         Ok(main)
     })?;
     step("verify main", || paper.verify(&main))?;
-    let message = format!(
-        "Release the import of the editions of {} to {}\n\nEdition: {main}\nWorks: {}\nSize: {} bytes",
-        intent.first, intent.last, intent.works, prepared.size_bytes,
-    );
-    let pages = step("commit pages", || {
-        let pages = commit(
-            &paper,
-            "pages",
-            intent.steps.pages.as_deref(),
-            &prepared.release.files,
-            &message,
-        )?;
-        intent.steps.pages = Some(pages.clone());
-        intent.save(&store)?;
-        Ok(pages)
-    })?;
-    step("verify pages", || paper.verify(&pages))?;
+    let pages = match (&prepared, &intent.editions) {
+        (Some(prepared), Some(editions)) => {
+            let message = format!(
+                "Release the import of the editions of {} to {}\n\nEdition: {main}\nWorks: {}\nSize: {} bytes",
+                editions.first, editions.last, intent.works, prepared.size_bytes,
+            );
+            let pages = step("commit pages", || {
+                let pages = commit(
+                    &paper,
+                    "pages",
+                    intent.steps.pages.as_deref(),
+                    &prepared.release.files,
+                    &message,
+                )?;
+                intent.steps.pages = Some(pages.clone());
+                intent.save(&store)?;
+                Ok(pages)
+            })?;
+            step("verify pages", || paper.verify(&pages))?;
+            Some(pages)
+        }
+        _ => None,
+    };
+    // A trial's repository stays private, so it is never announced.
+    let visibility = if config.trial {
+        "--private"
+    } else {
+        "--public"
+    };
     let mut output = None;
     let rid = step("register repository", || {
         let rid = if let Some(rid) = &intent.steps.registered {
@@ -185,7 +206,7 @@ pub fn run(config: &Config) -> Result<u8> {
                         &description,
                         "--default-branch",
                         "main",
-                        "--public",
+                        visibility,
                         "--no-confirm",
                     ],
                 )?);
@@ -226,24 +247,68 @@ pub fn run(config: &Config) -> Result<u8> {
         }
         Ok(())
     })?;
-    step("push pages", || {
-        if !intent.steps.pages_pushed {
-            paper.push("pages")?;
-            intent.steps.pages_pushed = true;
-            intent.save(&store)?;
-        }
-        Ok(())
-    })?;
-    step("write receipt", || {
-        finish(&mut newsroom, &mut intent, &prepared, &paper, config)
-    })?;
-    println!("main {main}\npages {pages}");
+    if let Some(prepared) = &prepared {
+        step("push pages", || {
+            if !intent.steps.pages_pushed {
+                paper.push("pages")?;
+                intent.steps.pages_pushed = true;
+                intent.save(&store)?;
+            }
+            Ok(())
+        })?;
+        step("write receipt", || {
+            finish(&mut newsroom, &mut intent, prepared, &paper, config)
+        })?;
+    }
+    println!("main {main}");
+    if let Some(pages) = pages {
+        println!("pages {pages}");
+    }
     if let Some(output) = output {
         print!("{}", String::from_utf8_lossy(&output));
     } else {
         println!("{rid}");
     }
     Ok(0)
+}
+
+/// The editions the newsroom has delivered, from its latest receipt and its
+/// coverage; none when it has published nothing.
+fn published(newsroom: &Newsroom) -> Result<Option<Imported>> {
+    let coverage = Coverage::load(newsroom.store())?;
+    let dates: BTreeSet<_> = coverage
+        .stories
+        .iter()
+        .filter_map(|story| story.story_id.date())
+        .collect();
+    match (
+        newsroom.record().last_receipt.clone(),
+        dates.first(),
+        dates.last(),
+    ) {
+        (None, None, _) => Ok(None),
+        (Some(source), Some(&first), Some(&last)) => Ok(Some(Imported {
+            source,
+            first,
+            last,
+        })),
+        (None, Some(_), _) => Err(Error::new(
+            "the coverage names published stories but the newsroom holds no delivery receipt",
+        )),
+        (Some(_), _, _) => Err(Error::new(
+            "the newsroom's delivery receipt names no published story in its coverage",
+        )),
+    }
+}
+
+/// The record of a newsroom that has published nothing: the README and the
+/// statistics record as it stands, which holds at least its codebook.
+fn founding_tree(store: &Store, public_base_url: &str) -> Result<Tree> {
+    statistics::write_codebook(store)?;
+    let mut tree = export::statistics_files(store)?;
+    let (path, text) = export::readme_file(public_base_url, &tree)?;
+    tree.insert(path, text);
+    Ok(tree)
 }
 
 fn require_vacant(path: &Path) -> Result<()> {
@@ -264,7 +329,7 @@ fn require_vacant(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn prepare(store: &Store, intent: &ImportIntent, public_base_url: &str) -> Result<Prepared> {
+fn prepare(store: &Store, intent: &Imported, public_base_url: &str) -> Result<(Tree, Prepared)> {
     let delivered: DeliveredRelease = store.read_json(&intent.source)?;
     let release = publish::check_release(
         publish::load_release(store, &delivered.action)?,
@@ -308,14 +373,16 @@ fn prepare(store: &Store, intent: &ImportIntent, public_base_url: &str) -> Resul
     let (edition, selection) = selected.expect("the delivered dates include the last edition");
     let (path, text) = export::readme_file(public_base_url, &tree)?;
     tree.insert(path, text);
-    Ok(Prepared {
-        delivered,
-        edition,
-        selection,
+    Ok((
         tree,
-        release,
-        size_bytes,
-    })
+        Prepared {
+            delivered,
+            edition,
+            selection,
+            release,
+            size_bytes,
+        },
+    ))
 }
 
 fn commit(
@@ -353,7 +420,9 @@ fn finish(
     let action = &prepared.delivered.action;
     let intent_ref = Ref::new(format!("publications/{action}/import-intent.json"))?;
     let receipt_ref = Ref::new(format!("publications/{action}/import-receipt.json"))?;
-    let kind = Kind::Edition { date: journal.last };
+    let kind = Kind::Edition {
+        date: prepared.edition.date,
+    };
     let corrections: Vec<_> = prepared
         .edition
         .corrections
@@ -416,7 +485,7 @@ fn finish(
                     article_url: format!("{}/{}", config.public_base_url, prepared.release.page()),
                     edition_url: Some(format!(
                         "{}/editions/{}/",
-                        config.public_base_url, journal.last
+                        config.public_base_url, prepared.edition.date
                     )),
                     manifest_url: format!("{}/release.json", config.public_base_url),
                     source_urls: prepared.release.source_urls(),
