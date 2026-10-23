@@ -1,9 +1,8 @@
 //! Test doubles for Gazette's edges. The `gazette-fakes` binary plays `codex`,
-//! `claude`, `rad` and `ssh` according to the name it is run as; the library
+//! `claude` and `rad` according to the name it is run as; the library
 //! serves the seed and the public site in process.
 
 pub mod harness;
-pub mod host;
 pub mod http;
 pub mod rad;
 pub mod seed;
@@ -18,8 +17,10 @@ use std::path::{Path, PathBuf};
 
 /// Names the directory where fakes read plans and faults and write journals.
 pub const STATE: &str = "GAZETTE_FAKE_STATE";
-/// Names the fake publication host's release root.
+/// Names the public site's release root.
 pub const TARGET: &str = "GAZETTE_FAKE_TARGET";
+/// Names the bare repository registered by the fake `rad init`.
+pub const RECORD: &str = "GAZETTE_FAKE_RECORD";
 
 /// A valid one-pixel greyscale-and-alpha PNG.
 pub const ONE_PIXEL_PNG: [u8; 68] = [
@@ -37,9 +38,4 @@ pub(crate) fn state_dir() -> Option<PathBuf> {
 pub(crate) fn append_line(path: &Path, value: &serde_json::Value) -> std::io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     writeln!(file, "{value}")
-}
-
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    format!("{:x}", Sha256::digest(bytes))
 }

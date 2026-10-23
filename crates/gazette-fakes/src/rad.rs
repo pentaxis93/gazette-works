@@ -1,27 +1,89 @@
-//! The fake `rad`: `rad self --did` and `rad self --alias` from `RAD_HOME`.
+//! The fake `rad`: a profile, node status and a repository backed by Git.
 
+use crate::{RECORD, append_line, state_dir};
+use serde_json::json;
 use std::path::Path;
+use std::process::Command;
 
 pub fn main(args: &[String]) -> i32 {
+    if let Some(state) = state_dir()
+        && let Err(error) = append_line(&state.join("rad.jsonl"), &json!({"words": args}))
+    {
+        eprintln!(
+            "rad: could not write {}: {error}",
+            state.join("rad.jsonl").display()
+        );
+        return 1;
+    }
     let Some(home) = std::env::var_os("RAD_HOME") else {
         eprintln!("rad: RAD_HOME is not set");
         return 1;
     };
-    let file = match args {
-        [command, flag] if command == "self" && flag == "--did" => "fake-did",
-        [command, flag] if command == "self" && flag == "--alias" => "fake-alias",
+    let home = Path::new(&home);
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let file = match words.as_slice() {
+        ["self", "--did"] => "fake-did",
+        ["self", "--alias"] => "fake-alias",
+        ["self", "--ssh-key"] => "fake-ssh-key",
+        ["node", "status"] => {
+            if home.join("fake-node-running").exists() {
+                match std::fs::read_to_string(home.join("fake-did")) {
+                    Ok(did) => println!("✓ Node is running with Node ID {}.", did.trim()),
+                    Err(error) => {
+                        eprintln!("rad: could not read the node identity: {error}");
+                        return 1;
+                    }
+                }
+            } else {
+                println!("Node is stopped.\nTo start it, run `rad node start`.");
+            }
+            return 0;
+        }
+        [
+            "init",
+            "--name",
+            _,
+            "--description",
+            _,
+            "--default-branch",
+            "main",
+            "--public",
+            "--no-confirm",
+        ] => {
+            let Some(record) = std::env::var_os(RECORD) else {
+                eprintln!("rad: {RECORD} is not set");
+                return 1;
+            };
+            let added = Command::new("git")
+                .args(["remote", "add", "rad"])
+                .arg(record)
+                .status();
+            if !added.is_ok_and(|status| status.success()) {
+                return 1;
+            }
+            if !Command::new("git")
+                .args(["push", "rad", "main"])
+                .status()
+                .is_ok_and(|status| status.success())
+            {
+                return 1;
+            }
+            println!("rad:zFakeGazetteRecord");
+            return 0;
+        }
+        ["id", "update", ..] => return 0,
         _ => {
-            eprintln!("rad: the fake answers only self --did and self --alias");
+            eprintln!("rad: unsupported command");
             return 1;
         }
     };
-    match std::fs::read_to_string(Path::new(&home).join(file)) {
+    match std::fs::read_to_string(home.join(file)) {
         Ok(value) => {
             println!("{}", value.trim());
             0
         }
         Err(_) => {
-            eprintln!("rad: no profile in {}", Path::new(&home).display());
+            eprintln!("rad: no profile in {}", home.display());
             1
         }
     }
@@ -31,4 +93,19 @@ pub fn write_profile(rad_home: &Path, did: &str, alias: &str) {
     std::fs::create_dir_all(rad_home).expect("RAD_HOME is created");
     std::fs::write(rad_home.join("fake-did"), did).expect("the DID is written");
     std::fs::write(rad_home.join("fake-alias"), alias).expect("the alias is written");
+}
+
+pub fn write_ssh_key(rad_home: &Path, key: &str) {
+    std::fs::create_dir_all(rad_home).expect("RAD_HOME is created");
+    std::fs::write(rad_home.join("fake-ssh-key"), key).expect("the SSH key is written");
+}
+
+pub fn set_node_running(rad_home: &Path, running: bool) {
+    let marker = rad_home.join("fake-node-running");
+    if running {
+        std::fs::create_dir_all(rad_home).expect("RAD_HOME is created");
+        std::fs::write(marker, "").expect("the node is running");
+    } else if marker.exists() {
+        std::fs::remove_file(marker).expect("the node is stopped");
+    }
 }

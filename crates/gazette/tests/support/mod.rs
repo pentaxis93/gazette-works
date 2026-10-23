@@ -18,6 +18,89 @@ use std::time::{Duration, Instant};
 pub const GAZETTE: &str = env!("CARGO_BIN_EXE_gazette");
 pub const DID: &str = "did:key:z6MkGazetteFixtureIdentity";
 
+pub struct Agent {
+    pub socket: PathBuf,
+    pub public_key: String,
+    child: Child,
+}
+
+impl Agent {
+    fn start(root: &Path) -> Self {
+        let socket = root.join("agent");
+        assert!(
+            socket.as_os_str().as_encoded_bytes().len() <= 100,
+            "agent socket path {} exceeds 100 bytes; set TMPDIR to a shorter path",
+            socket.display()
+        );
+        let child = Command::new("ssh-agent")
+            .args(["-D", "-a"])
+            .arg(&socket)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("ssh-agent starts");
+        let mut agent = Self {
+            socket,
+            public_key: String::new(),
+            child,
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !agent.socket.exists() {
+            assert!(
+                agent
+                    .child
+                    .try_wait()
+                    .expect("the agent can be waited for")
+                    .is_none(),
+                "ssh-agent exited before creating {}",
+                agent.socket.display()
+            );
+            assert!(
+                Instant::now() < deadline,
+                "ssh-agent did not create {}",
+                agent.socket.display()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let key = root.join("signing-key");
+        succeeded(
+            &Command::new("ssh-keygen")
+                .args([
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    "gazette@weforge.build",
+                    "-f",
+                ])
+                .arg(&key)
+                .output()
+                .expect("ssh-keygen runs"),
+        );
+        succeeded(
+            &Command::new("ssh-add")
+                .arg(&key)
+                .env("SSH_AUTH_SOCK", &agent.socket)
+                .output()
+                .expect("ssh-add runs"),
+        );
+        agent.public_key = fs::read_to_string(key.with_extension("pub"))
+            .expect("the public key is readable")
+            .trim()
+            .to_string();
+        agent
+    }
+}
+
+impl Drop for Agent {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 pub struct World {
     pub dir: tempfile::TempDir,
     pub bin: PathBuf,
@@ -29,6 +112,8 @@ pub struct World {
     pub site: Site,
     pub target: Target,
     pub authority: Authority,
+    pub agent: Agent,
+    pub record: PathBuf,
 }
 
 impl World {
@@ -38,20 +123,43 @@ impl World {
         let bin = root.join("bin");
         fs::create_dir(&bin).expect("the private bin");
         let fakes = fakes();
-        for name in ["codex", "claude", "rad", "ssh"] {
+        for name in ["codex", "claude", "rad"] {
             std::os::unix::fs::symlink(&fakes, bin.join(name)).expect("a fake on PATH");
         }
-        let git = gazette::bindings::find_on_path("git", std::env::var_os("PATH").as_deref())
-            .expect("git is installed");
-        std::os::unix::fs::symlink(git, bin.join("git")).expect("git on PATH");
+        for name in ["git", "ssh-keygen", "ssh-add"] {
+            let program =
+                gazette::bindings::find_on_path(name, std::env::var_os("PATH").as_deref())
+                    .unwrap_or_else(|| panic!("{name} is installed"));
+            std::os::unix::fs::symlink(program, bin.join(name)).expect("a program on PATH");
+        }
         let state = root.join("state");
         fs::create_dir(&state).expect("the fake state");
         fs::create_dir(root.join("home")).expect("a home");
         let rad_home = root.join("radicle");
         gazette_fakes::rad::write_profile(&rad_home, DID, "Gazette");
+        let agent = Agent::start(&root);
+        gazette_fakes::rad::write_ssh_key(&rad_home, &agent.public_key);
+        gazette_fakes::rad::set_node_running(&rad_home, true);
         let authority = Authority::create(&root);
         let seed = Seed::start(root.join("seed"));
         let target = Target::start(root.join("target"), &authority);
+        let record = root.join("record");
+        succeeded(
+            &Command::new("git")
+                .args(["init", "-b", "main"])
+                .arg(&record)
+                .output()
+                .expect("Git initializes the record"),
+        );
+        succeeded(
+            &Command::new("git")
+                .arg("-C")
+                .arg(&record)
+                .args(["remote", "add", "rad"])
+                .arg(&target.record)
+                .output()
+                .expect("Git registers the node"),
+        );
         let world = Self {
             newsroom: root.join("newsroom"),
             config: root.join("gazette.toml"),
@@ -63,6 +171,8 @@ impl World {
             site: Site::start(),
             target,
             authority,
+            agent,
+            record,
         };
         world.write_config(&world.config_text());
         world
@@ -128,12 +238,14 @@ impl World {
 
     pub fn config_text(&self) -> String {
         format!(
-            "[seed]\nbase_url = \"{}\"\nsite_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\ntrial = false\n\n[record]\npath = \"/record\"\nagent = \"/agent.sock\"\n",
+            "[seed]\nbase_url = \"{}\"\nsite_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\ntrial = false\n\n[record]\npath = \"{}\"\nagent = \"{}\"\n",
             self.seed.url(),
             self.site.url(),
             self.rad_home.display(),
             self.newsroom.display(),
             self.target.url(),
+            self.record.display(),
+            self.agent.socket.display(),
         )
     }
 
@@ -165,6 +277,10 @@ impl World {
                 gazette_fakes::TARGET.into(),
                 self.target.root.clone().into_os_string(),
             ),
+            (
+                gazette_fakes::RECORD.into(),
+                self.target.record.clone().into_os_string(),
+            ),
         ]
     }
 
@@ -178,7 +294,8 @@ impl World {
             .env("SSL_CERT_FILE", &self.authority.certificate)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env(gazette_fakes::STATE, &self.state)
-            .env(gazette_fakes::TARGET, &self.target.root);
+            .env(gazette_fakes::TARGET, &self.target.root)
+            .env(gazette_fakes::RECORD, &self.target.record);
         command
     }
 
@@ -213,11 +330,8 @@ impl World {
     }
 
     pub fn faults(&self, faults: Value) {
-        fs::write(
-            self.state.join(gazette_fakes::host::FAULTS),
-            faults.to_string(),
-        )
-        .expect("faults are written");
+        fs::write(self.state.join("ssh-faults.json"), faults.to_string())
+            .expect("faults are written");
     }
 
     fn lines(&self, name: &str) -> Vec<Value> {
@@ -307,11 +421,47 @@ impl World {
         serde_json::from_slice(&self.read(article)).unwrap()
     }
 
+    pub fn releases(&self) -> usize {
+        self.target.releases()
+    }
+
     pub fn activations(&self) -> usize {
-        self.lines("ssh.jsonl")
-            .iter()
-            .filter(|call| call["words"][1] == "activate")
-            .count()
+        self.releases()
+    }
+
+    pub fn main_log(&self) -> Vec<String> {
+        self.target.log("main")
+    }
+
+    pub fn pages_log(&self) -> Vec<String> {
+        self.target.log("pages")
+    }
+
+    pub fn verify_commit(&self, sha: &str) -> bool {
+        let signers = self.root().join("allowed-signers");
+        fs::write(
+            &signers,
+            format!("gazette@weforge.build {}\n", self.agent.public_key),
+        )
+        .expect("the allowed signer is written");
+        Command::new(self.bin.join("git"))
+            .current_dir(&self.record)
+            .args(["-c", "gpg.format=ssh", "-c"])
+            .arg(format!("gpg.ssh.allowedSignersFile={}", signers.display()))
+            .args(["verify-commit", sha])
+            .env("PATH", &self.bin)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .expect("Git verifies the commit")
+            .status
+            .success()
+    }
+
+    pub fn record_file(&self, commit: &str, path: &str) -> Vec<u8> {
+        self.target
+            .show(commit, path)
+            .unwrap_or_else(|| panic!("{commit} contains {path}"))
     }
 
     pub fn read(&self, relative: &str) -> Vec<u8> {

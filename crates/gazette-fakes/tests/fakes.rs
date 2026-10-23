@@ -45,119 +45,259 @@ fn run_detailed(
     )
 }
 
-fn release(id: &str) -> Vec<u8> {
-    let page = b"<p>home</p>\n".to_vec();
-    let digest = {
-        use sha2::{Digest, Sha256};
-        format!("{:x}", Sha256::digest(&page))
-    };
-    let manifest =
-        json!({"release_id": id, "article": "index.html", "files": {"index.html": digest}});
-    let mut builder = tar::Builder::new(Vec::new());
-    for (name, bytes) in [
-        ("index.html", page),
-        ("release.json", manifest.to_string().into_bytes()),
-    ] {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(bytes.len() as u64);
-        header.set_mode(0o644);
-        header.set_entry_type(tar::EntryType::Regular);
-        builder
-            .append_data(&mut header, name, bytes.as_slice())
-            .unwrap();
-    }
-    builder.into_inner().unwrap()
+fn git(repo: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(repo)
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_string()
+}
+
+fn commit(repo: &Path, text: &str) -> String {
+    fs::write(repo.join("index.html"), text).unwrap();
+    git(repo, &["add", "index.html"]);
+    git(
+        repo,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-m",
+            text,
+        ],
+    );
+    git(repo, &["rev-parse", "HEAD"])
 }
 
 #[test]
-fn the_fake_host_inspects_and_activates_releases() {
+fn the_fake_rad_answers_self_node_status_and_init() {
     let dir = tempfile::tempdir().unwrap();
-    let (state, root) = (dir.path().join("state"), dir.path().join("root"));
-    fs::create_dir_all(&state).unwrap();
-    fs::create_dir_all(&root).unwrap();
-    let ssh = as_program(dir.path(), "ssh");
+    let home = dir.path().join("radicle");
+    gazette_fakes::rad::write_profile(&home, "did:key:z6MkFixture", "Gazette");
+    gazette_fakes::rad::write_ssh_key(&home, "ssh-ed25519 AAAAFixture");
+    gazette_fakes::rad::set_node_running(&home, false);
+    let rad = as_program(dir.path(), "rad");
+    let record = dir.path().join("record.git");
+    git(
+        dir.path(),
+        &["init", "--bare", "-b", "main", record.to_str().unwrap()],
+    );
     let env = [
-        ("GAZETTE_FAKE_STATE", state.as_path()),
-        ("GAZETTE_FAKE_TARGET", root.as_path()),
+        ("RAD_HOME", home.as_path()),
+        (gazette_fakes::STATE, dir.path()),
+        (gazette_fakes::RECORD, record.as_path()),
     ];
-    let (code, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
-    assert_eq!(code, 0);
-    let report: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(
-        report,
-        json!({"initialized": true, "current": null, "releases": [], "staging_in_progress": false})
+        run(&rad, &["node", "status"], &env, b""),
+        (
+            0,
+            "Node is stopped.\nTo start it, run `rad node start`.\n".into()
+        )
     );
-    let (code, _) = run(
-        &ssh,
-        &[
-            "host",
-            "gazette-publish",
-            "activate",
-            "--release-id",
-            "release-a",
-            "--expect-none",
-        ],
-        &env,
-        &release("release-a"),
-    );
-    assert_eq!(code, 0);
-    let (_, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
+    gazette_fakes::rad::set_node_running(&home, true);
     assert_eq!(
-        serde_json::from_str::<Value>(&out).unwrap()["current"],
-        "release-a"
+        run(&rad, &["node", "status"], &env, b""),
+        (
+            0,
+            "✓ Node is running with Node ID did:key:z6MkFixture.\n".into()
+        )
     );
-    let (code, _) = run(
-        &ssh,
-        &[
-            "host",
-            "gazette-publish",
-            "inspect",
-            "--root",
-            "/var/www/gazette",
-        ],
-        &env,
-        b"",
-    );
-    assert_eq!(code, 64);
-    fs::write(
-        state.join("ssh-faults.json"),
-        json!({"in_flight": true}).to_string(),
-    )
-    .unwrap();
-    let (code, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
-    assert_eq!(code, 1);
     assert_eq!(
-        serde_json::from_str::<Value>(&out).unwrap()["in_flight"],
-        true
+        run(&rad, &["self", "--ssh-key"], &env, b""),
+        (0, "ssh-ed25519 AAAAFixture\n".into())
     );
-    fs::write(
-        state.join("ssh-faults.json"),
-        json!({"lose_activation_reply": true}).to_string(),
-    )
-    .unwrap();
+    let repo = dir.path().join("clone");
+    git(dir.path(), &["init", "-b", "main", repo.to_str().unwrap()]);
+    let head = commit(&repo, "one");
     let args = [
-        "host",
-        "gazette-publish",
-        "activate",
-        "--release-id",
-        "release-b",
-        "--expect-current",
-        "release-a",
+        "init",
+        "--name",
+        "gazette",
+        "--description",
+        "x",
+        "--default-branch",
+        "main",
+        "--public",
+        "--no-confirm",
     ];
-    let (code, out) = run(&ssh, &args, &env, &release("release-b"));
-    assert_eq!((code, out.as_str()), (255, ""));
-    let (_, out) = run(&ssh, &["host", "gazette-publish", "inspect"], &env, b"");
-    assert_eq!(
-        serde_json::from_str::<Value>(&out).unwrap()["current"],
-        "release-b"
+    let output = Command::new(&rad)
+        .args(args)
+        .current_dir(&repo)
+        .envs(env)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("rad:zFakeGazetteRecord"));
     assert_eq!(
-        fs::read_to_string(state.join("ssh.jsonl"))
+        git(&repo, &["remote", "get-url", "rad"]),
+        record.to_str().unwrap()
+    );
+    assert_eq!(git(&record, &["rev-parse", "main"]), head);
+    let update = [
+        "id",
+        "update",
+        "--no-confirm",
+        "--title",
+        "Gazette",
+        "--description",
+        "x",
+        "--payload",
+        "xyz.radicle.project",
+        "rules",
+        "{}",
+    ];
+    assert_eq!(run(&rad, &update, &env, b""), (0, String::new()));
+    let calls: Vec<Value> = fs::read_to_string(dir.path().join("rad.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        calls
+            .iter()
+            .map(|call| call["words"].clone())
+            .collect::<Vec<_>>(),
+        vec![
+            json!(["node", "status"]),
+            json!(["node", "status"]),
+            json!(["self", "--ssh-key"]),
+            json!(args),
+            json!(update)
+        ]
+    );
+}
+
+#[test]
+fn the_fake_target_serves_the_pushed_pages_branch_and_can_hold_or_refuse() {
+    let dir = tempfile::tempdir().unwrap();
+    let authority = Authority::create(dir.path());
+    let target = Target::start(dir.path().join("target with 'quotes'"), &authority);
+    let certificate =
+        reqwest::Certificate::from_pem(&fs::read(&authority.certificate).unwrap()).unwrap();
+    let client = reqwest::blocking::Client::builder()
+        .add_root_certificate(certificate)
+        .build()
+        .unwrap();
+    let get = || {
+        client
+            .get(format!("{}/index.html", target.url()))
+            .send()
             .unwrap()
-            .lines()
-            .count(),
-        7
+            .bytes()
+            .unwrap()
+            .to_vec()
+    };
+    let repo = dir.path().join("clone");
+    git(dir.path(), &["init", "-b", "pages", repo.to_str().unwrap()]);
+    git(
+        &repo,
+        &["remote", "add", "rad", target.record.to_str().unwrap()],
     );
+    assert_eq!(target.releases(), 0);
+    assert!(target.log("pages").is_empty());
+    assert!(target.commits("main").is_empty());
+    assert!(target.log("main").is_empty());
+    let one = commit(&repo, "one");
+    git(&repo, &["push", "rad", "pages"]);
+    assert_eq!(target.releases(), 1);
+    assert_eq!(get(), b"one");
+    target.hold_pull(true);
+    let two = commit(&repo, "two");
+    // Hooks inherit a private PATH from Gazette's pusher.
+    let bin = dir.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    let git_path = Command::new("sh")
+        .args(["-c", "command -v git"])
+        .output()
+        .unwrap();
+    std::os::unix::fs::symlink(
+        String::from_utf8(git_path.stdout).unwrap().trim(),
+        bin.join("git"),
+    )
+    .unwrap();
+    let output = Command::new(bin.join("git"))
+        .current_dir(&repo)
+        .args(["push", "rad", "pages"])
+        .env("PATH", &bin)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(get(), b"one");
+    target.pull();
+    assert_eq!(get(), b"two");
+    assert_eq!(target.commits("pages"), vec![two.clone(), one.clone()]);
+    assert_eq!(target.log("pages"), vec!["two", "one"]);
+    assert_eq!(target.show(&one, "index.html"), Some(b"one".to_vec()));
+    assert_eq!(target.show(&two, "absent"), None);
+    assert_eq!(target.releases(), 2);
+    target.hold_pull(false);
+    target.refuse_push(true);
+    commit(&repo, "three");
+    let output = Command::new("git")
+        .current_dir(&repo)
+        .args(["push", "rad", "pages"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("refused the push"));
+    assert_eq!(target.releases(), 2);
+    target.refuse_push(false);
+    let output = Command::new(bin.join("git"))
+        .current_dir(&repo)
+        .args(["push", "rad", "pages"])
+        .env("PATH", &bin)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(get(), b"three");
+}
+
+#[test]
+#[should_panic(expected = "cannot change to")]
+fn a_broken_fake_record_panics_when_counting_releases() {
+    let dir = tempfile::tempdir().unwrap();
+    let authority = Authority::create(dir.path());
+    let target = Target::start(dir.path().join("target"), &authority);
+    fs::remove_dir_all(&target.record).unwrap();
+    target.releases();
+}
+
+#[test]
+#[should_panic(expected = "bad object refs/heads/pages")]
+fn an_unreadable_fake_branch_panics_when_reading_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let authority = Authority::create(dir.path());
+    let target = Target::start(dir.path().join("target"), &authority);
+    fs::write(
+        target.record.join("refs/heads/pages"),
+        "1111111111111111111111111111111111111111\n",
+    )
+    .unwrap();
+    target.commits("pages");
 }
 
 #[test]

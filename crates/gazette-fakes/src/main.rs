@@ -1,4 +1,4 @@
-//! Plays `codex`, `claude`, `rad` or `ssh`, or serves prepared sources under its own name.
+//! Plays `codex`, `claude`, `rad`, or serves prepared sources under its own name.
 
 mod serve;
 
@@ -12,10 +12,9 @@ fn main() {
     let code = match program.as_str() {
         "codex" | "claude" => gazette_fakes::harness::main(&program, &args[1..]),
         "rad" => gazette_fakes::rad::main(&args[1..]),
-        "ssh" => gazette_fakes::host::main(&args[1..]),
         "gazette-fakes" => serve::main(&args[1..]),
         other => {
-            eprintln!("gazette-fakes: run as codex, claude, rad or ssh, not {other}");
+            eprintln!("gazette-fakes: run as codex, claude or rad, not {other}");
             2
         }
     };

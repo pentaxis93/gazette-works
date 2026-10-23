@@ -1,7 +1,7 @@
 [package]
 name = "gazette-fakes"
 version = "0.1.0"
-description = "Test doubles for Gazette's edges: agent harnesses, rad, ssh with its publication host, the seed and the public site"
+description = "Test doubles for Gazette's edges: agent harnesses, a Radicle node, a Git-backed puller, the seed and the public site"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -16,8 +16,6 @@ rcgen.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
-tar.workspace = true
 
 [dev-dependencies]
 reqwest.workspace = true
