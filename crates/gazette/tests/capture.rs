@@ -137,7 +137,7 @@ fn a_day_from_a_capture_is_resumed_with_the_same_capture() {
     let world = World::new();
     world.write_config_with(true);
     let capture = export_world(&world);
-    world.faults(json!({"in_flight": true}));
+    world.target.refuse_push(true);
     let first = day_from(&world, &capture);
     assert_eq!(first.status.code(), Some(1), "{}", stderr(&first));
     assert_eq!(world.record()["day"]["capture"], capture.to_str().unwrap());
@@ -154,7 +154,7 @@ fn a_day_from_a_capture_is_resumed_with_the_same_capture() {
     );
     assert_eq!(world.read("record.json"), recorded);
     assert_eq!(world.tasks(), tasks);
-    world.faults(json!({}));
+    world.target.refuse_push(false);
     succeeded(&day_from(&world, &capture));
     assert_eq!(world.result(DATE)["outcome"], "published");
     assert_eq!(world.public("index.html").0, 200);

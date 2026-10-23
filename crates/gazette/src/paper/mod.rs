@@ -84,6 +84,11 @@ impl Paper {
         &self.key
     }
 
+    /// Where the paper pushes: the URL of its `rad` remote.
+    pub fn remote(&self) -> Result<String> {
+        self.text(&["remote", "get-url", "rad"])
+    }
+
     pub fn tip(&self, branch: &str) -> Result<Option<String>> {
         let reference = self.reference(branch)?;
         let refs = self.text(&[

@@ -419,7 +419,7 @@ fn a_second_unusable_return_fails_the_day() {
     let tasks = world.tasks();
     assert!(!tasks.contains(&"readers-editor".to_string()), "{tasks:?}");
     assert_eq!(tasks.last().unwrap(), "writer-client-arrives-1");
-    assert_eq!(world.activations(), 0);
+    assert_eq!(world.releases(), 0);
     assert!(world.record()["day"].is_null());
 }
 

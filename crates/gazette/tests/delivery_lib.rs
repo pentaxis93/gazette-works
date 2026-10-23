@@ -3,16 +3,19 @@ mod support;
 use gazette::article::Article;
 use gazette::config::Config;
 use gazette::coverage::{Coverage, VersionKind};
+use gazette::error::Result;
 use gazette::ids::{EditionDate, Slug, StoryId};
 use gazette::newsroom::Newsroom;
-use gazette::paper::Paper;
+use gazette::paper::export::Material;
+use gazette::paper::{Committed, Paper};
 use gazette::publish::release::{self, Feed, Release};
-use gazette::publish::{self, DeliveryResult, Publisher, candidate};
+use gazette::publish::{self, DeliveryResult, Intent, Publisher, candidate};
 use gazette::record::DeliveryStatus;
 use gazette::store::{Ref, Store};
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::time::Duration;
 use support::World;
 use support::edition::{edition_for, edition_material};
 
@@ -30,6 +33,7 @@ fn desk() -> Desk {
     let publisher = Publisher {
         paper: Paper::open_with(&config, world.fake_env()).expect("the paper opens"),
         client: world.https_client(),
+        settle: Duration::from_secs(1),
     };
     Desk {
         world,
@@ -55,15 +59,59 @@ fn first_edition(store: &Store) -> Ref {
     edition_for(store, "2026-10-15", "a", None, &[])
 }
 
-fn deliver(desk: &mut Desk, selection: &Ref, date: &str) -> DeliveryResult {
+/// Delivers the sealed edition with the export material of a candidate that
+/// holds no interviews.
+fn try_deliver(desk: &mut Desk, selection: &Ref, date: &str) -> Result<DeliveryResult> {
+    let store = desk.newsroom.store().clone();
+    let (edition, _) = candidate::load_edition(&store, selection)?;
+    let material = Material {
+        store: &store,
+        edition: &edition,
+        interviews: BTreeMap::new(),
+        imported: false,
+    };
     publish::deliver(
         &mut desk.newsroom,
         &desk.config,
         &desk.publisher,
         selection,
         day(date),
+        &material,
     )
-    .unwrap()
+}
+
+fn deliver(desk: &mut Desk, selection: &Ref, date: &str) -> DeliveryResult {
+    try_deliver(desk, selection, date).unwrap()
+}
+
+fn intent(desk: &Desk) -> Intent {
+    let delivery = desk.newsroom.record().publication.clone().unwrap();
+    desk.newsroom.store().read_json(&delivery.intent).unwrap()
+}
+
+fn save_intent(desk: &Desk, intent: &Intent) {
+    let delivery = desk.newsroom.record().publication.clone().unwrap();
+    desk.newsroom
+        .store()
+        .replace_json(&delivery.intent, intent)
+        .unwrap();
+}
+
+fn actions(desk: &Desk) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(desk.world.newsroom.join("publications")) else {
+        return Vec::new();
+    };
+    entries
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("action-"))
+        .collect()
+}
+
+fn pending(result: &DeliveryResult, words: &str) {
+    assert!(
+        matches!(result, DeliveryResult::Pending(reason) if reason.contains(words)),
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -233,49 +281,387 @@ fn a_release_manifest_must_name_a_file_it_contains_as_its_article() {
 fn an_edition_for_another_date_is_refused_before_the_target_is_touched() {
     let mut desk = desk();
     let selection = first_edition(desk.newsroom.store());
-    let error = publish::deliver(
-        &mut desk.newsroom,
-        &desk.config,
-        &desk.publisher,
-        &selection,
-        day("2026-10-16"),
-    )
-    .unwrap_err()
-    .to_string();
+    let error = try_deliver(&mut desk, &selection, "2026-10-16")
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("not of 2026-10-16"), "{error}");
     assert_eq!(desk.newsroom.record().publication, None);
-    assert_eq!(desk.world.activations(), 0);
+    assert_eq!(desk.world.releases(), 0);
+    assert!(desk.world.record_log("main").is_empty());
 }
 
 #[test]
-fn a_first_delivery_refuses_a_target_that_is_not_empty() {
+fn a_first_delivery_commits_the_edition_and_its_release_pushes_both_and_reads_back() {
     let mut desk = desk();
-    fs::create_dir_all(desk.world.target.root.join("releases/release-old")).unwrap();
-    let selection = first_edition(desk.newsroom.store());
-    let error = publish::deliver(
-        &mut desk.newsroom,
-        &desk.config,
-        &desk.publisher,
-        &selection,
-        day("2026-10-15"),
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(error.contains("empty"), "{error}");
-    assert_eq!(desk.newsroom.record().publication, None);
-    assert_eq!(desk.world.activations(), 0);
-}
-
-#[test]
-fn an_in_flight_target_records_nothing() {
-    let mut desk = desk();
-    desk.world.faults(json!({"in_flight": true}));
-    let selection = first_edition(desk.newsroom.store());
+    let store = desk.newsroom.store().clone();
+    store
+        .write_once(
+            &Ref::new("statistics/collections.jsonl").unwrap(),
+            b"{\"day\":\"2026-10-15\"}\n",
+        )
+        .unwrap();
+    let selection = first_edition(&store);
+    let DeliveryResult::Delivered(receipted) = deliver(&mut desk, &selection, "2026-10-15") else {
+        panic!("the first delivery did not complete")
+    };
+    assert_eq!(desk.world.main_log(), ["Edition of 2026-10-15"]);
     assert_eq!(
-        deliver(&mut desk, &selection, "2026-10-15"),
-        DeliveryResult::InFlight
+        desk.world.pages_log(),
+        ["Release the edition of 2026-10-15"]
     );
-    assert_eq!(desk.newsroom.record().publication, None);
+    assert_eq!(desk.world.releases(), 1);
+    let main = desk.world.target.commits("main").remove(0);
+    let pages = desk.world.target.commits("pages").remove(0);
+    let message = desk.world.message(&pages);
+    assert!(
+        message.contains(&format!("\n\nEdition: {main}\n")),
+        "{message}"
+    );
+    assert!(message.contains("\nWorks: "), "{message}");
+    assert!(message.contains("\nSize: "), "{message}");
+    assert!(!message.contains("Correction: "), "{message}");
+    assert!(desk.world.verify_commit(&main));
+    assert!(desk.world.verify_commit(&pages));
+    let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+    assert_eq!(
+        desk.world
+            .record_file(&main, "editions/2026-10-15/a/article.json"),
+        store.read(&edition.lead.article).unwrap()
+    );
+    assert_eq!(
+        desk.world
+            .record_file(&main, "statistics/collections.jsonl"),
+        b"{\"day\":\"2026-10-15\"}\n"
+    );
+    assert!(!desk.world.record_file(&pages, "404.html").is_empty());
+    assert_eq!(
+        desk.world.record_file(&pages, LEAD),
+        desk.world.public(LEAD).1
+    );
+    let receipt: publish::Receipt = store.read_json(&receipted.receipt).unwrap();
+    assert_eq!(receipt.main_commit, main);
+    assert_eq!(receipt.pages_commit.as_deref(), Some(pages.as_str()));
+    assert_eq!(
+        receipt.release_id.as_deref(),
+        Some(receipted.release.as_str())
+    );
+    assert_eq!(
+        intent(&desk).steps.pushed,
+        BTreeSet::from(["main".to_string(), "pages".to_string()])
+    );
+    assert_eq!(
+        desk.newsroom.record().publication.as_ref().unwrap().status,
+        DeliveryStatus::Delivered
+    );
+}
+
+#[test]
+fn a_second_delivery_builds_on_the_pages_tip_and_names_its_parent() {
+    let mut desk = desk();
+    let a = first_edition(desk.newsroom.store());
+    let DeliveryResult::Delivered(first) = deliver(&mut desk, &a, "2026-10-15") else {
+        panic!("the first delivery did not complete")
+    };
+    let first_main = desk.world.target.commits("main").remove(0);
+    let first_action = intent(&desk).action;
+    let first_page = desk.world.public(LEAD);
+    let first_sources = desk.world.public(LEAD_SOURCES);
+    assert_eq!(first_sources.0, 200);
+    let b = edition_for(desk.newsroom.store(), "2026-10-16", "b", None, &[]);
+    let DeliveryResult::Delivered(second) = deliver(&mut desk, &b, "2026-10-16") else {
+        panic!("the second delivery did not complete")
+    };
+    assert_eq!(desk.world.target.commits("main").len(), 2);
+    assert_eq!(desk.world.releases(), 2);
+    let second_intent = intent(&desk);
+    assert_eq!(second_intent.parent.as_deref(), Some(first_main.as_str()));
+    assert_ne!(second_intent.action, first_action);
+    let pages = desk.world.target.commits("pages").remove(0);
+    let carried = String::from_utf8(desk.world.record_file(&pages, LEAD)).unwrap();
+    assert!(
+        carried.contains(&gazette::look::head_links().into_string()),
+        "{carried}"
+    );
+    let main = desk.world.target.commits("main").remove(0);
+    assert!(
+        !desk
+            .world
+            .record_file(&main, "editions/2026-10-15/a/article.json")
+            .is_empty()
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&desk.world.public("release.json").1).unwrap();
+    assert_eq!(manifest["release_id"], second.release.as_str());
+    assert_eq!(manifest["previous_release"], first.release.as_str());
+    assert_eq!(desk.world.public(LEAD), first_page);
+    assert_eq!(desk.world.public(LEAD_SOURCES), first_sources);
+    let receipt: serde_json::Value = desk.newsroom.store().read_json(&second.receipt).unwrap();
+    let (status, sources) = desk.world.public("stories/2026-10-16-b/sources/index.html");
+    assert_eq!(status, 200);
+    assert_eq!(
+        release::source_urls(&sources),
+        ["https://example.org/source"]
+    );
+    assert_eq!(
+        receipt["public"]["source_urls"],
+        json!(release::source_urls(&sources))
+    );
+}
+
+#[test]
+fn corrections_commit_before_the_edition_in_the_days_order() {
+    let mut desk = desk();
+    let store = desk.newsroom.store().clone();
+    let first = edition_for(&store, "2026-10-14", "one", Some("two"), &[]);
+    let DeliveryResult::Delivered(receipted) = deliver(&mut desk, &first, "2026-10-14") else {
+        panic!("the first delivery did not complete")
+    };
+    publish::record_edition_coverage(&store, &first, &receipted).unwrap();
+    let (printed, _) = candidate::load_edition(&store, &first).unwrap();
+    let (mut edition, articles) = edition_material(&store, "2026-10-15", "three", None, &[]);
+    let mut corrected = edition_correction_named(
+        &mut edition,
+        "2026-10-14-one",
+        "host",
+        "The page misnamed the host. It is the seed.",
+    );
+    corrected.extend(edition_correction_named(
+        &mut edition,
+        "2026-10-14-two",
+        "date",
+        "The page gave the wrong date.",
+    ));
+    let selection = candidate::record_edition(&store, &edition, &articles, &corrected).unwrap();
+    let DeliveryResult::Delivered(_) = deliver(&mut desk, &selection, "2026-10-15") else {
+        panic!("the corrected delivery did not complete")
+    };
+    assert_eq!(
+        desk.world.main_log(),
+        [
+            "Edition of 2026-10-15",
+            "Correct 2026-10-14-two",
+            "Correct 2026-10-14-one",
+            "Edition of 2026-10-14",
+        ]
+    );
+    let commits = desk.world.target.commits("main");
+    assert_eq!(
+        desk.world.message(&commits[2]),
+        "Correct 2026-10-14-one\n\nThe page misnamed the host."
+    );
+    let pages = desk.world.target.commits("pages").remove(0);
+    let message = desk.world.message(&pages);
+    assert_eq!(message.matches("\nCorrection: ").count(), 2, "{message}");
+    assert!(
+        message.contains(&format!(
+            "\nEdition: {}\nCorrection: {}\nCorrection: {}\n",
+            commits[0], commits[2], commits[1]
+        )),
+        "{message}"
+    );
+    let (sealed, _) = candidate::load_edition(&store, &selection).unwrap();
+    let tip = &commits[0];
+    assert_eq!(
+        desk.world.record_file(
+            tip,
+            "editions/2026-10-14/one/corrections/2026-10-15/notice.md"
+        ),
+        b"The page misnamed the host. It is the seed."
+    );
+    assert_eq!(
+        desk.world.record_file(
+            tip,
+            "editions/2026-10-14/one/corrections/2026-10-15/article.json"
+        ),
+        store.read(&printed.lead.article).unwrap()
+    );
+    assert_eq!(
+        desk.world
+            .record_file(tip, "editions/2026-10-14/one/article.json"),
+        store.read(&sealed.corrections[0].article).unwrap()
+    );
+    assert_eq!(
+        desk.world
+            .record_file(&commits[2], "editions/2026-10-14/two/article.json"),
+        store
+            .read(&printed.talker.as_ref().unwrap().article)
+            .unwrap()
+    );
+    let steps = intent(&desk).steps;
+    assert_eq!(steps.corrections["host"], commits[2]);
+    assert_eq!(steps.corrections["date"], commits[1]);
+}
+
+#[test]
+fn a_refused_push_leaves_the_commits_and_the_next_run_pushes_them() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    pending(&result, "refused the push");
+    assert_eq!(desk.world.record_log("main"), ["Edition of 2026-10-15"]);
+    assert!(desk.world.target.commits("main").is_empty());
+    assert_eq!(desk.world.releases(), 0);
+    let recorded = intent(&desk);
+    assert!(recorded.steps.main.is_some());
+    assert!(recorded.steps.pages.is_some());
+    assert!(recorded.steps.pushed.is_empty());
+    assert_eq!(
+        desk.newsroom.record().publication.as_ref().unwrap().status,
+        DeliveryStatus::Pending
+    );
+    desk.world.target.refuse_push(false);
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
+    assert_eq!(desk.world.main_log(), ["Edition of 2026-10-15"]);
+    assert_eq!(
+        desk.world.target.commits("main"),
+        [recorded.steps.main.unwrap()]
+    );
+    assert_eq!(desk.world.releases(), 1);
+}
+
+#[test]
+fn a_lagging_puller_leaves_the_delivery_pending_until_it_serves_the_release() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.hold_pull(true);
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    pending(&result, "still serves");
+    assert_eq!(
+        desk.newsroom.record().publication.as_ref().unwrap().status,
+        DeliveryStatus::Pending
+    );
+    assert_eq!(desk.world.releases(), 1);
+    assert_eq!(desk.newsroom.record().last_receipt, None);
+    desk.world.target.hold_pull(false);
+    desk.world.target.pull();
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
+    assert_eq!(desk.world.releases(), 1);
+    assert_eq!(desk.world.main_log(), ["Edition of 2026-10-15"]);
+}
+
+#[test]
+fn an_edition_commit_made_before_the_intent_recorded_it_is_adopted() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
+    );
+    let mut recorded = intent(&desk);
+    let main = recorded.steps.main.take().unwrap();
+    let pages = recorded.steps.pages.take().unwrap().commit;
+    save_intent(&desk, &recorded);
+    desk.world.target.refuse_push(false);
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
+    assert_eq!(desk.world.main_log(), ["Edition of 2026-10-15"]);
+    assert_eq!(
+        desk.world.target.commits("main"),
+        std::slice::from_ref(&main)
+    );
+    assert_eq!(
+        desk.world.target.commits("pages"),
+        std::slice::from_ref(&pages)
+    );
+    let steps = intent(&desk).steps;
+    assert_eq!(steps.main, Some(main));
+    assert_eq!(steps.pages.unwrap().commit, pages);
+}
+
+#[test]
+fn a_release_commit_that_does_not_verify_blocks_before_its_push() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
+    );
+    let pages = intent(&desk).steps.pages.unwrap().commit;
+    let clone = desk.publisher.paper.path().to_path_buf();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&clone)
+            .args([
+                "-c",
+                "user.name=Hand",
+                "-c",
+                "user.email=hand@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    let message = git(&["log", "-1", "--format=%B", &pages]);
+    let unsigned = git(&[
+        "commit-tree",
+        "--no-gpg-sign",
+        "-m",
+        &message,
+        &format!("{pages}^{{tree}}"),
+    ]);
+    git(&["update-ref", "refs/heads/pages", &unsigned, &pages]);
+    let mut recorded = intent(&desk);
+    recorded.steps.pages.as_mut().unwrap().commit = unsigned.clone();
+    save_intent(&desk, &recorded);
+    desk.world.target.refuse_push(false);
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    assert!(
+        matches!(&result, DeliveryResult::Blocked(reason)
+            if reason.contains(&format!("the release commit {unsigned} does not verify"))),
+        "{result:?}"
+    );
+    assert!(desk.world.main_log().is_empty());
+    assert_eq!(desk.world.releases(), 0);
+}
+
+#[test]
+fn a_record_moved_outside_the_works_blocks_before_any_commit() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
+    );
+    let paper = &desk.publisher.paper;
+    let tip = paper.tip("main").unwrap().unwrap();
+    let mut files = paper.files(&tip).unwrap();
+    files.insert("stray.md".into(), b"An edit made by hand.\n".to_vec());
+    let Committed::At(stray) = paper
+        .commit("main", Some(tip.as_str()), &files, "Stray")
+        .unwrap()
+    else {
+        panic!("the stray commit was not made")
+    };
+    let mut recorded = intent(&desk);
+    recorded.steps.main = None;
+    save_intent(&desk, &recorded);
+    desk.world.target.refuse_push(false);
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    assert!(
+        matches!(&result, DeliveryResult::Blocked(reason)
+            if reason.contains(&format!("main is at {stray}"))
+                && reason.contains("moved outside the works")),
+        "{result:?}"
+    );
+    assert_eq!(
+        desk.world.record_log("main"),
+        ["Stray", "Edition of 2026-10-15"]
+    );
+    assert!(desk.world.main_log().is_empty());
+    assert_eq!(desk.world.releases(), 0);
+    assert_eq!(
+        desk.newsroom.record().publication.as_ref().unwrap().status,
+        DeliveryStatus::Blocked
+    );
 }
 
 #[test]
@@ -348,16 +734,9 @@ fn an_edition_dated_at_or_before_the_published_one_is_refused() {
     };
     let front = desk.world.public("index.html");
     let a = first_edition(desk.newsroom.store());
-    let error = publish::deliver(
-        &mut desk.newsroom,
-        &desk.config,
-        &desk.publisher,
-        &a,
-        day("2026-10-15"),
-    )
-    .err()
-    .unwrap()
-    .to_string();
+    let error = try_deliver(&mut desk, &a, "2026-10-15")
+        .unwrap_err()
+        .to_string();
     assert!(
         error.contains(
             "the edition of 2026-10-15 comes at or before the published edition of 2026-10-16"
@@ -365,72 +744,102 @@ fn an_edition_dated_at_or_before_the_published_one_is_refused() {
         "{error}"
     );
     assert_eq!(desk.world.public("index.html"), front);
-}
-
-#[test]
-fn a_second_delivery_names_its_predecessor() {
-    let mut desk = desk();
-    let a = first_edition(desk.newsroom.store());
-    let DeliveryResult::Delivered(first) = deliver(&mut desk, &a, "2026-10-15") else {
-        panic!("the first delivery did not complete")
-    };
-    let first_page = desk.world.public(LEAD);
-    let first_sources = desk.world.public(LEAD_SOURCES);
-    assert_eq!(first_sources.0, 200);
-    let b = edition_for(desk.newsroom.store(), "2026-10-16", "b", None, &[]);
-    let DeliveryResult::Delivered(second) = deliver(&mut desk, &b, "2026-10-16") else {
-        panic!("the second delivery did not complete")
-    };
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&desk.world.public("release.json").1).unwrap();
-    assert_eq!(manifest["release_id"], second.release.as_str());
-    assert_eq!(manifest["previous_release"], first.release.as_str());
-    assert_eq!(desk.world.public(LEAD), first_page);
-    assert_eq!(desk.world.public(LEAD_SOURCES), first_sources);
-    let receipt: serde_json::Value = desk.newsroom.store().read_json(&second.receipt).unwrap();
-    let (status, sources) = desk.world.public("stories/2026-10-16-b/sources/index.html");
-    assert_eq!(status, 200);
-    assert_eq!(
-        release::source_urls(&sources),
-        ["https://example.org/source"]
-    );
-    assert_eq!(
-        receipt["public"]["source_urls"],
-        json!(release::source_urls(&sources))
-    );
-    assert_eq!(desk.world.activations(), 2);
+    assert_eq!(desk.world.main_log(), ["Edition of 2026-10-16"]);
 }
 
 #[test]
 fn a_resumed_delivery_reuses_its_prepared_release() {
     let mut desk = desk();
     let selection = first_edition(desk.newsroom.store());
-    desk.world.faults(json!({"in_flight": true}));
-    assert_eq!(
-        deliver(&mut desk, &selection, "2026-10-15"),
-        DeliveryResult::InFlight
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
     );
-    let prepared: Vec<_> = fs::read_dir(desk.world.newsroom.join("publications"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .filter(|name| name.to_string_lossy().starts_with("action-"))
-        .collect();
+    let prepared = actions(&desk);
     assert_eq!(prepared.len(), 1);
-    desk.world.faults(json!({}));
+    let release = desk
+        .world
+        .newsroom
+        .join(format!("publications/{}/release/release.json", prepared[0]));
+    let manifest = fs::read(&release).unwrap();
+    desk.world.target.refuse_push(false);
     let result = deliver(&mut desk, &selection, "2026-10-15");
     assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
+    assert_eq!(actions(&desk), prepared);
+    assert_eq!(fs::read(&release).unwrap(), manifest);
+    assert_eq!(desk.world.public("release.json").1, manifest);
     let feed: Feed = serde_json::from_slice(&desk.world.public("feed.json").1).unwrap();
     assert_eq!(feed.stories[0].published, "2026-10-15");
 }
 
 #[test]
-fn a_recorded_delivery_returns_its_receipt_without_another_upload() {
+fn a_recorded_delivery_returns_its_receipt_without_another_commit() {
     let mut desk = desk();
     let selection = first_edition(desk.newsroom.store());
     let first = deliver(&mut desk, &selection, "2026-10-15");
     let again = deliver(&mut desk, &selection, "2026-10-15");
     assert_eq!(first, again);
-    assert_eq!(desk.world.activations(), 1);
+    assert_eq!(desk.world.releases(), 1);
+    assert_eq!(desk.world.main_log(), ["Edition of 2026-10-15"]);
+    assert_eq!(desk.world.record_log("main"), ["Edition of 2026-10-15"]);
+}
+
+#[test]
+fn a_changed_intent_field_is_refused_before_the_sequence_resumes() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
+    );
+    let mut recorded = intent(&desk);
+    recorded.parent = recorded.steps.main.clone();
+    save_intent(&desk, &recorded);
+    desk.world.target.refuse_push(false);
+    let error = try_deliver(&mut desk, &selection, "2026-10-15")
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("intent field parent"), "{error}");
+    assert!(desk.world.main_log().is_empty());
+    assert_eq!(desk.world.record_log("main"), ["Edition of 2026-10-15"]);
+}
+
+#[test]
+fn a_pages_tip_that_disagrees_with_its_manifest_is_refused() {
+    let mut desk = desk();
+    let store = desk.newsroom.store().clone();
+    let mut earlier = edition_built(
+        &store,
+        &edition_for(&store, "2026-10-14", "one", None, &[]),
+        None,
+    );
+    earlier.files.insert(
+        "index.html".into(),
+        b"a page the manifest does not list".to_vec(),
+    );
+    let Committed::At(_) = desk
+        .publisher
+        .paper
+        .commit(
+            "pages",
+            None,
+            &earlier.files,
+            "Release the edition of 2026-10-14",
+        )
+        .unwrap()
+    else {
+        panic!("the pages commit was not made")
+    };
+    let selection = first_edition(&store);
+    let error = try_deliver(&mut desk, &selection, "2026-10-15")
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("index.html"), "{error}");
+    assert_eq!(desk.newsroom.record().publication, None);
+    assert!(actions(&desk).is_empty());
+    assert!(desk.world.record_log("main").is_empty());
 }
 
 #[test]
@@ -977,14 +1386,7 @@ fn an_edition_delivery_reaches_an_empty_target_and_is_read_back() {
         Some("registration-delay"),
         &["cache-rules"],
     );
-    let result = publish::deliver(
-        &mut desk.newsroom,
-        &desk.config,
-        &desk.publisher,
-        &selection,
-        day("2026-10-15"),
-    )
-    .unwrap();
+    let result = deliver(&mut desk, &selection, "2026-10-15");
     let DeliveryResult::Delivered(receipted) = result else {
         panic!("{result:?}")
     };
@@ -1019,17 +1421,10 @@ fn an_edition_delivery_reaches_an_empty_target_and_is_read_back() {
         Some(&receipted.receipt)
     );
     assert_eq!(
-        publish::deliver(
-            &mut desk.newsroom,
-            &desk.config,
-            &desk.publisher,
-            &selection,
-            day("2026-10-15")
-        )
-        .unwrap(),
+        deliver(&mut desk, &selection, "2026-10-15"),
         DeliveryResult::Delivered(receipted)
     );
-    assert_eq!(desk.world.activations(), 1);
+    assert_eq!(desk.world.releases(), 1);
 }
 
 #[test]

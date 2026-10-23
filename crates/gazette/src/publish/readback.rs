@@ -1,8 +1,65 @@
-//! Reads every file of a release back from the public site over HTTPS.
+//! Waits for the site to serve a release, then reads every file of it back
+//! from the public site over HTTPS.
 
-use super::release::{Release, source_urls};
+use super::release::{Manifest, Release, source_urls};
 use crate::http;
+use crate::json;
+use std::time::{Duration, Instant};
 use time::OffsetDateTime;
+
+/// How often the site's `release.json` is read while the puller catches up.
+const POLL: Duration = Duration::from_secs(1);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Await {
+    /// The site serves the release.
+    Serving,
+    /// The site still serves the previous release, or none before the first.
+    StillPrevious,
+    /// The site serves a release that is neither this one nor the previous one.
+    Other(String),
+    /// The site's `release.json` could not be read.
+    Unreachable(String),
+}
+
+/// Reads `/release.json` about once a second until it names `release_id`,
+/// for at most `limit`.
+pub fn await_release(
+    client: &reqwest::blocking::Client,
+    base_url: &str,
+    release_id: &str,
+    previous: Option<&str>,
+    limit: Duration,
+) -> Await {
+    let deadline = Instant::now() + limit;
+    loop {
+        let waiting = match served(client, base_url) {
+            Ok(Some(id)) if id == release_id => return Await::Serving,
+            Ok(served) if served.as_deref() == previous => Await::StillPrevious,
+            Ok(Some(id)) => return Await::Other(id),
+            Ok(None) => Await::Unreachable(format!("{base_url}/release.json is missing")),
+            Err(problem) => Await::Unreachable(problem),
+        };
+        let now = Instant::now();
+        if now >= deadline {
+            return waiting;
+        }
+        std::thread::sleep(POLL.min(deadline - now));
+    }
+}
+
+/// The release the site names, or none when it serves no `release.json`.
+fn served(client: &reqwest::blocking::Client, base_url: &str) -> Result<Option<String>, String> {
+    let url = format!("{base_url}/release.json");
+    let fetched = http::get(client, &url).map_err(|problem| format!("{url}: {problem}"))?;
+    match fetched.status {
+        404 => Ok(None),
+        200 => json::parse::<Manifest>(&fetched.body, &url)
+            .map(|manifest| Some(manifest.release_id))
+            .map_err(|problem| problem.to_string()),
+        status => Err(format!("{url} returned HTTP {status}")),
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Readback {

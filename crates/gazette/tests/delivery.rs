@@ -4,7 +4,7 @@ mod support;
 
 use gazette_fakes::harness::TITLE;
 use gazette_fakes::target::Fault;
-use serde_json::{Value, json};
+use serde_json::Value;
 use support::{World, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
@@ -55,12 +55,14 @@ fn a_readback_mismatch_blocks_the_delivery() {
     assert!(!world.tasks().contains(&"readers-editor".to_string()));
 }
 
-/// Runs the day until its press finds the target busy, then frees the target.
+/// Runs the day until Gazette's node refuses the press's push, then lets the
+/// node accept pushes again.
 fn stop_before_delivery(world: &World) {
-    world.faults(json!({"in_flight": true}));
+    world.target.refuse_push(true);
     let output = world.day(DATE);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    world.faults(json!({}));
+    assert!(stderr(&output).contains("pending"), "{}", stderr(&output));
+    world.target.refuse_push(false);
 }
 
 fn candidate(world: &World) -> std::path::PathBuf {
@@ -72,7 +74,7 @@ fn candidate(world: &World) -> std::path::PathBuf {
 }
 
 #[test]
-fn an_unresolved_delivery_exits_1_once_per_command_without_a_second_activation() {
+fn an_unresolved_delivery_exits_1_once_per_command_without_a_second_release() {
     let world = World::new();
     world
         .target
@@ -81,7 +83,8 @@ fn an_unresolved_delivery_exits_1_once_per_command_without_a_second_activation()
         let output = world.day(DATE);
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         assert_eq!(stderr(&output).matches("gazette:").count(), 1);
-        assert_eq!(world.activations(), 1);
+        assert_eq!(world.releases(), 1);
+        assert_eq!(world.main_log(), [format!("Edition of {DATE}")]);
     }
 }
 
@@ -119,8 +122,9 @@ fn a_replaced_sealed_article_is_refused_before_it_reaches_the_target() {
         "{}",
         stderr(&refused)
     );
-    assert_eq!(world.activations(), 0);
-    assert!(world.record()["publication"].is_null());
+    assert_eq!(world.releases(), 0);
+    assert!(world.main_log().is_empty());
+    assert_eq!(world.record()["publication"]["status"], "pending");
 }
 
 #[test]
@@ -140,6 +144,7 @@ fn a_replaced_edition_is_refused_before_it_reaches_the_target() {
         "{}",
         stderr(&refused)
     );
-    assert_eq!(world.activations(), 0);
-    assert!(world.record()["publication"].is_null());
+    assert_eq!(world.releases(), 0);
+    assert!(world.main_log().is_empty());
+    assert_eq!(world.record()["publication"]["status"], "pending");
 }

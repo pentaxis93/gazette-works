@@ -779,10 +779,10 @@ fn a_completed_day_is_reported_complete_without_running_again() {
     let world = World::new();
     succeeded(&world.day(DATE));
     let launched = world.tasks().len();
-    let activations = world.activations();
+    let releases = world.releases();
     succeeded(&world.day(DATE));
     assert_eq!(world.tasks().len(), launched);
-    assert_eq!(world.activations(), activations);
+    assert_eq!(world.releases(), releases);
 }
 
 #[test]
@@ -825,7 +825,7 @@ fn a_day_at_or_before_the_latest_closed_day_is_refused() {
 #[test]
 fn another_day_waits_for_an_unfinished_one() {
     let world = World::new();
-    world.faults(json!({"in_flight": true}));
+    world.target.refuse_push(true);
     let first = world.day(DATE);
     assert_eq!(first.status.code(), Some(1), "{}", stderr(&first));
     assert!(!world.tasks().contains(&"readers-editor".to_string()));
@@ -836,7 +836,7 @@ fn another_day_waits_for_an_unfinished_one() {
         "{}",
         stderr(&second)
     );
-    world.faults(json!({}));
+    world.target.refuse_push(false);
     succeeded(&world.day(DATE));
     assert_eq!(world.result(DATE)["outcome"], "published");
 }

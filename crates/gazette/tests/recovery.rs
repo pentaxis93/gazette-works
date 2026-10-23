@@ -191,18 +191,20 @@ fn a_collection_interrupted_after_its_baseline_reuses_it() {
 }
 
 #[test]
-fn a_day_stopped_after_the_edition_is_activated_records_it_without_a_second_activation() {
+fn a_day_stopped_after_the_edition_is_pushed_records_it_without_a_second_release() {
     let world = World::new();
-    world.faults(json!({"lose_activation_reply": true, "lose_inspection_after_activation": true}));
+    world.target.hold_pull(true);
     let stopped = world.day(DATE);
-    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert_eq!(stopped.status.code(), Some(1), "{}", stderr(&stopped));
     assert!(
-        stderr(&stopped).contains("the publication host gave no inspect report"),
+        stderr(&stopped).contains("the site still serves no release"),
         "{}",
         stderr(&stopped)
     );
     assert_eq!(world.record()["publication"]["status"], "pending");
-    assert_eq!(world.activations(), 1);
+    assert_eq!(world.releases(), 1);
+    world.target.hold_pull(false);
+    world.target.pull();
     assert!(world.prompts("readers-editor").is_empty());
     assert!(world.record()["day"]["done"].get("press").is_none());
     // Keep the day active after the memo so the press outcome can be inspected.
@@ -213,7 +215,7 @@ fn a_day_stopped_after_the_edition_is_activated_records_it_without_a_second_acti
     world.release_agents();
     let resumed = coordinator.wait_with_output().unwrap();
     succeeded(&resumed);
-    assert_eq!(world.activations(), 1);
+    assert_eq!(world.releases(), 1);
     assert!(press["receipt"].is_string(), "{press}");
     assert_eq!(world.result(DATE)["receipt"], press["receipt"]);
     assert_eq!(world.prompts("readers-editor").len(), 1);
@@ -263,7 +265,7 @@ fn a_delivered_edition_waiting_for_the_press_record_keeps_one_version_per_receip
         );
         assert_eq!(story["current"], if corrected { 1 } else { 0 });
     }
-    assert_eq!(world.activations(), 2);
+    assert_eq!(world.releases(), 2);
     assert_eq!(world.prompts("readers-editor").len(), 2);
     assert_eq!(
         fs::read_dir(collision.parent().unwrap()).unwrap().count(),
@@ -377,7 +379,7 @@ fn a_day_stopped_after_its_notices_are_queued_closes_without_another_role() {
     );
     assert!(world.record()["day"].is_null());
     assert_eq!(world.result(DATE)["outcome"], "published");
-    assert_eq!(world.activations(), 1);
+    assert_eq!(world.releases(), 1);
     succeeded(&world.day(NEXT));
     let tasks = world.tasks();
     assert!(tasks[launched].starts_with("correction-"), "{tasks:?}");
@@ -401,7 +403,7 @@ fn a_failed_memo_stopped_before_the_close_is_carried_into_the_result() {
     succeeded(&world.day(DATE));
     assert_eq!(world.tasks().len(), launched);
     assert_eq!(world.prompts("readers-editor").len(), 2);
-    assert_eq!(world.activations(), 1);
+    assert_eq!(world.releases(), 1);
     assert_eq!(
         world.read(&format!("days/{DATE}/memo-failure.txt")),
         diagnostic

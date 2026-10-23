@@ -242,7 +242,7 @@ fn a_failed_correction_stays_pending_while_the_day_publishes_and_is_retried_the_
     )
     .unwrap();
     assert!(corrected.contains(PUBLIC_NOTICE.trim()), "{corrected}");
-    assert_eq!(world.activations(), 3);
+    assert_eq!(world.releases(), 3);
 }
 
 #[test]
@@ -335,12 +335,12 @@ fn a_correction_repeated_by_a_restart_writes_the_same_notice_once() {
     );
     assert_eq!(world.craft_log(), log);
     assert_eq!(world.prompts("readers-editor").len(), 1);
-    assert_eq!(world.activations(), 1);
+    assert_eq!(world.releases(), 1);
     assert_eq!(world.result(DATE)["memo"], true);
 }
 
 #[test]
-fn a_correction_to_a_brief_reaches_the_dated_page_that_printed_it() {
+fn a_correction_to_a_brief_reaches_the_dated_page_that_printed_it_and_its_brief_folder() {
     let world = World::new();
     world.plan(json!({"readers-editor": "wait"}));
     let coordinator = world.spawn_day(DATE);
@@ -389,6 +389,40 @@ fn a_correction_to_a_brief_reaches_the_dated_page_that_printed_it() {
     assert!(
         edition.contains("/editions/2026-10-15/#2026-10-15-cache-rules"),
         "{edition}"
+    );
+    let coverage: Value = serde_json::from_slice(&world.read("coverage.json")).unwrap();
+    let versions = coverage["stories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|story| story["story_id"] == "2026-10-15-cache-rules")
+        .unwrap()["versions"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let folder = "editions/2026-10-15/briefs/cache-rules";
+    for (path, version) in [
+        ("brief.json", &versions[1]),
+        ("corrections/2026-10-16/brief.json", &versions[0]),
+    ] {
+        assert_eq!(
+            world.record_file("main", &format!("{folder}/{path}")),
+            world.read(version["article"].as_str().unwrap()),
+            "{path}"
+        );
+    }
+    assert_eq!(
+        world.record_file(
+            "main",
+            &format!("{folder}/corrections/2026-10-16/notice.md")
+        ),
+        PUBLIC_NOTICE.trim().as_bytes()
+    );
+    assert!(
+        world
+            .target
+            .show("main", "editions/2026-10-15/cache-rules/article.json")
+            .is_none()
     );
     assert!(
         world

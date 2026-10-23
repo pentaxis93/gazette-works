@@ -331,11 +331,6 @@ impl World {
         let _ = fs::remove_file(self.state.join("counts.json"));
     }
 
-    pub fn faults(&self, faults: Value) {
-        fs::write(self.state.join("ssh-faults.json"), faults.to_string())
-            .expect("faults are written");
-    }
-
     fn lines(&self, name: &str) -> Vec<Value> {
         fs::read_to_string(self.state.join(name))
             .unwrap_or_default()
@@ -427,8 +422,67 @@ impl World {
         self.target.releases()
     }
 
-    pub fn activations(&self) -> usize {
-        self.releases()
+    /// The subjects of a branch in Gazette's record clone, newest first.
+    pub fn record_log(&self, branch: &str) -> Vec<String> {
+        let reference = format!("refs/heads/{branch}");
+        let probe = self.record_git(&["rev-parse", "--verify", "--quiet", &reference]);
+        if !probe.status.success() {
+            return Vec::new();
+        }
+        let output = self.record_git(&["log", "--format=%s", &reference]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    /// The whole message of a commit in the record clone, without its final newline.
+    pub fn message(&self, commit: &str) -> String {
+        let output = self.record_git(&["log", "-1", "--format=%B", commit]);
+        assert!(output.status.success(), "{}", stderr(&output));
+        String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_string()
+    }
+
+    /// Points the record clone's `pages` at a commit that holds no release,
+    /// which refuses the next delivery before it writes an intent, or
+    /// removes that branch again.
+    pub fn stray_pages(&self, stray: bool) {
+        if !stray {
+            let removed = self.record_git(&["update-ref", "-d", "refs/heads/pages"]);
+            assert!(removed.status.success(), "{}", stderr(&removed));
+            return;
+        }
+        let tree = self.record_git(&["mktree"]);
+        assert!(tree.status.success(), "{}", stderr(&tree));
+        let tree = String::from_utf8_lossy(&tree.stdout).trim().to_string();
+        let commit = self.record_git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.org",
+            "commit-tree",
+            &tree,
+            "-m",
+            "Stray",
+        ]);
+        assert!(commit.status.success(), "{}", stderr(&commit));
+        let commit = String::from_utf8_lossy(&commit.stdout).trim().to_string();
+        let moved = self.record_git(&["update-ref", "refs/heads/pages", &commit]);
+        assert!(moved.status.success(), "{}", stderr(&moved));
+    }
+
+    fn record_git(&self, args: &[&str]) -> Output {
+        Command::new(self.bin.join("git"))
+            .current_dir(&self.record)
+            .args(args)
+            .env("PATH", &self.bin)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .expect("Git reads the record clone")
     }
 
     pub fn main_log(&self) -> Vec<String> {
@@ -541,6 +595,7 @@ impl World {
                 paper: gazette::paper::Paper::open_with(&self.config(), self.fake_env())
                     .expect("the paper opens"),
                 client: self.https_client(),
+                settle: Duration::from_secs(1),
             },
         }
     }

@@ -510,11 +510,13 @@ pub struct Delivery {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeliveryStatus {
-    /// Activation's outcome is unknown.
+    /// A commit or a push is still to be made, or the site does not yet
+    /// serve the pushed release.
     Pending,
-    /// The target selects the release but readback could not be completed.
+    /// The site serves the release but readback could not be completed.
     Uncertain,
-    /// The target diverged or readback found different bytes.
+    /// The record moved outside the works, a commit does not verify, or the
+    /// site serves another release or different bytes.
     Blocked,
     Delivered,
 }

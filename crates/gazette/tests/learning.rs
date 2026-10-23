@@ -218,7 +218,7 @@ fn failed_memo(world: &World, problem: &str) {
         200
     );
     assert_eq!(world.public("editions/2026-10-15/index.html").0, 200);
-    assert_eq!(world.activations(), 1);
+    assert_eq!(world.releases(), 1);
 }
 
 #[test]
@@ -269,7 +269,7 @@ fn a_stray_edit_to_the_craft_worktree_is_discarded_and_the_memo_commits() {
     );
     assert_ne!(fs::read_to_string(&reader).unwrap(), LEARNED_READER);
     assert!(!stray.exists());
-    assert_eq!(world.activations(), 2);
+    assert_eq!(world.releases(), 2);
 }
 
 #[test]

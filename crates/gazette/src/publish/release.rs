@@ -443,7 +443,7 @@ fn finish(
 
 #[derive(Serialize)]
 struct ActionIdentity<'a> {
-    predecessor: Option<&'a str>,
+    parent: Option<&'a str>,
     selection: &'a str,
     target: TargetIdentity<'a>,
 }
@@ -451,21 +451,23 @@ struct ActionIdentity<'a> {
 #[derive(Serialize)]
 struct TargetIdentity<'a> {
     public_base_url: &'a str,
-    ssh_destination: &'a str,
+    remote: &'a str,
 }
 
+/// Names one delivery: the sealed selection, where it is published and the
+/// tip of `main` it builds on.
 pub fn action_id(
     selection_sha256: &str,
     public_base_url: &str,
-    ssh_destination: &str,
-    predecessor: Option<&str>,
+    remote: &str,
+    parent: Option<&str>,
 ) -> String {
     let value = ActionIdentity {
-        predecessor,
+        parent,
         selection: selection_sha256,
         target: TargetIdentity {
             public_base_url,
-            ssh_destination,
+            remote,
         },
     };
     format!("action-{}", json::sha256_hex(&json::to_bytes(&value)))
@@ -506,10 +508,10 @@ mod tests {
             action_id(
                 "abc",
                 "https://gazette.example",
-                "gazette-publication",
-                Some("release-1")
+                "/srv/gazette/record.git",
+                Some("0123456789abcdef0123456789abcdef01234567")
             ),
-            "action-b4de2ba5fda076c2173a43ae7cf53c5a81a84225f64f6de0ca257175164db234"
+            "action-528ea4301ecefbab50cc2e5f50a424a7c7fb763426f6fe0bbb0db68dbdf21eb7"
         );
     }
 

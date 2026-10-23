@@ -1,9 +1,15 @@
-//! Edition delivery, receipts and coverage in the paper.
+//! Delivery of an edition to the paper: its corrections and the edition
+//! committed on `main`, its release on `pages`, both branches pushed to
+//! Gazette's node and the release read back from the site. Each step is
+//! recorded in the delivery intent as it completes, so a run that stops is
+//! resumed by the next one, which performs only what is missing.
 
 pub mod candidate;
 pub mod readback;
 pub mod release;
 
+use self::candidate::Edition;
+use self::readback::{Await, Readback};
 use self::release::Release;
 use crate::config::Config;
 use crate::coverage::{Coverage, Version, VersionKind};
@@ -11,17 +17,26 @@ use crate::error::{Context, Error, Result};
 use crate::http;
 use crate::ids::EditionDate;
 use crate::newsroom::Newsroom;
-use crate::paper::Paper;
-use crate::store::{Ref, Store};
+use crate::paper::export::{self, Material};
+use crate::paper::{Committed, Paper, Tree};
+use crate::record::{Delivery, DeliveryStatus};
+use crate::store::{Ref, Store, sync_directory};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::fs;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use time::OffsetDateTime;
+
+/// How long a delivery waits for the guest's puller to serve a pushed release.
+const SETTLE: Duration = Duration::from_secs(60);
 
 pub struct Publisher {
     pub paper: Paper,
     pub client: reqwest::blocking::Client,
+    /// How long the readback waits for the site to serve a pushed release.
+    pub settle: Duration,
 }
 
 impl Publisher {
@@ -34,6 +49,7 @@ impl Publisher {
                 )
             })?,
             client: http::client()?,
+            settle: SETTLE,
         })
     }
 }
@@ -51,7 +67,6 @@ pub enum DeliveryResult {
     Pending(String),
     Uncertain(String),
     Blocked(String),
-    InFlight,
 }
 
 impl DeliveryResult {
@@ -65,11 +80,8 @@ impl DeliveryResult {
                 format!("delivery is uncertain: {reason}; run the day again to read it back")
             }
             DeliveryResult::Blocked(reason) => format!(
-                "delivery is blocked: {reason}; examine the intent, the local release, the target and the public bytes, then run the day again"
+                "delivery is blocked: {reason}; examine the intent, the local release, the record and the public bytes, then run the day again"
             ),
-            DeliveryResult::InFlight => {
-                "another action holds the publication target; run the day again".to_string()
-            }
         }
     }
 }
@@ -86,29 +98,70 @@ pub struct Pair {
 #[serde(deny_unknown_fields)]
 pub struct Target {
     pub public_base_url: String,
-    pub ssh_destination: String,
+    /// The URL of the record clone's `rad` remote.
+    pub remote: String,
 }
 
+/// What a delivery publishes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Kind {
+    Edition { date: EditionDate },
+    Memo { date: EditionDate },
+}
+
+/// The release commit on `pages`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PagesCommit {
+    pub commit: String,
+    pub release_id: String,
+    pub size_bytes: u64,
+}
+
+/// The steps a delivery has completed.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Steps {
+    /// Each correction's commit on `main`, by notice id.
+    pub corrections: BTreeMap<String, String>,
+    /// The edition commit on `main`.
+    pub main: Option<String>,
+    pub pages: Option<PagesCommit>,
+    /// The branches pushed to Gazette's node.
+    pub pushed: BTreeSet<String>,
+}
+
+/// What a delivery is about to publish and the steps it has completed,
+/// replaced each time a step completes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Intent {
     pub action: String,
-    pub release_id: String,
+    pub kind: Kind,
     pub selection: Pair,
-    pub manifest_sha256: String,
-    pub expected_current: Option<String>,
+    /// The notice ids of the corrections the edition carries, in its order.
+    pub corrections: Vec<String>,
+    /// The tip of `main` when the intent was written.
+    pub parent: Option<String>,
+    /// The tip of `pages` when the intent was written.
+    pub pages_parent: Option<String>,
     pub target: Target,
+    pub steps: Steps,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub action: String,
-    pub release_id: String,
-    pub manifest_sha256: String,
+    pub kind: Kind,
+    pub release_id: Option<String>,
+    pub manifest_sha256: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub verified_at: OffsetDateTime,
-    pub intent: Pair,
+    pub intent: Ref,
+    pub main_commit: String,
+    pub pages_commit: Option<String>,
     pub public: Public,
 }
 
@@ -122,15 +175,607 @@ pub struct Public {
     pub source_urls: Vec<String>,
 }
 
-/// Delivers the sealed edition at `selection`, dated `date`.
+/// A delivery as a fresh preparation sees it: the sealed edition, the
+/// release built on the previous one and the tips it builds on.
+struct Prepared {
+    action: String,
+    selection: Pair,
+    edition: Edition,
+    release: Release,
+    parent: Option<String>,
+    pages_parent: Option<String>,
+    target: Target,
+}
+
+impl Prepared {
+    fn intent(&self) -> Intent {
+        Intent {
+            action: self.action.clone(),
+            kind: Kind::Edition {
+                date: self.edition.date,
+            },
+            selection: self.selection.clone(),
+            corrections: self.corrections(),
+            parent: self.parent.clone(),
+            pages_parent: self.pages_parent.clone(),
+            target: self.target.clone(),
+            steps: Steps::default(),
+        }
+    }
+
+    fn corrections(&self) -> Vec<String> {
+        self.edition
+            .corrections
+            .iter()
+            .map(|correction| correction.notice_id.clone())
+            .collect()
+    }
+
+    fn intent_ref(&self) -> Result<Ref> {
+        intent_ref(&self.action)
+    }
+
+    fn receipt_ref(&self) -> Result<Ref> {
+        Ref::new(format!("publications/{}/receipt.json", self.action))
+    }
+}
+
+fn intent_ref(action: &str) -> Result<Ref> {
+    Ref::new(format!("publications/{action}/intent.json"))
+}
+
+/// Delivers the sealed edition at `selection`, dated `date`, with the public
+/// record `material` exports, and returns what the site shows.
 pub fn deliver(
-    _newsroom: &mut Newsroom,
-    _config: &Config,
-    _publisher: &Publisher,
-    _selection: &Ref,
-    _date: EditionDate,
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    selection: &Ref,
+    date: EditionDate,
+    material: &Material<'_>,
 ) -> Result<DeliveryResult> {
-    Err(Error::new("delivery moves to the record in this build"))
+    if let Some(saved) = newsroom.record().publication.clone() {
+        if saved.status == DeliveryStatus::Delivered && saved.selection == *selection {
+            let receipt = saved.receipt.ok_or_else(|| {
+                Error::new(format!(
+                    "delivery {} is recorded delivered without a receipt",
+                    saved.action
+                ))
+            })?;
+            return receipted(newsroom.store(), &receipt).map(DeliveryResult::Delivered);
+        }
+        if saved.status != DeliveryStatus::Delivered {
+            if saved.selection != *selection {
+                return Err(Error::new(format!(
+                    "delivery {} of another selection is {}",
+                    saved.action, saved.status
+                )));
+            }
+            return resume(newsroom, config, publisher, &saved, date, material);
+        }
+    }
+    let paper = &publisher.paper;
+    let prepared = prepare(
+        newsroom.store(),
+        config,
+        paper,
+        selection,
+        date,
+        paper.tip("main")?,
+        paper.tip("pages")?,
+    )?;
+    let intent_ref = prepared.intent_ref()?;
+    let intent = prepared.intent();
+    newsroom.store().replace_json(&intent_ref, &intent)?;
+    newsroom.update(|record| {
+        record.publication = Some(Delivery {
+            action: prepared.action.clone(),
+            selection: selection.clone(),
+            status: DeliveryStatus::Pending,
+            intent: intent_ref.clone(),
+            receipt: None,
+            reason: None,
+        });
+    })?;
+    run(
+        newsroom,
+        config,
+        publisher,
+        &prepared,
+        intent,
+        material,
+        DeliveryStatus::Pending,
+    )
+}
+
+/// Resumes a recorded delivery once its intent agrees with a fresh
+/// preparation from the tips it names.
+fn resume(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    saved: &Delivery,
+    date: EditionDate,
+    material: &Material<'_>,
+) -> Result<DeliveryResult> {
+    let paper = &publisher.paper;
+    let store = newsroom.store();
+    let intent_ref = intent_ref(&saved.action)?;
+    if saved.intent != intent_ref {
+        return Err(Error::new(format!(
+            "delivery {} intent path {} does not match the canonical path {}; examine publications/{}/",
+            saved.action, saved.intent, intent_ref, saved.action
+        )));
+    }
+    let intent: Intent = store.read_json(&intent_ref)?;
+    let refuse = |field: &str| {
+        Err(Error::new(format!(
+            "delivery {} intent field {field} does not match its prepared release; examine publications/{}/",
+            saved.action, saved.action
+        )))
+    };
+    if intent.action != saved.action {
+        return refuse("action");
+    }
+    for (field, commit) in [
+        ("parent", &intent.parent),
+        ("pages_parent", &intent.pages_parent),
+    ] {
+        if let Some(commit) = commit
+            && !paper.has_commit(commit)?
+        {
+            return refuse(field);
+        }
+    }
+    if let Some(stored) = load_release(store, &saved.action)? {
+        let previous = match &intent.pages_parent {
+            Some(commit) => Some(previous_release(paper, commit)?.id),
+            None => None,
+        };
+        if stored.manifest.previous_release != previous {
+            return refuse("pages_parent");
+        }
+    }
+    let prepared = prepare(
+        store,
+        config,
+        paper,
+        &saved.selection,
+        date,
+        intent.parent.clone(),
+        intent.pages_parent.clone(),
+    )?;
+    let expected = prepared.intent();
+    let mismatch = if intent.kind != expected.kind {
+        Some("kind")
+    } else if intent.selection != expected.selection {
+        Some("selection")
+    } else if intent.target != expected.target {
+        Some("target")
+    } else if prepared.action != saved.action {
+        Some("parent")
+    } else if intent.corrections != expected.corrections {
+        Some("corrections")
+    } else {
+        None
+    };
+    if let Some(field) = mismatch {
+        return refuse(field);
+    }
+    run(
+        newsroom,
+        config,
+        publisher,
+        &prepared,
+        intent,
+        material,
+        saved.status,
+    )
+}
+
+/// Loads the sealed edition, refuses one for another date or dated at or
+/// before the edition on `pages_parent`, and builds its release on that
+/// edition's release twice, writing it once.
+fn prepare(
+    store: &Store,
+    config: &Config,
+    paper: &Paper,
+    selection: &Ref,
+    date: EditionDate,
+    parent: Option<String>,
+    pages_parent: Option<String>,
+) -> Result<Prepared> {
+    let (edition, selection_sha256) = candidate::load_edition(store, selection)?;
+    if edition.date != date {
+        return Err(Error::new(format!(
+            "{selection} is the edition of {}, not of {date}",
+            edition.date
+        )));
+    }
+    let previous = match &pages_parent {
+        Some(commit) => Some(previous_release(paper, commit)?),
+        None => None,
+    };
+    // The newest edition is the site's front page, so an edition dated at
+    // or before the published one would replace it.
+    if let Some(published) = previous
+        .as_ref()
+        .map(release_edition)
+        .transpose()?
+        .flatten()
+        && date <= published
+    {
+        return Err(Error::new(format!(
+            "the edition of {date} comes at or before the published edition of {published}"
+        )));
+    }
+    let target = Target {
+        public_base_url: config.public_base_url.clone(),
+        remote: paper.remote()?,
+    };
+    let action = release::action_id(
+        &selection_sha256,
+        &target.public_base_url,
+        &target.remote,
+        parent.as_deref(),
+    );
+    let build = || {
+        release::build_edition(&release::EditionBuild {
+            store,
+            edition: &edition,
+            selection_sha256: &selection_sha256,
+            previous: previous.as_ref(),
+            base_url: &config.public_base_url,
+        })
+    };
+    let release = build()?;
+    if build()? != release {
+        return Err(Error::new("the release does not rebuild identically"));
+    }
+    match load_release(store, &action)? {
+        Some(stored) if stored != release => {
+            return Err(Error::new(format!(
+                "the release does not rebuild identically; examine publications/{action}/release/"
+            )));
+        }
+        Some(_) => {}
+        None => write_release(store, &action, &release)?,
+    }
+    Ok(Prepared {
+        action,
+        selection: Pair {
+            reference: selection.clone(),
+            sha256: selection_sha256,
+        },
+        edition,
+        release,
+        parent,
+        pages_parent,
+        target,
+    })
+}
+
+/// The release a `pages` commit holds, checked against its manifest.
+fn previous_release(paper: &Paper, commit: &str) -> Result<Release> {
+    Release::from_files(paper.files(commit)?)
+        .context(|| format!("the pages commit {commit} does not hold a release"))
+}
+
+/// Runs the delivery's steps in order, skipping each one the intent records:
+/// the corrections and the edition on `main`, the release on `pages`, the
+/// pushes, then the readback.
+fn run(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    prepared: &Prepared,
+    mut intent: Intent,
+    material: &Material<'_>,
+    prior: DeliveryStatus,
+) -> Result<DeliveryResult> {
+    if *material.edition != prepared.edition {
+        return Err(Error::new(format!(
+            "the public record handed to delivery {} is not its sealed edition",
+            prepared.action
+        )));
+    }
+    let paper = &publisher.paper;
+    let store = newsroom.store().clone();
+    let intent_ref = prepared.intent_ref()?;
+    let save = |intent: &Intent| store.replace_json(&intent_ref, intent);
+    let date = prepared.edition.date;
+    let mut previous = prepared.parent.clone();
+    let coverage = Coverage::load(&store)?;
+    for correction in &prepared.edition.corrections {
+        let notice = &correction.notice_id;
+        let commit = match recorded(paper, intent.steps.corrections.get(notice))? {
+            Some(commit) => commit,
+            None => {
+                let mut tree = files(paper, previous.as_deref())?;
+                tree.extend(export::correction_files(
+                    &store, &coverage, correction, &date,
+                )?);
+                let message = format!(
+                    "Correct {}\n\n{}\n",
+                    correction.story,
+                    first_sentence(&correction.notice)
+                );
+                match paper.commit("main", previous.as_deref(), &tree, &message)? {
+                    Committed::At(commit) => {
+                        intent
+                            .steps
+                            .corrections
+                            .insert(notice.clone(), commit.clone());
+                        save(&intent)?;
+                        commit
+                    }
+                    Committed::Moved { tip } => {
+                        return block(newsroom, moved("main", tip, previous.as_deref()));
+                    }
+                }
+            }
+        };
+        if let Some(reason) = unverified(paper, "correction", &commit) {
+            return block(newsroom, reason);
+        }
+        previous = Some(commit);
+    }
+    let edition_commit = match recorded(paper, intent.steps.main.as_ref())? {
+        Some(commit) => commit,
+        None => {
+            let mut tree = files(paper, previous.as_deref())?;
+            tree.extend(export::edition_files(material)?);
+            let message = format!("Edition of {date}\n");
+            match paper.commit("main", previous.as_deref(), &tree, &message)? {
+                Committed::At(commit) => {
+                    intent.steps.main = Some(commit.clone());
+                    save(&intent)?;
+                    commit
+                }
+                Committed::Moved { tip } => {
+                    return block(newsroom, moved("main", tip, previous.as_deref()));
+                }
+            }
+        }
+    };
+    if let Some(reason) = unverified(paper, "edition", &edition_commit) {
+        return block(newsroom, reason);
+    }
+    let recorded_pages = intent.steps.pages.as_ref().map(|pages| &pages.commit);
+    let pages_commit = match recorded(paper, recorded_pages)? {
+        Some(commit) => commit,
+        None => {
+            let message = release_message(prepared, &intent.steps, &edition_commit);
+            match paper.commit(
+                "pages",
+                prepared.pages_parent.as_deref(),
+                &prepared.release.files,
+                &message,
+            )? {
+                Committed::At(commit) => {
+                    intent.steps.pages = Some(PagesCommit {
+                        commit: commit.clone(),
+                        release_id: prepared.release.id.clone(),
+                        size_bytes: prepared.release.manifest.size_bytes,
+                    });
+                    save(&intent)?;
+                    commit
+                }
+                Committed::Moved { tip } => {
+                    return block(
+                        newsroom,
+                        moved("pages", tip, prepared.pages_parent.as_deref()),
+                    );
+                }
+            }
+        }
+    };
+    if let Some(reason) = unverified(paper, "release", &pages_commit) {
+        return block(newsroom, reason);
+    }
+    for (branch, commit) in [("main", &edition_commit), ("pages", &pages_commit)] {
+        if intent.steps.pushed.contains(branch) {
+            continue;
+        }
+        let tip = paper.tip(branch)?;
+        if tip.as_deref() != Some(commit.as_str()) {
+            return block(newsroom, moved(branch, tip, Some(commit)));
+        }
+        if let Err(error) = paper.push(branch) {
+            return pending(newsroom, error.to_string());
+        }
+        intent.steps.pushed.insert(branch.to_string());
+        save(&intent)?;
+    }
+    let previous_release = prepared.release.manifest.previous_release.as_deref();
+    match readback::await_release(
+        &publisher.client,
+        &config.public_base_url,
+        &prepared.release.id,
+        previous_release,
+        publisher.settle,
+    ) {
+        Await::Serving => {}
+        Await::StillPrevious => {
+            let served = previous_release.map_or_else(
+                || "no release".to_string(),
+                |release| format!("release {release}"),
+            );
+            return pending(newsroom, format!("the site still serves {served}"));
+        }
+        Await::Other(release) => {
+            return block(
+                newsroom,
+                format!(
+                    "the site serves {release}, neither {} nor the previous release",
+                    prepared.release.id
+                ),
+            );
+        }
+        Await::Unreachable(problem) => {
+            return pending(newsroom, format!("the site cannot be read: {problem}"));
+        }
+    }
+    verify(
+        newsroom,
+        config,
+        publisher,
+        prepared,
+        &edition_commit,
+        &pages_commit,
+        prior,
+    )
+}
+
+/// A recorded commit the clone still holds.
+fn recorded(paper: &Paper, commit: Option<&String>) -> Result<Option<String>> {
+    match commit {
+        Some(commit) if paper.has_commit(commit)? => Ok(Some(commit.clone())),
+        _ => Ok(None),
+    }
+}
+
+/// Why a commit the delivery is about to push cannot be Gazette's, if it
+/// does not verify against Gazette's key.
+fn unverified(paper: &Paper, what: &str, commit: &str) -> Option<String> {
+    paper
+        .verify(commit)
+        .err()
+        .map(|error| format!("the {what} commit {commit} does not verify as Gazette's: {error}"))
+}
+
+fn files(paper: &Paper, commit: Option<&str>) -> Result<Tree> {
+    commit.map_or_else(|| Ok(Tree::new()), |commit| paper.files(commit))
+}
+
+/// The notice's first sentence, on one line.
+fn first_sentence(text: &str) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let end = text
+        .char_indices()
+        .find(|(index, mark)| {
+            matches!(mark, '.' | '!' | '?') && text[index + mark.len_utf8()..].starts_with(' ')
+        })
+        .map_or(text.len(), |(index, mark)| index + mark.len_utf8());
+    text[..end].to_string()
+}
+
+/// The release commit's message: the edition it publishes, each correction
+/// it carries, the works revision that built it and its size.
+fn release_message(prepared: &Prepared, steps: &Steps, edition_commit: &str) -> String {
+    let mut message = format!(
+        "Release the edition of {}\n\nEdition: {edition_commit}\n",
+        prepared.edition.date
+    );
+    for correction in &prepared.edition.corrections {
+        message.push_str(&format!(
+            "Correction: {}\n",
+            steps.corrections[&correction.notice_id]
+        ));
+    }
+    message.push_str(&format!(
+        "Works: {}\nSize: {} bytes\n",
+        crate::works_revision(),
+        prepared.release.manifest.size_bytes
+    ));
+    message
+}
+
+fn moved(branch: &str, tip: Option<String>, expected: Option<&str>) -> String {
+    format!(
+        "{branch} is at {}, not {}; the record moved outside the works",
+        tip.as_deref().unwrap_or("no commit"),
+        expected.unwrap_or("no commit")
+    )
+}
+
+/// Reads the release back and, once every file matches, records the receipt.
+fn verify(
+    newsroom: &mut Newsroom,
+    config: &Config,
+    publisher: &Publisher,
+    prepared: &Prepared,
+    edition_commit: &str,
+    pages_commit: &str,
+    prior: DeliveryStatus,
+) -> Result<DeliveryResult> {
+    match readback::readback(
+        &publisher.client,
+        &config.public_base_url,
+        &prepared.release,
+    ) {
+        Readback::Verified(verified_at) => {
+            let receipt_ref = prepared.receipt_ref()?;
+            if !newsroom.store().exists(&receipt_ref)? {
+                let release = &prepared.release;
+                let receipt = Receipt {
+                    action: prepared.action.clone(),
+                    kind: Kind::Edition {
+                        date: prepared.edition.date,
+                    },
+                    release_id: Some(release.id.clone()),
+                    manifest_sha256: Some(release.manifest_sha256()),
+                    verified_at,
+                    intent: prepared.intent_ref()?,
+                    main_commit: edition_commit.to_string(),
+                    pages_commit: Some(pages_commit.to_string()),
+                    public: Public {
+                        edition_url: release
+                            .manifest
+                            .edition
+                            .as_ref()
+                            .map(|date| format!("{}/editions/{date}/", config.public_base_url)),
+                        article_url: format!("{}/{}", config.public_base_url, release.page()),
+                        manifest_url: format!("{}/release.json", config.public_base_url),
+                        source_urls: release.source_urls(),
+                    },
+                };
+                newsroom.store().write_json_once(&receipt_ref, &receipt)?;
+            }
+            newsroom.update(|record| {
+                if let Some(delivery) = record.publication.as_mut() {
+                    delivery.status = DeliveryStatus::Delivered;
+                    delivery.receipt = Some(receipt_ref.clone());
+                    delivery.reason = None;
+                }
+                record.last_receipt = Some(receipt_ref.clone());
+            })?;
+            Ok(DeliveryResult::Delivered(Receipted {
+                receipt: receipt_ref,
+                release: prepared.release.id.clone(),
+                page: prepared.release.page().to_string(),
+            }))
+        }
+        Readback::Mismatch(reason) => block(newsroom, reason),
+        Readback::Unverifiable(reason)
+            if matches!(prior, DeliveryStatus::Uncertain | DeliveryStatus::Blocked) =>
+        {
+            block(newsroom, format!("the site remains unverifiable: {reason}"))
+        }
+        Readback::Unverifiable(reason) => {
+            mark(newsroom, DeliveryStatus::Uncertain, &reason)?;
+            Ok(DeliveryResult::Uncertain(reason))
+        }
+    }
+}
+
+fn pending(newsroom: &mut Newsroom, reason: String) -> Result<DeliveryResult> {
+    mark(newsroom, DeliveryStatus::Pending, &reason)?;
+    Ok(DeliveryResult::Pending(reason))
+}
+
+fn block(newsroom: &mut Newsroom, reason: String) -> Result<DeliveryResult> {
+    mark(newsroom, DeliveryStatus::Blocked, &reason)?;
+    Ok(DeliveryResult::Blocked(reason))
+}
+
+fn mark(newsroom: &mut Newsroom, status: DeliveryStatus, reason: &str) -> Result<()> {
+    newsroom.update(|record| {
+        if let Some(delivery) = record.publication.as_mut() {
+            delivery.status = status;
+            delivery.reason = Some(reason.to_string());
+        }
+    })
 }
 
 /// Records every story, brief and corrected page under the edition's
@@ -224,12 +869,23 @@ pub fn edition_page(store: &Store, receipt: &Ref) -> Result<Option<PathBuf>> {
     Ok(Some(store.path(&page)))
 }
 
+fn receipted(store: &Store, receipt_ref: &Ref) -> Result<Receipted> {
+    let release = receipted_release(store, receipt_ref)?;
+    Ok(Receipted {
+        receipt: receipt_ref.clone(),
+        release: release.id.clone(),
+        page: release.page().to_string(),
+    })
+}
+
 /// The release a receipt verified, checked against the receipt.
 fn receipted_release(store: &Store, receipt_ref: &Ref) -> Result<Release> {
     let receipt: Receipt = store.read_json(receipt_ref)?;
     let release = load_release(store, &receipt.action)?
         .ok_or_else(|| Error::new(format!("the release of {receipt_ref} is missing")))?;
-    if release.id != receipt.release_id || release.manifest_sha256() != receipt.manifest_sha256 {
+    if receipt.release_id.as_deref() != Some(release.id.as_str())
+        || receipt.manifest_sha256 != Some(release.manifest_sha256())
+    {
         return Err(Error::new(format!(
             "{receipt_ref} disagrees with its local release"
         )));
@@ -276,4 +932,45 @@ fn collect(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>) -> Re
         }
     }
     Ok(())
+}
+
+/// Writes the release once: into a staging directory, then renamed into place.
+fn write_release(store: &Store, action: &str, release: &Release) -> Result<()> {
+    let dir = release_dir(store, action)?;
+    let parent = dir.parent().expect("a release directory has a parent");
+    fs::create_dir_all(parent).context(|| format!("cannot create {}", parent.display()))?;
+    let staging = tempfile::Builder::new()
+        .prefix(".release-")
+        .tempdir_in(parent)
+        .context(|| format!("cannot stage a release in {}", parent.display()))?;
+    for (path, bytes) in &release.files {
+        let target = staging.path().join(path);
+        fs::create_dir_all(target.parent().expect("inside staging"))
+            .context(|| format!("cannot stage {path}"))?;
+        let mut file = File::create(&target).context(|| format!("cannot stage {path}"))?;
+        file.write_all(bytes)
+            .and_then(|()| file.sync_all())
+            .context(|| format!("cannot stage {path}"))?;
+    }
+    fs::rename(staging.keep(), &dir)
+        .context(|| format!("cannot place the release at {}", dir.display()))?;
+    sync_directory(parent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_correction_commit_names_the_notices_first_sentence_on_one_line() {
+        assert_eq!(
+            first_sentence("The page misnamed\nthe host. It is the seed."),
+            "The page misnamed the host."
+        );
+        assert_eq!(
+            first_sentence("Version 1.2 was wrong!"),
+            "Version 1.2 was wrong!"
+        );
+        assert_eq!(first_sentence("No full stop"), "No full stop");
+    }
 }

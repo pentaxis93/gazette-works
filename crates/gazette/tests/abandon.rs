@@ -22,12 +22,19 @@ fn abandon(world: &World, date: &str, reason: &str) -> std::process::Output {
     ])
 }
 
-/// Stops before delivery has an intent, leaving the sealed edition idle.
+/// Stops the press before delivery writes an intent, leaving the sealed
+/// edition idle: a `pages` tip that holds no release refuses the delivery.
 fn idle_day(world: &World) {
-    world.faults(json!({"in_flight": true}));
+    world.stray_pages(true);
     let stopped = world.day(DATE);
-    assert_eq!(stopped.status.code(), Some(1), "{}", stderr(&stopped));
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(
+        stderr(&stopped).contains("does not hold a release"),
+        "{}",
+        stderr(&stopped)
+    );
     assert!(world.record()["publication"].is_null());
+    assert!(world.record()["day"]["done"]["finish-1"].is_object());
 }
 
 #[test]
@@ -52,8 +59,8 @@ fn an_abandoned_day_records_its_reason_and_clears_the_newsroom() {
             .is_file()
     );
     assert_eq!(world.tasks(), tasks);
-    assert_eq!(world.activations(), 0);
-    world.faults(json!({}));
+    assert_eq!(world.releases(), 0);
+    world.stray_pages(false);
     succeeded(&world.day("2026-10-02"));
 }
 
@@ -143,7 +150,7 @@ fn a_blocked_delivery_prevents_abandonment_and_new_days() {
     assert!(stderr(&other).contains("unfinished"), "{}", stderr(&other));
     assert_eq!(world.read("record.json"), record);
     assert_eq!(world.tasks(), tasks);
-    assert_eq!(world.activations(), 1);
+    assert_eq!(world.releases(), 1);
     assert!(
         !world
             .newsroom
@@ -271,5 +278,5 @@ fn a_day_whose_capture_can_no_longer_be_read_can_still_be_abandoned() {
     assert_eq!(world.result(DATE)["baseline"], baseline);
     assert_eq!(world.result(DATE)["reason"], "The capture is unreadable.");
     assert!(world.record()["day"].is_null());
-    assert_eq!(world.activations(), 0);
+    assert_eq!(world.releases(), 0);
 }
