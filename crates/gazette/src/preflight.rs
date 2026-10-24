@@ -13,7 +13,7 @@ pub fn check(config: &Config, bindings: &Bindings) -> Result<()> {
 }
 
 fn node(config: &Config) -> Result<()> {
-    let output = Command::new("rad")
+    let output = crate::git::rad()
         .args(["node", "status"])
         .env("RAD_HOME", &config.rad_home)
         .output()
@@ -96,7 +96,7 @@ fn identity(config: &Config) -> Result<()> {
 }
 
 fn rad(config: &Config, flag: &str) -> Result<String> {
-    let output = Command::new("rad")
+    let output = crate::git::rad()
         .args(["self", flag])
         .env("RAD_HOME", &config.rad_home)
         .output()

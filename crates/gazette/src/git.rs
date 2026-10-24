@@ -1,6 +1,11 @@
 //! The `git` command line, with Gazette's default commit identity on every
 //! call and no automatic maintenance, so no git process outlives the call.
 //! A caller's explicit environment takes precedence over the defaults.
+//!
+//! Roles run as the user the works runs as and can write its home, so every
+//! git and `rad` the works starts reads neither the system nor the user's
+//! configuration, and git runs no hooks: nothing a role writes there decides
+//! what the works runs.
 
 use crate::error::{Context, Error, Result};
 use std::ffi::OsStr;
@@ -9,7 +14,29 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::thread;
 
-const SETTINGS: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
+const SETTINGS: [&str; 6] = [
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "core.hooksPath=/dev/null",
+];
+
+/// The environment that keeps a command from the system's and the user's
+/// git configuration.
+pub const UNCONFIGURED: [(&str, &str); 2] = [
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+];
+
+/// The `rad` command line, kept from the system's and the user's git
+/// configuration like every git the works runs.
+pub fn rad() -> Command {
+    let mut command = Command::new("rad");
+    command.envs(UNCONFIGURED);
+    command
+}
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
     git_with(dir, args, &[], None)
@@ -49,6 +76,7 @@ pub fn git_output(
         .env("GIT_AUTHOR_EMAIL", "gazette@weforge.build")
         .env("GIT_COMMITTER_NAME", "Gazette")
         .env("GIT_COMMITTER_EMAIL", "gazette@weforge.build")
+        .envs(UNCONFIGURED)
         .envs(env.iter().copied())
         .stdin(if stdin.is_some() {
             Stdio::piped()
@@ -108,6 +136,43 @@ pub fn git_output(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neither_the_users_configuration_nor_a_hook_runs_anything() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(&home).unwrap();
+        let marker = dir.path().join("ran");
+        let script = dir.path().join("planted");
+        crate::test_support::write_executable(
+            &script,
+            &format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+        );
+        std::fs::write(
+            home.join(".gitconfig"),
+            format!("[core]\n\tfsmonitor = {}\n", script.display()),
+        )
+        .unwrap();
+        let env = [("HOME", home.as_os_str())];
+        git_with(
+            dir.path(),
+            &["init", "-q", "-b", "main", "repo"],
+            &env,
+            None,
+        )
+        .unwrap();
+        let hook = repo.join(".git/hooks/post-commit");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::copy(&script, &hook).unwrap();
+        std::fs::write(repo.join("file"), b"text").unwrap();
+
+        git_with(&repo, &["add", "file"], &env, None).unwrap();
+        git_with(&repo, &["commit", "-q", "-m", "Record"], &env, None).unwrap();
+        git_with(&repo, &["status", "--porcelain"], &env, None).unwrap();
+
+        assert!(!marker.exists());
+    }
 
     #[test]
     fn stdin_failure_does_not_block_output_or_leave_git_running() {

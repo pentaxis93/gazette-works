@@ -19,7 +19,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use time::OffsetDateTime;
 
 const IMPORT_INTENT: &str = "publications/import/intent.json";
@@ -603,7 +602,7 @@ fn numbered_directories(directory: &Path, prefix: &str) -> Result<Vec<(u32, Path
 }
 
 fn rad(config: &Config, args: &[&str]) -> Result<Vec<u8>> {
-    let output = Command::new("rad")
+    let output = crate::git::rad()
         .args(args)
         .current_dir(&config.record)
         .env("RAD_HOME", &config.rad_home)

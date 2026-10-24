@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub type Tree = BTreeMap<String, Vec<u8>>;
 
@@ -329,7 +328,7 @@ impl Paper {
     }
 
     fn identity(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
-        let output = Command::new("rad")
+        let output = crate::git::rad()
             .args(["self", "--ssh-key"])
             .envs(env.iter().map(|(key, value)| (key, value)))
             .env("RAD_HOME", &config.rad_home)
