@@ -126,10 +126,11 @@ impl Paper {
         Ok(parents.split_whitespace().next().map(String::from))
     }
 
-    /// Every file of a commit, keyed by path.
+    /// Every file of a commit, keyed by path, read by one `git cat-file`.
     pub fn files(&self, commit: &str) -> Result<Tree> {
         let entries = self.git(&["ls-tree", "-rz", "--full-tree", commit])?;
-        let mut tree = Tree::new();
+        let mut paths = Vec::new();
+        let mut objects = Vec::new();
         for entry in entries.split(|byte| *byte == 0).filter(|e| !e.is_empty()) {
             let entry = std::str::from_utf8(entry)
                 .context(|| "the paper's file paths must be UTF-8".into())?;
@@ -144,7 +145,30 @@ impl Paper {
             let sha = fields
                 .next()
                 .ok_or_else(|| Error::new("git ls-tree returned a file without an object"))?;
-            tree.insert(path.to_string(), self.git(&["cat-file", "blob", sha])?);
+            paths.push(path.to_string());
+            objects.extend_from_slice(format!("{sha}\n").as_bytes());
+        }
+        let output = self.git_env(&["cat-file", "--batch"], &[], Some(&objects))?;
+        let mut rest = output.as_slice();
+        let mut tree = Tree::new();
+        for path in paths {
+            // Each object arrives as `<sha> blob <size>\n<contents>\n`.
+            let unreadable = || Error::new(format!("git cat-file returned an unreadable {path}"));
+            let end = rest
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .ok_or_else(unreadable)?;
+            let size = std::str::from_utf8(&rest[..end])
+                .ok()
+                .and_then(|header| header.split_once(" blob "))
+                .and_then(|(_, size)| size.parse::<usize>().ok())
+                .ok_or_else(unreadable)?;
+            let contents = rest.get(end + 1..end + 1 + size).ok_or_else(unreadable)?;
+            if rest.get(end + 1 + size) != Some(&b'\n') {
+                return Err(unreadable());
+            }
+            tree.insert(path, contents.to_vec());
+            rest = &rest[end + size + 2..];
         }
         Ok(tree)
     }
@@ -182,15 +206,32 @@ impl Paper {
         let index = temporary.path().join("index");
         let env = [("GIT_INDEX_FILE", index.as_os_str())];
         self.git_env(&["read-tree", "--empty"], &env, None)?;
+        // One `git fast-import` writes every blob as given, with no filter,
+        // and names each one as it is written.
+        let mut stream = b"feature done\n".to_vec();
+        for (mark, contents) in tree.values().enumerate() {
+            let mark = mark + 1;
+            stream.extend_from_slice(
+                format!("blob\nmark :{mark}\ndata {}\n", contents.len()).as_bytes(),
+            );
+            stream.extend_from_slice(contents);
+            stream.extend_from_slice(format!("\nget-mark :{mark}\n").as_bytes());
+        }
+        stream.extend_from_slice(b"done\n");
+        let blobs =
+            String::from_utf8(self.git_env(&["fast-import", "--quiet"], &env, Some(&stream))?)
+                .context(|| "git fast-import returned unreadable object ids".into())?;
+        let blobs: Vec<_> = blobs.lines().collect();
+        if blobs.len() != tree.len() {
+            return Err(Error::new(format!(
+                "git fast-import named {} of the paper's {} files",
+                blobs.len(),
+                tree.len()
+            )));
+        }
         let mut entries = Vec::new();
-        for (name, contents) in tree {
-            let blob = String::from_utf8(self.git_env(
-                &["hash-object", "-w", "--no-filters", "--stdin"],
-                &env,
-                Some(contents),
-            )?)
-            .context(|| "git hash-object returned an unreadable object id".into())?;
-            entries.extend_from_slice(format!("100644 {}\t{name}\0", blob.trim()).as_bytes());
+        for (name, blob) in tree.keys().zip(blobs) {
+            entries.extend_from_slice(format!("100644 {blob}\t{name}\0").as_bytes());
         }
         self.git_env(
             &["update-index", "-z", "--index-info"],

@@ -242,6 +242,59 @@ fn whole_trees_preserve_bytes_and_leave_the_checkout_and_index_alone() {
 }
 
 #[test]
+fn a_tree_of_many_files_is_written_and_read_back_by_a_fixed_number_of_git_processes() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let world = World::new();
+    let real_git = world.bin.join("real-git");
+    std::fs::rename(world.bin.join("git"), &real_git).unwrap();
+    let calls = world.root().join("git-calls");
+    let quote =
+        |path: &std::path::Path| format!("'{}'", path.to_str().unwrap().replace('\'', "'\"'\"'"));
+    std::fs::write(
+        world.bin.join("git"),
+        format!(
+            "#!/bin/sh\necho git >> {}\nexec {} \"$@\"\n",
+            quote(&calls),
+            quote(&real_git)
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        world.bin.join("git"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let count = || {
+        std::fs::read_to_string(&calls)
+            .map(|calls| calls.lines().count())
+            .unwrap_or(0)
+    };
+    let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
+    let mut contents: Tree = (0..500)
+        .map(|number| {
+            (
+                format!("editions/{number:03}/article.json"),
+                format!("{{\"story\": {number}}}\n").into_bytes(),
+            )
+        })
+        .collect();
+    contents.insert("empty.txt".into(), Vec::new());
+    contents.insert(
+        "assets/mark.bin".into(),
+        (0..=255u8).cycle().take(70_000).collect(),
+    );
+    contents.insert("assets/mixed.txt".into(), b"line\r\n\0\nend".to_vec());
+    contents.insert("assets/copy.txt".into(), b"line\r\n\0\nend".to_vec());
+    let before = count();
+    let sha = at(paper.commit("main", None, &contents, "Many files").unwrap());
+    assert_eq!(paper.files(&sha).unwrap(), contents);
+    let processes = count() - before;
+    assert!(processes < 20, "{processes} git processes for 504 files");
+    paper.verify(&sha).unwrap();
+}
+
+#[test]
 fn conflicting_tree_paths_are_named_and_refused_without_writing_blobs_or_moving_the_tip() {
     let world = World::new();
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
