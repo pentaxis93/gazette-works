@@ -522,6 +522,54 @@ fn a_refused_push_leaves_the_commits_and_the_next_run_pushes_them() {
 }
 
 #[test]
+fn a_push_the_node_rejects_because_its_branch_moved_away_blocks_the_delivery() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
+    );
+    let node = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&desk.world.target.record)
+            .args([
+                "-c",
+                "user.name=Hand",
+                "-c",
+                "user.email=hand@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    };
+    let empty = node(&["mktree"]);
+    let foreign = node(&["commit-tree", &empty, "-m", "Foreign"]);
+    node(&["update-ref", "refs/heads/main", &foreign]);
+    desk.world.target.refuse_push(false);
+    let main = intent(&desk).steps.main.unwrap();
+    for _ in 0..2 {
+        let result = deliver(&mut desk, &selection, "2026-10-15");
+        assert!(
+            matches!(&result, DeliveryResult::Blocked(reason)
+                if reason.contains(&format!("the node refused main at {main} (fetch first)"))
+                    && reason.contains("moved away from the record's")),
+            "{result:?}"
+        );
+        assert_eq!(
+            desk.newsroom.record().publication.as_ref().unwrap().status,
+            DeliveryStatus::Blocked
+        );
+    }
+    assert_eq!(desk.world.target.commits("main"), [foreign]);
+    assert!(intent(&desk).steps.pushed.is_empty());
+    assert_eq!(desk.world.releases(), 0);
+}
+
+#[test]
 fn a_lagging_puller_leaves_the_delivery_pending_until_it_serves_the_release() {
     let mut desk = desk();
     let selection = first_edition(desk.newsroom.store());

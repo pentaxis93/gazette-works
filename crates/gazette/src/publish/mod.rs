@@ -18,7 +18,7 @@ use crate::http;
 use crate::ids::EditionDate;
 use crate::newsroom::Newsroom;
 use crate::paper::export::{self, Material};
-use crate::paper::{Committed, Paper, Tree};
+use crate::paper::{Committed, Paper, Push, Tree};
 use crate::record::{Delivery, DeliveryStatus, Record};
 use crate::store::{Ref, Store, sync_directory};
 use serde::{Deserialize, Serialize};
@@ -850,6 +850,17 @@ fn moved(branch: &str, tip: Option<String>, expected: Option<&str>) -> String {
     )
 }
 
+/// Why a push git rejected blocks the delivery; only the fast-forward
+/// refusals say the node's branch moved.
+fn rejected(branch: &str, commit: &str, reason: &str) -> String {
+    let refused = format!("the node refused {branch} at {commit} ({reason})");
+    if matches!(reason, "non-fast-forward" | "fetch first") {
+        format!("{refused}; the node's {branch} moved away from the record's")
+    } else {
+        refused
+    }
+}
+
 /// Reads the release back and, once every file matches, records the receipt.
 fn verify(
     newsroom: &mut Newsroom,
@@ -928,8 +939,12 @@ fn push(
     if tip.as_deref() != Some(commit) {
         return block(newsroom, &intent.kind, moved(branch, tip, Some(commit))).map(Some);
     }
-    if let Err(error) = paper.push(branch) {
-        return pending(newsroom, &intent.kind, error.to_string()).map(Some);
+    match paper.push(branch) {
+        Ok(Push::Pushed) => {}
+        Ok(Push::Rejected(reason)) => {
+            return block(newsroom, &intent.kind, rejected(branch, commit, &reason)).map(Some);
+        }
+        Err(error) => return pending(newsroom, &intent.kind, error.to_string()).map(Some),
     }
     intent.steps.pushed.insert(branch.to_string());
     newsroom
@@ -1180,6 +1195,17 @@ fn write_release(store: &Store, action: &str, release: &Release) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_fast_forward_refusal_says_the_nodes_branch_moved() {
+        for reason in ["non-fast-forward", "fetch first"] {
+            assert!(rejected("pages", "abc", reason).ends_with("moved away from the record's"));
+        }
+        assert_eq!(
+            rejected("pages", "abc", "needs force"),
+            "the node refused pages at abc (needs force)"
+        );
+    }
 
     #[test]
     fn a_correction_commit_names_the_notices_first_sentence_on_one_line() {

@@ -1,6 +1,6 @@
 mod support;
 
-use gazette::paper::{Committed, Paper, Tree};
+use gazette::paper::{Committed, Paper, Push, Tree};
 use std::process::Command;
 use support::{World, succeeded};
 
@@ -195,10 +195,10 @@ fn a_push_moves_one_branch_at_the_remote_and_reports_a_refusal() {
     let pages = at(paper
         .commit("pages", None, &tree("index.html", "An edition"), "Publish")
         .unwrap());
-    paper.push("main").unwrap();
+    assert_eq!(paper.push("main").unwrap(), Push::Pushed);
     assert_eq!(world.target.commits("main"), vec![main]);
     assert!(world.target.commits("pages").is_empty());
-    paper.push("pages").unwrap();
+    assert_eq!(paper.push("pages").unwrap(), Push::Pushed);
     assert_eq!(world.target.commits("pages"), vec![pages.clone()]);
     assert_eq!(world.target.releases(), 1);
 
@@ -215,6 +215,60 @@ fn a_push_moves_one_branch_at_the_remote_and_reports_a_refusal() {
     assert!(error.contains("refused the push"), "{error}");
     assert_eq!(world.target.commits("pages"), vec![pages]);
     assert_eq!(world.target.releases(), 1);
+}
+
+fn node_git(world: &World, args: &[&str]) -> String {
+    let output = Command::new(world.bin.join("git"))
+        .arg("-C")
+        .arg(&world.target.record)
+        .args([
+            "-c",
+            "user.name=Hand",
+            "-c",
+            "user.email=hand@example.invalid",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    String::from_utf8(succeeded(&output).stdout.clone())
+        .unwrap()
+        .trim()
+        .to_string()
+}
+
+#[test]
+fn a_push_onto_a_node_branch_that_moved_away_is_rejected_with_the_reason() {
+    let world = World::new();
+    let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
+    let first = at(paper
+        .commit("main", None, &tree("a.txt", "one"), "First")
+        .unwrap());
+    assert_eq!(paper.push("main").unwrap(), Push::Pushed);
+    let empty = node_git(&world, &["mktree"]);
+    let foreign = node_git(
+        &world,
+        &["commit-tree", &empty, "-p", &first, "-m", "Foreign"],
+    );
+    node_git(&world, &["update-ref", "refs/heads/main", &foreign, &first]);
+    at(paper
+        .commit("main", Some(&first), &tree("b.txt", "two"), "Second")
+        .unwrap());
+    assert_eq!(
+        paper.push("main").unwrap(),
+        Push::Rejected("fetch first".into())
+    );
+    assert_eq!(world.target.commits("main"), [foreign.clone(), first]);
+
+    let side = at(paper
+        .commit("side", None, &tree("c.txt", "three"), "Side")
+        .unwrap());
+    assert_eq!(paper.push("side").unwrap(), Push::Pushed);
+    node_git(&world, &["update-ref", "refs/heads/main", &side, &foreign]);
+    assert_eq!(
+        paper.push("main").unwrap(),
+        Push::Rejected("non-fast-forward".into())
+    );
+    assert_eq!(world.target.commits("main"), [side]);
 }
 
 #[test]

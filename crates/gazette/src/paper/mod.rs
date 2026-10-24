@@ -6,7 +6,7 @@ pub mod import;
 
 use crate::config::Config;
 use crate::error::{Context, Error, Result};
-use crate::git::git_with;
+use crate::git::{git_output, git_with};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -15,12 +15,24 @@ use std::process::Command;
 
 pub type Tree = BTreeMap<String, Vec<u8>>;
 
+/// A way of running git: `git_with` or `git_output`.
+type Git<T> = fn(&Path, &[&str], &[(&str, &OsStr)], Option<&[u8]>) -> Result<T>;
+
 pub struct Paper {
     path: PathBuf,
     rad_home: PathBuf,
     agent: PathBuf,
     key: String,
     env: Vec<(OsString, OsString)>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Push {
+    /// The node holds the branch at the clone's tip.
+    Pushed,
+    /// Git refused the update because the node's branch is not an ancestor
+    /// of the clone's, with git's reason, such as `non-fast-forward`.
+    Rejected(String),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -268,10 +280,41 @@ impl Paper {
         Ok(Committed::At(sha))
     }
 
-    pub fn push(&self, branch: &str) -> Result<()> {
+    /// Pushes the branch to the node. A push git rejects because the node's
+    /// branch has moved away from the clone's is `Push::Rejected`; any other
+    /// failure, the node's own refusal included, is an error.
+    pub fn push(&self, branch: &str) -> Result<Push> {
         let reference = self.reference(branch)?;
-        self.git(&["push", "rad", &format!("{reference}:{reference}")])?;
-        Ok(())
+        let refspec = format!("{reference}:{reference}");
+        let args = ["push", "--porcelain", "rad", &refspec];
+        let output = self.run(&args, &[], None, git_output)?;
+        if output.status.success() {
+            return Ok(Push::Pushed);
+        }
+        // `--porcelain` reports a refused ref as `!\t<refspec>\t<summary>`.
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let refused: Vec<_> = stdout
+            .lines()
+            .filter_map(|line| line.strip_prefix(&format!("!\t{refspec}\t")))
+            .collect();
+        if let Some(reason) = refused
+            .iter()
+            .find_map(|summary| summary.strip_prefix("[rejected] "))
+        {
+            return Ok(Push::Rejected(
+                reason.trim_start_matches('(').trim_end_matches(')').into(),
+            ));
+        }
+        Err(Error::new(format!(
+            "git {} in {}: {}",
+            args.join(" "),
+            self.path.display(),
+            [String::from_utf8_lossy(&output.stderr).trim()]
+                .into_iter()
+                .chain(refused)
+                .collect::<Vec<_>>()
+                .join("\n")
+        )))
     }
 
     /// Verifies the commit's signature against Gazette's key.
@@ -360,6 +403,17 @@ impl Paper {
         extra: &[(&str, &OsStr)],
         stdin: Option<&[u8]>,
     ) -> Result<Vec<u8>> {
+        self.run(args, extra, stdin, git_with)
+    }
+
+    /// Runs git in the clone with Gazette's signing key and agent.
+    fn run<T>(
+        &self,
+        args: &[&str],
+        extra: &[(&str, &OsStr)],
+        stdin: Option<&[u8]>,
+        git: Git<T>,
+    ) -> Result<T> {
         let signing_key = format!("user.signingkey=key::{}", self.key);
         let mut settings = vec!["-c", "gpg.format=ssh", "-c", &signing_key];
         settings.extend_from_slice(args);
@@ -377,6 +431,6 @@ impl Paper {
             ("RAD_HOME", self.rad_home.as_os_str()),
             ("SSH_AUTH_SOCK", self.agent.as_os_str()),
         ]);
-        git_with(&self.path, &settings, &env, stdin)
+        git(&self.path, &settings, &env, stdin)
     }
 }

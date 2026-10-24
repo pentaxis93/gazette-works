@@ -2,7 +2,7 @@
 //! or empty for a newsroom that has published nothing.
 
 use super::export::{self, Material};
-use super::{Committed, Paper, Tree};
+use super::{Committed, Paper, Push, Tree};
 use crate::bindings::Bindings;
 use crate::config::Config;
 use crate::coverage::Coverage;
@@ -260,7 +260,11 @@ pub fn run(config: &Config) -> Result<u8> {
     if let Some(prepared) = &prepared {
         step("push pages", || {
             if !intent.steps.pages_pushed {
-                paper.push("pages")?;
+                if let Push::Rejected(reason) = paper.push("pages")? {
+                    return Err(Error::new(format!(
+                        "the node refused pages ({reason}); the node's pages moved away from the record's"
+                    )));
+                }
                 intent.steps.pages_pushed = true;
                 intent.save(&store)?;
             }

@@ -6,7 +6,7 @@ use crate::error::{Context, Error, Result};
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::thread;
 
 const SETTINGS: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
@@ -21,6 +21,25 @@ pub fn git_with(
     env: &[(&str, &OsStr)],
     stdin: Option<&[u8]>,
 ) -> Result<Vec<u8>> {
+    let output = git_output(dir, args, env, stdin)?;
+    if !output.status.success() {
+        return Err(Error::new(format!(
+            "git {} in {}: {}",
+            args.join(" "),
+            dir.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    Ok(output.stdout)
+}
+
+/// Runs git and returns its output whatever its exit status.
+pub fn git_output(
+    dir: &Path,
+    args: &[&str],
+    env: &[(&str, &OsStr)],
+    stdin: Option<&[u8]>,
+) -> Result<Output> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -83,15 +102,7 @@ pub fn git_with(
     if let Some(result) = write_result {
         result?;
     }
-    if !output.status.success() {
-        return Err(Error::new(format!(
-            "git {} in {}: {}",
-            args.join(" "),
-            dir.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
-    }
-    Ok(output.stdout)
+    Ok(output)
 }
 
 #[cfg(test)]

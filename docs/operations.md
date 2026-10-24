@@ -401,14 +401,14 @@ However often it stops, a day ends with one edition commit, one release and
 one receipt.
 
 A blocked delivery names its cause: a branch tip that moved outside the
-works, a commit that does not verify as Gazette's, a site that serves a
-release other than this one or the previous one, a missing file or
-different bytes, or a second readback that could not complete. Each rerun
-checks again from the step that blocked. Inspect the saved intent, the local
-release under `publications/<action>/release/`, the clone's `main` and
-`pages` and the public bytes before repairing anything outside the
-newsroom. A published edition's memo delivery resumes without publishing the
-edition again.
+works, a branch on the node that moved away from the record's, a commit that
+does not verify as Gazette's, a site that serves a release other than this
+one or the previous one, a missing file or different bytes, or a second
+readback that could not complete. Each rerun checks again from the step that
+blocked. Inspect the saved intent, the local release under
+`publications/<action>/release/`, the clone's `main` and `pages` and the
+public bytes before repairing anything outside the newsroom. A published
+edition's memo delivery resumes without publishing the edition again.
 
 ## Abandonment
 
@@ -501,15 +501,17 @@ recorded in the intent before the next begins:
 6. The receipt is recorded, and coverage and correction resolutions are
    updated.
 
-A push that fails leaves the delivery pending; its commits stay in the
-clone, named in the intent, and the rerun pushes them. A site that still
-serves the previous release after 60 seconds, or cannot be reached, leaves
-the delivery pending while the puller catches up, and the rerun waits
-again. A readback that cannot complete leaves it uncertain, and the rerun
-reads it back again. A `main` or `pages` tip other than the one the next
-commit or push expects blocks the delivery, because the record moved
-outside the works. A push alone never establishes delivery; the byte-for-byte
-readback does.
+A push that fails, the node's own refusal included, leaves the delivery
+pending; its commits stay in the clone, named in the intent, and the rerun
+pushes them. A push git rejects because the node's branch moved away from
+the record's, so the push would not fast-forward it, blocks the delivery. A
+site that still serves the previous release after 60 seconds, or cannot be
+reached, leaves the delivery pending while the puller catches up, and the
+rerun waits again. A readback that cannot complete leaves it uncertain, and
+the rerun reads it back again. A `main` or `pages` tip other than the one
+the next commit or push expects blocks the delivery, because the record
+moved outside the works. A push alone never establishes delivery; the
+byte-for-byte readback does.
 
 The memo's delivery commits `memo.md` on the tip of `main`, verifies the
 commit as Gazette's and pushes `main`; its receipt is recorded once the push
