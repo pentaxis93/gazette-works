@@ -94,6 +94,98 @@ fn a_commit_already_made_on_the_parent_is_adopted_and_a_moved_tip_is_refused() {
 }
 
 #[test]
+fn a_signed_tip_with_the_parent_and_subject_is_adopted_whatever_tree_it_holds() {
+    let world = World::new();
+    let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
+    let first = at(paper
+        .commit("main", None, &tree("a.txt", "one"), "First")
+        .unwrap());
+    let earlier = at(paper
+        .commit(
+            "main",
+            Some(&first),
+            &tree("README.md", "An earlier text"),
+            "Edition of 2026-10-15\n",
+        )
+        .unwrap());
+    assert_eq!(
+        at(paper
+            .commit(
+                "main",
+                Some(&first),
+                &tree("README.md", "A revised text"),
+                "Edition of 2026-10-15\n",
+            )
+            .unwrap()),
+        earlier
+    );
+    assert_eq!(paper.tip("main").unwrap(), Some(earlier));
+    assert_eq!(git(&world, &["rev-list", "--count", "main"]), b"2\n");
+}
+
+#[test]
+fn an_unsigned_or_foreign_tip_with_the_parent_and_subject_but_another_tree_is_refused() {
+    let world = World::new();
+    let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
+    let first = at(paper
+        .commit("main", None, &tree("a.txt", "one"), "First")
+        .unwrap());
+    let staged = at(paper
+        .commit("side", None, &tree("README.md", "A hand's text"), "Side")
+        .unwrap());
+    let unsigned = String::from_utf8(git(
+        &world,
+        &[
+            "-c",
+            "user.name=Hand",
+            "-c",
+            "user.email=hand@example.invalid",
+            "commit-tree",
+            "--no-gpg-sign",
+            &format!("{staged}^{{tree}}"),
+            "-p",
+            &first,
+            "-m",
+            "Edition of 2026-10-15",
+        ],
+    ))
+    .unwrap();
+    let unsigned = unsigned.trim().to_string();
+    git(
+        &world,
+        &["update-ref", "refs/heads/main", &unsigned, &first],
+    );
+    let revised = tree("README.md", "A revised text");
+    assert!(matches!(
+        paper.commit("main", Some(&first), &revised, "Edition of 2026-10-15\n").unwrap(),
+        Committed::Moved { tip: Some(tip) } if tip == unsigned
+    ));
+    git(
+        &world,
+        &["update-ref", "refs/heads/main", &first, &unsigned],
+    );
+
+    let other = World::new();
+    gazette_fakes::rad::write_ssh_key(&world.rad_home, &other.agent.public_key);
+    let mut config = world.config();
+    config.agent = other.agent.socket.clone();
+    let other_paper = Paper::open_with(&config, world.fake_env()).unwrap();
+    let foreign = at(other_paper
+        .commit(
+            "main",
+            Some(&first),
+            &tree("README.md", "Another signer's text"),
+            "Edition of 2026-10-15\n",
+        )
+        .unwrap());
+    assert!(matches!(
+        paper.commit("main", Some(&first), &revised, "Edition of 2026-10-15\n").unwrap(),
+        Committed::Moved { tip: Some(tip) } if tip == foreign
+    ));
+    assert_eq!(paper.tip("main").unwrap(), Some(foreign));
+}
+
+#[test]
 fn a_push_moves_one_branch_at_the_remote_and_reports_a_refusal() {
     let world = World::new();
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
@@ -430,13 +522,13 @@ fn a_ref_change_during_commit_is_adopted_or_reported_without_overwriting_it() {
         env.push(("PAPER_RACE_READY".into(), marker.clone().into_os_string()));
         env.push(("PAPER_RACE_TIP".into(), second.clone().into()));
         let racing = Paper::open_with(&world.config(), env).unwrap();
-        let contents = if same_commit {
-            tree("b.txt", "two")
+        let (contents, message) = if same_commit {
+            (tree("b.txt", "two"), "Second")
         } else {
-            tree("c.txt", "three")
+            (tree("c.txt", "three"), "Third")
         };
         let result = racing
-            .commit("main", Some(&first), &contents, "Second")
+            .commit("main", Some(&first), &contents, message)
             .unwrap();
         if same_commit {
             assert_eq!(at(result), second);

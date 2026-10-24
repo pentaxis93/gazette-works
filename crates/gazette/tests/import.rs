@@ -726,6 +726,90 @@ fn an_import_resumes_before_registration_and_adopts_its_unrecorded_commit() {
     assert_eq!(world.target.commits("main")[0], commit.as_str().unwrap());
 }
 
+/// Runs git in the record clone, signing with Gazette's key.
+fn signing_git(world: &World, args: &[&str], env: &[(&str, &std::path::Path)]) -> String {
+    let output = std::process::Command::new(world.bin.join("git"))
+        .current_dir(&world.record)
+        .args([
+            "-c",
+            "user.name=Gazette",
+            "-c",
+            "user.email=gazette@weforge.build",
+            "-c",
+            "gpg.format=ssh",
+            "-c",
+            &format!("user.signingkey=key::{}", world.agent.public_key),
+        ])
+        .args(args)
+        .env("SSH_AUTH_SOCK", &world.agent.socket)
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    String::from_utf8(output.stdout).unwrap().trim().to_string()
+}
+
+#[test]
+fn an_import_adopts_the_commit_an_earlier_works_made_before_its_journal_recorded_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = two_days();
+    cutover(&world);
+    let real_git = world.bin.join("real-git");
+    fs::rename(world.bin.join("git"), &real_git).unwrap();
+    fs::write(world.bin.join("git"), format!(
+        "#!/bin/sh\nfor word do\n  if test \"$word\" = verify-commit; then echo 'fixture refused verification' >&2; exit 1; fi\ndone\nexec '{}' \"$@\"\n",
+        real_git.display(),
+    )).unwrap();
+    fs::set_permissions(world.bin.join("git"), fs::Permissions::from_mode(0o755)).unwrap();
+    let failed = import(&world);
+    assert!(
+        stderr(&failed).contains("verify main"),
+        "{}",
+        stderr(&failed)
+    );
+    fs::remove_file(world.bin.join("git")).unwrap();
+    fs::rename(&real_git, world.bin.join("git")).unwrap();
+    let mut progress = import_progress(&world);
+    let made = progress["steps"]["main"].as_str().unwrap().to_string();
+    // The earlier works wrote another README into the commit it made, and
+    // the ref moved before the journal recorded it.
+    let index = world.root().join("earlier-index");
+    let env = [("GIT_INDEX_FILE", index.as_path())];
+    signing_git(&world, &["read-tree", &made], &env);
+    let text = world.root().join("earlier-readme");
+    fs::write(&text, "# Gazette\n\nAn earlier text.\n").unwrap();
+    let blob = signing_git(&world, &["hash-object", "-w", text.to_str().unwrap()], &[]);
+    signing_git(
+        &world,
+        &[
+            "update-index",
+            "--cacheinfo",
+            &format!("100644,{blob},README.md"),
+        ],
+        &env,
+    );
+    let tree = signing_git(&world, &["write-tree"], &env);
+    let earlier = signing_git(&world, &["commit-tree", "-S", &tree, "-m", IMPORT], &[]);
+    signing_git(
+        &world,
+        &["update-ref", "refs/heads/main", &earlier, &made],
+        &[],
+    );
+    progress["steps"]["main"] = Value::Null;
+    fs::write(
+        world.newsroom.join("publications/import/intent.json"),
+        gazette::json::to_bytes(&progress),
+    )
+    .unwrap();
+    succeeded(&import(&world));
+    assert_import_finished(&world);
+    assert_eq!(world.target.commits("main"), std::slice::from_ref(&earlier));
+    assert_eq!(
+        world.record_file(&earlier, "README.md"),
+        b"# Gazette\n\nAn earlier text.\n"
+    );
+}
+
 #[test]
 fn an_import_adopts_a_registration_and_pages_commit_not_saved_in_its_journal() {
     let world = two_days();

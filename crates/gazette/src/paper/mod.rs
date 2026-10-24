@@ -25,7 +25,7 @@ pub struct Paper {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Committed {
-    /// A new commit, or the tip adopted because it already was this commit.
+    /// A new commit, or the tip adopted as the works' own commit of it.
     At(String),
     /// The branch tip differs from the expected parent and the requested commit.
     Moved { tip: Option<String> },
@@ -173,8 +173,10 @@ impl Paper {
         Ok(tree)
     }
 
-    /// Commits the whole tree on the expected parent, adopting a matching tip
-    /// when a delivery repeats. The ref moves only while it equals `parent`.
+    /// Commits the whole tree on the expected parent, adopting the tip when a
+    /// delivery repeats: a tip on `parent` with the message's subject that
+    /// holds this tree or verifies as Gazette's. The ref moves only while it
+    /// equals `parent`.
     pub fn commit(
         &self,
         branch: &str,
@@ -325,11 +327,16 @@ impl Paper {
         tree: &str,
         message: &str,
     ) -> Result<Committed> {
+        // A tip with this commit's parent and subject is the works' own
+        // when it holds the same tree, or when it is signed with Gazette's
+        // key: an earlier revision of the works made it and built the tree
+        // from its own text.
         if let Some(tip) = &tip
             && self.text(&["log", "-1", "--format=%P", tip, "--"])? == parent.unwrap_or("")
-            && self.text(&["rev-parse", &format!("{tip}^{{tree}}")])? == tree
             && self.text(&["log", "-1", "--format=%s", tip, "--"])?
                 == message.lines().next().unwrap_or("")
+            && (self.text(&["rev-parse", &format!("{tip}^{{tree}}")])? == tree
+                || self.verify(tip).is_ok())
         {
             return Ok(Committed::At(tip.clone()));
         }

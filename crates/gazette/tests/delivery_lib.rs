@@ -573,6 +573,51 @@ fn an_edition_commit_made_before_the_intent_recorded_it_is_adopted() {
 }
 
 #[test]
+fn an_edition_commit_an_earlier_works_made_before_the_intent_recorded_it_is_adopted() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
+    );
+    let paper = &desk.publisher.paper;
+    let mut files = paper.files(&paper.tip("main").unwrap().unwrap()).unwrap();
+    files.insert(
+        "README.md".into(),
+        b"# Gazette\n\nAn earlier text.\n".to_vec(),
+    );
+    for branch in ["refs/heads/main", "refs/heads/pages"] {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(paper.path())
+            .args(["update-ref", "-d", branch])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+    let Committed::At(earlier) = paper
+        .commit("main", None, &files, "Edition of 2026-10-15\n")
+        .unwrap()
+    else {
+        panic!("the earlier edition commit was not made")
+    };
+    let mut recorded = intent(&desk);
+    recorded.steps.main = None;
+    recorded.steps.pages = None;
+    save_intent(&desk, &recorded);
+    desk.world.target.refuse_push(false);
+    let result = deliver(&mut desk, &selection, "2026-10-15");
+    assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
+    assert_eq!(
+        desk.world.target.commits("main"),
+        std::slice::from_ref(&earlier)
+    );
+    assert_eq!(intent(&desk).steps.main, Some(earlier));
+    assert_eq!(desk.world.releases(), 1);
+}
+
+#[test]
 fn a_release_commit_that_does_not_verify_blocks_before_its_push() {
     let mut desk = desk();
     let selection = first_edition(desk.newsroom.store());

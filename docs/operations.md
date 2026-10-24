@@ -391,8 +391,14 @@ edition's delivery and the memo's each keep an intent at
 recording each commit and push as it completes. A rerun
 prepares the delivery again from those tips, refuses an intent that
 disagrees with that preparation, and continues from the first step the
-intent lacks, reusing the commits the clone already holds. However often it
-stops, a day ends with one edition commit, one release and one receipt.
+intent lacks, reusing the commits the clone already holds. A tip on the
+parent a step expects, with that step's subject, is the step's commit when it
+holds the tree the rerun builds or verifies as Gazette's, so a commit the works
+made before an upgrade and before its intent recorded it is reused as well.
+A later works that words a step's subject differently does not recognise its
+commit, so the works that began a delivery or an import finishes it.
+However often it stops, a day ends with one edition commit, one release and
+one receipt.
 
 A blocked delivery names its cause: a branch tip that moved outside the
 works, a commit that does not verify as Gazette's, a site that serves a
