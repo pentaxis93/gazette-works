@@ -63,6 +63,10 @@ fn the_import_creates_the_clone_commits_the_delivered_editions_and_registers_the
     );
     assert!(stdout.contains("rad:zFakeGazetteRecord"));
     assert_eq!(world.main_log(), [IMPORT]);
+    assert_eq!(
+        world.target.log("pages"),
+        ["Release the import of the editions of 2026-10-15 to 2026-10-16"]
+    );
     assert_eq!(world.target.commits("main").len(), 1);
     assert_eq!(world.target.commits("pages").len(), 1);
     let main = &world.target.commits("main")[0];
@@ -129,6 +133,22 @@ fn the_import_creates_the_clone_commits_the_delivered_editions_and_registers_the
     assert_eq!(
         intent.steps.pushed.into_iter().collect::<Vec<_>>(),
         ["main", "pages"]
+    );
+}
+
+#[test]
+fn an_import_of_one_edition_names_the_edition_in_both_subjects() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    cutover(&world);
+    succeeded(&import(&world));
+    assert_eq!(
+        world.main_log(),
+        ["Import the edition of 2026-10-15 as published"]
+    );
+    assert_eq!(
+        world.target.log("pages"),
+        ["Release the import of the edition of 2026-10-15"]
     );
 }
 

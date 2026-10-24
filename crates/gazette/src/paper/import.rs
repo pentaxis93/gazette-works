@@ -67,6 +67,17 @@ struct ImportSteps {
     receipt: Option<Ref>,
 }
 
+impl Imported {
+    /// The imported editions as the import's commits name them.
+    fn describe(&self) -> String {
+        if self.first == self.last {
+            format!("edition of {}", self.first)
+        } else {
+            format!("editions of {} to {}", self.first, self.last)
+        }
+    }
+}
+
 impl ImportIntent {
     fn save(&self, store: &Store) -> Result<()> {
         store.replace_json(&Ref::new(IMPORT_INTENT)?, self)
@@ -141,10 +152,7 @@ pub fn run(config: &Config) -> Result<u8> {
         Ok(paper)
     })?;
     let message = match &intent.editions {
-        Some(editions) => format!(
-            "Import the editions of {} to {} as published",
-            editions.first, editions.last
-        ),
+        Some(editions) => format!("Import the {} as published", editions.describe()),
         None => FOUNDING.into(),
     };
     let main = step("commit main", || {
@@ -163,8 +171,10 @@ pub fn run(config: &Config) -> Result<u8> {
     let pages = match (&prepared, &intent.editions) {
         (Some(prepared), Some(editions)) => {
             let message = format!(
-                "Release the import of the editions of {} to {}\n\nEdition: {main}\nWorks: {}\nSize: {} bytes",
-                editions.first, editions.last, intent.works, prepared.size_bytes,
+                "Release the import of the {}\n\nEdition: {main}\nWorks: {}\nSize: {} bytes",
+                editions.describe(),
+                intent.works,
+                prepared.size_bytes,
             );
             let pages = step("commit pages", || {
                 let pages = commit(

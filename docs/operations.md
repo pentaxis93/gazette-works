@@ -211,7 +211,8 @@ article, sources, interviews and corrections, a folder per brief under
 editor's `memo.md`; and the statistics record under `statistics/`. `pages`
 holds the built site and nothing else. `main` begins with the import's
 commit: `Import the editions of <first date> to <last date> as published`
-for a newsroom that has delivered editions, or `Found the record of the
+for a newsroom that has delivered editions, `Import the edition of <date>
+as published` when it has delivered only one, or `Found the record of the
 paper` for one that has published nothing. It moves by three kinds of commit
 after that, each on the current tip of `main`, so the archive is one line:
 
