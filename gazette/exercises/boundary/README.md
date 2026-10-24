@@ -10,8 +10,11 @@ From the repository root, run this command with a founded newsroom path and a ne
 scratch output directory outside the repository:
 
 ```sh
-gazette interview --newsroom <newsroom> --repository "$PWD/gazette/exercises/boundary/subject" --questions gazette/exercises/boundary/questions.md --output <scratch>
+gazette interview --newsroom <newsroom> --repository "$PWD/gazette/exercises/boundary/subject" --questions gazette/exercises/boundary/questions.md --output <scratch> --config <configuration>
 ```
+
+`--config` names the configuration whose Radicle home, record and signing
+agent the interview agent's confinement hides.
 
 The command uses the `[interview]` binding compiled from `gazette/agents.toml`.
 Run it with that binding, then switch the binding to the other harness and a

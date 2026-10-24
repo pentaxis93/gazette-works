@@ -2,6 +2,7 @@
 
 use crate::bindings::Bindings;
 use crate::collect::Changes;
+use crate::config::Config;
 use crate::coverage::Coverage;
 use crate::craft::Skill;
 use crate::day::conference;
@@ -11,12 +12,19 @@ use crate::handover;
 use crate::observe::compare::{Comparison, Gaps, LIMITS, Mode};
 use crate::published;
 use crate::roles::Role;
+use crate::sandbox::Sandbox;
 use crate::store::{Ref, Store};
 use crate::tasks::{self, Filing, Inputs};
 use std::fs;
 use std::path::Path;
 
-pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) -> Result<u8> {
+pub fn run(
+    exercise: &Path,
+    output: &Path,
+    bindings: &Bindings,
+    gazette: &Path,
+    config: Option<&Config>,
+) -> Result<u8> {
     let exercise = fs::canonicalize(exercise)
         .context(|| format!("cannot read exercise {}", exercise.display()))?;
     let budget = exercise.join("budget.md");
@@ -92,6 +100,7 @@ pub fn run(exercise: &Path, output: &Path, bindings: &Bindings, gazette: &Path) 
     let facts = tasks::launch_standalone(
         gazette,
         binding,
+        Sandbox::for_agent(config, &dir, &dir)?.as_ref(),
         &prompt,
         &dir,
         &output,

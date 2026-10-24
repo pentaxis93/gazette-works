@@ -1,4 +1,5 @@
-//! The Gazette identity, running node, unlocked signing key and bound harnesses.
+//! The Gazette identity, running node, unlocked signing key, bound harnesses
+//! and the confinement they run in.
 
 use crate::bindings::Bindings;
 use crate::config::Config;
@@ -9,7 +10,12 @@ pub fn check(config: &Config, bindings: &Bindings) -> Result<()> {
     identity(config)?;
     node(config)?;
     agent(config)?;
-    bindings.require_harnesses(std::env::var_os("PATH").as_deref())
+    bindings.require_harnesses(std::env::var_os("PATH").as_deref())?;
+    let scratch = config
+        .newsroom
+        .parent()
+        .ok_or_else(|| Error::new("the newsroom path needs a parent directory"))?;
+    crate::sandbox::probe(scratch)
 }
 
 fn node(config: &Config) -> Result<()> {

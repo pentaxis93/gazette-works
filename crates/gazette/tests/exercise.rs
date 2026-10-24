@@ -23,6 +23,8 @@ fn the_desk_exercise_runs_the_conference_on_the_prepared_budget() {
             exercise.to_str().unwrap(),
             "--output",
             out.to_str().unwrap(),
+            "--config",
+            world.config_arg(),
         ]);
         succeeded(&output);
         assert!(
@@ -118,6 +120,8 @@ fn the_desk_exercise_refuses_a_failed_or_invalid_handover() {
             exercise.to_str().unwrap(),
             "--output",
             out.to_str().unwrap(),
+            "--config",
+            world.config_arg(),
         ]);
         assert!(!output.status.success(), "{mode} succeeded");
         assert!(
@@ -144,6 +148,8 @@ fn the_desk_exercise_requires_the_budget_and_snapshot_before_launching() {
             exercise.to_str().unwrap(),
             "--output",
             out.to_str().unwrap(),
+            "--config",
+            world.config_arg(),
         ]);
         assert!(!output.status.success());
         assert!(stderr(&output).contains(&format!("{missing} is missing")));
@@ -163,8 +169,34 @@ fn the_exercises_parent_directory_is_not_an_exercise() {
         parent.to_str().unwrap(),
         "--output",
         out.to_str().unwrap(),
+        "--config",
+        world.config_arg(),
     ]);
     assert!(!output.status.success());
     assert!(stderr(&output).contains("budget.md is missing"));
+    assert!(world.launches().is_empty());
+}
+
+#[test]
+fn outside_a_shift_the_exercise_needs_the_configuration_its_confinement_hides() {
+    let world = World::new();
+    let exercise = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../gazette/exercises/desk/contenders")
+        .canonicalize()
+        .unwrap();
+    let out = world.root().join("unconfined");
+    let output = world.gazette(&[
+        "exercise",
+        "--exercise",
+        exercise.to_str().unwrap(),
+        "--output",
+        out.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("give --config"),
+        "{}",
+        stderr(&output)
+    );
     assert!(world.launches().is_empty());
 }

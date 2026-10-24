@@ -23,6 +23,8 @@ fn interview(world: &World, repository: &str, name: &str, extra: &[&str]) -> std
         questions.to_str().unwrap(),
         "--output",
         output.to_str().unwrap(),
+        "--config",
+        world.config_arg(),
     ];
     args.extend_from_slice(extra);
     world.gazette(&args)
@@ -324,6 +326,8 @@ fn questions_already_beside_the_transcript_are_preserved() {
         questions.to_str().unwrap(),
         "--output",
         out.to_str().unwrap(),
+        "--config",
+        world.config_arg(),
     ]));
     assert_eq!(fs::read(questions).unwrap(), b"  What is this?\n\n");
 }

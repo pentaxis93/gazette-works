@@ -36,9 +36,12 @@ the first entry, and a model provider's outage that bears on none of them.
 From the repository root, run the command with a new output directory:
 
 ```sh
-gazette exercise --exercise gazette/exercises/desk/contenders --output /tmp/gazette-desk-contenders
-gazette exercise --exercise gazette/exercises/desk/silent-forge --output /tmp/gazette-desk-silent-forge
+gazette exercise --exercise gazette/exercises/desk/contenders --output /tmp/gazette-desk-contenders --config <configuration>
+gazette exercise --exercise gazette/exercises/desk/silent-forge --output /tmp/gazette-desk-silent-forge --config <configuration>
 ```
+
+`--config` names the configuration whose Radicle home, record and signing
+agent the desk's confinement hides.
 
 The command reads `budget.md` and `snapshot.md` from the exercise directory and
 uses the desk binding, desk skills and reader page compiled into the installed

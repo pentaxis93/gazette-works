@@ -30,6 +30,7 @@ pub mod published;
 pub mod record;
 pub mod render;
 pub mod roles;
+pub mod sandbox;
 pub mod statistics;
 pub mod store;
 pub mod tasks;

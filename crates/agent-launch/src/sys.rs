@@ -47,8 +47,13 @@ pub(crate) fn inherited(fd: RawFd) -> Option<std::fs::File> {
     Some(unsafe { std::fs::File::from_raw_fd(fd) })
 }
 
-/// Whether any process remains in the group.
+/// Whether any process remains in the group. A group ID of 1 or less names
+/// no agent's group: `kill(-1)` reaches every process the user may signal and
+/// `kill(0)` the caller's own group.
 pub(crate) fn group_present(pgid: i32) -> bool {
+    if pgid <= 1 {
+        return false;
+    }
     // SAFETY: signal 0 checks for the group without delivering anything.
     if unsafe { libc::kill(-pgid, 0) } == 0 {
         return true;
@@ -57,6 +62,12 @@ pub(crate) fn group_present(pgid: i32) -> bool {
 }
 
 pub(crate) fn signal_group(pgid: i32, signal: i32) -> io::Result<()> {
+    if pgid <= 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("process group {pgid} is no agent's group"),
+        ));
+    }
     // SAFETY: killpg only sends a signal.
     if unsafe { libc::killpg(pgid, signal) } == 0 {
         Ok(())

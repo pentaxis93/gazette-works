@@ -80,6 +80,10 @@ pub enum Command {
         questions: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        /// The configuration whose identity, record and signing agent the
+        /// interview hides; required outside a shift.
+        #[arg(long)]
+        config: Option<PathBuf>,
     },
     /// Run the news conference on a prepared budget.
     Exercise {
@@ -87,6 +91,10 @@ pub enum Command {
         exercise: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        /// The configuration whose identity, record and signing agent the
+        /// exercise hides; required outside a shift.
+        #[arg(long)]
+        config: Option<PathBuf>,
     },
     /// Serve one shift's hand-over tools to its harness over standard input
     /// and output.
@@ -195,6 +203,7 @@ pub fn run(cli: Cli) -> Result<u8> {
             revision,
             questions,
             output,
+            config,
         } => crate::interview::run(
             &crate::interview::Request {
                 newsroom,
@@ -202,17 +211,23 @@ pub fn run(cli: Cli) -> Result<u8> {
                 revision,
                 questions,
                 output,
+                config: config.as_deref().map(config::load).transpose()?,
             },
             &crate::bindings::Bindings::compiled()?,
             &std::env::current_exe()
                 .context(|| "cannot find the running gazette binary".to_string())?,
         ),
-        Command::Exercise { exercise, output } => crate::exercise::run(
+        Command::Exercise {
+            exercise,
+            output,
+            config,
+        } => crate::exercise::run(
             &exercise,
             &output,
             &crate::bindings::Bindings::compiled()?,
             &std::env::current_exe()
                 .context(|| "cannot find the running gazette binary".to_string())?,
+            config.as_deref().map(config::load).transpose()?.as_ref(),
         ),
         Command::Tools {
             newsroom,

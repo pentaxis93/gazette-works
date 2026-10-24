@@ -3,6 +3,7 @@
 use crate::bindings::Bindings;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
+use crate::sandbox::Sandbox;
 use crate::{git, newsroom, tasks};
 use std::fs;
 use std::io::Write;
@@ -17,6 +18,9 @@ pub struct Request {
     pub revision: Option<String>,
     pub questions: PathBuf,
     pub output: PathBuf,
+    /// The configuration whose identity, record and agent a confinement
+    /// started outside a shift hides.
+    pub config: Option<crate::config::Config>,
 }
 
 pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8> {
@@ -112,9 +116,13 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
     );
     let agent = output.join("agent");
     let binding = bindings.interview();
+    // A role's interview runs in the role's confinement; one started by hand
+    // with a configuration writes only its own output.
+    let sandbox = Sandbox::for_agent(request.config.as_ref(), &output, &agent)?;
     let facts = tasks::launch_standalone(
         gazette,
         binding,
+        sandbox.as_ref(),
         &prompt,
         &agent,
         &agent,

@@ -28,7 +28,10 @@ pub struct Agent {
 
 impl Agent {
     fn start(root: &Path) -> Self {
-        let socket = root.join("agent");
+        // The socket has a directory of its own, which the roles' confinement
+        // hides.
+        fs::create_dir(root.join("agent")).expect("the agent's directory");
+        let socket = root.join("agent/sock");
         assert!(
             socket.as_os_str().as_encoded_bytes().len() <= 100,
             "agent socket path {} exceeds 100 bytes; set TMPDIR to a shorter path",
@@ -120,7 +123,9 @@ pub struct World {
 
 impl World {
     pub fn new() -> Self {
-        let dir = tempfile::tempdir().expect("a temporary directory");
+        // Outside `/tmp`, which each role's confinement replaces, so the fakes
+        // keep their state across the confinement.
+        let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a temporary directory");
         let root = dir.path().to_path_buf();
         let bin = root.join("bin");
         fs::create_dir(&bin).expect("the private bin");
@@ -128,7 +133,7 @@ impl World {
         for name in ["codex", "claude", "rad"] {
             std::os::unix::fs::symlink(&fakes, bin.join(name)).expect("a fake on PATH");
         }
-        for name in ["git", "ssh-keygen", "ssh-add"] {
+        for name in ["git", "ssh-keygen", "ssh-add", "bwrap"] {
             let program =
                 gazette::bindings::find_on_path(name, std::env::var_os("PATH").as_deref())
                     .unwrap_or_else(|| panic!("{name} is installed"));
@@ -305,7 +310,7 @@ impl World {
         self.command(args).output().expect("gazette runs")
     }
 
-    fn config_arg(&self) -> &str {
+    pub fn config_arg(&self) -> &str {
         self.config.to_str().expect("a UTF-8 path")
     }
 
@@ -568,12 +573,34 @@ impl World {
         }
     }
 
+    /// The waiting agent's gate, as the launcher recorded it: its process ID,
+    /// which is also its process group's. The fake's own ID belongs to its
+    /// confinement's PID namespace and names some other process out here.
     pub fn agent_pid(&self, task: &str) -> i32 {
-        fs::read_to_string(self.state.join(format!("{task}.pid")))
-            .expect("the waiting agent saved its pid")
-            .trim()
-            .parse()
-            .expect("a pid")
+        assert!(
+            self.state.join(format!("{task}.started")).exists(),
+            "{task} has not started"
+        );
+        let record = self.record();
+        let invocation = &record["day"]["invocation"];
+        assert!(
+            invocation["task"]
+                .as_str()
+                .is_some_and(|name| name.starts_with(task)),
+            "the day's invocation is {invocation}, not {task}"
+        );
+        let dir = invocation["dir"]
+            .as_str()
+            .expect("the invocation's directory");
+        let process: Value = serde_json::from_slice(&self.read(&format!("{dir}/process.json")))
+            .expect("the launcher's process record");
+        let pid = process["pid"].as_i64().expect("a pid");
+        assert_eq!(
+            process["pgid"].as_i64(),
+            Some(pid),
+            "the gate leads its group"
+        );
+        i32::try_from(pid).expect("a pid")
     }
 
     pub fn https_client(&self) -> reqwest::blocking::Client {
@@ -648,6 +675,10 @@ pub fn succeeded(output: &Output) -> &Output {
 }
 
 pub fn kill(pid: i32, signal: &str) {
+    assert!(
+        pid.abs() > 1,
+        "kill {pid} would reach every process or a whole session"
+    );
     Command::new("kill")
         .args([signal, "--", &pid.to_string()])
         .status()

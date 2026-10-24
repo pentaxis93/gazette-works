@@ -548,7 +548,7 @@ fn a_memo_relaunch_starts_from_the_craft_its_crashed_attempt_edited() {
     world.wait_for_state("readers-editor.started");
     let agent = world.agent_pid("readers-editor");
     edit_craft_in_place(&world);
-    kill(agent, "-KILL");
+    kill(-agent, "-KILL");
     let finished = coordinator.wait_with_output().unwrap();
     succeeded(&finished);
     let prompts = world.prompts("readers-editor");

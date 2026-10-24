@@ -12,6 +12,7 @@ use crate::newsroom::Newsroom;
 use crate::publish::Publisher;
 use crate::record::{Invocation, TaskResult};
 use crate::roles::Role;
+use crate::sandbox::Sandbox;
 use crate::store::Ref;
 use crate::tools::{self, ShiftKind, ToolContext};
 use agent_launch::{ExitFacts, Interrupt, LaunchSpec};
@@ -661,9 +662,11 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
             });
         }
     })?;
+    let sandbox = Sandbox::new(&day.config, &dir, &dir)?;
     let mut spec = launch_spec(
         &day.edges.gazette,
         &binding,
+        Some(&sandbox),
         &dir,
         store.root(),
         serde_json::json!({
@@ -681,10 +684,13 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
     Ok((dir, facts))
 }
 
-/// Launches an agent with its own prompt and working directory through the gate.
+/// Launches an agent with its own prompt and working directory through the
+/// gate, confined by `sandbox`, or by the confinement this process already
+/// runs in when that is `None`.
 pub fn launch_standalone(
     gazette: &Path,
     binding: &Binding,
+    sandbox: Option<&Sandbox>,
     prompt: &str,
     dir: &Path,
     cwd: &Path,
@@ -696,7 +702,7 @@ pub fn launch_standalone(
     let interrupt =
         Interrupt::register().context(|| "cannot register agent interrupts".to_string())?;
     launch_bound(
-        &launch_spec(gazette, binding, dir, cwd, facts, None),
+        &launch_spec(gazette, binding, sandbox, dir, cwd, facts, None),
         binding,
         &interrupt,
     )
@@ -705,6 +711,7 @@ pub fn launch_standalone(
 fn launch_spec(
     gazette: &Path,
     binding: &Binding,
+    sandbox: Option<&Sandbox>,
     dir: &Path,
     cwd: &Path,
     facts: serde_json::Value,
@@ -712,7 +719,10 @@ fn launch_spec(
 ) -> LaunchSpec {
     LaunchSpec {
         gate: gazette.to_path_buf(),
-        argv: binding.argv(dir, tools),
+        argv: match sandbox {
+            Some(sandbox) => sandbox.wrap(binding.argv(dir, tools), cwd),
+            None => binding.argv(dir, tools),
+        },
         cwd: cwd.to_path_buf(),
         env: Vec::new(),
         stdin: dir.join("prompt.txt"),

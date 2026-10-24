@@ -380,3 +380,13 @@ fn a_failed_process_record_reaps_the_gated_child() {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+#[test]
+fn a_saved_process_group_of_one_or_less_is_no_agent_still_running() {
+    let dir = tempfile::tempdir().unwrap();
+    for pgid in [-1, 0, 1] {
+        let value = serde_json::json!({"pid": 999_999_999, "pgid": pgid, "start_token": "gone"});
+        fs::write(dir.path().join("process.json"), value.to_string()).unwrap();
+        assert_eq!(liveness(dir.path()), None, "pgid {pgid}");
+    }
+}

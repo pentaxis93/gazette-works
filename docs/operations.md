@@ -20,9 +20,26 @@ fonts. It also carries the works revision it was built from,
 `GAZETTE_REVISION` when that is set at build time and otherwise the
 checkout's `HEAD`, and names it in every release it commits. An installed
 newsroom needs `git`, `rad`, `git-remote-rad` (every push to the `rad`
-remote goes through it), `ssh-add`, `ssh-keygen` and every bound harness on
-`PATH`, Gazette's Radicle node running and an SSH agent holding Gazette's
-key; the works checks the node and the agent and starts neither. Production
+remote goes through it), `ssh-add`, `ssh-keygen`, `bwrap` (bubblewrap) and
+every bound harness on `PATH`, Gazette's Radicle node running and an SSH
+agent holding Gazette's key; the works checks the node and the agent and
+starts neither. No directory on `PATH` may be writable by the user the
+works runs as.
+
+The roles run as that same user with their harnesses' permission checks
+bypassed, so the works confines every harness with `bwrap`. A shift sees
+the Radicle home, the record clone and the signing agent's directory as
+empty, the newsroom read-only except for its own invocation directory, in
+which the launcher's `launch.json` and `process.json` are read-only, and a
+`/tmp` and `/proc` of its own; it starts without `SSH_AUTH_SOCK` or the
+unit's systemd credentials. An interview a role starts runs inside that
+role's confinement. Started by hand, `gazette interview` and
+`gazette exercise` take `--config` and confine their agent the same way,
+writing only its own output. The works' own git and `rad` read neither the
+system's nor the user's git configuration and run no hooks, so nothing a
+role writes in the home decides what the works runs. Before claiming a day
+or importing, the works proves that `bwrap` can build the confinement here,
+which needs unprivileged user namespaces. Production
 reporting runs without a development checkout or development tools.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds each role and the interview
@@ -47,7 +64,11 @@ these values:
 | `publication` | `public_base_url` | The site's HTTPS origin, with an optional port and no path, query, fragment or credentials. |
 | `publication` | `trial` | Boolean permitting days from captures; defaults to `false`. |
 | `record` | `path` | Absolute path to Gazette's clone of the `gazette` repository, which `gazette import` creates. |
-| `record` | `agent` | Absolute path to the socket of the SSH agent holding Gazette's key unlocked. |
+| `record` | `agent` | Absolute path to the socket of the SSH agent holding Gazette's key unlocked, in a directory that holds nothing else. |
+
+The Radicle home, the record clone and the agent's directory must lie
+outside the newsroom: the roles' confinement hides each of them. The
+newsroom must lie outside `/tmp`, which the confinement replaces.
 
 TOML paths do not expand `~`. Unknown tables and keys are refused. Before
 claiming a day, Gazette checks the identity with `rad self --did` and
@@ -55,7 +76,8 @@ claiming a day, Gazette checks the identity with `rad self --did` and
 `rad node status` reports Gazette's node running, and checks that the socket
 at `record.agent` exists and that `ssh-add -L` lists the key
 `rad self --ssh-key` names. It also checks that all bound harnesses,
-including the interview's, are on `PATH`, and opens the clone at
+including the interview's, are on `PATH`, that `bwrap` can confine them,
+and opens the clone at
 `record.path`, which must be a Git repository root with a `rad` remote. A
 date whose day has closed reports its outcome before these checks run.
 

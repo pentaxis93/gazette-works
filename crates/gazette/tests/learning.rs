@@ -235,17 +235,15 @@ fn a_missing_memo_fails_the_review_and_the_edition_stands() {
 }
 
 #[test]
-fn a_stray_edit_to_the_craft_worktree_is_discarded_and_the_memo_commits() {
+fn the_craft_is_read_only_to_a_shift_and_a_stray_edit_is_discarded() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["dirty-craft", "default"]}));
     succeeded(&world.day(DATE));
+    // The confinement refuses the shift's edit in place, so its attempt fails
+    // and the relaunch files the memo.
     let prompts = world.prompts("readers-editor");
     assert_eq!(prompts.len(), 2);
-    assert!(
-        prompts[1].contains("Problem: the craft repository was edited in place"),
-        "{}",
-        prompts[1]
-    );
+    assert!(!prompts[1].contains("Problem:"), "{}", prompts[1]);
     assert_eq!(world.result(DATE)["memo"], true);
     assert_eq!(
         world.craft_log(),

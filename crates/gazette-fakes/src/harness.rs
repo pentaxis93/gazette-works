@@ -327,11 +327,6 @@ impl Out<'_> {
 }
 
 fn wait_for_release(state: &Path, task: &str) -> Result<(), String> {
-    fs::write(
-        state.join(format!("{task}.pid")),
-        std::process::id().to_string(),
-    )
-    .map_err(|error| error.to_string())?;
     fs::write(state.join(format!("{task}.started")), "").map_err(|error| error.to_string())?;
     let deadline = Instant::now() + Duration::from_secs(120);
     while !state.join(RELEASE).exists() {
