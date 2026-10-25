@@ -4,9 +4,10 @@ use super::{
     Step, Work, commission, complete, day_dir, held_story_sources, interview_command, need,
     notebook,
 };
+use crate::bindings::Binding;
 use crate::error::Result;
 use crate::handover::{self, SourceDescriptor};
-use crate::ids::Slug;
+use crate::ids::{EditionDate, Slug};
 use crate::json;
 use crate::png_check;
 use crate::published;
@@ -53,7 +54,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         .path("capture", &day.at(&collected.baseline))
         .path("changes", &day.at(&collected.changes))
         .path("held evidence", &day.root().join("evidence"))
-        .text("interview command", interview_command(day));
+        .text("interview command", interview_command(day, Role::Reporter));
     // A story held from an earlier day keeps the sources it was held with.
     let mut held = held_story_sources(day)?
         .remove(slug.as_str())
@@ -67,6 +68,13 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         }
     }
     let task = format!("reporter-{slug}-{}", round.number());
+    let newsroom = day.root();
+    let binding = day.bindings.interview().clone();
+    let interviewing = Interviewing {
+        newsroom: &newsroom,
+        binding: &binding,
+        date: day.date,
+    };
     let handed = run_task(
         day,
         Role::Reporter,
@@ -81,6 +89,9 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             let mut problems = Vec::new();
             if let Err(problem) = handover::prose(&output.join("reporting.md"), "reporting.md") {
                 problems.push(problem);
+            }
+            if let Err(more) = accept_interviews(output, &interviewing) {
+                problems.extend(more);
             }
             match accept_sources(output) {
                 Ok(sources) if problems.is_empty() => Ok(sources),
@@ -170,6 +181,149 @@ pub fn accept_sources(
     }
 }
 
+/// What the works knows of the interviews a reporting shift ran: the
+/// newsroom whose mirrors they questioned, the binding every interview runs
+/// on and the day they ran within.
+pub struct Interviewing<'a> {
+    pub newsroom: &'a Path,
+    pub binding: &'a Binding,
+    pub date: EditionDate,
+}
+
+/// Only labelled interviews under `interviews/` may enter the story's record,
+/// and only with a label whose every field agrees with what the works knows:
+/// the notebook prints the label as Gazette's account of the interview.
+pub fn accept_interviews(
+    output: &Path,
+    interviewing: &Interviewing,
+) -> std::result::Result<(), Vec<String>> {
+    let directory = output.join("interviews");
+    let entries = match fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return match fs::symlink_metadata(&directory) {
+                Err(absent) if absent.kind() == io::ErrorKind::NotFound => Ok(()),
+                _ => Err(vec![format!("cannot read interviews/: {error}")]),
+            };
+        }
+        Err(error) => return Err(vec![format!("cannot read interviews/: {error}")]),
+    };
+    let mut problems = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                problems.push(format!("cannot read interviews/: {error}"));
+                continue;
+            }
+        };
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => {}
+            Ok(_) => continue,
+            Err(error) => {
+                problems.push(format!("cannot inspect interviews/: {error}"));
+                continue;
+            }
+        }
+        let interview = entry.path();
+        let name = format!("interviews/{}", entry.file_name().to_string_lossy());
+        match fs::read(interview.join(crate::interview::LABEL)) {
+            Ok(bytes) => {
+                match serde_json::from_slice::<crate::paper::records::InterviewLabel>(&bytes) {
+                    Ok(label) => problems.extend(
+                        label_problems(&label, &interview, interviewing)
+                            .into_iter()
+                            .map(|problem| format!("{name}/interview.json: {problem}")),
+                    ),
+                    Err(error) => problems.push(format!("{name}/interview.json: {error}")),
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if interview.join(crate::interview::MARKER).is_file() {
+                    problems.push(format!("{name} has no label, so the story cannot rely on it: only an interview of a repository from the newsroom's mirrors at a revision is labelled; keep research interviews outside interviews/"));
+                }
+            }
+            Err(error) => problems.push(format!("{name}/interview.json: {error}")),
+        }
+    }
+    problems.sort();
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+/// Each field of an interview's label that disagrees with what the works
+/// knows. The interview command writes the label; nothing else may.
+fn label_problems(
+    label: &crate::paper::records::InterviewLabel,
+    interview: &Path,
+    interviewing: &Interviewing,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    if label.asked_by != Role::Reporter {
+        problems.push(format!(
+            "asked_by names the {}; a story relies only on its reporter's interviews",
+            label.asked_by.name()
+        ));
+    }
+    if !handover::valid_repository(&label.repository) {
+        problems.push("repository must be rad: followed by base58 characters".into());
+    } else if !handover::valid_object_id(&label.revision) {
+        problems.push("revision must be 40 lowercase hex characters".into());
+    } else {
+        let mirror = crate::pointers::mirror(interviewing.newsroom, &label.repository);
+        if crate::git::git(
+            &mirror,
+            &[
+                "cat-file",
+                "-e",
+                "--end-of-options",
+                &format!("{}^{{commit}}", label.revision),
+            ],
+        )
+        .is_err()
+        {
+            problems.push(format!(
+                "revision {} is no commit in the newsroom's mirror sources/{}",
+                &label.revision[..7],
+                label.repository
+            ));
+        }
+    }
+    if label.harness != interviewing.binding.harness || label.model != interviewing.binding.model {
+        problems.push(format!(
+            "the interview ran on {} in {}, not {} in {}",
+            interviewing.binding.model,
+            interviewing.binding.harness.program(),
+            label.model,
+            label.harness.program()
+        ));
+    }
+    match fs::read_to_string(interview.join("questions.md")) {
+        Ok(text) => {
+            let counted = crate::interview::count_questions(&text);
+            if label.questions != counted {
+                problems.push(format!(
+                    "questions says {}; questions.md numbers {counted}",
+                    label.questions
+                ));
+            }
+        }
+        Err(error) => problems.push(format!("questions.md: {error}")),
+    }
+    let today = EditionDate::from(time::OffsetDateTime::now_utc().date());
+    match label.date.parse::<EditionDate>() {
+        Ok(date) if interviewing.date <= date && date <= today => {}
+        _ => problems.push(format!(
+            "date {} is not a day from {} to {today}, when the interview could have run",
+            label.date, interviewing.date
+        )),
+    }
+    problems
+}
+
 fn accept_source(
     output: &Path,
     directory: &Path,
@@ -229,6 +383,149 @@ fn source_names(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn binding() -> Binding {
+        Binding {
+            harness: crate::bindings::Harness::Codex,
+            model: "gpt-6-astra".into(),
+            effort: crate::bindings::Effort::High,
+        }
+    }
+
+    fn label(revision: &str) -> serde_json::Value {
+        serde_json::json!({
+            "kind": "agent interview, in writing",
+            "date": "2026-10-25",
+            "asked_by": "reporter",
+            "repository": "rad:zMirror",
+            "revision": revision,
+            "harness": "codex",
+            "model": "gpt-6-astra",
+            "questions": 2
+        })
+    }
+
+    #[test]
+    fn an_unlabelled_interview_cannot_be_named_as_relied_on() {
+        let (newsroom, commit) = crate::test_support::mirror_with_file("README.md");
+        let binding = binding();
+        let interviewing = Interviewing {
+            newsroom: newsroom.path(),
+            binding: &binding,
+            date: "2026-10-25".parse().unwrap(),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let interview = dir.path().join("interviews/notes");
+        fs::create_dir_all(&interview).unwrap();
+        fs::write(
+            interview.join(crate::interview::MARKER),
+            "gazette.interview/1\n",
+        )
+        .unwrap();
+        assert_eq!(
+            accept_interviews(dir.path(), &interviewing).unwrap_err(),
+            [
+                "interviews/notes has no label, so the story cannot rely on it: only an interview of a repository from the newsroom's mirrors at a revision is labelled; keep research interviews outside interviews/"
+            ]
+        );
+        fs::write(interview.join("interview.json"), "{}").unwrap();
+        assert!(
+            accept_interviews(dir.path(), &interviewing).unwrap_err()[0]
+                .starts_with("interviews/notes/interview.json: ")
+        );
+        fs::write(
+            interview.join("questions.md"),
+            "1. What is it?\n2. Who uses it?\n",
+        )
+        .unwrap();
+        fs::write(interview.join("interview.json"), label(&commit).to_string()).unwrap();
+        assert_eq!(accept_interviews(dir.path(), &interviewing), Ok(()));
+    }
+
+    #[test]
+    fn a_label_says_only_what_the_works_knows_of_the_interview() {
+        let (newsroom, commit) = crate::test_support::mirror_with_file("README.md");
+        let binding = binding();
+        let interviewing = Interviewing {
+            newsroom: newsroom.path(),
+            binding: &binding,
+            date: "2026-10-25".parse().unwrap(),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let interview = dir.path().join("interviews/notes");
+        fs::create_dir_all(&interview).unwrap();
+        fs::write(interview.join("questions.md"), "1. What is it?\n").unwrap();
+        let mut forged = label("abc");
+        forged["asked_by"] = "observer".into();
+        forged["repository"] = "rad:zAbsent".into();
+        forged["model"] = "another-model".into();
+        forged["date"] = "2026-10-24".into();
+        fs::write(interview.join("interview.json"), forged.to_string()).unwrap();
+        let problems = accept_interviews(dir.path(), &interviewing).unwrap_err();
+        let today = EditionDate::from(time::OffsetDateTime::now_utc().date());
+        assert_eq!(
+            problems,
+            [
+                "interviews/notes/interview.json: asked_by names the observer; a story relies only on its reporter's interviews".to_string(),
+                format!("interviews/notes/interview.json: date 2026-10-24 is not a day from 2026-10-25 to {today}, when the interview could have run"),
+                "interviews/notes/interview.json: questions says 2; questions.md numbers 1".into(),
+                "interviews/notes/interview.json: revision must be 40 lowercase hex characters".into(),
+                "interviews/notes/interview.json: the interview ran on gpt-6-astra in codex, not another-model in codex".into(),
+            ]
+        );
+        let mut elsewhere = label(&"0".repeat(40));
+        elsewhere["questions"] = 1.into();
+        fs::write(interview.join("interview.json"), elsewhere.to_string()).unwrap();
+        assert_eq!(
+            accept_interviews(dir.path(), &interviewing).unwrap_err(),
+            [
+                "interviews/notes/interview.json: revision 0000000 is no commit in the newsroom's mirror sources/rad:zMirror"
+            ]
+        );
+        let mut honest = label(&commit);
+        honest["questions"] = 1.into();
+        fs::write(interview.join("interview.json"), honest.to_string()).unwrap();
+        assert_eq!(accept_interviews(dir.path(), &interviewing), Ok(()));
+    }
+
+    #[test]
+    fn every_label_is_parsed_even_without_an_interview_marker() {
+        let binding = binding();
+        let dir = tempfile::tempdir().unwrap();
+        let interviewing = Interviewing {
+            newsroom: dir.path(),
+            binding: &binding,
+            date: "2026-10-25".parse().unwrap(),
+        };
+        for name in ["a", "b"] {
+            let interview = dir.path().join("interviews").join(name);
+            fs::create_dir_all(&interview).unwrap();
+            fs::write(interview.join("interview.json"), "{}").unwrap();
+        }
+        let problems = accept_interviews(dir.path(), &interviewing).unwrap_err();
+        assert_eq!(problems.len(), 2);
+        assert!(problems[0].starts_with("interviews/a/interview.json: "));
+        assert!(problems[1].starts_with("interviews/b/interview.json: "));
+    }
+
+    #[test]
+    fn interviews_outside_the_record_need_no_label() {
+        let binding = binding();
+        let dir = tempfile::tempdir().unwrap();
+        let interviewing = Interviewing {
+            newsroom: dir.path(),
+            binding: &binding,
+            date: "2026-10-25".parse().unwrap(),
+        };
+        let research = dir.path().join("research/notes");
+        fs::create_dir_all(&research).unwrap();
+        fs::write(
+            research.join(crate::interview::MARKER),
+            "gazette.interview/1\n",
+        )
+        .unwrap();
+        assert!(accept_interviews(dir.path(), &interviewing).is_ok());
+    }
 
     #[test]
     fn a_png_capture_is_recognized_whatever_the_case_of_its_suffix() {

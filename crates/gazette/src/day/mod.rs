@@ -26,7 +26,7 @@ use crate::ids::{EditionDate, Slug, StoryId};
 use crate::newsroom::Newsroom;
 use crate::preflight;
 use crate::record::{ActiveDay, DayResult, Done, FinishOutcome, Outcome};
-use crate::roles::Round;
+use crate::roles::{Role, Round};
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Edges};
 use agent_launch::Interrupt;
@@ -344,11 +344,12 @@ fn announce(result: &DayResult) {
     }
 }
 
-pub fn interview_command(day: &Day) -> String {
+pub fn interview_command(day: &Day, role: Role) -> String {
     format!(
-        "{} interview --newsroom {}",
+        "{} interview --newsroom {} --asked-by {}",
         quote(&day.edges.gazette.display().to_string()),
         quote(&day.root().display().to_string()),
+        role.name(),
     )
 }
 

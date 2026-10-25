@@ -6,6 +6,7 @@ use crate::ids::{EditionDate, StoryId};
 use crate::json;
 use crate::record::DayResult;
 use crate::render;
+use crate::roles::Role;
 use crate::store::{Ref, Store};
 use clap::{Parser, Subcommand};
 use std::collections::BTreeMap;
@@ -70,6 +71,8 @@ pub enum Command {
     },
     /// Ask questions of a repository or artifact and keep the transcript.
     Interview {
+        #[arg(long, value_parser = parse_role)]
+        asked_by: Role,
         #[arg(long)]
         newsroom: PathBuf,
         #[arg(long)]
@@ -198,6 +201,7 @@ pub fn run(cli: Cli) -> Result<u8> {
         } => crate::day::abandon(config::load(&config)?, date, &reason),
         Command::Inspect { config, date } => inspect(&config::load(&config)?, date.as_ref()),
         Command::Interview {
+            asked_by,
             newsroom,
             repository,
             revision,
@@ -206,6 +210,7 @@ pub fn run(cli: Cli) -> Result<u8> {
             config,
         } => crate::interview::run(
             &crate::interview::Request {
+                asked_by,
                 newsroom,
                 repository,
                 revision,
@@ -288,4 +293,8 @@ fn inspect(config: &crate::config::Config, date: Option<&EditionDate>) -> Result
         String::from_utf8(bytes).expect("validated JSON is UTF-8")
     );
     Ok(0)
+}
+
+fn parse_role(name: &str) -> std::result::Result<Role, String> {
+    Role::parse(name).ok_or_else(|| format!("{name} is not a Gazette role"))
 }

@@ -3,6 +3,8 @@
 use crate::bindings::Bindings;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
+use crate::paper::records::{InterviewKind, InterviewLabel};
+use crate::roles::Role;
 use crate::sandbox::Sandbox;
 use crate::{git, newsroom, tasks};
 use std::fs;
@@ -11,9 +13,21 @@ use std::path::{Component, Path, PathBuf};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 pub const MARKER: &str = ".gazette-interview";
+pub const LABEL: &str = "interview.json";
+
+/// Questions begin at the margin with ASCII digits and a full stop.
+pub fn count_questions(text: &str) -> u32 {
+    text.lines()
+        .filter(|line| {
+            let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+            digits > 0 && line.as_bytes().get(digits) == Some(&b'.')
+        })
+        .count() as u32
+}
 
 pub struct Request {
     pub newsroom: PathBuf,
+    pub asked_by: Role,
     pub repository: PathBuf,
     pub revision: Option<String>,
     pub questions: PathBuf,
@@ -39,6 +53,12 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
     }
     let questions = fs::read_to_string(&request.questions)
         .context(|| format!("cannot read questions {}", request.questions.display()))?;
+    let question_count = count_questions(&questions);
+    if question_count == 0 {
+        return Err(Error::new(
+            "the questions file numbers no question; begin each at the margin with its number and a full stop, as in 1. What is it?",
+        ));
+    }
     let bare = git::git(&repository, &["rev-parse", "--is-bare-repository"])
         .is_ok_and(|bytes| bytes == b"true\n");
     let revision = if bare {
@@ -68,6 +88,14 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         None
     };
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
+    // The old label must not describe new questions or a new answer.
+    if let Err(error) = fs::remove_file(output.join(LABEL))
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(Error::new(format!(
+            "cannot remove the interview label: {error}"
+        )));
+    }
     replace_file(&output, MARKER, b"gazette.interview/1\n")
         .context(|| "cannot mark the interview output".to_string())?;
     let retained_questions = output.join("questions.md");
@@ -76,7 +104,7 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
     replace_file(&output, "questions.md", &question_bytes)
         .context(|| "cannot keep the interview questions".to_string())?;
     let checkout = output.join("checkout");
-    let examined = if let Some(sha) = revision {
+    let examined = if let Some(sha) = revision.as_deref() {
         git::git(
             &output,
             &[
@@ -88,22 +116,19 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
             ],
         )
         .context(|| format!("cannot clone {}", repository.display()))?;
-        git::git(&checkout, &["checkout", "--quiet", &sha])?;
+        git::git(&checkout, &["checkout", "--quiet", sha])?;
         check_links(
             &fs::canonicalize(&checkout)
                 .context(|| format!("cannot resolve {}", checkout.display()))?,
         )?;
-        format!("Examined: {} at revision {sha}\n\n", repository.display())
+        format!("{} at revision {sha}", repository.display())
     } else {
         copy_directory(&repository, &checkout, &repository, &checkout)
             .context(|| format!("cannot copy {}", repository.display()))?;
         let copied_at = OffsetDateTime::now_utc()
             .format(&Rfc3339)
             .context(|| "cannot format the copy time".to_string())?;
-        format!(
-            "Examined: {} copied at {copied_at}\n\n",
-            repository.display()
-        )
+        format!("{} copied at {copied_at}", repository.display())
     };
     let prompt = format!(
         "# Interview brief\n\n{}\n\n# Questions\n\n{}\n\n# Concrete paths\n\n- checkout: {}\n- questions: {}\n- examined: {}\n- output directory: {}\n",
@@ -111,7 +136,7 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         questions.trim(),
         checkout.display(),
         retained_questions.display(),
-        examined.trim().strip_prefix("Examined: ").unwrap(),
+        examined,
         output.display(),
     );
     let agent = output.join("agent");
@@ -145,12 +170,29 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
     let message = tasks::last_message(&agent, binding.harness)?
         .filter(|message| !message.trim().is_empty())
         .ok_or_else(|| Error::new("the interview agent returned no closing message"))?;
-    replace_file(
-        &output,
-        "transcript.md",
-        format!("{examined}{message}").as_bytes(),
-    )
-    .context(|| "cannot write the interview transcript".to_string())?;
+    replace_file(&output, "transcript.md", message.as_bytes())
+        .context(|| "cannot write the interview transcript".to_string())?;
+    if let Some(revision) = revision {
+        let newsroom = fs::canonicalize(&request.newsroom)
+            .context(|| "cannot resolve the newsroom".to_string())?;
+        if repository.parent() == Some(newsroom.join("sources").as_path())
+            && let Some(name) = repository.file_name().and_then(|name| name.to_str())
+            && name.starts_with("rad:")
+        {
+            let label = InterviewLabel {
+                kind: InterviewKind::AgentInWriting,
+                date: OffsetDateTime::now_utc().date().to_string(),
+                asked_by: request.asked_by,
+                repository: name.to_string(),
+                revision,
+                harness: binding.harness,
+                model: binding.model.clone(),
+                questions: question_count,
+            };
+            replace_file(&output, LABEL, &crate::json::to_bytes(&label))
+                .context(|| "cannot write the interview label".to_string())?;
+        }
+    }
     Ok(0)
 }
 

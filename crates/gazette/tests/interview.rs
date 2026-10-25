@@ -6,15 +6,27 @@ use std::os::unix::fs::symlink;
 use support::{GAZETTE, World, stderr, succeeded};
 
 fn interview(world: &World, repository: &str, name: &str, extra: &[&str]) -> std::process::Output {
+    interview_with(world, repository, name, "1. What is this?\n", extra)
+}
+
+fn interview_with(
+    world: &World,
+    repository: &str,
+    name: &str,
+    text: &str,
+    extra: &[&str],
+) -> std::process::Output {
     if !world.newsroom.exists() {
         drop(gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap());
     }
     let questions = world.root().join("q.md");
-    fs::write(&questions, "What is this?\n").unwrap();
+    fs::write(&questions, text).unwrap();
     let output = world.root().join(name);
     let newsroom = world.newsroom_str();
     let mut args = vec![
         "interview",
+        "--asked-by",
+        "reporter",
         "--newsroom",
         &newsroom,
         "--repository",
@@ -37,10 +49,6 @@ fn an_interview_clones_the_subject_and_keeps_the_transcript() {
     let out = world.root().join("interview");
     succeeded(&interview(&world, &bare, "interview", &[]));
     let transcript = fs::read_to_string(out.join("transcript.md")).unwrap();
-    assert!(
-        transcript.starts_with(&format!("Examined: {bare} at revision ")),
-        "{transcript}"
-    );
     assert!(transcript.contains("README.md"));
     assert_eq!(
         fs::read_to_string(out.join("checkout/README.md")).unwrap(),
@@ -51,27 +59,20 @@ fn an_interview_clones_the_subject_and_keeps_the_transcript() {
     assert_eq!(launch["task"], "interview");
     let prompt = launch["prompt"].as_str().unwrap();
     assert!(prompt.starts_with("# Interview brief\n\n"));
-    assert!(prompt.contains("# Questions\n\nWhat is this?"));
+    assert!(prompt.contains("# Questions\n\n1. What is this?"));
     assert!(!prompt.contains("# Charter"));
     assert!(value(prompt, "checkout").unwrap().ends_with("/checkout"));
     assert_eq!(launch["cwd"], out.join("agent").to_string_lossy().as_ref());
     assert_eq!(
         fs::read(out.join("questions.md")).unwrap(),
-        b"What is this?\n"
+        b"1. What is this?\n"
     );
     assert_eq!(
         value(prompt, "questions").unwrap(),
         out.join("questions.md").to_str().unwrap()
     );
-    assert_eq!(
-        value(prompt, "examined").unwrap(),
-        transcript
-            .lines()
-            .next()
-            .unwrap()
-            .strip_prefix("Examined: ")
-            .unwrap()
-    );
+    let examined = value(prompt, "examined").unwrap();
+    assert!(examined.starts_with(&format!("{bare} at revision ")));
     assert!(out.join(".gazette-interview").is_file());
     assert!(out.join("agent").join(agent_launch::EXIT).is_file());
     assert!(out.join("agent").join(agent_launch::STDOUT).is_file());
@@ -86,24 +87,14 @@ fn a_directory_subject_is_copied_and_a_missing_revision_fails_plainly() {
     succeeded(&interview(&world, subject.to_str().unwrap(), "copy", &[]));
     let out = world.root().join("copy");
     let transcript = fs::read_to_string(out.join("transcript.md")).unwrap();
-    let prefix = format!("Examined: {} copied at ", subject.display());
-    let timestamp = transcript
-        .lines()
-        .next()
+    let prompt = world.prompt("interview");
+    let prefix = format!("{} copied at ", subject.display());
+    let timestamp = value(&prompt, "examined")
         .unwrap()
         .strip_prefix(&prefix)
         .unwrap();
     time::OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339).unwrap();
-    let prompt = world.prompt("interview");
-    assert_eq!(
-        value(&prompt, "examined").unwrap(),
-        transcript
-            .lines()
-            .next()
-            .unwrap()
-            .strip_prefix("Examined: ")
-            .unwrap()
-    );
+    assert!(!out.join("interview.json").exists());
     assert!(transcript.contains("notes.txt"));
     assert_eq!(
         fs::read_to_string(out.join("checkout/notes.txt")).unwrap(),
@@ -173,12 +164,12 @@ fn the_observer_and_the_reporter_receive_the_interview_command() {
     let prompt = world.prompt("observer-1");
     let command = value(&prompt, "interview command").unwrap();
     assert!(command.starts_with(&format!("{GAZETTE} interview --newsroom ")));
-    assert_eq!(
-        value(
-            &world.prompt("reporter-client-arrives-1"),
-            "interview command"
-        ),
-        Some(command)
+    assert!(command.ends_with("--asked-by observer"));
+    let reporter = world.prompt("reporter-client-arrives-1");
+    assert!(
+        value(&reporter, "interview command")
+            .unwrap()
+            .ends_with("--asked-by reporter")
     );
 }
 
@@ -315,9 +306,11 @@ fn questions_already_beside_the_transcript_are_preserved() {
     let out = world.root().join("copy");
     fs::create_dir(&out).unwrap();
     let questions = out.join("questions.md");
-    fs::write(&questions, "  What is this?\n\n").unwrap();
+    fs::write(&questions, "1. What is this?\n\n").unwrap();
     succeeded(&world.gazette(&[
         "interview",
+        "--asked-by",
+        "reporter",
         "--newsroom",
         &world.newsroom_str(),
         "--repository",
@@ -329,7 +322,7 @@ fn questions_already_beside_the_transcript_are_preserved() {
         "--config",
         world.config_arg(),
     ]));
-    assert_eq!(fs::read(questions).unwrap(), b"  What is this?\n\n");
+    assert_eq!(fs::read(questions).unwrap(), b"1. What is this?\n\n");
 }
 
 #[test]
@@ -441,19 +434,19 @@ fn an_interview_writes_its_files_beside_links_without_writing_through_them() {
             symlink(&questions, out.join("questions.md")).unwrap();
             symlink(&victim, out.join("transcript.md")).unwrap();
         } else {
-            fs::write(&questions, "What is this?\n").unwrap();
+            fs::write(&questions, "1. What is this?\n").unwrap();
             fs::hard_link(&questions, out.join("questions.md")).unwrap();
             fs::hard_link(&victim, out.join("transcript.md")).unwrap();
         }
         succeeded(&interview(&world, subject.to_str().unwrap(), linked, &[]));
         assert_eq!(
             fs::read(&questions).unwrap(),
-            b"What is this?\n",
+            b"1. What is this?\n",
             "{linked}"
         );
         assert_eq!(
             fs::read(out.join("questions.md")).unwrap(),
-            b"What is this?\n",
+            b"1. What is this?\n",
             "{linked}"
         );
         assert_eq!(fs::read(&victim).unwrap(), b"Keep me.\n", "{linked}");
@@ -466,8 +459,185 @@ fn an_interview_writes_its_files_beside_links_without_writing_through_them() {
         assert!(
             fs::read_to_string(out.join("transcript.md"))
                 .unwrap()
-                .starts_with("Examined: "),
+                .contains("notes.txt"),
             "{linked}"
         );
     }
+}
+
+#[test]
+fn an_interview_of_a_mirror_at_a_revision_is_labelled() {
+    let world = World::new();
+    let subject = world.mirror_repository("rad:zFixture", &[("README.md", "readme")]);
+    let output = interview_with(
+        &world,
+        &subject,
+        "fixture",
+        "1. What is it?\n2. Who is it for?\n   It runs on.\nNot a question.\n",
+        &[],
+    );
+    succeeded(&output);
+    let directory = world.root().join("fixture");
+    let label: serde_json::Value =
+        serde_json::from_slice(&fs::read(directory.join("interview.json")).unwrap()).unwrap();
+    assert_eq!(label["kind"], "agent interview, in writing");
+    assert_eq!(label["asked_by"], "reporter");
+    assert_eq!(label["repository"], "rad:zFixture");
+    assert_eq!(label["questions"], 2);
+    assert_eq!(label["harness"], "codex");
+    assert_eq!(
+        label["model"],
+        gazette::bindings::Bindings::compiled()
+            .unwrap()
+            .interview()
+            .model
+    );
+    let revision = std::process::Command::new("git")
+        .arg("-C")
+        .arg(directory.join("checkout"))
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(revision.status.success());
+    assert_eq!(
+        label["revision"],
+        String::from_utf8(revision.stdout).unwrap().trim()
+    );
+    assert_eq!(
+        label["date"],
+        time::OffsetDateTime::now_utc().date().to_string()
+    );
+    let transcript = fs::read_to_string(directory.join("transcript.md")).unwrap();
+    assert!(!transcript.starts_with("Examined:"), "{transcript}");
+}
+
+#[test]
+fn a_directory_interview_has_no_label_and_unnumbered_questions_are_refused() {
+    let world = World::new();
+    let bare = world.bare_repository("subject", &[("README.md", "A backup tool.\n")]);
+    succeeded(&interview(&world, &bare, "outside", &[]));
+    assert!(!world.root().join("outside/interview.json").exists());
+    let refused = interview_with(&world, &bare, "unnumbered", "What is it?\n", &[]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(stderr(&refused).contains(
+        "the questions file numbers no question; begin each at the margin with its number and a full stop, as in 1. What is it?"));
+    assert!(!world.root().join("unnumbered/transcript.md").exists());
+    assert!(!world.root().join("unnumbered/checkout").exists());
+    assert_eq!(world.launches().len(), 1);
+}
+
+#[test]
+fn question_numbers_start_at_the_margin_and_use_ascii_digits() {
+    assert_eq!(
+        gazette::interview::count_questions(
+            "1. First\n12.Second\n0. Third\n 3. Indented\n４. Unicode\n4) Other\n. None\n5 text\n123.\n"
+        ),
+        4
+    );
+    assert_eq!(gazette::interview::count_questions(""), 0);
+}
+
+#[test]
+fn only_bare_radicle_repositories_directly_in_the_mirrors_are_labelled() {
+    let world = World::new();
+    let unnamed = world.mirror_repository("subject", &[("README.md", "readme")]);
+    succeeded(&interview(&world, &unnamed, "unnamed", &[]));
+    assert!(!world.root().join("unnamed/interview.json").exists());
+    let directory = world.newsroom.join("sources/rad:zDirectory");
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("README.md"), "readme").unwrap();
+    succeeded(&interview(
+        &world,
+        directory.to_str().unwrap(),
+        "directory",
+        &[],
+    ));
+    assert!(!world.root().join("directory/interview.json").exists());
+    let bare = world.bare_repository("outside", &[("README.md", "readme")]);
+    let linked = world.newsroom.join("sources/rad:zLinked");
+    symlink(bare, &linked).unwrap();
+    succeeded(&interview(&world, linked.to_str().unwrap(), "linked", &[]));
+    assert!(!world.root().join("linked/interview.json").exists());
+}
+
+#[test]
+fn reusing_an_output_clears_its_label_without_changing_link_targets() {
+    let world = World::new();
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    fs::write(subject.join("notes.txt"), "Research notes.\n").unwrap();
+    let previous_label = br#"{"kind":"agent interview, in writing","date":"2026-10-25","asked_by":"reporter","repository":"rad:zFixture","revision":"abc","harness":"codex","model":"gpt-6-astra","questions":2}"#;
+    for kind in ["file", "symlink", "hard-link"] {
+        let name = format!("interviews/{kind}");
+        let output = world.root().join(&name);
+        fs::create_dir_all(&output).unwrap();
+        fs::write(output.join(".gazette-interview"), "gazette.interview/1\n").unwrap();
+        fs::write(
+            output.join("questions.md"),
+            "1. Earlier question.\n2. Another question.\n",
+        )
+        .unwrap();
+        fs::write(output.join("transcript.md"), "Earlier answer.\n").unwrap();
+        let label = output.join("interview.json");
+        let target = world.root().join(format!("{kind}-label.json"));
+        if kind == "file" {
+            fs::write(&label, previous_label).unwrap();
+        } else {
+            fs::write(&target, previous_label).unwrap();
+            if kind == "symlink" {
+                symlink(&target, &label).unwrap();
+            } else {
+                fs::hard_link(&target, &label).unwrap();
+            }
+        }
+        succeeded(&interview(&world, subject.to_str().unwrap(), &name, &[]));
+        assert_eq!(
+            fs::symlink_metadata(&label).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound,
+            "{kind}"
+        );
+        assert_eq!(
+            fs::read(output.join("questions.md")).unwrap(),
+            b"1. What is this?\n"
+        );
+        assert!(
+            fs::read_to_string(output.join("transcript.md"))
+                .unwrap()
+                .contains("notes.txt")
+        );
+        if kind != "file" {
+            assert_eq!(fs::read(&target).unwrap(), previous_label, "{kind}");
+        }
+    }
+}
+
+#[test]
+fn a_label_that_cannot_be_removed_refuses_reuse_before_replacing_content() {
+    let world = World::new();
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    let output = world.root().join("interviews/notes");
+    let label = output.join("interview.json");
+    fs::create_dir_all(&label).unwrap();
+    fs::write(label.join("keep.txt"), "Keep me.\n").unwrap();
+    fs::write(output.join("questions.md"), "1. Earlier question.\n").unwrap();
+    fs::write(output.join("transcript.md"), "Earlier answer.\n").unwrap();
+    let refused = interview(&world, subject.to_str().unwrap(), "interviews/notes", &[]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(
+        stderr(&refused).contains("cannot remove the interview label"),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(
+        fs::read(output.join("questions.md")).unwrap(),
+        b"1. Earlier question.\n"
+    );
+    assert_eq!(
+        fs::read(output.join("transcript.md")).unwrap(),
+        b"Earlier answer.\n"
+    );
+    assert_eq!(fs::read(label.join("keep.txt")).unwrap(), b"Keep me.\n");
+    assert!(!output.join("checkout").exists());
+    assert!(world.launches().is_empty());
 }

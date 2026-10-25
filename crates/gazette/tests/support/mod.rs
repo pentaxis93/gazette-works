@@ -193,6 +193,17 @@ impl World {
         self.newsroom.to_string_lossy().into_owned()
     }
 
+    pub fn mirror_repository(&self, rid: &str, files: &[(&str, &str)]) -> String {
+        if !self.newsroom.exists() {
+            drop(gazette::newsroom::Newsroom::open_or_found(&self.config()).unwrap());
+        }
+        let bare = self.bare_repository(rid, files);
+        let mirror = gazette::pointers::mirror(&self.newsroom, rid);
+        fs::create_dir_all(mirror.parent().unwrap()).unwrap();
+        fs::rename(bare, &mirror).unwrap();
+        mirror.to_string_lossy().into_owned()
+    }
+
     pub fn bare_repository(&self, name: &str, files: &[(&str, &str)]) -> String {
         let bare = self.root().join(format!("{name}.git"));
         let checkout = self.root().join(format!("{name}-work"));

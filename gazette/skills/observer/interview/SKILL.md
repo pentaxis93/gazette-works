@@ -12,17 +12,22 @@ What here would a stranger find surprising? Choose the questions that open up
 your subject, and follow the answer that changes your understanding.
 
 Use the `interview command` line in your prompt’s concrete paths. Give
-`--repository` the checkout the capture records for a repository, resolved
-relative to the newsroom, or any directory you want to examine. Write your
-questions in a file inside your output directory and give its path to
-`--questions`. Give `--output` a directory under your output directory, such
-as `interviews/backup`. The command takes minutes; allow it to finish.
+`--repository` a repository’s mirror in the newsroom,
+`sources/<repository id>`, where the capture records it, and the agent answers
+for that repository at the revision the mirror holds, or at the one you name
+with `--revision`; any other directory you want examined is copied as it
+stands. Write your questions in a file inside your output directory and give
+its path to `--questions`. Number each question at the margin, as in
+`1. What is it?`: the command counts the numbered lines and refuses a file
+that numbers none. Give `--output` a directory under your output directory,
+such as `interviews/backup`. The command takes minutes; allow it to finish.
 
-Keep `transcript.md` and the verbatim `questions.md` beside it where the command
-writes them, linked from `notebook.md`. The answers
-give you understanding to check against the record; never quote, attribute or
-cite them. Follow the files the answers name until you can establish the story
-for the reader.
+Keep `transcript.md` and the verbatim `questions.md` beside it where the
+command writes them, linked from `notebook.md`. Your interviews inform the
+budget and stay in the newsroom; the interviews a story’s record publishes
+are its reporter’s. The answers give you understanding to check against the
+record; never quote, attribute or cite them. Follow the files the answers
+name until you can establish the story for the reader.
 
 Suppose a reporter asks a backup tool's repository what a restore leaves out.
 The answer says it skips files over a size limit. The reporter goes to the
