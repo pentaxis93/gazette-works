@@ -4,15 +4,15 @@
 
 use crate::article::Article;
 use crate::budget::Budget;
-use crate::handover::{Makeup, Returns, SourceDescriptor};
+use crate::handover::{Makeup, Pointer, Returns, SourceDescriptor};
 use crate::ids::Slug;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// Retain a source the story rests on. Give the public address a reader can
-/// open and say what the source is; the runtime keeps the copy, derives the
-/// revision when the file is committed unchanged in a git checkout, and
+/// open and say what the source is; the runtime keeps a working copy, records
+/// a pointer when the source has a permanent home in a newsroom mirror, and
 /// stamps the capture time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -25,23 +25,74 @@ pub struct RecordSource {
     /// The file you read: a path inside the output directory, or any other
     /// path you can read, which the runtime copies into sources/.
     pub file: String,
-    /// The commit or revision the copy was taken at, when you know it and the
-    /// runtime cannot derive it.
+    /// The issue or patch this file shows, when it is that object's page or listing: its repository, its id and the revision or operation you read. The runtime records a pointer to it.
     #[serde(default)]
-    pub revision: Option<String>,
+    pub object: Option<RecordedObject>,
+}
+
+/// The patch revision or issue operation the role read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RecordedObject {
+    Patch {
+        /// The Radicle repository containing the patch.
+        repository: String,
+        /// The patch's id.
+        patch: String,
+        /// The revision read, as a full operation id.
+        revision: String,
+    },
+    Issue {
+        /// The Radicle repository containing the issue.
+        repository: String,
+        /// The issue's id.
+        issue: String,
+        /// The last operation read, as a full operation id.
+        operation: String,
+    },
+}
+
+impl From<RecordedObject> for Pointer {
+    fn from(object: RecordedObject) -> Self {
+        match object {
+            RecordedObject::Patch {
+                repository,
+                patch,
+                revision,
+            } => Self::Patch {
+                repository,
+                patch,
+                revision,
+            },
+            RecordedObject::Issue {
+                repository,
+                issue,
+                operation,
+            } => Self::Issue {
+                repository,
+                issue,
+                operation,
+            },
+        }
+    }
 }
 
 impl RecordSource {
     /// The descriptor the runtime keeps, with the capture time it stamped and
     /// the retained copy it named.
-    pub fn into_descriptor(self, captured_at: String, file: String) -> SourceDescriptor {
+    pub fn into_descriptor(
+        self,
+        captured_at: String,
+        file: String,
+        pointer: Option<Pointer>,
+    ) -> SourceDescriptor {
         SourceDescriptor {
             public_url: self.public_url,
             captured_at,
             description: self.description,
             file,
-            pointer: None,
-            revision: self.revision,
+            pointer,
+            revision: None,
         }
     }
 }
@@ -122,14 +173,16 @@ mod tests {
     fn a_schema_lists_properties_in_declaration_order() {
         let schema = schema_for::<RecordSource>();
         let keys: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
-        assert_eq!(keys, ["public_url", "description", "file", "revision"]);
+        assert_eq!(keys, ["public_url", "description", "file", "object"]);
     }
 
     #[test]
     fn every_persisted_field_is_an_argument_or_runtime_supplied() {
         let persisted = property_names(&schema_for::<SourceDescriptor>());
         let mut arguments = property_names(&schema_for::<RecordSource>());
+        arguments.remove("object");
         arguments.insert("captured_at".into());
+        arguments.insert("revision".into());
         arguments.insert("pointer".into());
         assert_eq!(persisted, arguments);
         assert_eq!(
@@ -207,18 +260,78 @@ mod tests {
     }
 
     #[test]
+    fn a_source_call_accepts_a_tagged_patch_or_issue_and_defaults_to_a_capture() {
+        for (kind, object_id, last_operation) in [
+            ("patch", "patch", "revision"),
+            ("issue", "issue", "operation"),
+        ] {
+            let value = serde_json::json!({
+                "public_url": "https://example.org/a",
+                "description": "A record",
+                "file": "source.json",
+                "object": {"kind": kind, "repository": "rad:zMirror", object_id: "a".repeat(40), last_operation: "b".repeat(40)}
+            });
+            let args: RecordSource = serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&args).unwrap(), value);
+            let pointer = Pointer::from(args.object.unwrap());
+            match (kind, pointer) {
+                (
+                    "patch",
+                    Pointer::Patch {
+                        repository,
+                        patch,
+                        revision,
+                    },
+                ) => {
+                    assert_eq!(repository, "rad:zMirror");
+                    assert_eq!(patch, "a".repeat(40));
+                    assert_eq!(revision, "b".repeat(40));
+                }
+                (
+                    "issue",
+                    Pointer::Issue {
+                        repository,
+                        issue,
+                        operation,
+                    },
+                ) => {
+                    assert_eq!(repository, "rad:zMirror");
+                    assert_eq!(issue, "a".repeat(40));
+                    assert_eq!(operation, "b".repeat(40));
+                }
+                _ => panic!("the pointer must keep the named object's kind"),
+            }
+        }
+        let args: RecordSource = serde_json::from_value(serde_json::json!({
+            "public_url": "https://example.org/a", "description": "A record", "file": "source.json"
+        }))
+        .unwrap();
+        assert_eq!(args.object, None);
+    }
+
+    #[test]
     fn a_recorded_source_becomes_a_descriptor_with_the_runtime_fields() {
         let args = RecordSource {
             public_url: "https://example.org/a".into(),
             description: "A record".into(),
             file: "/tmp/a".into(),
-            revision: Some("abc".into()),
+            object: None,
         };
-        let descriptor = args.into_descriptor("2026-10-16T00:00:00Z".into(), "sources/a".into());
+        let pointer = Pointer::File {
+            repository: "rad:zMirror".into(),
+            commit: "a".repeat(40),
+            path: "README.md".into(),
+        };
+        let descriptor = args.into_descriptor(
+            "2026-10-16T00:00:00Z".into(),
+            "sources/a".into(),
+            Some(pointer.clone()),
+        );
         assert_eq!(descriptor.captured_at, "2026-10-16T00:00:00Z");
         assert_eq!(descriptor.file, "sources/a");
         assert_eq!(descriptor.public_url, "https://example.org/a");
         assert_eq!(descriptor.description, "A record");
-        assert_eq!(descriptor.revision.as_deref(), Some("abc"));
+        assert_eq!(descriptor.revision, None);
+        assert_eq!(descriptor.pointer, Some(pointer));
     }
 }

@@ -1,13 +1,15 @@
 //! Recording a source: the role names the public address and what the source
-//! is; the runtime keeps the copy, derives the revision and stamps the time.
+//! is; the runtime keeps a working copy, resolves its pointer when it has
+//! one and stamps the time.
 
 use super::args::RecordSource;
 use super::{Problems, ToolContext};
 use crate::day::reporting::is_png;
-use crate::handover::{SourceDescriptor, check_public_url};
+use crate::handover::{Pointer, SourceDescriptor, check_public_url};
 use crate::interview::MARKER;
 use crate::json;
 use crate::png_check;
+use crate::pointers::{derive_file, resolve_copy};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -47,13 +49,6 @@ pub fn record_source(
     if args.description.trim().is_empty() {
         problems.push("the source descriptor's description must be nonblank text".into());
     }
-    if args
-        .revision
-        .as_ref()
-        .is_some_and(|revision| revision.trim().is_empty())
-    {
-        problems.push("the source descriptor's revision must be nonblank text".into());
-    }
     let (original, bytes) = match locate(context, &args.file) {
         Ok(found) => found,
         Err(problem) => {
@@ -61,6 +56,42 @@ pub fn record_source(
             return Err(problems);
         }
     };
+    let outside = fs::canonicalize(&context.output)
+        .map(|output| !original.starts_with(output))
+        .unwrap_or(true);
+    let pointer = args.object.clone().map(Pointer::from).or_else(|| {
+        outside
+            .then(|| derive_file(&context.newsroom, &original))
+            .flatten()
+    });
+    if let Some(pointer) = &pointer {
+        if let Err(problem) = pointer.validate() {
+            problems.push(problem);
+        } else {
+            if let Err(problem) = resolve_copy(&context.newsroom, pointer, &bytes) {
+                problems.push(problem);
+            }
+            match pointer {
+                Pointer::File { commit: id, .. } | Pointer::Patch { revision: id, .. }
+                    if !args.public_url.contains(id.as_str()) =>
+                {
+                    let (kind, label) = match pointer {
+                        Pointer::File { .. } => ("file", "commit"),
+                        _ => ("patch", "revision"),
+                    };
+                    problems.push(format!(
+                        "the public_url must open the {kind} at {label} {id}, as the explorer's page for that {label} does, so a reader sees what the reporter saw"
+                    ));
+                }
+                Pointer::Issue { issue, .. } if !args.public_url.contains(issue.as_str()) => {
+                    problems.push(format!(
+                        "the public_url must open issue {issue}, as the explorer's page for that issue does, so a reader sees what the reporter saw"
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
     let mut origins = origins(context);
     let place = match place(context, &original, &args.public_url, &origins) {
         Ok(place) => place,
@@ -101,20 +132,12 @@ pub fn record_source(
         fs::write(invocation.join(ORIGINS), json::to_bytes(&origins))
             .map_err(|error| vec![format!("cannot record the retained copies: {error}")])?;
     }
-    let outside = fs::canonicalize(&context.output)
-        .map(|output| !original.starts_with(output))
-        .unwrap_or(true);
-    let revision = args
-        .revision
-        .clone()
-        .or_else(|| outside.then(|| derive_revision(&original)).flatten());
     let captured_at = OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .map_err(|error| vec![format!("cannot format the capture time: {error}")])?;
     let description = args.description.clone();
     let public_url = args.public_url.clone();
-    let mut descriptor = args.into_descriptor(captured_at, place.retained.clone());
-    descriptor.revision = revision;
+    let descriptor = args.into_descriptor(captured_at, place.retained.clone(), pointer);
     let sources = context.output.join("sources");
     let (name, replaced) = descriptor_name(&sources, &place.retained);
     replace_in(
@@ -127,6 +150,13 @@ pub fn record_source(
         "recorded {description} as sources/{name}, which names {}",
         place.retained
     );
+    if let Some(pointer) = &descriptor.pointer {
+        text.push_str(&format!(
+            "; Gazette points at {} in {}",
+            pointer.token(),
+            pointer.repository()
+        ));
+    }
     if let Some(earlier) = replaced.filter(|earlier| earlier.public_url != public_url) {
         text.push_str(&format!(
             "\nsources/{name} described {}, which is no longer recorded",
@@ -402,12 +432,6 @@ pub(crate) fn real_directories(root: &Path, relative: &Path) -> io::Result<PathB
     Ok(path)
 }
 
-/// The commit a file inside a git work tree was taken at, when the file is
-/// tracked and its content is the content committed at that commit.
-fn derive_revision(original: &Path) -> Option<String> {
-    crate::pointers::committed_revision(original)
-}
-
 /// What under `sources/` no descriptor accounts for: every file below the
 /// top, and every top-level file other than a descriptor, that no descriptor
 /// names; apart, each top-level `.json` file that is not a descriptor, which
@@ -468,9 +492,13 @@ fn walk(root: &Path, directory: &Path, files: &mut Vec<String>) {
 mod tests {
     use super::*;
     use crate::day::reporting::accept_sources;
+    use crate::test_support::{
+        clone_mirror, clone_plain_repository, mirror_with_cob, mirror_with_file,
+    };
     use crate::tools::ShiftKind;
+    use crate::tools::args::RecordedObject;
     use crate::tools::test_support::context;
-    use std::process::Command;
+    use tempfile::TempDir;
 
     fn record(context: &ToolContext, file: &str) -> Result<String, Problems> {
         record_source(
@@ -479,7 +507,7 @@ mod tests {
                 public_url: "https://example.org/a".into(),
                 description: "A record".into(),
                 file: file.into(),
-                revision: None,
+                object: None,
             },
         )
     }
@@ -507,45 +535,303 @@ mod tests {
         drop(dir);
     }
 
-    #[test]
-    fn a_source_outside_the_output_is_copied_in_and_its_revision_derived() {
+    fn source_args(file: &str, url: &str) -> RecordSource {
+        RecordSource {
+            public_url: url.into(),
+            description: "The patch".into(),
+            file: file.into(),
+            object: None,
+        }
+    }
+
+    fn context_with_mirror_checkout(path: &str) -> (TempDir, ToolContext, String, PathBuf) {
         let (dir, context) = context(ShiftKind::Report);
-        let repo = dir.path().join("repo");
-        fs::create_dir_all(&repo).unwrap();
-        fs::write(repo.join("README.md"), b"readme").unwrap();
-        let git = |args: &[&str]| {
-            let status = Command::new("git")
-                .args(["-c", "user.name=T", "-c", "user.email=t@example.org"])
-                .args(args)
-                .current_dir(&repo)
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .output()
-                .unwrap();
-            assert!(
-                status.status.success(),
-                "{}",
-                String::from_utf8_lossy(&status.stderr)
-            );
-            String::from_utf8(status.stdout).unwrap().trim().to_string()
+        let (mirror, commit) = mirror_with_file(path);
+        fs::rename(
+            mirror.path().join("sources"),
+            context.newsroom.join("sources"),
+        )
+        .unwrap();
+        let checkout = clone_mirror(&context.newsroom, "rad:zMirror");
+        (dir, context, commit, checkout)
+    }
+
+    fn context_with_cob(kind: &str) -> (TempDir, ToolContext, String, String) {
+        let (dir, context) = context(ShiftKind::Report);
+        let (mirror, root, tip) =
+            mirror_with_cob(&format!("refs/namespaces/z6MkSeed/refs/cobs/{kind}"), 2);
+        fs::rename(
+            mirror.path().join("sources"),
+            context.newsroom.join("sources"),
+        )
+        .unwrap();
+        (dir, context, root, tip)
+    }
+
+    #[test]
+    fn a_file_committed_in_a_mirror_checkout_is_recorded_as_a_pointer() {
+        let (dir, context, commit, checkout) = context_with_mirror_checkout("docs/guide.md");
+        let url =
+            format!("https://explorer.invalid/nodes/seed/rad:zMirror/tree/{commit}/docs/guide.md");
+        let text = record_at(
+            &context,
+            checkout.join("docs/guide.md").to_str().unwrap(),
+            &url,
+        )
+        .unwrap();
+        assert!(
+            text.ends_with(&format!(
+                "; Gazette points at commit {} in rad:zMirror",
+                &commit[..7]
+            )),
+            "{text}"
+        );
+        let (descriptor, bytes) = accept_sources(&context.output).unwrap().remove(0);
+        assert_eq!(
+            descriptor.pointer,
+            Some(Pointer::File {
+                repository: "rad:zMirror".into(),
+                commit,
+                path: "docs/guide.md".into()
+            })
+        );
+        assert_eq!(descriptor.revision, None);
+        assert_eq!(bytes, b"text\n");
+        drop(dir);
+    }
+
+    #[test]
+    fn a_file_pointers_address_must_name_its_commit() {
+        let (dir, context, commit, checkout) = context_with_mirror_checkout("docs/guide.md");
+        let problems = record_at(
+            &context,
+            checkout.join("docs/guide.md").to_str().unwrap(),
+            "https://explorer.invalid/nodes/seed/rad:zMirror/tree/main/docs/guide.md",
+        )
+        .unwrap_err();
+        assert_eq!(
+            problems,
+            [format!(
+                "the public_url must open the file at commit {commit}, as the explorer's page for that commit does, so a reader sees what the reporter saw"
+            )]
+        );
+        assert!(!context.output.join("sources").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn a_patch_named_by_the_role_is_resolved_and_recorded() {
+        let (dir, context, root, tip) = context_with_cob("xyz.radicle.patch");
+        fs::write(context.output.join("patch.json"), b"{}").unwrap();
+        let object = RecordedObject::Patch {
+            repository: "rad:zMirror".into(),
+            patch: root.clone(),
+            revision: tip.clone(),
         };
-        git(&["init", "-q", "--initial-branch=main"]);
-        git(&["add", "."]);
-        git(&["-c", "commit.gpgsign=false", "commit", "-q", "-m", "Record"]);
-        let head = git(&["rev-parse", "HEAD"]);
-        let text = record(&context, repo.join("README.md").to_str().unwrap()).unwrap();
+        let mut args = source_args(
+            "patch.json",
+            &format!("https://explorer.invalid/patches/{root}/{tip}"),
+        );
+        args.object = Some(object.clone());
+        let text = record_source(&context, args.clone()).unwrap();
+        assert!(
+            text.ends_with(&format!(
+                "; Gazette points at revision {} in rad:zMirror",
+                &tip[..7]
+            )),
+            "{text}"
+        );
+        assert_eq!(
+            accept_sources(&context.output).unwrap()[0].0.pointer,
+            Some(Pointer::from(object))
+        );
+        args.object = Some(RecordedObject::Patch {
+            repository: "rad:zMirror".into(),
+            patch: root.clone(),
+            revision: "f".repeat(40),
+        });
+        let problems = record_source(&context, args).unwrap_err();
+        assert!(
+            problems[0].starts_with("revision fffffff is not an operation of patch"),
+            "{problems:?}"
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn a_patch_pointers_address_must_name_its_revision() {
+        let (dir, context, root, tip) = context_with_cob("xyz.radicle.patch");
+        fs::write(context.output.join("patch.json"), b"{}").unwrap();
+        let mut args = source_args(
+            "patch.json",
+            &format!("https://explorer.invalid/patches/{root}"),
+        );
+        args.object = Some(RecordedObject::Patch {
+            repository: "rad:zMirror".into(),
+            patch: root,
+            revision: tip.clone(),
+        });
+        let problems = record_source(&context, args).unwrap_err();
+        assert_eq!(
+            problems,
+            [format!(
+                "the public_url must open the patch at revision {tip}, as the explorer's page for that revision does, so a reader sees what the reporter saw"
+            )]
+        );
+        assert!(!context.output.join("sources").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn an_issue_named_by_the_role_is_resolved_and_recorded() {
+        let (dir, context, root, tip) = context_with_cob("xyz.radicle.issue");
+        fs::write(context.output.join("issue.json"), b"{}").unwrap();
+        let mut args = source_args(
+            "issue.json",
+            &format!("https://explorer.invalid/issues/{root}"),
+        );
+        args.object = Some(RecordedObject::Issue {
+            repository: "rad:zMirror".into(),
+            issue: root.clone(),
+            operation: tip.clone(),
+        });
+        let text = record_source(&context, args.clone()).unwrap();
+        assert!(
+            text.ends_with(&format!(
+                "; Gazette points at operation {} in rad:zMirror",
+                &tip[..7]
+            )),
+            "{text}"
+        );
+        let descriptor = &accept_sources(&context.output).unwrap()[0].0;
+        assert_eq!(
+            descriptor.pointer,
+            Some(Pointer::Issue {
+                repository: "rad:zMirror".into(),
+                issue: root.clone(),
+                operation: tip
+            })
+        );
+        assert_eq!(descriptor.revision, None);
+        let mut elsewhere = args.clone();
+        elsewhere.public_url = "https://explorer.invalid/issues".into();
+        assert_eq!(
+            record_source(&context, elsewhere).unwrap_err(),
+            [format!(
+                "the public_url must open issue {root}, as the explorer's page for that issue does, so a reader sees what the reporter saw"
+            )]
+        );
+        args.object = Some(RecordedObject::Issue {
+            repository: "rad:zMirror".into(),
+            issue: root,
+            operation: "f".repeat(40),
+        });
+        let problems = record_source(&context, args).unwrap_err();
+        assert!(
+            problems[0].starts_with("operation fffffff is not an operation of issue"),
+            "{problems:?}"
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn an_object_is_validated_before_it_is_resolved() {
+        let (dir, context) = context(ShiftKind::Report);
+        fs::write(context.output.join("issue.json"), b"{}").unwrap();
+        let mut args = source_args(
+            "issue.json",
+            &format!("https://explorer.invalid/issues/{}", "a".repeat(40)),
+        );
+        args.object = Some(RecordedObject::Issue {
+            repository: "../outside".into(),
+            issue: "a".repeat(40),
+            operation: "b".repeat(40),
+        });
+        assert_eq!(
+            record_source(&context, args.clone()).unwrap_err(),
+            ["the pointer's repository must be rad: followed by base58 characters"]
+        );
+        args.object = Some(RecordedObject::Issue {
+            repository: "rad:zMirror".into(),
+            issue: "a".repeat(40),
+            operation: "short".into(),
+        });
+        assert_eq!(
+            record_source(&context, args.clone()).unwrap_err(),
+            ["the pointer's operation must be 40 lowercase hex characters"]
+        );
+        args.object = Some(RecordedObject::Issue {
+            repository: "rad:zMirror".into(),
+            issue: "a".repeat(40),
+            operation: "b".repeat(40),
+        });
+        assert_eq!(
+            record_source(&context, args).unwrap_err(),
+            ["the newsroom has no mirror sources/rad:zMirror"]
+        );
+        assert!(!context.output.join("sources").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn a_derived_file_pointer_must_resolve_in_the_mirror() {
+        let (dir, context, commit, checkout) = context_with_mirror_checkout("docs/guide.md");
+        fs::remove_dir_all(context.newsroom.join("sources/rad:zMirror/objects")).unwrap();
+        let url = format!("https://explorer.invalid/tree/{commit}/docs/guide.md");
+        let problems = record_at(
+            &context,
+            checkout.join("docs/guide.md").to_str().unwrap(),
+            &url,
+        )
+        .unwrap_err();
+        assert_eq!(
+            problems,
+            [format!(
+                "commit {} in sources/rad:zMirror holds no docs/guide.md",
+                &commit[..7]
+            )]
+        );
+        assert!(!context.output.join("sources").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn a_named_object_takes_precedence_over_the_checkout_file() {
+        let (dir, context, _, checkout) = context_with_mirror_checkout("docs/guide.md");
+        let mut args = source_args(
+            checkout.join("docs/guide.md").to_str().unwrap(),
+            &format!("https://explorer.invalid/issues/{}", "a".repeat(40)),
+        );
+        args.object = Some(RecordedObject::Issue {
+            repository: "rad:zMissing".into(),
+            issue: "a".repeat(40),
+            operation: "b".repeat(40),
+        });
+        assert_eq!(
+            record_source(&context, args).unwrap_err(),
+            ["the newsroom has no mirror sources/rad:zMissing"]
+        );
+        drop(dir);
+    }
+
+    #[test]
+    fn a_file_in_a_checkout_of_no_mirror_stays_a_capture() {
+        let (dir, context) = context(ShiftKind::Report);
+        let (plain, checkout) = clone_plain_repository();
+        let text = record(&context, checkout.join("README.md").to_str().unwrap()).unwrap();
         assert!(
             text.starts_with("recorded A record as sources/files--README.md.json"),
             "{text}"
         );
         assert_eq!(
             fs::read(context.output.join("sources/files/README.md")).unwrap(),
-            b"readme"
+            b"text\n"
         );
         let descriptor = descriptor(&context, "files--README.md.json");
         assert_eq!(descriptor.file, "sources/files/README.md");
-        assert_eq!(descriptor.revision.as_deref(), Some(head.as_str()));
+        assert_eq!((descriptor.pointer, descriptor.revision), (None, None));
         assert_eq!(accept_sources(&context.output).unwrap().len(), 1);
+        drop((dir, plain));
     }
 
     #[test]
@@ -719,7 +1005,7 @@ mod tests {
                 public_url: url.into(),
                 description: format!("The page at {url}"),
                 file: file.into(),
-                revision: None,
+                object: None,
             },
         )
     }
@@ -886,7 +1172,7 @@ mod tests {
                     public_url: format!("https://example.org/{sub}"),
                     description: format!("The {sub} readme"),
                     file: dir.path().join(sub).join("README.md").display().to_string(),
-                    revision: None,
+                    object: None,
                 },
             )
             .unwrap();
@@ -915,7 +1201,7 @@ mod tests {
                 public_url: "https://example.org/a".into(),
                 description: "The later description".into(),
                 file: path,
-                revision: None,
+                object: None,
             },
         )
         .unwrap();
@@ -937,47 +1223,18 @@ mod tests {
     }
 
     #[test]
-    fn a_revision_is_derived_only_for_a_file_as_committed() {
-        let (dir, context) = context(ShiftKind::Report);
-        let repo = dir.path().join("repo");
-        fs::create_dir_all(&repo).unwrap();
-        let git = |args: &[&str]| {
-            let output = Command::new("git")
-                .args(["-c", "user.name=T", "-c", "user.email=t@example.org"])
-                .args(args)
-                .current_dir(&repo)
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .output()
-                .unwrap();
-            assert!(output.status.success());
-        };
-        fs::write(repo.join("clean.md"), b"clean").unwrap();
-        fs::write(repo.join("changed.md"), b"committed").unwrap();
-        fs::write(repo.join(".gitignore"), b"ignored.md\n").unwrap();
-        git(&["init", "-q", "--initial-branch=main"]);
-        git(&["add", "."]);
-        git(&["-c", "commit.gpgsign=false", "commit", "-q", "-m", "Record"]);
-        fs::write(repo.join("changed.md"), b"changed").unwrap();
-        fs::write(repo.join("untracked.md"), b"untracked").unwrap();
-        fs::write(repo.join("ignored.md"), b"ignored").unwrap();
-        let revision = |name: &str| {
-            let url = format!("https://example.org/{name}");
-            let text = record_at(&context, repo.join(name).to_str().unwrap(), &url).unwrap();
-            let name = text
-                .split(" as sources/")
-                .nth(1)
-                .unwrap()
-                .split(',')
-                .next()
-                .unwrap()
-                .to_string();
-            descriptor(&context, &name).revision
-        };
-        assert!(revision("clean.md").is_some());
-        assert_eq!(revision("changed.md"), None);
-        assert_eq!(revision("untracked.md"), None);
-        assert_eq!(revision("ignored.md"), None);
+    fn a_changed_or_untracked_file_in_a_mirror_checkout_stays_a_capture() {
+        let (dir, context, _, checkout) = context_with_mirror_checkout("docs/guide.md");
+        fs::write(checkout.join("docs/guide.md"), b"changed").unwrap();
+        fs::write(checkout.join("untracked.md"), b"untracked").unwrap();
+        for name in ["docs/guide.md", "untracked.md"] {
+            record(&context, checkout.join(name).to_str().unwrap()).unwrap();
+        }
+        let sources = accept_sources(&context.output).unwrap();
+        assert_eq!(sources.len(), 2);
+        for (descriptor, _) in sources {
+            assert_eq!((descriptor.pointer, descriptor.revision), (None, None));
+        }
         drop(dir);
     }
 
@@ -1020,7 +1277,7 @@ mod tests {
                 public_url: "http://example.org/a".into(),
                 description: "  ".into(),
                 file: "missing.txt".into(),
-                revision: None,
+                object: None,
             },
         )
         .unwrap_err();

@@ -17,9 +17,19 @@ File `reporting.md` opening with your own answers to the budget’s three
 questions, where the reporting confirmed, changed or complicated the
 conference’s framing, and the headline the evidence supports. Then give the
 evidence that establishes it, each source connected to the finding it
-supports, and close with one section on what the record does not establish.
-A finding that defeats the premise is the news, and it goes to the desk
-plainly at the top.
+supports, and close with one section on what the record does not establish. A
+finding that defeats the premise is the news, and it goes to the desk plainly
+at the top.
+
+A source with a permanent home on the forge is recorded as a pointer to it, so
+the story’s notebook sends the reader to the thing itself. A file you read in
+a clone of a repository’s mirror, `sources/<repository id>` in the newsroom,
+made outside your output directory, is recorded as a pointer to that file at
+the commit checked out, provided you left it unchanged; its public address
+must open the file at that commit. For a patch or an issue, name it to the
+tool by its repository, its id and the revision or operation you read, and
+give a patch the address of that revision. A reader who follows a pointer
+finds exactly what you read.
 
 Suppose a database upgrade is assigned as a story about shorter interruptions.
 A hospital’s migration record shows staff entered appointments throughout

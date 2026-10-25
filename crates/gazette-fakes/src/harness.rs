@@ -348,7 +348,7 @@ fn read_json(path: &Path) -> Result<Value, String> {
 
 /// The arguments of a `record_source` call for a retained public source.
 fn source_arguments(file: &str, url: &str, description: &str) -> Value {
-    json!({"public_url": url, "description": description, "file": file, "revision": "abc123"})
+    json!({"public_url": url, "description": description, "file": file})
 }
 
 /// A hand-written descriptor, as a role ignoring its tools would file it.

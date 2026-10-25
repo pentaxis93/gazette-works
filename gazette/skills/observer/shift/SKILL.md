@@ -23,6 +23,16 @@ and link the recorded sources from `notebook.md`, so a writer can use an entry
 directly, and finish it with the relationships, pending questions and next
 things to watch.
 
+A source with a permanent home on the forge is recorded as a pointer to it, so
+the story’s notebook sends the reader to the thing itself. A file you read in
+a clone of a repository’s mirror, `sources/<repository id>` in the newsroom,
+made outside your output directory, is recorded as a pointer to that file at
+the commit checked out, provided you left it unchanged; its public address
+must open the file at that commit. For a patch or an issue, name it to the
+tool by its repository, its id and the revision or operation you read, and
+give a patch the address of that revision. A reader who follows a pointer
+finds exactly what you read.
+
 Suppose a mapping project’s release page announces printable maps while its
 commit log describes a refactor. Read the release and the printing instructions,
 retain both, and put the new capability in the budget. Record whether anyone

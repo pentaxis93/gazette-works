@@ -75,7 +75,7 @@ mod tests {
                     public_url: url.into(),
                     description: format!("Hypothetical {name} report"),
                     file,
-                    revision: None,
+                    object: None,
                 },
             )
             .unwrap();
