@@ -24,6 +24,63 @@ fn pending(world: &World) -> Vec<PathBuf> {
 }
 
 #[test]
+fn a_correction_citing_an_unresolved_pointer_is_repaired_and_stays_pending() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["correct", "default"]}));
+    succeeded(&world.day(DATE));
+    let notices = pending(&world);
+    let id = notices[0].file_stem().unwrap().to_str().unwrap();
+    let earlier = world.delivered_article(STORY);
+    let reference = earlier["body"][0]["citations"][0].as_str().unwrap();
+    let descriptor_path = world.newsroom.join(reference);
+    let mut descriptor: Value = serde_json::from_slice(&world.read(reference)).unwrap();
+    let copy = String::from_utf8(world.read(descriptor["file"].as_str().unwrap())).unwrap();
+    let mirror = world.mirror_repository("rad:zMirror", &[("README.md", &copy)]);
+    let output = std::process::Command::new("git")
+        .args(["-C", &mirror, "rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    succeeded(&output);
+    let commit = String::from_utf8(output.stdout).unwrap().trim().to_string();
+    let short = &commit[..7];
+    descriptor["description"] = json!("The guide");
+    descriptor["pointer"] = json!({
+        "kind": "file", "repository": "rad:zMirror", "commit": commit,
+        "path": "docs/guide.md"
+    });
+    fs::write(&descriptor_path, serde_json::to_vec(&descriptor).unwrap()).unwrap();
+
+    let next = world.day(NEXT);
+    succeeded(&next);
+    let prompts = world.prompts(&format!("correction-{id}"));
+    assert_eq!(prompts.len(), 2);
+    let problem = format!(
+        "{STORY} cites The guide, whose commit {short} does not resolve: commit {short} in sources/rad:zMirror holds no docs/guide.md; cite a source that resolves"
+    );
+    assert!(prompts[1].contains(&problem), "{}", prompts[1]);
+    assert_eq!(pending(&world), notices);
+    let resolved = world
+        .newsroom
+        .join(format!("corrections/resolved/{id}.json"));
+    assert!(!resolved.exists());
+    assert_eq!(world.delivered_article(STORY), earlier);
+    assert!(
+        world.result(NEXT)["correction_failures"][id]
+            .as_str()
+            .unwrap()
+            .contains(&problem)
+    );
+
+    // The pointer now names a file the mirror holds, the copy Gazette kept.
+    descriptor["pointer"]["path"] = json!("README.md");
+    fs::write(descriptor_path, serde_json::to_vec(&descriptor).unwrap()).unwrap();
+    succeeded(&world.day("2026-10-17"));
+    assert!(resolved.is_file());
+    assert_eq!(world.result("2026-10-17")["correction_failures"], json!({}));
+    assert_eq!(world.prompts(&format!("correction-{id}")).len(), 3);
+}
+
+#[test]
 fn a_pending_correction_is_handed_to_the_desk_after_collection_and_published_with_the_edition() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["correct", "default"], "correction": "wait"}));

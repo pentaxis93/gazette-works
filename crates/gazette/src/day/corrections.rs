@@ -88,6 +88,18 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
                     None
                 }
             };
+            if let Some(article) = &article {
+                problems.extend(
+                    super::finishing::pointer_problems(&store, accepted.as_str(), article)
+                        .into_iter()
+                        .map(|problem| {
+                            let cause = problem
+                                .strip_suffix("; hold the story or return it to reporting")
+                                .unwrap_or(&problem);
+                            format!("{cause}; cite a source that resolves")
+                        }),
+                );
+            }
             if let (Some(notice), Some(_)) = (&notice, &article)
                 && let Err(problem) = render::render_to_directory(
                     &store,

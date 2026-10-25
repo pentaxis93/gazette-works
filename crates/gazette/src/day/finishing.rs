@@ -55,6 +55,7 @@ struct Judging {
     stories: Vec<Slug>,
     briefs: Vec<Slug>,
     assignments: Vec<Slug>,
+    current: BTreeMap<Slug, PathBuf>,
 }
 
 pub fn run(day: &mut Day, round: Round) -> Result<Step> {
@@ -106,6 +107,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         stories: active.stories(),
         briefs: active.briefs(),
         assignments: active.assignments(),
+        current: current_articles(day, &active),
     };
     let handed = run_task(
         day,
@@ -165,6 +167,71 @@ fn on_the_page(makeup: &Makeup) -> impl Iterator<Item = &Slug> {
         .chain(&makeup.briefs)
 }
 
+/// Problems with permanent records cited by an article, checked against the
+/// newsroom's mirrors before the article can be published.
+pub(crate) fn pointer_problems(store: &Store, label: &str, article: &Article) -> Vec<String> {
+    let mut problems = Vec::new();
+    for citation in article.citations() {
+        let descriptor = Ref::new(citation)
+            .and_then(|reference| store.read(&reference))
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| handover::SourceDescriptor::parse(&bytes));
+        match descriptor {
+            Ok(descriptor) => {
+                if let Some(pointer) = &descriptor.pointer
+                    && let Err(problem) = Ref::new(&descriptor.file)
+                        .and_then(|copy| store.read(&copy))
+                        .map_err(|error| error.to_string())
+                        .and_then(|copy| {
+                            crate::pointers::resolve_copy(store.root(), pointer, &copy)
+                        })
+                {
+                    problems.push(format!(
+                        "{label} cites {}, whose {} does not resolve: {problem}; hold the story or return it to reporting",
+                        descriptor.description,
+                        pointer.token(),
+                    ));
+                }
+            }
+            Err(problem) => problems.push(format!("{label}: {citation}: {problem}")),
+        }
+    }
+    problems
+}
+
+/// Checks only the articles placed on the page, taking a finish's revision
+/// when it has one and otherwise the article supplied to the task.
+fn placed_pointer_problems(
+    store: &Store,
+    current: &BTreeMap<Slug, PathBuf>,
+    makeup: &Makeup,
+    finish: Option<&Path>,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    for slug in on_the_page(makeup) {
+        let revision = finish
+            .map(|output| {
+                output
+                    .join("articles")
+                    .join(slug.as_str())
+                    .join("article.json")
+            })
+            .filter(|path| path.is_file());
+        let Some(path) = revision.as_ref().or_else(|| current.get(slug)) else {
+            problems.push(format!("the article for {slug} is missing"));
+            continue;
+        };
+        let article = fs::read(path)
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))
+            .and_then(|bytes| Article::parse(&bytes));
+        match article {
+            Ok(article) => problems.extend(pointer_problems(store, slug.as_str(), &article)),
+            Err(problem) => problems.push(format!("{slug}: {problem}")),
+        }
+    }
+    problems
+}
+
 /// Seals the edition a makeup describes as the candidate `name`, from the
 /// articles as the finish whose output is `finish` left them, and keeps what
 /// the makeup holds for tomorrow.
@@ -208,6 +275,8 @@ const NO_REVISION: &str = "this finish makes up the edition only; the closing ch
 
 /// What the acceptance judges a make-up against.
 struct MakingUp {
+    store: Store,
+    current: BTreeMap<Slug, PathBuf>,
     /// The day's stories and briefs.
     articles: Vec<Slug>,
     /// What the closing check held.
@@ -251,14 +320,27 @@ pub fn run_make_up(day: &mut Day) -> Result<Step> {
         .path(super::closing::REVISIONS, &day.at(&index))
         .path("finishing note", &day.at(note))
         .path("makeup", &day.at(earlier_makeup));
+    let revisions = revised(&earlier_output).map_err(Error::new)?;
+    let mut current = current_articles(day, &active);
+    for slug in &revisions {
+        current.insert(
+            slug.clone(),
+            earlier_output
+                .join("articles")
+                .join(slug.as_str())
+                .join("article.json"),
+        );
+    }
     let judging = MakingUp {
+        store: day.newsroom.store().clone(),
+        current,
         articles: active
             .stories()
             .into_iter()
             .chain(active.briefs())
             .collect(),
         held: held.to_vec(),
-        revisions: revised(&earlier_output).map_err(Error::new)?,
+        revisions,
         earlier,
     };
     let handed = run_task(
@@ -317,6 +399,12 @@ fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Make
         }
     };
     problems.extend(makeup.check(&judging.articles));
+    problems.extend(placed_pointer_problems(
+        &judging.store,
+        &judging.current,
+        &makeup,
+        None,
+    ));
     for slug in &judging.held {
         if !makeup.held.contains(slug) {
             problems.push(format!(
@@ -463,6 +551,12 @@ fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, V
                 .cloned()
                 .collect();
             let mut problems = parsed.check(&articles);
+            problems.extend(placed_pointer_problems(
+                &judging.store,
+                &judging.current,
+                &parsed,
+                Some(output),
+            ));
             problems.extend(commissions_beside_makeup(
                 output,
                 judging.round == Round::First,
@@ -672,6 +766,21 @@ fn revised(output: &Path) -> std::result::Result<Vec<Slug>, String> {
     Ok(slugs)
 }
 
+/// Each story's and brief's current article before the desk starts its task.
+fn current_articles(day: &Day, active: &ActiveDay) -> BTreeMap<Slug, PathBuf> {
+    active
+        .stories()
+        .into_iter()
+        .filter_map(|slug| current_story(day, active, &slug).map(|(path, _)| (slug, path)))
+        .chain(
+            active
+                .briefs()
+                .into_iter()
+                .filter_map(|slug| current_brief(day, active, &slug).map(|path| (slug, path))),
+        )
+        .collect()
+}
+
 /// The final article of every story and brief the makeup names: the
 /// finish's own revision when it filed one, otherwise the current version.
 fn finals(
@@ -855,6 +964,49 @@ fn hold(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handover::{Pointer, SourceDescriptor};
+    use crate::test_support::mirror_with_file;
+
+    fn pointed_article(store: &Store, commit: &str, path: &str) -> Article {
+        store
+            .write_once(&Ref::new("evidence/held/guide").unwrap(), b"text\n")
+            .unwrap();
+        store
+            .write_json_once(
+                &Ref::new("evidence/sources/x.json").unwrap(),
+                &SourceDescriptor {
+                    public_url: "https://example.org/guide".into(),
+                    captured_at: "2026-10-25T00:00:00Z".into(),
+                    description: "The guide".into(),
+                    file: "evidence/held/guide".into(),
+                    revision: None,
+                    pointer: Some(Pointer::File {
+                        repository: "rad:zMirror".into(),
+                        commit: commit.into(),
+                        path: path.into(),
+                    }),
+                },
+            )
+            .unwrap();
+        Article::parse(
+            br#"{"title":"The guide","standfirst":"A hypothetical guide.","body":[{"type":"paragraph","text":"The guide describes the service.","citations":["evidence/sources/x.json"]}]}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_cited_file_pointer_must_resolve_in_the_mirror() {
+        let (dir, commit) = mirror_with_file("README.md");
+        let store = Store::new(dir.path());
+        let article = pointed_article(&store, &commit, "docs/guide.md");
+        let short = &commit[..7];
+        assert_eq!(
+            pointer_problems(&store, "client-arrives", &article),
+            [format!(
+                "client-arrives cites The guide, whose commit {short} does not resolve: commit {short} in sources/rad:zMirror holds no docs/guide.md; hold the story or return it to reporting"
+            )]
+        );
+    }
 
     fn slug(name: &str) -> Slug {
         Slug::new(name).unwrap()
@@ -869,7 +1021,111 @@ mod tests {
             stories: vec![slug("client-arrives")],
             briefs: vec![slug("cache-rules")],
             assignments: vec![slug("client-arrives")],
+            current: current_fixtures(dir, &["client-arrives", "cache-rules"]),
         }
+    }
+
+    const ARTICLE: &str = r#"{"title":"The guide","standfirst":"A hypothetical guide.","body":[{"type":"paragraph","text":"The guide describes the service."}]}"#;
+
+    fn current_fixtures(dir: &Path, slugs: &[&str]) -> BTreeMap<Slug, PathBuf> {
+        slugs
+            .iter()
+            .map(|name| {
+                let file = format!("current/{name}.json");
+                write(dir, &file, ARTICLE);
+                (slug(name), dir.join(file))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_finish_checks_placed_stories_and_briefs_and_clears_held_or_folded_ones() {
+        for round in [Round::First, Round::Second] {
+            for name in ["client-arrives", "cache-rules"] {
+                let (dir, commit) = mirror_with_file("README.md");
+                let mut judging = judging(dir.path(), round);
+                let article = pointed_article(&judging.store, &commit, "docs/guide.md");
+                let current = judging.current.get(&slug(name)).unwrap();
+                fs::write(current, crate::json::to_bytes(&article)).unwrap();
+                let output = dir.path().join("finish");
+                write(&output, "finish.md", "The finish.\n");
+                write(
+                    &output,
+                    "makeup.json",
+                    r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":[]}"#,
+                );
+                let expected = pointer_problems(&judging.store, name, &article);
+                assert_eq!(problems(&output, &judging), expected);
+
+                for disposition in ["held", "folded"] {
+                    let lead = if name == "client-arrives" {
+                        "cache-rules"
+                    } else {
+                        "client-arrives"
+                    };
+                    let mut makeup = serde_json::json!({"lead": lead, "stories": [], "briefs": [], "held": [], "folded": []});
+                    makeup[disposition] = serde_json::json!([name]);
+                    write(&output, "makeup.json", &makeup.to_string());
+                    assert!(problems(&output, &judging).is_empty());
+                }
+
+                judging.current.remove(&slug(name));
+                write(
+                    &output,
+                    "makeup.json",
+                    r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":[]}"#,
+                );
+                assert!(!problems(&output, &judging).is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_finish_checks_its_revision_instead_of_the_current_article() {
+        for name in ["client-arrives", "cache-rules"] {
+            let (dir, commit) = mirror_with_file("README.md");
+            let judging = judging(dir.path(), Round::First);
+            let article = pointed_article(&judging.store, &commit, "docs/guide.md");
+            let output = dir.path().join("finish");
+            write(&output, "finish.md", "The finish.\n");
+            write(
+                &output,
+                "makeup.json",
+                r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":[]}"#,
+            );
+            write(
+                &output,
+                &format!("articles/{name}/article.json"),
+                &String::from_utf8(crate::json::to_bytes(&article)).unwrap(),
+            );
+            let problems = match accept(&output, &judging) {
+                Ok(_) => Vec::new(),
+                Err(problems) => problems,
+            };
+            assert_eq!(problems, pointer_problems(&judging.store, name, &article));
+
+            fs::write(
+                judging.current.get(&slug(name)).unwrap(),
+                crate::json::to_bytes(&article),
+            )
+            .unwrap();
+            write(&output, &format!("articles/{name}/article.json"), ARTICLE);
+            assert!(accept(&output, &judging).is_ok());
+        }
+    }
+
+    #[test]
+    fn resolved_pointers_and_captures_do_not_stop_an_article() {
+        let (dir, commit) = mirror_with_file("docs/guide.md");
+        let store = Store::new(dir.path());
+        let article = pointed_article(&store, &commit, "docs/guide.md");
+        assert!(pointer_problems(&store, "client-arrives", &article).is_empty());
+        let reference = Ref::new("evidence/sources/x.json").unwrap();
+        let mut descriptor: SourceDescriptor = store.read_json(&reference).unwrap();
+        descriptor.pointer = None;
+        store.replace_json(&reference, &descriptor).unwrap();
+        fs::remove_dir_all(dir.path().join("sources")).unwrap();
+        assert!(pointer_problems(&store, "client-arrives", &article).is_empty());
     }
 
     fn write(output: &Path, name: &str, text: &str) {
@@ -919,8 +1175,18 @@ mod tests {
         );
     }
 
-    fn making_up() -> MakingUp {
+    fn making_up(dir: &Path) -> MakingUp {
         MakingUp {
+            store: Store::new(dir),
+            current: current_fixtures(
+                dir,
+                &[
+                    "client-arrives",
+                    "registration-delay",
+                    "late-release",
+                    "cache-rules",
+                ],
+            ),
             articles: vec![
                 slug("client-arrives"),
                 slug("registration-delay"),
@@ -943,9 +1209,49 @@ mod tests {
     fn make_up_problems(output: &Path, makeup: &str) -> Vec<String> {
         write(output, "finish.md", "The make-up.\n");
         write(output, "makeup.json", makeup);
-        match accept_make_up(output, &making_up()) {
+        match accept_make_up(output, &making_up(output)) {
             Ok(_) => Vec::new(),
             Err(problems) => problems,
+        }
+    }
+
+    #[test]
+    fn the_make_up_checks_placed_stories_and_briefs_and_clears_a_hold() {
+        for name in ["registration-delay", "cache-rules"] {
+            let (dir, commit) = mirror_with_file("README.md");
+            let mut judging = making_up(dir.path());
+            judging.revisions.clear();
+            let article = pointed_article(&judging.store, &commit, "docs/guide.md");
+            fs::write(
+                judging.current.get(&slug(name)).unwrap(),
+                crate::json::to_bytes(&article),
+            )
+            .unwrap();
+            let output = dir.path().join("make-up");
+            write(&output, "finish.md", "The make-up.\n");
+            write(
+                &output,
+                "makeup.json",
+                r#"{"lead":"registration-delay","stories":[],"briefs":["cache-rules"],"held":["client-arrives"],"folded":["late-release"]}"#,
+            );
+            assert_eq!(
+                accept_make_up(&output, &judging).unwrap_err(),
+                pointer_problems(&judging.store, name, &article)
+            );
+            for disposition in ["held", "folded"] {
+                let lead = if name == "registration-delay" {
+                    "cache-rules"
+                } else {
+                    "registration-delay"
+                };
+                let mut makeup = serde_json::json!({"lead": lead, "stories": [], "briefs": [], "held": ["client-arrives"], "folded": ["late-release"]});
+                makeup[disposition]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(serde_json::json!(name));
+                write(&output, "makeup.json", &makeup.to_string());
+                assert!(accept_make_up(&output, &judging).is_ok());
+            }
         }
     }
 
@@ -985,7 +1291,7 @@ mod tests {
         let held = dir.path().join("held");
         write(&held, "registration-delay/article.json", "{}");
         write(&held, "client-arrives/article.json", "{}");
-        let earlier = making_up().earlier;
+        let earlier = making_up(dir.path()).earlier;
         let mut makeup = earlier.clone();
         makeup.held = vec![slug("client-arrives")];
         makeup.lead = slug("registration-delay");
