@@ -18,6 +18,10 @@ const FILING: Filing = Filing {
     write: "budget.json, snapshot.md, notebook.md",
     tools: &[],
 };
+const STANDARDS_FILING: Filing = Filing {
+    write: "findings/edition.md",
+    tools: &[],
+};
 
 fn day(world: &World) -> Day {
     let config = world.config();
@@ -74,7 +78,28 @@ fn two_problems(output: &Path) -> Result<(), Vec<String>> {
 }
 
 fn findings(output: &Path) -> Result<String, Vec<String>> {
-    gazette::handover::prose(&output.join("findings.md"), "findings.md").map_err(|p| vec![p])
+    gazette::handover::prose(&output.join("findings/edition.md"), "findings/edition.md")
+        .map_err(|p| vec![p])
+}
+
+fn standards_inputs(world: &World) -> Inputs {
+    let snapshot = world.newsroom.join("snapshot.md");
+    fs::write(&snapshot, "A hypothetical edition has no stories.\n").unwrap();
+    let edition = world.newsroom.join("edition.json");
+    fs::write(
+        &edition,
+        gazette::json::to_bytes(&json!({
+            "date": DATE,
+            "stories": {},
+            "briefs": {},
+            "corrections": {},
+            "snapshot": snapshot,
+            "statistics": null,
+            "changed": [],
+        })),
+    )
+    .unwrap();
+    inputs(world).path("edition", &edition)
 }
 
 #[test]
@@ -279,8 +304,8 @@ fn a_claude_role_leaves_its_closing_message() {
         &mut day,
         Role::Standards,
         "standards-1",
-        &inputs(&world),
-        &FILING,
+        &standards_inputs(&world),
+        &STANDARDS_FILING,
         None,
         findings,
     )
@@ -303,8 +328,8 @@ fn a_settled_claude_return_recovered_without_relaunch_keeps_its_closing_message(
         &mut day,
         Role::Standards,
         "standards-1",
-        &inputs(&world),
-        &FILING,
+        &standards_inputs(&world),
+        &STANDARDS_FILING,
         None,
         findings,
     )
@@ -332,8 +357,8 @@ fn a_settled_claude_return_recovered_without_relaunch_keeps_its_closing_message(
         &mut day,
         Role::Standards,
         "standards-1",
-        &inputs(&world),
-        &FILING,
+        &standards_inputs(&world),
+        &STANDARDS_FILING,
         None,
         findings,
     )

@@ -109,6 +109,34 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     let result = world.result(DATE);
     assert_eq!(result["outcome"], "published");
     assert_eq!(result["memo"], true);
+    let findings = world.newsroom.join(format!(
+        "days/{DATE}/tasks/standards-1/attempt-1/output/findings"
+    ));
+    let mut files: Vec<_> = fs::read_dir(&findings)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            "cache-rules.md",
+            "client-arrives.md",
+            "edition.md",
+            "registration-delay.md"
+        ]
+    );
+    for name in &files {
+        let text = fs::read_to_string(findings.join(name)).unwrap();
+        let parsed = gazette::findings::Findings::parse(&text).unwrap();
+        if name != "edition.md" {
+            assert_eq!(parsed.sources_checked(), Some(1), "{name}");
+        }
+    }
+    assert_eq!(
+        Path::new(value(&world.prompt("desk-finish-1"), "standards findings").unwrap()),
+        findings
+    );
     assert!(result["receipt"].is_string() && result["baseline"].is_string());
     let front = text(&world, "index.html");
     let dated = text(&world, &format!("editions/{DATE}/index.html"));
@@ -331,7 +359,7 @@ fn a_return_to_the_reporter_reruns_reporting_writing_and_standards_before_a_seco
     assert!(
         value(&world.prompt("standards-2"), "first findings")
             .unwrap()
-            .ends_with("tasks/standards-1/attempt-1/output/findings.md")
+            .ends_with("tasks/standards-1/attempt-1/output/findings")
     );
     assert!(
         value(&world.prompt("desk-finish-2"), "first finishing note")
@@ -704,6 +732,121 @@ fn the_desks_revised_article_is_the_one_published() {
 }
 
 #[test]
+fn a_revised_lead_is_read_again_and_published_with_the_closing_findings() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": "revise-lead"}));
+    succeeded(&world.day(DATE));
+    assert!(
+        world.tasks().contains(&"standards-closing".to_string()),
+        "{:?}",
+        world.tasks()
+    );
+    assert!(!world.tasks().contains(&"desk-make-up".to_string()));
+    let index: Value = serde_json::from_slice(
+        &world.read(&format!("days/{DATE}/tasks/standards-closing/edition.json")),
+    )
+    .unwrap();
+    let prompt = world.prompt("standards-closing");
+    assert!(value(&prompt, "edition").is_none(), "{prompt}");
+    assert!(
+        value(&prompt, "revisions")
+            .unwrap()
+            .ends_with(&format!("days/{DATE}/tasks/standards-closing/edition.json")),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains(
+            "\n  The stories and briefs the finish revised after standards last read them"
+        ),
+        "{prompt}"
+    );
+    let read: Vec<&String> = index["stories"].as_object().unwrap().keys().collect();
+    assert_eq!(read, ["client-arrives"], "{index}");
+    assert!(index["briefs"].as_object().unwrap().is_empty(), "{index}");
+    let entry = &index["stories"]["client-arrives"];
+    let revised = fs::read_to_string(entry["article"].as_str().unwrap()).unwrap();
+    assert!(revised.contains(REVISED_STANDFIRST), "{revised}");
+    assert!(
+        entry["findings"]
+            .as_str()
+            .unwrap()
+            .ends_with("tasks/standards-1/attempt-1/output/findings/client-arrives.md"),
+        "{entry}"
+    );
+    let closing = String::from_utf8(world.read(&format!(
+        "days/{DATE}/tasks/standards-closing/attempt-1/output/findings/client-arrives.md"
+    )))
+    .unwrap();
+    assert!(
+        closing.starts_with("**What the records establish.**"),
+        "{closing}"
+    );
+    let lead = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    assert!(lead.contains(REVISED_STANDFIRST), "{lead}");
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_lead_the_closing_check_holds_is_replaced_by_a_make_up_that_publishes_no_revision() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": "revise-lead", "standards": ["default", "hold-revised"]}));
+    succeeded(&world.day(DATE));
+    assert!(world.tasks().contains(&"desk-make-up".to_string()));
+    let prompt = world.prompt("desk-make-up");
+    assert!(
+        prompt.contains("File through the tools: make_up."),
+        "{prompt}"
+    );
+    assert!(value(&prompt, "edition").is_none(), "{prompt}");
+    assert!(value(&prompt, "revisions").is_some(), "{prompt}");
+    assert!(
+        world
+            .newsroom
+            .join(format!("days/{DATE}/held/client-arrives/article.json"))
+            .is_file()
+    );
+    let held: Value = serde_json::from_slice(
+        &world.read(&format!("days/{DATE}/held/client-arrives/article.json")),
+    )
+    .unwrap();
+    assert_eq!(held["standfirst"], REVISED_STANDFIRST);
+    let edition: Value = serde_json::from_slice(
+        &world.record_file("main", &format!("editions/{DATE}/edition.json")),
+    )
+    .unwrap();
+    assert_eq!(edition["lead"]["slug"], "registration-delay");
+    assert!(world.public(&format!("/stories/{DATE}-client-arrives/")).0 == 404);
+    let record = world.read(&format!(
+        "publications/candidates/edition-{DATE}-make-up/edition.json"
+    ));
+    assert!(!record.is_empty());
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_make_up_that_revises_is_repaired() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": "revise-lead", "standards": ["default", "hold-revised"], "desk-make-up": ["revise-lead", "default"]}));
+    succeeded(&world.day(DATE));
+    assert!(world.prompts("desk-make-up")[1].contains(
+        "this finish makes up the edition only; the closing check read the text that will be published, so file no revision under articles/"));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_make_up_that_places_a_held_story_is_repaired() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": "revise-lead", "standards": ["default", "hold-revised"], "desk-make-up": ["make-up-without-held", "default"]}));
+    succeeded(&world.day(DATE));
+    assert!(
+        world.prompts("desk-make-up")[1].contains(
+            "makeup.json places \"client-arrives\", which the closing check held; hold it"
+        )
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
 fn a_second_day_carries_yesterdays_memo_and_the_last_edition() {
     let world = World::new();
     succeeded(&world.day(DATE));
@@ -791,6 +934,28 @@ fn a_corrected_story_publishes_with_the_edition_and_its_notice_runs_on_the_front
         .unwrap();
     assert_eq!(story["versions"].as_array().unwrap().len(), 2);
     assert_eq!(story["versions"][1]["kind"], "correction");
+    let index: Value =
+        serde_json::from_slice(&world.read(&format!("days/{NEXT}/tasks/standards-1/edition.json")))
+            .unwrap();
+    let entry = index["corrections"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(entry["story"], format!("{DATE}-client-arrives"));
+    assert_eq!(
+        entry["findings"],
+        format!("findings/{DATE}-client-arrives.md")
+    );
+    assert!(
+        world
+            .newsroom
+            .join(format!(
+                "days/{NEXT}/tasks/standards-1/attempt-1/output/findings/{DATE}-client-arrives.md"
+            ))
+            .is_file()
+    );
 }
 
 #[test]

@@ -104,8 +104,8 @@ pub struct Slug(String);
 
 impl Slug {
     pub fn new(value: &str) -> Result<Slug, String> {
-        if value == "briefs" {
-            return Err("slug \"briefs\" is reserved".into());
+        if matches!(value, "briefs" | "edition") {
+            return Err(format!("slug {value:?} is reserved"));
         }
         if value.is_empty()
             || value.len() > 64
@@ -143,7 +143,7 @@ impl schemars::JsonSchema for Slug {
         schemars::json_schema!({
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-            "description": "A story's name on the day: lowercase letters, digits and hyphens, at most 64 characters, never the word briefs."
+            "description": "A story's name on the day: lowercase letters, digits and hyphens, at most 64 characters, never the words briefs or edition."
         })
     }
 }
@@ -231,6 +231,16 @@ impl From<EditionDate> for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edition_is_reserved_for_snapshot_findings() {
+        assert_eq!(
+            Slug::new("edition").unwrap_err(),
+            "slug \"edition\" is reserved"
+        );
+        assert!(serde_json::from_str::<Slug>("\"edition\"").is_err());
+        assert!(Slug::new("edition-news").is_ok());
+    }
 
     #[test]
     fn slugs_are_lowercase_words_and_briefs_is_reserved() {

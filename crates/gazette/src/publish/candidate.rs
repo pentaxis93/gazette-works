@@ -82,15 +82,34 @@ impl Edition {
 }
 
 /// Stores the approved articles in canonical form and seals their references
-/// and hashes into the dated edition.
+/// and hashes into the dated edition, under `edition-<date>`.
 pub fn record_edition(
     store: &Store,
     edition: &Edition,
     articles: &BTreeMap<Slug, Vec<u8>>,
     corrected: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Ref> {
+    record_edition_named(
+        store,
+        &format!("edition-{}", edition.date),
+        edition,
+        articles,
+        corrected,
+    )
+}
+
+/// Records the edition as [`record_edition`] does, under
+/// `publications/candidates/<name>/`, so a later makeup of the same day
+/// seals its own candidate beside the earlier one.
+pub fn record_edition_named(
+    store: &Store,
+    name: &str,
+    edition: &Edition,
+    articles: &BTreeMap<Slug, Vec<u8>>,
+    corrected: &BTreeMap<String, Vec<u8>>,
+) -> Result<Ref> {
     edition.validate()?;
-    let base = Ref::new(format!("publications/candidates/edition-{}", edition.date))?;
+    let base = Ref::new(format!("publications/candidates/{name}"))?;
     let mut edition = edition.clone();
     for placed in std::iter::once(&mut edition.lead)
         .chain(edition.talker.iter_mut())

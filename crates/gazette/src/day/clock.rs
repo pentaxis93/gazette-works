@@ -16,7 +16,20 @@ pub fn next(day: &ActiveDay, pending: &[String]) -> Option<Work> {
         return None;
     }
     let undone = |work: Work| (!day.done.contains_key(&work.name())).then_some(work);
+    // Standards reads again what the finish revised after its last read, and
+    // a story or brief it holds sends the edition back to the desk. Each
+    // comes before the press, which takes the first undone of them.
+    let closing = day
+        .revised()
+        .filter(|slugs| !slugs.is_empty())
+        .map(|_| Work::ClosingCheck);
+    let make_up = day
+        .closing()
+        .filter(|(_, held)| !held.is_empty())
+        .map(|_| Work::MakeUp);
     let sequence = first_round(day, pending).chain(second_round(day)).chain([
+        closing,
+        make_up,
         day.edition().map(|_| Work::Press),
         day.pressed().map(|_| Work::Memo),
     ]);
@@ -214,6 +227,23 @@ mod tests {
                         sha256: "00".repeat(32),
                     },
                     held: vec![],
+                    revised: vec![],
+                },
+            },
+            Work::ClosingCheck => Done::ClosingCheck {
+                findings: r("o/findings"),
+                held: vec![],
+            },
+            Work::MakeUp => Done::Finish {
+                note: r("m/finish.md"),
+                decision: FinishOutcome::Makeup {
+                    makeup: r("m/makeup.json"),
+                    candidate: Sealed {
+                        reference: r("publications/candidates/edition-d-make-up/edition.json"),
+                        sha256: "11".repeat(32),
+                    },
+                    held: vec![slug("client-arrives")],
+                    revised: vec![],
                 },
             },
             Work::Press => Done::Press {
@@ -229,6 +259,32 @@ mod tests {
         while let Some(work) = next(day, pending) {
             assert!(seen.len() < 40, "the clock never stopped: {seen:?}");
             day.done.insert(work.name(), outcome(&work));
+            seen.push(work);
+        }
+        seen
+    }
+
+    /// Completes the day as `run` does, the finish that makes up the edition
+    /// recording `revised` and the closing check recording `held`.
+    fn run_with_revised(day: &mut ActiveDay, revised: &[&str], held: &[&str]) -> Vec<Work> {
+        let mut seen = Vec::new();
+        while let Some(work) = next(day, &[]) {
+            assert!(seen.len() < 40, "the clock never stopped: {seen:?}");
+            let mut done = outcome(&work);
+            match (&work, &mut done) {
+                (
+                    Work::Finish(_),
+                    Done::Finish {
+                        decision: FinishOutcome::Makeup { revised: slugs, .. },
+                        ..
+                    },
+                ) => *slugs = revised.iter().copied().map(slug).collect(),
+                (Work::ClosingCheck, Done::ClosingCheck { held: slugs, .. }) => {
+                    *slugs = held.iter().copied().map(slug).collect();
+                }
+                _ => {}
+            }
+            day.done.insert(work.name(), done);
             seen.push(work);
         }
         seen
@@ -291,6 +347,37 @@ mod tests {
                 Work::Memo
             ]
         );
+    }
+
+    #[test]
+    fn a_finish_that_revised_its_makeup_runs_the_closing_check_before_the_press() {
+        let mut day = day();
+        let order = run_with_revised(&mut day, &["client-arrives"], &[]);
+        assert_eq!(
+            order[order.len() - 3..],
+            [Work::ClosingCheck, Work::Press, Work::Memo]
+        );
+        assert_eq!(day.sealed_by(), Some("finish-2"));
+    }
+
+    #[test]
+    fn a_closing_hold_returns_the_day_to_the_desk_to_make_up_again() {
+        let mut day = day();
+        let order = run_with_revised(&mut day, &["client-arrives"], &["client-arrives"]);
+        assert_eq!(
+            order[order.len() - 4..],
+            [Work::ClosingCheck, Work::MakeUp, Work::Press, Work::Memo]
+        );
+        assert_eq!(day.sealed_by(), Some("make-up"));
+        assert_eq!(
+            day.edition().map(|sealed| sealed.reference.as_str()),
+            Some("publications/candidates/edition-d-make-up/edition.json")
+        );
+        assert_eq!(
+            day.made_up().map(|(note, _)| note.as_str()),
+            Some("m/finish.md")
+        );
+        assert_eq!(day.revised(), Some(&[slug("client-arrives")][..]));
     }
 
     #[test]
@@ -385,6 +472,8 @@ mod tests {
             Work::WriteBriefs(Round::First),
             Work::Check(Round::Second),
             Work::Finish(Round::First),
+            Work::ClosingCheck,
+            Work::MakeUp,
             Work::Press,
             Work::Memo,
         ];
@@ -398,6 +487,8 @@ mod tests {
         );
         assert_eq!(Work::WriteBriefs(Round::Second).name(), "write-briefs-2");
         assert_eq!(Work::Correct("0a1b".into()).name(), "correct-0a1b");
+        assert_eq!(Work::ClosingCheck.name(), "closing-check");
+        assert_eq!(Work::MakeUp.name(), "make-up");
         for name in [
             "finish-3",
             "correct-",

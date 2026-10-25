@@ -1,5 +1,7 @@
 //! The desk's finish: it answers the findings, finishes the pages and either
 //! makes up the edition or, once a day, returns work for a second round.
+//! When the closing check holds what the finish revised, the desk makes up
+//! the edition once more, revising nothing.
 
 use super::conference::commissions;
 use super::writing::{check_brief, render_article};
@@ -13,7 +15,7 @@ use crate::handover::{self, Makeup, Return, Returnable, Returns, Shift};
 use crate::ids::{Slug, StoryId};
 use crate::publish::candidate::{self, Corrected, Edition, Placed, Snapshot};
 use crate::published;
-use crate::record::{ActiveDay, Done, FinishOutcome};
+use crate::record::{ActiveDay, Done, FinishOutcome, Observed, Sealed};
 use crate::roles::{Role, Round};
 use crate::statistics;
 use crate::store::{Ref, Store};
@@ -60,7 +62,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let active = day.newsroom.active()?.clone();
     let observed = need(active.observed(), &work, "the observer's budget")?;
     let conference = need(active.conference(), &work, "the conference")?;
-    let findings = need(active.findings(round), &work, "the standards findings")?;
+    let findings_directory = need(active.findings(round), &work, "the standards findings")?;
     let index = day
         .at(&task_dir(
             &day.date,
@@ -78,7 +80,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             &day.at(&conference.output).join("front-page.md"),
         )
         .path("edition", &index)
-        .path("standards findings", &day.at(findings))
+        .path("standards findings", &day.at(findings_directory))
         .path("budget", &budget.join("budget.md"))
         .path("snapshot", &budget.join("snapshot.md"));
     for slug in active.stories() {
@@ -135,33 +137,246 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             briefs,
         },
         Finished::Makeup(makeup) => {
-            let articles = finals(day, &active, &output, &makeup)?;
-            let edition = edition(
-                day,
-                &active,
-                &budget.join("snapshot.md"),
-                &makeup,
-                &articles,
-            )?;
-            let corrected = active
-                .corrections()
+            let printed: Vec<&Slug> = on_the_page(&makeup).collect();
+            let revisions = revised(&output)
+                .map_err(Error::new)?
                 .into_iter()
-                .map(|(notice, article, _, _)| {
-                    let bytes = fs::read(day.at(article))
-                        .context(|| format!("cannot read the correction of {notice}"))?;
-                    Ok((notice.to_string(), bytes))
-                })
-                .collect::<Result<BTreeMap<_, _>>>()?;
-            let selection = candidate::record_edition(&store, &edition, &articles, &corrected)?;
-            hold(day, &active, &makeup, &articles, &observed.sources)?;
+                .filter(|slug| printed.contains(&slug))
+                .collect();
+            let name = format!("edition-{}", day.date);
+            let candidate = seal(day, &active, &observed, &output, &makeup, &name)?;
             FinishOutcome::Makeup {
                 makeup: day.reference(&output.join("makeup.json"))?,
-                candidate: candidate::sealed_edition(&store, &selection)?,
+                candidate,
                 held: makeup.held.clone(),
+                revised: revisions,
             }
         }
     };
     complete(day, &work, Done::Finish { note, decision })
+}
+
+/// The stories and briefs a makeup puts on the page: the lead, the talker,
+/// the other stories and the briefs.
+fn on_the_page(makeup: &Makeup) -> impl Iterator<Item = &Slug> {
+    std::iter::once(&makeup.lead)
+        .chain(&makeup.talker)
+        .chain(&makeup.stories)
+        .chain(&makeup.briefs)
+}
+
+/// Seals the edition a makeup describes as the candidate `name`, from the
+/// articles as the finish whose output is `finish` left them, and keeps what
+/// the makeup holds for tomorrow.
+fn seal(
+    day: &Day,
+    active: &ActiveDay,
+    observed: &Observed,
+    finish: &Path,
+    makeup: &Makeup,
+    name: &str,
+) -> Result<Sealed> {
+    let store = day.newsroom.store();
+    let articles = finals(day, active, finish, makeup)?;
+    let snapshot = day.at(&observed.output).join("snapshot.md");
+    let edition = edition(day, active, &snapshot, makeup, &articles)?;
+    let corrected = active
+        .corrections()
+        .into_iter()
+        .map(|(notice, article, _, _)| {
+            let bytes = fs::read(day.at(article))
+                .context(|| format!("cannot read the correction of {notice}"))?;
+            Ok((notice.to_string(), bytes))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let selection = candidate::record_edition_named(store, name, &edition, &articles, &corrected)?;
+    hold(day, active, makeup, &articles, &observed.sources)?;
+    candidate::sealed_edition(store, &selection)
+}
+
+/// The make-up's filing: the note and the makeup, and no revision.
+const MAKE_UP: Filing = Filing {
+    write: "finish.md",
+    tools: &["make_up"],
+};
+
+/// The make-up's task.
+const MAKE_UP_TASK: &str = "desk-make-up";
+
+/// The problem with a revision filed in the make-up.
+const NO_REVISION: &str = "this finish makes up the edition only; the closing check read the text that will be published, so file no revision under articles/";
+
+/// What the acceptance judges a make-up against.
+struct MakingUp {
+    /// The day's stories and briefs.
+    articles: Vec<Slug>,
+    /// What the closing check held.
+    held: Vec<Slug>,
+    /// The makeup of the finish the closing check followed.
+    earlier: Makeup,
+    /// The stories and briefs that finish revised, placed or held.
+    revisions: Vec<Slug>,
+}
+
+/// The desk's make-up after the closing check held a story or brief: it
+/// holds what the closing check held, places nothing the earlier finish
+/// neither placed nor held, revises nothing, and seals its own candidate.
+pub fn run_make_up(day: &mut Day) -> Result<Step> {
+    let work = Work::MakeUp;
+    let active = day.newsroom.active()?.clone();
+    let observed = need(active.observed(), &work, "the observer's budget")?;
+    let (findings, held) = need(active.closing(), &work, "the closing check")?;
+    let (note, decision) = need(
+        active.round_makeup(),
+        &work,
+        "the finish that made up the edition",
+    )?;
+    let FinishOutcome::Makeup {
+        makeup: earlier_makeup,
+        ..
+    } = decision
+    else {
+        return Err(Error::new(format!(
+            "{work} needs a finish that made up the edition"
+        )));
+    };
+    let earlier_output = output_of(day, note);
+    let bytes =
+        fs::read(day.at(earlier_makeup)).context(|| format!("cannot read {earlier_makeup}"))?;
+    let earlier: Makeup =
+        crate::json::parse(&bytes, earlier_makeup.as_str()).map_err(Error::new)?;
+    let index = task_dir(&day.date, super::closing::TASK)?.join("edition.json")?;
+    let inputs = Inputs::default()
+        .path("closing findings", &output_of(day, findings))
+        .path(super::closing::REVISIONS, &day.at(&index))
+        .path("finishing note", &day.at(note))
+        .path("makeup", &day.at(earlier_makeup));
+    let judging = MakingUp {
+        articles: active
+            .stories()
+            .into_iter()
+            .chain(active.briefs())
+            .collect(),
+        held: held.to_vec(),
+        revisions: revised(&earlier_output).map_err(Error::new)?,
+        earlier,
+    };
+    let handed = run_task(
+        day,
+        Role::Desk,
+        MAKE_UP_TASK,
+        &inputs,
+        &MAKE_UP,
+        Some(ToolShift {
+            kind: ShiftKind::Finish,
+            story: None,
+        }),
+        |output| accept_make_up(output, &judging),
+    )?;
+    let (output, makeup) = match handed {
+        Handed::Failed(_) => return Ok(Step::Completed),
+        Handed::Accepted { output, value } => (output, value),
+    };
+    let note = day.reference(&output.join("finish.md"))?;
+    release(day, &judging.earlier, &makeup)?;
+    let name = format!("edition-{}-make-up", day.date);
+    let candidate = seal(day, &active, &observed, &earlier_output, &makeup, &name)?;
+    let decision = FinishOutcome::Makeup {
+        makeup: day.reference(&output.join("makeup.json"))?,
+        candidate,
+        held: makeup.held.clone(),
+        revised: Vec::new(),
+    };
+    complete(day, &work, Done::Finish { note, decision })
+}
+
+/// Every problem with a make-up: the note, any revision, the makeup's
+/// placement, what the closing check held, what the earlier makeup did not
+/// place or hold, and commission files.
+fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Makeup, Vec<String>> {
+    let mut problems = Vec::new();
+    if let Err(problem) = handover::prose(&output.join("finish.md"), "finish.md") {
+        problems.push(problem);
+    }
+    if fs::read_dir(output.join("articles")).is_ok_and(|mut entries| entries.next().is_some()) {
+        problems.push(NO_REVISION.to_string());
+    }
+    let path = output.join("makeup.json");
+    if !path.exists() {
+        problems.push("makeup.json is missing; file it with the make_up tool".into());
+        return Err(problems);
+    }
+    let makeup: Makeup = match fs::read(&path)
+        .map_err(|error| format!("makeup.json cannot be read: {error}"))
+        .and_then(|bytes| crate::json::parse(&bytes, "makeup.json"))
+    {
+        Ok(makeup) => makeup,
+        Err(problem) => {
+            problems.push(problem);
+            return Err(problems);
+        }
+    };
+    problems.extend(makeup.check(&judging.articles));
+    for slug in &judging.held {
+        if !makeup.held.contains(slug) {
+            problems.push(format!(
+                "makeup.json places \"{slug}\", which the closing check held; hold it"
+            ));
+        }
+    }
+    let earlier = &judging.earlier;
+    for slug in on_the_page(&makeup).filter(|slug| !judging.held.contains(slug)) {
+        if earlier.held.contains(slug) {
+            if judging.revisions.contains(slug) {
+                problems.push(format!(
+                    "makeup.json places \"{slug}\", which the finish revised and held, so standards never read the revision; hold it"
+                ));
+            }
+        } else if !on_the_page(earlier).any(|placed| placed == slug) {
+            problems.push(format!(
+                "makeup.json places \"{slug}\", which the earlier makeup neither placed nor held"
+            ));
+        }
+    }
+    problems.extend(commissions_beside_makeup(output, false));
+    if problems.is_empty() {
+        Ok(makeup)
+    } else {
+        Err(problems)
+    }
+}
+
+/// Removes from `days/<date>/held/` each story or brief the earlier makeup
+/// held and the make-up does not, so tomorrow's budget does not take up a
+/// story already published.
+fn release(day: &Day, earlier: &Makeup, makeup: &Makeup) -> Result<()> {
+    release_from(&day.at(&day_dir(&day.date)?.join("held")?), earlier, makeup)
+}
+
+/// Removes from `held` the folder of each story or brief the earlier makeup
+/// held and the make-up does not, and `held` itself once it is empty.
+fn release_from(held: &Path, earlier: &Makeup, makeup: &Makeup) -> Result<()> {
+    for slug in earlier
+        .held
+        .iter()
+        .filter(|slug| !makeup.held.contains(slug))
+    {
+        let folder = held.join(slug.as_str());
+        match fs::remove_dir_all(&folder) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(Error::new(format!(
+                    "cannot release {}: {error}",
+                    folder.display()
+                )));
+            }
+        }
+    }
+    // An emptied folder holds nothing for tomorrow; one still holding a
+    // story stays.
+    let _ = fs::remove_dir(held);
+    Ok(())
 }
 
 /// Every problem with a finish: the note, each revised article, and the
@@ -700,6 +915,106 @@ mod tests {
         assert!(
             problems[0].contains("assignments/late-release.md")
                 && problems[0].contains("return_work"),
+            "{problems:?}"
+        );
+    }
+
+    fn making_up() -> MakingUp {
+        MakingUp {
+            articles: vec![
+                slug("client-arrives"),
+                slug("registration-delay"),
+                slug("late-release"),
+                slug("cache-rules"),
+            ],
+            held: vec![slug("client-arrives")],
+            earlier: Makeup {
+                lead: slug("client-arrives"),
+                talker: None,
+                stories: vec![],
+                briefs: vec![slug("cache-rules")],
+                held: vec![slug("registration-delay")],
+                folded: vec![slug("late-release")],
+            },
+            revisions: vec![slug("client-arrives"), slug("registration-delay")],
+        }
+    }
+
+    fn make_up_problems(output: &Path, makeup: &str) -> Vec<String> {
+        write(output, "finish.md", "The make-up.\n");
+        write(output, "makeup.json", makeup);
+        match accept_make_up(output, &making_up()) {
+            Ok(_) => Vec::new(),
+            Err(problems) => problems,
+        }
+    }
+
+    #[test]
+    fn a_make_up_places_only_what_the_earlier_makeup_placed_or_held_unrevised() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        assert_eq!(
+            make_up_problems(
+                output,
+                r#"{"lead":"cache-rules","talker":null,"stories":[],"briefs":[],"held":["client-arrives","registration-delay"],"folded":["late-release"]}"#,
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            make_up_problems(
+                output,
+                r#"{"lead":"late-release","talker":"registration-delay","stories":[],"briefs":["cache-rules"],"held":["client-arrives"],"folded":[]}"#,
+            ),
+            [
+                "makeup.json places \"late-release\", which the earlier makeup neither placed nor held",
+                "makeup.json places \"registration-delay\", which the finish revised and held, so standards never read the revision; hold it",
+            ]
+        );
+        assert_eq!(
+            make_up_problems(
+                output,
+                r#"{"lead":"cache-rules","talker":null,"stories":[],"briefs":[],"held":["registration-delay"],"folded":["late-release","client-arrives"]}"#,
+            ),
+            ["makeup.json places \"client-arrives\", which the closing check held; hold it"]
+        );
+    }
+
+    #[test]
+    fn the_make_up_releases_the_held_folder_of_a_story_it_places() {
+        let dir = tempfile::tempdir().unwrap();
+        let held = dir.path().join("held");
+        write(&held, "registration-delay/article.json", "{}");
+        write(&held, "client-arrives/article.json", "{}");
+        let earlier = making_up().earlier;
+        let mut makeup = earlier.clone();
+        makeup.held = vec![slug("client-arrives")];
+        makeup.lead = slug("registration-delay");
+        release_from(&held, &earlier, &makeup).unwrap();
+        assert!(!held.join("registration-delay").exists());
+        assert!(held.join("client-arrives/article.json").is_file());
+        makeup.held.clear();
+        let mut earlier = earlier;
+        earlier.held = vec![slug("client-arrives")];
+        release_from(&held, &earlier, &makeup).unwrap();
+        assert!(!held.exists());
+        release_from(&held, &earlier, &makeup).unwrap();
+    }
+
+    #[test]
+    fn a_make_up_files_no_revision_and_no_commission() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(output, "articles/cache-rules/article.json", "{}");
+        write(output, "assignments/late-note.md", "Establish it.\n");
+        let problems = make_up_problems(
+            output,
+            r#"{"lead":"cache-rules","talker":null,"stories":[],"briefs":[],"held":["client-arrives","registration-delay"],"folded":["late-release"]}"#,
+        );
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert_eq!(problems[0], NO_REVISION);
+        assert!(
+            problems[1].contains("assignments/late-note.md")
+                && !problems[1].contains("return_work"),
             "{problems:?}"
         );
     }

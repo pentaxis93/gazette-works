@@ -6,6 +6,7 @@
 
 mod abandon;
 pub mod clock;
+mod closing;
 mod collecting;
 pub(crate) mod conference;
 mod corrections;
@@ -165,6 +166,8 @@ fn dispatch(day: &mut Day, work: &Work) -> Result<Step> {
         Work::WriteBriefs(round) => writing::run_briefs(day, *round),
         Work::Check(round) => standards::run(day, *round),
         Work::Finish(round) => finishing::run(day, *round),
+        Work::ClosingCheck => closing::run(day),
+        Work::MakeUp => finishing::run_make_up(day),
         Work::Press => press::run(day),
         Work::Memo => memo::run(day),
     }

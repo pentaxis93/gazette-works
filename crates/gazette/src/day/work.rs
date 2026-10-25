@@ -23,6 +23,10 @@ pub enum Work {
     WriteBriefs(Round),
     Check(Round),
     Finish(Round),
+    /// Standards reads again what the finish that made up the edition revised.
+    ClosingCheck,
+    /// The desk makes up the edition again without what the closing check held.
+    MakeUp,
     Press,
     /// The reader's editor reads the published edition and writes the memo.
     Memo,
@@ -42,6 +46,8 @@ impl Work {
             Work::WriteBriefs(round) => format!("write-briefs-{}", round.number()),
             Work::Check(round) => format!("check-{}", round.number()),
             Work::Finish(round) => format!("finish-{}", round.number()),
+            Work::ClosingCheck => "closing-check".into(),
+            Work::MakeUp => "make-up".into(),
             Work::Press => "press".into(),
             Work::Memo => "memo".into(),
         }
@@ -53,6 +59,8 @@ impl Work {
             "collect" => return Some(Work::Collect),
             "observe" => return Some(Work::Observe),
             "conference" => return Some(Work::Conference),
+            "closing-check" => return Some(Work::ClosingCheck),
+            "make-up" => return Some(Work::MakeUp),
             "press" => return Some(Work::Press),
             "memo" => return Some(Work::Memo),
             _ => {}

@@ -8,18 +8,54 @@ use crate::article::Article;
 use crate::corrections;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
+use crate::findings::Findings;
 use crate::handover;
 use crate::record::{ActiveDay, Done};
 use crate::roles::{Role, Round};
 use crate::statistics::DAY_SERIES;
 use crate::store::Ref;
-use crate::tasks::{Day, Filing, Handed, Inputs, first_problem, run_task_prepared, task_dir};
+use crate::tasks::{Day, Filing, Handed, Inputs, run_task_prepared, task_dir};
 use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+pub const FINDINGS: &str = "findings";
+
+pub(crate) struct Expected {
+    pub cited: BTreeMap<String, Option<usize>>,
+    pub required: BTreeSet<String>,
+}
+
+struct Index {
+    edition: Value,
+    tops: Vec<(Ref, String)>,
+    expected: Expected,
+}
+
+fn register_findings(
+    expected: &mut Expected,
+    entries: &mut BTreeMap<String, String>,
+    name: &str,
+    entry: String,
+    cited: Option<usize>,
+    required: bool,
+) -> Result<()> {
+    if let Some(first) = entries.get(name) {
+        return Err(Error::new(format!(
+            "{FINDINGS}/{name}.md is shared by {first} and {entry}"
+        )));
+    }
+    entries.insert(name.into(), entry);
+    expected.cited.insert(name.into(), cited);
+    if required {
+        expected.required.insert(name.into());
+    }
+    Ok(())
+}
 
 const FILING: Filing = Filing {
-    write: "findings.md",
+    write: "findings/<slug>.md, findings/<story-id>.md, findings/edition.md",
     tools: &[],
 };
 
@@ -34,6 +70,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         inputs = inputs.path("first findings", &day.at(first));
     }
     inputs = inputs.path("held evidence", &day.root().join("evidence"));
+    let prepared = edition_index(day, &active, &task, round)?;
     let handed = run_task_prepared(
         day,
         Role::Standards,
@@ -41,37 +78,121 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         &inputs,
         &FILING,
         None,
-        |day| write_index(day, &active, &task, round),
-        first_problem(|output| {
-            handover::prose(&output.join("findings.md"), "findings.md").map(|_| ())
-        }),
+        |day| write_index(day, &task, &prepared),
+        |output| accept_findings(output, &prepared.expected),
     )?;
     match handed {
         Handed::Failed(_) => Ok(Step::Completed),
         Handed::Accepted { output, .. } => {
-            let findings = day.reference(&output.join("findings.md"))?;
+            let findings = day.reference(&output.join(FINDINGS))?;
             complete(day, &work, Done::Check { findings })
         }
     }
 }
 
-fn path(path: &Path) -> Value {
+pub(crate) fn accept_findings(
+    output: &Path,
+    expected: &Expected,
+) -> std::result::Result<(), Vec<String>> {
+    let mut files: BTreeSet<_> = expected
+        .required
+        .iter()
+        .map(|name| format!("{name}.md"))
+        .collect();
+    let mut problems = Vec::new();
+    match fs::read_dir(output.join(FINDINGS)) {
+        Ok(entries) => {
+            for entry in entries {
+                match entry {
+                    Ok(entry) => {
+                        files.insert(entry.file_name().to_string_lossy().into_owned());
+                    }
+                    Err(error) => problems.push(format!("findings cannot be read: {error}")),
+                }
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => problems.push(format!("findings cannot be read: {error}")),
+    }
+    for file in files {
+        let label = format!("{FINDINGS}/{file}");
+        let Some(cited) = file
+            .strip_suffix(".md")
+            .and_then(|name| expected.cited.get(name))
+        else {
+            problems.push(format!(
+                "{label} names neither a story, a brief, a corrected page nor the edition"
+            ));
+            continue;
+        };
+        let text = match handover::prose(&output.join(&label), &label) {
+            Ok(text) => text,
+            Err(problem) => {
+                problems.push(problem);
+                continue;
+            }
+        };
+        match Findings::parse(&text) {
+            Ok(findings) => {
+                if let Some(cited) = cited {
+                    match findings.sources_checked() {
+                        Some(checked) if checked == *cited => {}
+                        Some(checked) => problems.push(format!("{label}: Checked by says against {checked} sources; the story cites {cited}")),
+                        None => problems.push(format!("{label}: Checked by must say against N sources; the story cites {cited}")),
+                    }
+                }
+            }
+            Err(more) => problems.extend(
+                more.into_iter()
+                    .map(|problem| format!("{label}: {problem}")),
+            ),
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+/// The latest completed standards shift that filed this name's findings.
+pub(crate) fn entering_findings(day: &Day, active: &ActiveDay, name: &str) -> Option<PathBuf> {
+    ["closing-check", "check-2", "check-1"]
+        .into_iter()
+        .find_map(|work| {
+            let (Done::Check { findings } | Done::ClosingCheck { findings, .. }) =
+                active.done.get(work)?
+            else {
+                return None;
+            };
+            let file = day.at(findings).join(format!("{name}.md"));
+            file.is_file().then_some(file)
+        })
+}
+
+pub(super) fn path(path: &Path) -> Value {
     Value::String(path.display().to_string())
 }
 
-fn paths(day: &Day, sources: &[Ref]) -> Value {
+pub(super) fn paths(day: &Day, sources: &[Ref]) -> Value {
     serde_json::from_str(&held_sources(day, sources)).expect("a list of paths")
 }
 
-/// Writes `days/<date>/tasks/standards-<n>/edition.json` and the top of each
-/// story's page beside it, before an attempt of the shift is launched.
-fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Result<()> {
+/// Assembles the index, story tops and acceptance requirements without writing
+/// to files a running standards shift may still be reading.
+fn edition_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Result<Index> {
     let work = Work::Check(round);
     let store = day.newsroom.store();
     let directory = task_dir(&day.date, task)?;
     let observed = need(active.observed(), &work, "the observer's budget")?;
     let mut stories = Map::new();
+    let mut tops = Vec::new();
     let mut changed = Vec::new();
+    let mut expected = Expected {
+        cited: BTreeMap::new(),
+        required: BTreeSet::new(),
+    };
+    let mut entries = BTreeMap::new();
     for slug in active.stories() {
         let Some((article, page)) = current_story(day, active, &slug) else {
             continue;
@@ -81,8 +202,16 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
         }
         let bytes = fs::read(&article).context(|| format!("cannot read the article of {slug}"))?;
         let parsed = Article::parse(&bytes).map_err(Error::new)?;
+        register_findings(
+            &mut expected,
+            &mut entries,
+            slug.as_str(),
+            format!("story \"{slug}\""),
+            Some(parsed.citations().len()),
+            round == Round::First || active.written(&slug, round).is_some(),
+        )?;
         let top = directory.join(&format!("stories/{slug}/top.md"))?;
-        store.replace(&top, parsed.top().as_bytes())?;
+        tops.push((top.clone(), parsed.top()));
         let reporting = active.latest_reporting(&slug);
         let sources = reporting
             .as_ref()
@@ -102,6 +231,7 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
                 "assignment": file("assignment"),
                 "budget_story": file("budget story"),
                 "sources": paths(day, sources),
+                "findings": format!("{FINDINGS}/{slug}.md"),
             }),
         );
     }
@@ -111,12 +241,23 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
             continue;
         };
         let brief = commission(day, active, &slug).map_or(Value::Null, |(_, file)| path(&file));
+        let bytes = fs::read(&article).context(|| format!("cannot read the brief of {slug}"))?;
+        let parsed = Article::parse(&bytes).map_err(Error::new)?;
+        register_findings(
+            &mut expected,
+            &mut entries,
+            slug.as_str(),
+            format!("brief \"{slug}\""),
+            Some(parsed.citations().len()),
+            round == Round::First || active.briefs_written(round).is_some(),
+        )?;
         briefs.insert(
             slug.to_string(),
             json!({
                 "article": path(&article),
                 "brief": brief,
                 "sources": paths(day, &observed.sources),
+                "findings": format!("{FINDINGS}/{slug}.md"),
             }),
         );
     }
@@ -131,6 +272,20 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
             .current(&queued.story_id)
             .ok_or_else(|| Error::new(format!("{} has no delivered version", queued.story_id)))?;
         let article = day.at(article);
+        let bytes = fs::read(&article)
+            .context(|| format!("cannot read the corrected article of {}", queued.story_id))?;
+        let parsed = Article::parse(&bytes).map_err(Error::new)?;
+        register_findings(
+            &mut expected,
+            &mut entries,
+            queued.story_id.as_str(),
+            format!(
+                "corrected page \"{}\" (notice \"{notice}\")",
+                queued.story_id
+            ),
+            Some(parsed.citations().len()),
+            round == Round::First,
+        )?;
         let notice_file = article
             .parent()
             .map(|output| output.join("notice.md"))
@@ -141,18 +296,205 @@ fn write_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Resul
                 "article": path(&article),
                 "notice": path(&notice_file),
                 "published": path(&day.at(&published.article)),
+                "story": queued.story_id,
+                "findings": format!("{FINDINGS}/{}.md", queued.story_id),
             }),
         );
     }
     let series = day_dir(&day.date)?.join(DAY_SERIES)?;
+    let snapshot = day.at(&observed.output).join("snapshot.md");
+    if snapshot.is_file() {
+        register_findings(
+            &mut expected,
+            &mut entries,
+            "edition",
+            "edition snapshot".into(),
+            None,
+            round == Round::First,
+        )?;
+    }
     let index = json!({
         "date": day.date,
         "stories": stories,
         "briefs": briefs,
-        "snapshot": path(&day.at(&observed.output).join("snapshot.md")),
+        "snapshot": path(&snapshot),
         "statistics": if store.exists(&series)? { path(&day.at(&series)) } else { Value::Null },
         "corrections": corrected,
         "changed": changed,
     });
-    store.replace_json(&directory.join("edition.json")?, &index)
+    Ok(Index {
+        edition: index,
+        tops,
+        expected,
+    })
+}
+
+/// Writes the edition index and story tops before an attempt is launched,
+/// after the runtime has established that no previous attempt is live.
+fn write_index(day: &Day, task: &str, index: &Index) -> Result<()> {
+    let store = day.newsroom.store();
+    for (top, text) in &index.tops {
+        store.replace(top, text.as_bytes())?;
+    }
+    store.replace_json(
+        &task_dir(&day.date, task)?.join("edition.json")?,
+        &index.edition,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gazette_fakes::harness::SHAPED_FINDINGS as SHAPED;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn write(output: &Path, name: &str, text: &str) {
+        let path = output.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_snapshot_cannot_overwrite_a_story_or_briefs_findings() {
+        for entry in ["story \"edition\"", "brief \"edition\""] {
+            let mut expected = Expected {
+                cited: BTreeMap::new(),
+                required: BTreeSet::new(),
+            };
+            let mut entries = BTreeMap::new();
+            register_findings(
+                &mut expected,
+                &mut entries,
+                "edition",
+                entry.into(),
+                Some(3),
+                true,
+            )
+            .unwrap();
+            let error = register_findings(
+                &mut expected,
+                &mut entries,
+                "edition",
+                "edition snapshot".into(),
+                None,
+                true,
+            )
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("findings/edition.md is shared by {entry} and edition snapshot")
+            );
+            assert_eq!(expected.cited["edition"], Some(3));
+        }
+    }
+
+    #[test]
+    fn a_corrected_page_cannot_overwrite_a_story_or_briefs_findings() {
+        let name = "2026-10-15-client-arrives";
+        for entry in [
+            "story \"2026-10-15-client-arrives\"",
+            "brief \"2026-10-15-client-arrives\"",
+        ] {
+            let mut expected = Expected {
+                cited: BTreeMap::new(),
+                required: BTreeSet::new(),
+            };
+            let mut entries = BTreeMap::new();
+            register_findings(
+                &mut expected,
+                &mut entries,
+                name,
+                entry.into(),
+                Some(3),
+                true,
+            )
+            .unwrap();
+            let error = register_findings(
+                &mut expected,
+                &mut entries,
+                name,
+                "corrected page \"2026-10-15-client-arrives\" (notice \"notice-1\")".into(),
+                Some(2),
+                true,
+            )
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "findings/2026-10-15-client-arrives.md is shared by {entry} and corrected page \"2026-10-15-client-arrives\" (notice \"notice-1\")"
+                )
+            );
+            assert_eq!(expected.cited[name], Some(3));
+        }
+    }
+
+    #[test]
+    fn a_round_files_every_required_story_in_its_shape() {
+        let dir = tempfile::tempdir().unwrap();
+        let expected = Expected {
+            cited: BTreeMap::from([("lead".into(), Some(3)), ("edition".into(), None)]),
+            required: BTreeSet::from(["lead".into(), "edition".into()]),
+        };
+        assert_eq!(
+            accept_findings(dir.path(), &expected).unwrap_err(),
+            [
+                "findings/edition.md is missing",
+                "findings/lead.md is missing",
+            ]
+        );
+        write(
+            dir.path(),
+            "findings/lead.md",
+            &SHAPED.replace("against 3 sources", "against 2 sources"),
+        );
+        write(dir.path(), "findings/edition.md", SHAPED);
+        write(dir.path(), "findings/stray.md", SHAPED);
+        assert_eq!(
+            accept_findings(dir.path(), &expected).unwrap_err(),
+            [
+                "findings/lead.md: Checked by says against 2 sources; the story cites 3",
+                "findings/stray.md names neither a story, a brief, a corrected page nor the edition",
+            ]
+        );
+    }
+
+    #[test]
+    fn optional_indexed_files_are_checked_when_filed() {
+        let dir = tempfile::tempdir().unwrap();
+        let expected = Expected {
+            cited: BTreeMap::from([
+                ("lead".into(), Some(3)),
+                ("brief".into(), Some(0)),
+                ("edition".into(), None),
+            ]),
+            required: BTreeSet::from(["lead".into()]),
+        };
+        write(dir.path(), "findings/lead.md", SHAPED);
+        assert!(accept_findings(dir.path(), &expected).is_ok());
+        write(
+            dir.path(),
+            "findings/brief.md",
+            &SHAPED.replace("against 3 sources", "against 0 sources"),
+        );
+        write(dir.path(), "findings/edition.md", SHAPED);
+        assert!(accept_findings(dir.path(), &expected).is_ok());
+        write(dir.path(), "findings/brief.md", "Unshaped findings.\n");
+        let problems = accept_findings(dir.path(), &expected).unwrap_err();
+        assert!(problems.iter().any(|problem| problem == "findings/brief.md: the first paragraph must open with **What the records establish.**"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_checked_story_needs_a_source_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let expected = Expected {
+            cited: BTreeMap::from([("lead".into(), Some(3))]),
+            required: BTreeSet::from(["lead".into()]),
+        };
+        write(
+            dir.path(),
+            "findings/lead.md",
+            &SHAPED.replace("against 3 sources", "against the sources"),
+        );
+        assert!(accept_findings(dir.path(), &expected).is_err());
+    }
 }

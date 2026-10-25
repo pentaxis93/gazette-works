@@ -288,24 +288,80 @@ impl ActiveDay {
         })
     }
 
-    /// The edition sealed by the finish that made it up.
-    pub fn edition(&self) -> Option<&Sealed> {
-        [Round::First, Round::Second]
+    /// The round's finish that made up the edition: its work name, its note
+    /// and its decision.
+    fn round_made_up(&self) -> Option<(&'static str, &Ref, &FinishOutcome)> {
+        [("finish-1", Round::First), ("finish-2", Round::Second)]
             .into_iter()
-            .find_map(|round| match self.finish(round)? {
-                (_, FinishOutcome::Makeup { candidate, .. }) => Some(candidate),
+            .find_map(|(name, round)| match self.finish(round)? {
+                (note, decision @ FinishOutcome::Makeup { .. }) => Some((name, note, decision)),
                 _ => None,
             })
     }
 
-    /// The finish that made up the edition: its note and makeup.
+    /// The round's finish that made up the edition: its note and decision.
+    pub fn round_makeup(&self) -> Option<(&Ref, &FinishOutcome)> {
+        self.round_made_up()
+            .map(|(_, note, decision)| (note, decision))
+    }
+
+    /// The stories and briefs the round's finish that made up the edition
+    /// revised and placed.
+    pub fn revised(&self) -> Option<&[Slug]> {
+        match self.round_makeup()? {
+            (_, FinishOutcome::Makeup { revised, .. }) => Some(revised),
+            _ => None,
+        }
+    }
+
+    /// The closing check's `findings/` directory and the stories and briefs
+    /// it held.
+    pub fn closing(&self) -> Option<(&Ref, &[Slug])> {
+        match self.get("closing-check")? {
+            Done::ClosingCheck { findings, held } => Some((findings, held)),
+            _ => None,
+        }
+    }
+
+    /// The make-up that followed a closing hold: its note and decision.
+    pub fn make_up(&self) -> Option<(&Ref, &FinishOutcome)> {
+        match self.get("make-up")? {
+            Done::Finish { note, decision } => Some((note, decision)),
+            _ => None,
+        }
+    }
+
+    /// The finish whose edition is published: the make-up when there is
+    /// one, otherwise the round's finish that made up the edition.
+    fn sealing(&self) -> Option<(&'static str, &Ref, &FinishOutcome)> {
+        match self.make_up() {
+            Some((note, decision @ FinishOutcome::Makeup { .. })) => {
+                Some(("make-up", note, decision))
+            }
+            _ => self.round_made_up(),
+        }
+    }
+
+    /// The work name of the finish whose sealed edition is published:
+    /// `finish-1`, `finish-2` or `make-up`.
+    pub fn sealed_by(&self) -> Option<&'static str> {
+        self.sealing().map(|(name, _, _)| name)
+    }
+
+    /// The edition sealed by the finish whose edition is published.
+    pub fn edition(&self) -> Option<&Sealed> {
+        match self.sealing()? {
+            (_, _, FinishOutcome::Makeup { candidate, .. }) => Some(candidate),
+            _ => None,
+        }
+    }
+
+    /// The finish whose edition is published: its note and makeup.
     pub fn made_up(&self) -> Option<(&Ref, &Ref)> {
-        [Round::First, Round::Second]
-            .into_iter()
-            .find_map(|round| match self.finish(round)? {
-                (note, FinishOutcome::Makeup { makeup, .. }) => Some((note, makeup)),
-                _ => None,
-            })
+        match self.sealing()? {
+            (_, note, FinishOutcome::Makeup { makeup, .. }) => Some((note, makeup)),
+            _ => None,
+        }
     }
 
     /// The receipt of the published edition.
@@ -395,10 +451,14 @@ pub enum Done {
     Write { article: Ref, page: Ref },
     /// `write-briefs-<n>`: each brief's article.
     WriteBriefs { articles: BTreeMap<Slug, Ref> },
-    /// `check-<n>`: the findings.
+    /// `check-<n>`: the output's `findings/` directory, one file per checked page.
     Check { findings: Ref },
-    /// `finish-<n>`: the finishing note and what the finish decided.
+    /// `finish-<n>` and `make-up`: the finishing note and what the finish
+    /// decided.
     Finish { note: Ref, decision: FinishOutcome },
+    /// `closing-check`: the output's `findings/` directory, one file per
+    /// revised story or brief read again, and the ones it held.
+    ClosingCheck { findings: Ref, held: Vec<Slug> },
     /// `press`: the receipt of the published edition.
     Press { receipt: Ref },
     /// `memo`: the reader's editor's memo, absent when the hand-over failed.
@@ -408,11 +468,14 @@ pub enum Done {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "decision", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FinishOutcome {
-    /// The makeup, the sealed edition and the stories held for tomorrow.
+    /// The makeup, the sealed edition, the stories held for tomorrow and the
+    /// placed stories and briefs the finish revised under `articles/`.
     Makeup {
         makeup: Ref,
         candidate: Sealed,
         held: Vec<Slug>,
+        #[serde(default)]
+        revised: Vec<Slug>,
     },
     /// The returned work and the new assignments, budget stories and briefs
     /// the finish added.
@@ -594,6 +657,7 @@ mod tests {
                             sha256: "ab".repeat(32),
                         },
                         held: vec![],
+                        revised: vec![slug("client-arrives")],
                     },
                 },
             ),
@@ -610,6 +674,11 @@ mod tests {
             serde_json::from_slice::<BTreeMap<String, Done>>(&bytes).unwrap(),
             done
         );
+        let earlier: FinishOutcome = serde_json::from_str(
+            r#"{"decision":"makeup","makeup":"m.json","candidate":{"ref":"c.json","sha256":"00"},"held":[]}"#,
+        )
+        .unwrap();
+        assert!(matches!(earlier, FinishOutcome::Makeup { revised, .. } if revised.is_empty()));
         assert!(serde_json::from_str::<Done>(r#"{"work":"check"}"#).is_err());
         assert!(
             serde_json::from_str::<Done>(r#"{"work":"press","receipt":"r.json","x":1}"#).is_err()

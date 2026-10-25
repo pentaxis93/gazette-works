@@ -12,10 +12,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Task families, matched longest prefix first.
-const FAMILIES: [&str; 10] = [
+const FAMILIES: [&str; 11] = [
     "desk-conference",
     "readers-editor",
     "writer-briefs",
+    "desk-make-up",
     "desk-finish",
     "correction",
     "interview",
@@ -255,7 +256,13 @@ fn run(
     // files by hand, the way a role with no tools does.
     let files_through_tools = matches!(
         family,
-        "observer" | "reporter" | "writer" | "writer-briefs" | "desk-finish" | "correction"
+        "observer"
+            | "reporter"
+            | "writer"
+            | "writer-briefs"
+            | "desk-finish"
+            | "desk-make-up"
+            | "correction"
     );
     let mode = if mode == "no-tools" || (files_through_tools && tools.client.is_none()) {
         "by-hand"
@@ -271,16 +278,104 @@ fn run(
         "reporter" => report(&out, state, tools, mode)?,
         "writer-briefs" => briefs(&out, &newsroom, prompt, mode, tools)?,
         "writer" => writer(&out, &newsroom, task, prompt, mode, tools)?,
-        "standards" => out.write(
-            "findings.md",
-            "Every page was read first and its sources were examined.\n",
-        )?,
+        "standards" if task == CLOSING => closing(&out, prompt, mode)?,
+        "standards" => standards(&out, prompt)?,
         "desk-finish" => finish(&out, prompt, mode, tools)?,
+        "desk-make-up" => make_up(&out, prompt, mode, tools)?,
         "correction" => correction(&out, prompt, mode, tools)?,
         "readers-editor" => memo(&out, prompt, mode)?,
         other => return Err(format!("unknown task family {other}")),
     }
     Ok(0)
+}
+
+fn standards(out: &Out<'_>, prompt: &str) -> Result<(), String> {
+    let bytes = fs::read(value(prompt, "edition").ok_or("no edition index")?)
+        .map_err(|error| error.to_string())?;
+    let index: Value = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+    for section in ["stories", "briefs", "corrections"] {
+        for entry in index[section]
+            .as_object()
+            .ok_or("no index entries")?
+            .values()
+        {
+            let bytes = fs::read(entry["article"].as_str().ok_or("no article")?)
+                .map_err(|error| error.to_string())?;
+            let article: Value =
+                serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+            let mut cited = std::collections::BTreeSet::new();
+            article_citations(&article, &mut cited);
+            out.write(
+                entry["findings"].as_str().ok_or("no findings path")?,
+                SHAPED_FINDINGS.replace(
+                    "against 3 sources",
+                    &format!("against {} sources", cited.len()),
+                ),
+            )?;
+        }
+    }
+    if index["snapshot"]
+        .as_str()
+        .is_some_and(|snapshot| Path::new(snapshot).is_file())
+    {
+        out.write("findings/edition.md", SHAPED_FINDINGS)?;
+    }
+    Ok(())
+}
+
+/// The closing check's task, which reads again what the finish revised.
+const CLOSING: &str = "standards-closing";
+
+/// The closing check: files each revised story's or brief's findings again,
+/// or, in `hold-revised`, holds every one of them.
+fn closing(out: &Out<'_>, prompt: &str, mode: &str) -> Result<(), String> {
+    let index = read_json(Path::new(
+        value(prompt, "revisions").ok_or("no revisions index")?,
+    ))?;
+    for section in ["stories", "briefs"] {
+        for (slug, entry) in index[section].as_object().ok_or("no index entries")? {
+            if mode == "hold-revised" {
+                out.write(
+                    &format!("held/{slug}.md"),
+                    "The material finding still stands in the revision.\n",
+                )?;
+                continue;
+            }
+            let article = read_json(Path::new(entry["article"].as_str().ok_or("no article")?))?;
+            let mut cited = std::collections::BTreeSet::new();
+            article_citations(&article, &mut cited);
+            out.write(
+                &format!("findings/{slug}.md"),
+                SHAPED_FINDINGS.replace(
+                    "against 3 sources",
+                    &format!("against {} sources", cited.len()),
+                ),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn article_citations<'a>(value: &'a Value, cited: &mut std::collections::BTreeSet<&'a str>) {
+    match value {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                if key == "citations" {
+                    if let Some(references) = value.as_array() {
+                        cited.extend(references.iter().filter_map(Value::as_str));
+                    }
+                } else {
+                    article_citations(value, cited);
+                }
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                article_citations(value, cited);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn interview_answer(prompt: &str) -> Result<String, String> {
@@ -914,6 +1009,91 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
             Ok(())
         }
     }
+}
+
+/// The make-up after a closing hold: holds what the closing check held,
+/// promoting the talker, then the first story, in place of a held lead.
+/// `revise-lead` also files a revision of the lead by hand, and
+/// `make-up-without-held` files the earlier makeup unchanged.
+fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), String> {
+    out.write("finish.md", format!("{FINISH_NOTE}\n"))?;
+    let earlier = read_json(Path::new(
+        value(prompt, "makeup").ok_or("the prompt names no makeup")?,
+    ))?;
+    if mode == "make-up-without-held" {
+        tools.file("make_up", earlier)?;
+        return Ok(());
+    }
+    let closing = Path::new(value(prompt, "closing findings").ok_or("no closing findings")?);
+    let mut held: Vec<String> = match fs::read_dir(closing.join("held")) {
+        Ok(entries) => entries
+            .filter_map(|entry| entry.ok())
+            .filter_map(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .strip_suffix(".md")
+                    .map(String::from)
+            })
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    held.sort();
+    let slugs = |field: &str| -> Vec<String> {
+        earlier[field]
+            .as_array()
+            .map(|slugs| {
+                slugs
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let keep = |slugs: Vec<String>| -> Vec<String> {
+        slugs
+            .into_iter()
+            .filter(|slug| !held.contains(slug))
+            .collect()
+    };
+    let mut talker = earlier["talker"]
+        .as_str()
+        .map(String::from)
+        .filter(|slug| !held.contains(slug));
+    let mut stories = keep(slugs("stories"));
+    let briefs = keep(slugs("briefs"));
+    let folded = keep(slugs("folded"));
+    let mut lead = earlier["lead"].as_str().ok_or("no lead")?.to_string();
+    if held.contains(&lead) {
+        lead = match talker.take() {
+            Some(talker) => talker,
+            None if !stories.is_empty() => stories.remove(0),
+            None => return Err("nothing left to lead the edition".into()),
+        };
+    }
+    let mut all_held = slugs("held");
+    all_held.extend(
+        held.iter()
+            .filter(|slug| !all_held.contains(slug))
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
+    if mode == "revise-lead" {
+        out.json(
+            &format!("articles/{lead}/article.json"),
+            &base_article(SECOND_TITLE),
+        )?;
+    }
+    let makeup = json!({
+        "lead": lead, "talker": talker, "stories": stories, "briefs": briefs,
+        "held": all_held, "folded": folded,
+    });
+    if mode == "by-hand" {
+        return out.json("makeup.json", &makeup);
+    }
+    tools.file("make_up", makeup)?;
+    Ok(())
 }
 
 fn correction(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), String> {

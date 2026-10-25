@@ -140,7 +140,7 @@ fn the_filing_line_names_each_shifts_tools() {
         "Write in the output directory: reporting.md. File through the tools: record_source.\n"
     ));
     let standards = world.prompt("standards-1");
-    assert!(standards.contains("Write in the output directory: findings.md.\n"));
+    assert!(standards.contains("Write in the output directory: findings/<slug>.md, findings/<story-id>.md, findings/edition.md.\n"));
     assert!(!standards.contains("File through the tools"));
     for task in world.tasks() {
         let prompt = world.prompt(&task);
@@ -260,6 +260,7 @@ fn standards_receives_the_edition_index_and_each_storys_top() {
     let index: Value = serde_json::from_slice(&fs::read(index).unwrap()).unwrap();
     assert_eq!(index["date"], DATE);
     let lead = &index["stories"]["client-arrives"];
+    assert_eq!(lead["findings"], "findings/client-arrives.md");
     let top = fs::read_to_string(lead["top"].as_str().unwrap()).unwrap();
     assert_eq!(
         top,
@@ -283,6 +284,7 @@ fn standards_receives_the_edition_index_and_each_storys_top() {
     assert!(Path::new(lead["page"].as_str().unwrap()).is_file());
     assert_eq!(lead["sources"].as_array().unwrap().len(), 1);
     let budget = &index["stories"]["registration-delay"];
+    assert_eq!(budget["findings"], "findings/registration-delay.md");
     assert!(budget["reporting"].is_null());
     assert!(
         budget["budget_story"]
@@ -297,6 +299,7 @@ fn standards_receives_the_edition_index_and_each_storys_top() {
             .contains("evidence/sources/")
     );
     let brief = &index["briefs"]["cache-rules"];
+    assert_eq!(brief["findings"], "findings/cache-rules.md");
     assert!(
         brief["brief"]
             .as_str()
