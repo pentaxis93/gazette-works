@@ -621,6 +621,31 @@ fn held_sources(world: &World, held: &std::path::Path) -> Vec<String> {
 }
 
 #[test]
+fn a_held_assignment_written_from_the_budget_names_the_reporter_of_its_first_day() {
+    let world = World::new();
+    world.plan(
+        json!({"desk-conference": "two-assignments", "desk-finish": ["hold-second", "default"]}),
+    );
+    succeeded(&world.day(DATE));
+    let roles: Value = serde_json::from_slice(
+        &world.read(&format!("days/{DATE}/held/registration-delay/roles.json")),
+    )
+    .unwrap();
+    assert_eq!(
+        roles,
+        json!({"reporter": {"harness": "codex", "model": "gpt-6-astra"}, "writer": {"harness": "codex", "model": "gpt-6-astra"}})
+    );
+    world.plan(json!({}));
+    let earlier_tasks = world.tasks().len();
+    succeeded(&world.day(NEXT));
+    assert!(
+        !world.tasks()[earlier_tasks..]
+            .iter()
+            .any(|task| task.starts_with("reporter-registration-delay"))
+    );
+}
+
+#[test]
 fn a_held_assignment_returns_with_its_reporting_and_sources() {
     let world = World::new();
     world.plan(json!({

@@ -12,6 +12,7 @@ pub(crate) mod conference;
 mod corrections;
 pub(crate) mod finishing;
 pub(crate) mod introductions;
+pub(crate) mod launched;
 mod memo;
 mod observing;
 mod press;
@@ -25,6 +26,7 @@ use crate::config::Config;
 use crate::error::{Context, Error, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::newsroom::Newsroom;
+use crate::paper::records::Launched;
 use crate::preflight;
 use crate::record::{ActiveDay, DayResult, Done, FinishOutcome, Outcome};
 use crate::roles::{Role, Round};
@@ -441,6 +443,26 @@ pub(crate) fn held_story_sources(day: &Day) -> Result<BTreeMap<String, Vec<Ref>>
         let sources: Vec<Ref> =
             crate::json::parse(&bytes, &file.display().to_string()).map_err(Error::new)?;
         found.insert(entry.file_name().to_string_lossy().into_owned(), sources);
+    }
+    Ok(found)
+}
+
+/// The reporting and writing shifts carried with each story in the held budget.
+pub(crate) fn held_story_roles(day: &Day) -> Result<BTreeMap<String, BTreeMap<Role, Launched>>> {
+    let mut found = BTreeMap::new();
+    let Some(held) = held_stories(day)? else {
+        return Ok(found);
+    };
+    let entries = fs::read_dir(&held).context(|| format!("cannot list {}", held.display()))?;
+    for entry in entries {
+        let entry = entry.context(|| format!("cannot list {}", held.display()))?;
+        let file = entry.path().join("roles.json");
+        let reference = day.reference(&file)?;
+        let Some(bytes) = day.newsroom.store().read_if_present(&reference)? else {
+            continue;
+        };
+        let roles = crate::json::parse(&bytes, reference.as_str()).map_err(Error::new)?;
+        found.insert(entry.file_name().to_string_lossy().into_owned(), roles);
     }
     Ok(found)
 }

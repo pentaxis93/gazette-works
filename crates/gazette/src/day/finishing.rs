@@ -4,6 +4,7 @@
 //! the edition once more, revising nothing.
 
 use super::conference::commissions;
+use super::launched::story_roles;
 use super::writing::{check_brief, render_article};
 use super::{
     Step, Work, commission, complete, current_brief, current_story, day_dir, need, output_of,
@@ -923,7 +924,8 @@ fn snapshot_line(text: &str) -> String {
 /// article and the held sources behind it in `days/<date>/held/<slug>/` for
 /// tomorrow's budget. The sources are the reporting's, or the observer's
 /// `budgeted` sources for work written from the budget; `sources.json` lists
-/// their descriptors by their paths within the newsroom.
+/// their descriptors by their paths within the newsroom. `roles.json` names
+/// the reporter and writer whose work the story carries.
 fn hold(
     day: &Day,
     active: &ActiveDay,
@@ -954,6 +956,9 @@ fn hold(
             &held.join("sources.json")?,
             &crate::json::to_bytes(&sources),
         )?;
+        let mut roles = story_roles(day, active, slug, active.briefs().contains(slug))?;
+        roles.retain(|role, _| matches!(role, Role::Reporter | Role::Writer));
+        store.replace_json(&held.join("roles.json")?, &roles)?;
         if let Some(bytes) = articles.get(slug) {
             store.replace(&held.join("article.json")?, bytes)?;
         }
