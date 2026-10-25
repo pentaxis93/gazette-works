@@ -24,6 +24,9 @@ const FAMILIES: [&str; 10] = [
     "reporter",
     "writer",
 ];
+/// A findings file in the shape standards files.
+pub const SHAPED_FINDINGS: &str = "**What the records establish.** The seed served it.\n\n**What they do not.** Nobody ran the build.\n\n**Checked by.** Standards, against 3 sources, before publication; 1 material finding, repaired\n\n## Material findings\n\n- The headline said every user. The record names free accounts.\n\n## Checks that held\n\n- The date.\n- The count,\n  as wrapped.\n";
+
 pub const FINISH_NOTE: &str = "The finished page answers the front page.";
 pub const MEMO: &str = "The lead earned the front page; the briefs told whole stories.\n";
 pub const LEARNED_SKILL: &str = "# Walk the beat\n\nA learned walking lesson.\n";

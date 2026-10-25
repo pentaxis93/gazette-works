@@ -40,6 +40,7 @@ impl RecordSource {
             captured_at,
             description: self.description,
             file,
+            pointer: None,
             revision: self.revision,
         }
     }
@@ -129,6 +130,7 @@ mod tests {
         let persisted = property_names(&schema_for::<SourceDescriptor>());
         let mut arguments = property_names(&schema_for::<RecordSource>());
         arguments.insert("captured_at".into());
+        arguments.insert("pointer".into());
         assert_eq!(persisted, arguments);
         assert_eq!(
             property_names(&schema_for::<FileArticle>()),

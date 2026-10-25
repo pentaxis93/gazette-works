@@ -165,6 +165,16 @@ impl fmt::Display for Slug {
 #[serde(try_from = "String", into = "String")]
 pub struct EditionDate(time::Date);
 
+impl schemars::JsonSchema for EditionDate {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "EditionDate".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "format": "date" })
+    }
+}
+
 impl EditionDate {
     pub fn date(&self) -> time::Date {
         self.0

@@ -3,6 +3,7 @@
 
 pub mod export;
 pub mod import;
+pub mod records;
 
 use crate::config::Config;
 use crate::error::{Context, Error, Result};

@@ -30,6 +30,7 @@ fn newsroom(root: &Path) -> PathBuf {
         captured_at: "2026-09-27T00:00:00Z".into(),
         description: "The source".into(),
         file: "evidence/held/one".into(),
+        pointer: None,
         revision: None,
     };
     fs::write(

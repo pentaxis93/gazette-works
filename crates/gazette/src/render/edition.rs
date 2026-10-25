@@ -431,6 +431,7 @@ mod tests {
                         captured_at: "2026-10-15T00:00:00Z".into(),
                         description: format!("Source {name}"),
                         file,
+                        pointer: None,
                         revision: None,
                     },
                 )

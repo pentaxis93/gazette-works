@@ -53,6 +53,7 @@ pub(crate) fn hold_source(newsroom: &Path) -> String {
         captured_at: "2026-10-16T00:00:00Z".into(),
         description: "retained public source".into(),
         file,
+        pointer: None,
         revision: None,
     });
     let reference = format!("evidence/sources/{}.json", json::sha256_hex(&descriptor));

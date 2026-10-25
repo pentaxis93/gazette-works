@@ -532,6 +532,7 @@ mod tests {
                 captured_at: "2026-09-27T00:00:00Z".into(),
                 description: format!("Source {name}"),
                 file: file.into(),
+                pointer: None,
                 revision: revision.map(String::from),
             };
             store
@@ -814,6 +815,7 @@ mod tests {
             captured_at: "t".into(),
             description: "d".into(),
             file: "held/x".into(),
+            pointer: None,
             revision: None,
         };
         store

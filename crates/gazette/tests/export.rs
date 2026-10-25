@@ -385,6 +385,7 @@ fn a_correction_exports_the_sources_it_cites() {
         captured_at: "2026-10-16T00:00:00Z".into(),
         description: "The source the correction cites".into(),
         file: held.to_string(),
+        pointer: None,
         revision: None,
     };
     let new_source = Ref::new("evidence/sources/two.json").unwrap();

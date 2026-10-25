@@ -212,6 +212,99 @@ pub fn note(path: &Path, label: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| format!("{label} is not UTF-8"))
 }
 
+/// A permanent source in a Radicle repository.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Pointer {
+    File {
+        repository: String,
+        commit: String,
+        path: String,
+    },
+    Patch {
+        repository: String,
+        patch: String,
+        revision: String,
+    },
+    Issue {
+        repository: String,
+        issue: String,
+        operation: String,
+    },
+}
+
+impl Pointer {
+    pub fn repository(&self) -> &str {
+        match self {
+            Self::File { repository, .. }
+            | Self::Patch { repository, .. }
+            | Self::Issue { repository, .. } => repository,
+        }
+    }
+
+    pub fn token(&self) -> String {
+        let (kind, id) = match self {
+            Self::File { commit, .. } => ("commit", commit),
+            Self::Patch { revision, .. } => ("revision", revision),
+            Self::Issue { operation, .. } => ("operation", operation),
+        };
+        format!("{kind} {}", id.chars().take(7).collect::<String>())
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !valid_repository(self.repository()) {
+            return Err(
+                "the pointer's repository must be rad: followed by base58 characters".into(),
+            );
+        }
+        let ids = match self {
+            Self::File { commit, path, .. } => {
+                if path.is_empty()
+                    || !Path::new(path)
+                        .components()
+                        .all(|part| matches!(part, std::path::Component::Normal(_)))
+                    || path.split('/').any(|part| part == "." || part == "..")
+                {
+                    return Err(
+                        "the pointer's path must be relative with only normal components".into(),
+                    );
+                }
+                vec![("commit", commit)]
+            }
+            Self::Patch {
+                patch, revision, ..
+            } => vec![("patch", patch), ("revision", revision)],
+            Self::Issue {
+                issue, operation, ..
+            } => vec![("issue", issue), ("operation", operation)],
+        };
+        for (name, id) in ids {
+            if !valid_object_id(id) {
+                return Err(format!(
+                    "the pointer's {name} must be 40 lowercase hex characters"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A Radicle repository ID: `rad:` followed by base58 characters.
+pub fn valid_repository(repository: &str) -> bool {
+    let base58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    repository
+        .strip_prefix("rad:")
+        .is_some_and(|id| !id.is_empty() && id.chars().all(|c| base58.contains(c)))
+}
+
+/// A full git object ID: 40 lowercase hex characters.
+pub fn valid_object_id(id: &str) -> bool {
+    id.len() == 40
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
 /// A retained source: where a reader can see it, when Gazette captured it,
 /// what it is, and the copy Gazette keeps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -229,6 +322,9 @@ pub struct SourceDescriptor {
     /// The commit or revision the copy was taken at, when the source has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
+    /// The permanent record, when the source has a content-addressed home.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<Pointer>,
 }
 
 impl SourceDescriptor {
@@ -250,6 +346,9 @@ impl SourceDescriptor {
             }
         }
         check_public_url(&self.public_url)?;
+        if let Some(pointer) = &self.pointer {
+            pointer.validate()?;
+        }
         Ref::new(self.file.as_str()).map_err(|_| {
             format!(
                 "the source descriptor's file {:?} must be a relative path without '..'",
@@ -589,5 +688,60 @@ mod tests {
             let text = DESCRIPTOR.replace(from, to);
             assert!(SourceDescriptor::parse(text.as_bytes()).is_err(), "{to}");
         }
+    }
+
+    #[test]
+    fn pointers_name_permanent_records_and_refuse_unsafe_coordinates() {
+        let repository = "rad:z4De6Hp2tRvKbzFq85uyybQucNnii";
+        let commit = "073780f66789a044eb4235bcf7af883eb87e7c69";
+        let file = serde_json::json!({"kind":"file", "repository":repository, "commit":commit, "path":"config/docket.example.toml"});
+        for (value, token) in [
+            (file.clone(), "commit 073780f"),
+            (
+                serde_json::json!({"kind":"patch", "repository":repository, "patch":commit, "revision":"c602234d1dd7513c4b74e31050805f455c7166c1"}),
+                "revision c602234",
+            ),
+            (
+                serde_json::json!({"kind":"issue", "repository":repository, "issue":commit, "operation":"58d98cc04f57b498877b3067f2298db0b2ae6771"}),
+                "operation 58d98cc",
+            ),
+        ] {
+            let pointer: Pointer = serde_json::from_value(value.clone()).unwrap();
+            pointer.validate().unwrap();
+            assert_eq!(pointer.repository(), repository);
+            assert_eq!(pointer.token(), token);
+            let mut descriptor: serde_json::Value = serde_json::from_str(DESCRIPTOR).unwrap();
+            descriptor["pointer"] = value;
+            assert_eq!(
+                SourceDescriptor::parse(&json::to_bytes(&descriptor))
+                    .unwrap()
+                    .pointer,
+                Some(pointer)
+            );
+        }
+        for (field, bad) in [
+            ("repository", "rad:"),
+            ("repository", "rad:z0OIl"),
+            ("repository", "zabc"),
+            ("commit", "073780F66789a044eb4235bcf7af883eb87e7c69"),
+            ("commit", "abc"),
+            ("path", ""),
+            ("path", "/config"),
+            ("path", "../config"),
+            ("path", "config/../file"),
+            ("path", "./config"),
+            ("path", "config/./file"),
+        ] {
+            let mut value = file.clone();
+            value[field] = bad.into();
+            let pointer: Pointer = serde_json::from_value(value.clone()).unwrap();
+            assert!(pointer.validate().is_err(), "{value}");
+            let mut descriptor: serde_json::Value = serde_json::from_str(DESCRIPTOR).unwrap();
+            descriptor["pointer"] = value;
+            assert!(SourceDescriptor::parse(&json::to_bytes(&descriptor)).is_err());
+        }
+        let mut extra = file;
+        extra["extra"] = true.into();
+        assert!(serde_json::from_value::<Pointer>(extra).is_err());
     }
 }

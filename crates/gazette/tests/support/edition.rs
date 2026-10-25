@@ -15,6 +15,7 @@ pub fn hold_source(store: &Store) -> Ref {
         captured_at: "2026-09-27T00:00:00Z".into(),
         description: "The source".into(),
         file: held.to_string(),
+        pointer: None,
         revision: None,
     };
     let reference = Ref::new("evidence/sources/one.json").unwrap();
