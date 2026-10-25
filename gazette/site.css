@@ -208,6 +208,50 @@ aside.correction {
 
 aside.correction h2 { font-size: 1rem; margin-block: 0 0.25rem; }
 
+.kicker {
+  font-family: "Jost", Futura, "Avenir Next", "Century Gothic", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-block: 0 0.5rem;
+}
+
+.box {
+  border-inline-start: 3px solid var(--brand);
+  padding-inline-start: 1rem;
+  margin-block: 1.5rem;
+}
+
+.box p { margin-block: 0.5rem; }
+
+.rubric { color: var(--ink-muted); font-size: 1rem; }
+
+.record {
+  font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  margin-block: 0.25rem 0;
+}
+
+.links, .attribution { font-size: 0.95rem; color: var(--ink-muted); }
+
+.notebook > h1 {
+  font-size: clamp(2.25rem, 7vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+.notebook blockquote {
+  border-inline-start: 1px solid var(--rule);
+  margin-inline: 0;
+  padding-inline-start: 1rem;
+}
+
+.notebook article.brief {
+  border-top: 1px solid var(--rule);
+  margin-top: 2.5rem;
+}
+
 footer {
   color: var(--ink-muted);
   border-top: 1px solid var(--rule);
