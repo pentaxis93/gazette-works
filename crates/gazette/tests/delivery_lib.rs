@@ -69,6 +69,7 @@ fn try_deliver(desk: &mut Desk, selection: &Ref, date: &str) -> Result<DeliveryR
         edition: &edition,
         interviews: BTreeMap::new(),
         imported: false,
+        ..support::edition::material_for(&store, &edition)
     };
     publish::deliver(
         &mut desk.newsroom,

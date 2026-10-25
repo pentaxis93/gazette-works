@@ -321,6 +321,7 @@ fn founding_tree(store: &Store, public_base_url: &str) -> Result<Tree> {
     let mut tree = export::statistics_files(store)?;
     let (path, text) = export::readme_file(public_base_url, &tree)?;
     tree.insert(path, text);
+    tree.extend(super::records::schema_files());
     Ok(tree)
 }
 
@@ -386,6 +387,7 @@ fn prepare(store: &Store, intent: &Imported, public_base_url: &str) -> Result<(T
     let (edition, selection) = selected.expect("the delivered dates include the last edition");
     let (path, text) = export::readme_file(public_base_url, &tree)?;
     tree.insert(path, text);
+    tree.extend(super::records::schema_files());
     Ok((
         tree,
         Prepared {
@@ -533,6 +535,9 @@ fn edition_tree(store: &Store, coverage: &Coverage, edition: &Edition) -> Result
         edition,
         interviews,
         imported: true,
+        findings: BTreeMap::new(),
+        edition_findings: None,
+        notebooks: BTreeMap::new(),
     })?;
     for correction in &edition.corrections {
         tree.extend(export::correction_files(
@@ -540,6 +545,7 @@ fn edition_tree(store: &Store, coverage: &Coverage, edition: &Edition) -> Result
             coverage,
             correction,
             &edition.date,
+            None,
         )?);
     }
     if let Some(bytes) =

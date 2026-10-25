@@ -1,7 +1,7 @@
 mod support;
 
 use gazette::coverage::{Coverage, Story, Version, VersionKind};
-use gazette::handover::SourceDescriptor;
+use gazette::handover::{Pointer, SourceDescriptor};
 use gazette::ids::{Slug, StoryId};
 use gazette::json;
 use gazette::paper::export::{self, Material, PublicEdition};
@@ -9,7 +9,7 @@ use gazette::publish::candidate::{self, Corrected};
 use gazette::store::{Ref, Store};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use support::edition::{edition_for, edition_material};
+use support::edition::{edition_for, edition_material, material_for, record_for};
 
 #[test]
 fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_nothing_else() {
@@ -33,7 +33,11 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
     fs::create_dir_all(interview.join("agent")).unwrap();
     for (name, bytes) in [
         (gazette::interview::MARKER, "gazette.interview/1\n"),
-        ("questions.md", "What changed?\n"),
+        (
+            gazette::interview::LABEL,
+            r#"{"kind":"agent interview, in writing","date":"2026-10-15","asked_by":"reporter","repository":"rad:z4De6Hp2tRvKbzFq85uyybQucNnii","revision":"073780f66789a044eb4235bcf7af883eb87e7c69","harness":"codex","model":"gpt-6-astra","questions":1}"#,
+        ),
+        ("questions.md", "1. What changed?\n"),
         ("transcript.md", "The answer.\n"),
         ("checkout/private.rs", "private checkout"),
         ("agent/stdout.jsonl", "private transcript"),
@@ -72,6 +76,12 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
         edition: &edition,
         interviews: BTreeMap::from([(Slug::new("a").unwrap(), vec![output])]),
         imported: false,
+        findings: BTreeMap::from([
+            (edition.lead.story.clone(), b"lead findings".to_vec()),
+            (edition.briefs[0].story.clone(), b"brief findings".to_vec()),
+        ]),
+        edition_findings: Some(b"snapshot findings".to_vec()),
+        ..material_for(&store, &edition)
     };
     let tree = export::edition_files(&material).unwrap();
     let descriptor = store.read(&edition.lead.sources[0]).unwrap();
@@ -80,6 +90,12 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
     let source_base = "editions/2026-10-15/a/sources";
     let expected: BTreeSet<String> = [
         "editions/2026-10-15/edition.json",
+        "editions/2026-10-15/findings.md",
+        "editions/2026-10-15/a/findings.md",
+        "editions/2026-10-15/a/notebook.json",
+        "editions/2026-10-15/briefs/short/findings.md",
+        "editions/2026-10-15/briefs/short/notebook.json",
+        "editions/2026-10-15/a/interviews/weforge/interview.json",
         "editions/2026-10-15/a/article.json",
         "editions/2026-10-15/a/interviews/weforge/questions.md",
         "editions/2026-10-15/a/interviews/weforge/transcript.md",
@@ -98,7 +114,7 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
     .collect();
     assert_eq!(tree.keys().cloned().collect::<BTreeSet<_>>(), expected);
     assert!(tree.keys().all(|key| {
-        !["checkout", "agent", "cursor", "findings"]
+        !["checkout", "agent", "cursor"]
             .iter()
             .any(|word| key.contains(word))
     }));
@@ -127,22 +143,25 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
         tree["editions/2026-10-15/briefs/short/brief.json"],
         store.read(&edition.briefs[0].article).unwrap()
     );
-    let exported: SourceDescriptor =
+    let record: serde_json::Value =
         serde_json::from_slice(&tree[&format!("{source_base}/{descriptor_hash}.json")]).unwrap();
-    let mut expected: SourceDescriptor = serde_json::from_slice(&descriptor).unwrap();
-    expected.file = capture_hash.clone();
-    assert_eq!(exported, expected);
+    assert_eq!(record["kind"], "capture");
+    assert_eq!(record["file"], capture_hash);
+    assert!(record.get("revision").is_none());
+    assert_eq!(tree["editions/2026-10-15/a/findings.md"], b"lead findings");
     assert_eq!(
-        tree[&format!("{source_base}/{descriptor_hash}.json")],
-        json::to_bytes(&expected)
+        tree["editions/2026-10-15/findings.md"],
+        b"snapshot findings"
     );
+    assert!(tree.contains_key("editions/2026-10-15/a/interviews/weforge/interview.json"));
+    assert!(tree.contains_key("editions/2026-10-15/briefs/short/notebook.json"));
     assert_eq!(
         tree[&format!("{source_base}/{capture_hash}")],
         b"captured\n"
     );
     assert_eq!(
         tree["editions/2026-10-15/a/interviews/weforge/questions.md"],
-        b"What changed?\n"
+        b"1. What changed?\n"
     );
     assert_eq!(
         tree["editions/2026-10-15/a/interviews/weforge/transcript.md"],
@@ -183,6 +202,9 @@ fn an_import_records_every_placement_and_the_correction_notice() {
         edition: &edition,
         interviews: BTreeMap::new(),
         imported: true,
+        findings: BTreeMap::new(),
+        edition_findings: None,
+        notebooks: BTreeMap::new(),
     })
     .unwrap();
     let record: PublicEdition =
@@ -306,12 +328,22 @@ fn a_correction_replaces_the_article_and_keeps_the_story_as_first_published_besi
             version(&earlier.article, VersionKind::Correction, page),
         ],
     );
-    let tree = export::correction_files(&store, &coverage, &later, &"2026-10-17".parse().unwrap())
-        .unwrap();
+    let tree = export::correction_files(
+        &store,
+        &coverage,
+        &later,
+        &"2026-10-17".parse().unwrap(),
+        Some(b"correction findings"),
+    )
+    .unwrap();
     assert_eq!(
         tree,
         BTreeMap::from([
             ("editions/2026-10-15/a/article.json".into(), corrected),
+            (
+                "editions/2026-10-15/a/corrections/2026-10-17/findings.md".into(),
+                b"correction findings".to_vec()
+            ),
             (
                 "editions/2026-10-15/a/corrections/2026-10-17/notice.md".into(),
                 b"The paragraph is corrected.\n".to_vec()
@@ -351,6 +383,7 @@ fn a_corrected_brief_is_filed_in_its_brief_folder() {
         &coverage,
         &correction,
         &"2026-10-16".parse().unwrap(),
+        None,
     )
     .unwrap();
     assert_eq!(
@@ -370,6 +403,107 @@ fn a_corrected_brief_is_filed_in_its_brief_folder() {
             ),
         ])
     );
+}
+
+#[test]
+fn a_correction_exports_its_new_figure_beside_the_corrected_article() {
+    use gazette::article::{Article, Element};
+
+    for brief in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        let selection = edition_for(&store, "2026-10-15", "a", None, &["short"]);
+        let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+        let (placed, folder, article_name, page) = if brief {
+            (
+                &edition.briefs[0],
+                "editions/2026-10-15/briefs/short",
+                "brief.json",
+                "editions/2026-10-15/index.html",
+            )
+        } else {
+            (
+                &edition.lead,
+                "editions/2026-10-15/a",
+                "article.json",
+                "stories/2026-10-15-a/index.html",
+            )
+        };
+        let original = store.read(&placed.article).unwrap();
+        let mut article = Article::parse(&original).unwrap();
+        assert!(article.figures().is_empty());
+        let png = gazette_fakes::ONE_PIXEL_PNG;
+        let digest = json::sha256_hex(&png);
+        let asset = Ref::new(format!("evidence/assets/{digest}.png")).unwrap();
+        store.write_once(&asset, &png).unwrap();
+        store
+            .write_once(
+                &Ref::new("evidence/assets/unprinted.png").unwrap(),
+                b"private",
+            )
+            .unwrap();
+        article.body.push(Element::Figure {
+            asset: asset.to_string(),
+            alt: "One pixel".into(),
+            caption: "A hypothetical figure.".into(),
+            citations: vec![placed.sources[0].to_string()],
+        });
+        let bytes = json::to_bytes(&article);
+        let reference = Ref::new("corrected-with-figure.json").unwrap();
+        store.write_once(&reference, &bytes).unwrap();
+        let correction = Corrected {
+            notice_id: "figure".into(),
+            story: placed.story.clone(),
+            article: reference,
+            article_sha256: json::sha256_hex(&bytes),
+            sources: placed.sources.clone(),
+            notice: "The figure is corrected.\n".into(),
+        };
+        let coverage = coverage(
+            &placed.story,
+            vec![version(&placed.article, VersionKind::Article, page)],
+        );
+        let date = "2026-10-16".parse().unwrap();
+        let tree = export::correction_files(
+            &store,
+            &coverage,
+            &correction,
+            &date,
+            Some(b"correction findings"),
+        )
+        .unwrap();
+        assert_eq!(
+            tree.get(&format!("{folder}/figures/{digest}.png"))
+                .map(Vec::as_slice),
+            Some(png.as_slice())
+        );
+        assert_eq!(tree[&format!("{folder}/{article_name}")], bytes);
+        assert_eq!(
+            tree[&format!("{folder}/corrections/{date}/{article_name}")],
+            original
+        );
+        assert_eq!(
+            tree.keys()
+                .filter(|path| path.contains("/figures/"))
+                .count(),
+            1
+        );
+
+        // An imported correction retains its article without adding figures.
+        fs::remove_file(store.path(&asset)).unwrap();
+        let imported =
+            export::correction_files(&store, &coverage, &correction, &date, None).unwrap();
+        assert!(
+            imported
+                .keys()
+                .all(|path| !path.contains("/figures/") && !path.ends_with("findings.md"))
+        );
+        assert_eq!(imported[&format!("{folder}/{article_name}")], bytes);
+        assert_eq!(
+            imported[&format!("{folder}/corrections/{date}/{article_name}")],
+            original
+        );
+    }
 }
 
 #[test]
@@ -412,6 +546,7 @@ fn a_correction_exports_the_sources_it_cites() {
         &coverage,
         &correction,
         &"2026-10-16".parse().unwrap(),
+        Some(b"correction findings"),
     )
     .unwrap();
     let sources = "editions/2026-10-15/a/sources";
@@ -421,10 +556,11 @@ fn a_correction_exports_the_sources_it_cites() {
         tree[&format!("{sources}/{capture_hash}")],
         b"the new capture\n"
     );
-    let exported: SourceDescriptor =
+    let exported: serde_json::Value =
         serde_json::from_slice(&tree[&format!("{sources}/{descriptor_hash}.json")]).unwrap();
-    assert_eq!(exported.file, capture_hash);
-    assert_eq!(exported.public_url, "https://example.org/new-source");
+    assert_eq!(exported["kind"], "capture");
+    assert_eq!(exported["file"], capture_hash);
+    assert_eq!(exported["public_url"], "https://example.org/new-source");
     let held_before = json::sha256_hex(&store.read(&edition.lead.sources[0]).unwrap());
     assert!(tree.contains_key(&format!("{sources}/{held_before}.json")));
     assert_eq!(
@@ -490,6 +626,7 @@ fn every_public_story_id_needs_a_date() {
             edition: &edition,
             interviews: BTreeMap::new(),
             imported: false,
+            ..material_for(&store, &edition)
         })
         .unwrap_err()
         .to_string();
@@ -498,7 +635,7 @@ fn every_public_story_id_needs_a_date() {
 }
 
 #[test]
-fn an_interview_marker_inspection_failure_stops_the_export() {
+fn an_interview_label_inspection_failure_stops_the_export() {
     use std::os::unix::fs::PermissionsExt;
 
     let dir = tempfile::tempdir().unwrap();
@@ -508,7 +645,7 @@ fn an_interview_marker_inspection_failure_stops_the_export() {
     let output = dir.path().join("reporter/output");
     let interview = output.join("interviews/weforge");
     fs::create_dir_all(&interview).unwrap();
-    let marker = interview.join(gazette::interview::MARKER);
+    let marker = interview.join(gazette::interview::LABEL);
     fs::write(&marker, "gazette.interview/1\n").unwrap();
     fs::write(interview.join("questions.md"), "What changed?\n").unwrap();
     fs::write(interview.join("transcript.md"), "The answer.\n").unwrap();
@@ -520,17 +657,18 @@ fn an_interview_marker_inspection_failure_stops_the_export() {
         edition: &edition,
         interviews: BTreeMap::from([(Slug::new("a").unwrap(), vec![output])]),
         imported: false,
+        ..material_for(&store, &edition)
     });
     fs::set_permissions(&interview, permissions).unwrap();
 
     assert_eq!(
         inspection
-            .expect_err("marker inspection must enforce directory permissions; run without root or permission-bypass capabilities")
+            .expect_err("label inspection must enforce directory permissions; run without root or permission-bypass capabilities")
             .kind(),
         std::io::ErrorKind::PermissionDenied
     );
     let error = result
-        .expect_err("an unreadable marker must stop the export")
+        .expect_err("an unreadable label must stop the export")
         .to_string();
     assert!(error.contains("cannot inspect"), "{error}");
     assert!(error.contains(marker.to_str().unwrap()), "{error}");
@@ -538,7 +676,7 @@ fn an_interview_marker_inspection_failure_stops_the_export() {
 }
 
 #[test]
-fn nonregular_interview_markers_leave_the_interview_unmarked() {
+fn nonregular_interview_labels_leave_the_interview_unlabelled() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
     let selection = edition_for(&store, "2026-10-15", "a", None, &[]);
@@ -546,20 +684,211 @@ fn nonregular_interview_markers_leave_the_interview_unmarked() {
     let output = dir.path().join("reporter/output");
     let directory_marker = output
         .join("interviews/directory")
-        .join(gazette::interview::MARKER);
+        .join(gazette::interview::LABEL);
     fs::create_dir_all(&directory_marker).unwrap();
     let linked_interview = output.join("interviews/linked");
     fs::create_dir_all(&linked_interview).unwrap();
     let target = dir.path().join("marker");
     fs::write(&target, "gazette.interview/1\n").unwrap();
-    std::os::unix::fs::symlink(&target, linked_interview.join(gazette::interview::MARKER)).unwrap();
+    std::os::unix::fs::symlink(&target, linked_interview.join(gazette::interview::LABEL)).unwrap();
     let material = Material {
         store: &store,
         edition: &edition,
         interviews: BTreeMap::from([(Slug::new("a").unwrap(), vec![output])]),
         imported: false,
+        ..material_for(&store, &edition)
     };
     let tree = export::edition_files(&material).unwrap();
     assert!(tree.keys().all(|path| !path.contains("/interviews/")));
     assert!(tree.contains_key("editions/2026-10-15/a/article.json"));
+}
+
+#[test]
+fn a_pointed_source_enters_as_its_pointer_and_leaves_its_copy_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let (mut edition, articles) = edition_material(&store, "2026-10-15", "a", None, &[]);
+    let mut descriptor: SourceDescriptor = store.read_json(&edition.lead.sources[0]).unwrap();
+    descriptor.pointer = Some(Pointer::File {
+        repository: "rad:z4De6Hp2tRvKbzFq85uyybQucNnii".into(),
+        commit: "073780f66789a044eb4235bcf7af883eb87e7c69".into(),
+        path: "config/example.toml".into(),
+    });
+    let reference = Ref::new("evidence/sources/pointer.json").unwrap();
+    store.write_json_once(&reference, &descriptor).unwrap();
+    edition.lead.sources = vec![reference.clone()];
+    let mut article: serde_json::Value =
+        serde_json::from_slice(&articles[&edition.lead.slug]).unwrap();
+    article["body"][0]["citations"] = serde_json::json!([reference.as_str()]);
+    let articles = BTreeMap::from([(edition.lead.slug.clone(), json::to_bytes(&article))]);
+    let selection =
+        candidate::record_edition(&store, &edition, &articles, &BTreeMap::new()).unwrap();
+    let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+    let tree = export::edition_files(&Material {
+        store: &store,
+        edition: &edition,
+        interviews: BTreeMap::new(),
+        imported: false,
+        ..material_for(&store, &edition)
+    })
+    .unwrap();
+    let sources: Vec<_> = tree
+        .iter()
+        .filter(|(path, _)| path.contains("/sources/"))
+        .collect();
+    assert_eq!(sources.len(), 1);
+    assert!(sources[0].0.ends_with(".json"));
+    let record: serde_json::Value = serde_json::from_slice(sources[0].1).unwrap();
+    assert_eq!(
+        record,
+        serde_json::json!({
+            "kind": "file", "public_url": "https://example.org/source",
+            "captured_at": "2026-09-27T00:00:00Z", "description": "The source",
+            "repository": "rad:z4De6Hp2tRvKbzFq85uyybQucNnii",
+            "commit": "073780f66789a044eb4235bcf7af883eb87e7c69", "path": "config/example.toml"
+        })
+    );
+    assert_eq!(
+        store.read(&Ref::new(&descriptor.file).unwrap()).unwrap(),
+        b"captured\n"
+    );
+}
+
+#[test]
+fn a_figure_enters_under_the_digest_its_asset_path_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let (edition, mut articles) = edition_material(&store, "2026-10-15", "a", None, &[]);
+    let png = gazette_fakes::ONE_PIXEL_PNG.to_vec();
+    let digest = json::sha256_hex(&png);
+    let asset = format!("evidence/assets/{digest}.png");
+    store.write_once(&Ref::new(&asset).unwrap(), &png).unwrap();
+    store
+        .write_once(
+            &Ref::new("evidence/assets/unprinted.png").unwrap(),
+            b"private",
+        )
+        .unwrap();
+    let mut article: serde_json::Value =
+        serde_json::from_slice(&articles[&edition.lead.slug]).unwrap();
+    article["body"].as_array_mut().unwrap().push(serde_json::json!({
+        "type": "figure", "asset": asset, "alt": "One pixel", "caption": "A hypothetical figure.",
+        "citations": [edition.lead.sources[0].as_str()]
+    }));
+    articles.insert(edition.lead.slug.clone(), json::to_bytes(&article));
+    let selection =
+        candidate::record_edition(&store, &edition, &articles, &BTreeMap::new()).unwrap();
+    let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+    let tree = export::edition_files(&Material {
+        store: &store,
+        edition: &edition,
+        interviews: BTreeMap::new(),
+        imported: false,
+        ..material_for(&store, &edition)
+    })
+    .unwrap();
+    assert_eq!(
+        tree[&format!("editions/2026-10-15/a/figures/{digest}.png")],
+        png
+    );
+    assert_eq!(
+        tree.keys()
+            .filter(|path| path.contains("/figures/"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        tree["editions/2026-10-15/a/article.json"],
+        articles[&edition.lead.slug]
+    );
+}
+
+#[test]
+fn an_unlabelled_interview_and_a_missing_findings_file_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let selection = edition_for(&store, "2026-10-15", "a", None, &[]);
+    let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+    let output = dir.path().join("reporter/output");
+    let interview = output.join("interviews/unlabelled");
+    fs::create_dir_all(&interview).unwrap();
+    fs::write(
+        interview.join(gazette::interview::MARKER),
+        "gazette.interview/1\n",
+    )
+    .unwrap();
+    fs::write(interview.join("questions.md"), "1. What changed?\n").unwrap();
+    fs::write(interview.join("transcript.md"), "The answer.\n").unwrap();
+    let error = export::edition_files(&Material {
+        store: &store,
+        edition: &edition,
+        interviews: BTreeMap::from([(Slug::new("a").unwrap(), vec![output])]),
+        imported: false,
+        findings: BTreeMap::new(),
+        ..material_for(&store, &edition)
+    })
+    .unwrap_err()
+    .to_string();
+    assert_eq!(
+        error,
+        "the edition's export needs standards' findings for 2026-10-15-a"
+    );
+    let error = export::edition_files(&Material {
+        notebooks: BTreeMap::new(),
+        ..material_for(&store, &edition)
+    })
+    .unwrap_err()
+    .to_string();
+    assert_eq!(
+        error,
+        "the edition's export needs a notebook record for 2026-10-15-a"
+    );
+    let tree = export::edition_files(&Material {
+        store: &store,
+        edition: &edition,
+        interviews: BTreeMap::from([(
+            Slug::new("a").unwrap(),
+            vec![interview.parent().unwrap().parent().unwrap().to_path_buf()],
+        )]),
+        ..material_for(&store, &edition)
+    })
+    .unwrap();
+    assert!(tree.keys().all(|path| !path.contains("/interviews/")));
+}
+
+#[test]
+fn a_record_folder_finds_stories_and_briefs_without_inventing_a_missing_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let selection = edition_for(&store, "2026-10-15", "a", Some("talker"), &["short"]);
+    let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+    let tree = record_for(&store, &edition);
+    for (story, folder, article) in [
+        ("2026-10-15-a", "editions/2026-10-15/a", "article.json"),
+        (
+            "2026-10-15-talker",
+            "editions/2026-10-15/talker",
+            "article.json",
+        ),
+        (
+            "2026-10-15-short",
+            "editions/2026-10-15/briefs/short",
+            "brief.json",
+        ),
+    ] {
+        assert_eq!(
+            export::record_folder(&tree, &story.parse().unwrap()),
+            Some((folder.into(), article))
+        );
+        let findings = std::str::from_utf8(&tree[&format!("{folder}/findings.md")]).unwrap();
+        gazette::findings::Findings::parse(findings).unwrap();
+        let notebook: serde_json::Value =
+            serde_json::from_slice(&tree[&format!("{folder}/notebook.json")]).unwrap();
+        assert!(notebook["roles"].is_object());
+        assert_eq!(notebook["works"], gazette::works_revision());
+        assert_eq!(notebook["key"], support::DID);
+    }
+    for story in ["2026-10-15-missing", "legacy-story"] {
+        assert_eq!(export::record_folder(&tree, &story.parse().unwrap()), None);
+    }
 }

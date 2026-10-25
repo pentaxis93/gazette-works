@@ -180,7 +180,33 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
         .unwrap()
         .files("main")
         .unwrap();
-    assert!(main.keys().all(|path| !path.ends_with("findings.md")));
+    let notebook: Value =
+        serde_json::from_slice(&main[&format!("editions/{DATE}/client-arrives/notebook.json")])
+            .unwrap();
+    assert_eq!(
+        notebook["roles"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["observer", "desk", "reporter", "writer", "standards"]
+    );
+    assert_eq!(notebook["works"], gazette::works_revision());
+    assert_eq!(notebook["key"], support::DID);
+    assert_eq!(notebook["memos"], json!([]));
+    assert_eq!(
+        main[&format!("editions/{DATE}/client-arrives/findings.md")],
+        fs::read(findings.join("client-arrives.md")).unwrap()
+    );
+    assert_eq!(
+        main[&format!("editions/{DATE}/findings.md")],
+        fs::read(findings.join("edition.md")).unwrap()
+    );
+    let brief: Value =
+        serde_json::from_slice(&main[&format!("editions/{DATE}/briefs/cache-rules/notebook.json")])
+            .unwrap();
+    assert!(brief["roles"].get("reporter").is_none());
     assert!(world.verify_commit("main"));
     assert_eq!(world.pages_log().len(), 1);
     assert_eq!(record["memo_publication"]["status"], "delivered");
@@ -643,6 +669,12 @@ fn a_held_assignment_written_from_the_budget_names_the_reporter_of_its_first_day
             .iter()
             .any(|task| task.starts_with("reporter-registration-delay"))
     );
+    let notebook: Value = serde_json::from_slice(&world.record_file(
+        "main",
+        &format!("editions/{NEXT}/registration-delay/notebook.json"),
+    ))
+    .unwrap();
+    assert_eq!(notebook["roles"]["reporter"], roles["reporter"]);
 }
 
 #[test]
@@ -805,6 +837,13 @@ fn a_revised_lead_is_read_again_and_published_with_the_closing_findings() {
     assert!(
         closing.starts_with("**What the records establish.**"),
         "{closing}"
+    );
+    assert_eq!(
+        world.record_file(
+            "main",
+            &format!("editions/{DATE}/client-arrives/findings.md")
+        ),
+        closing.as_bytes()
     );
     let lead = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
     assert!(lead.contains(REVISED_STANDFIRST), "{lead}");
@@ -980,6 +1019,15 @@ fn a_corrected_story_publishes_with_the_edition_and_its_notice_runs_on_the_front
                 "days/{NEXT}/tasks/standards-1/attempt-1/output/findings/{DATE}-client-arrives.md"
             ))
             .is_file()
+    );
+    assert_eq!(
+        world.record_file(
+            "main",
+            &format!("editions/{DATE}/client-arrives/corrections/{NEXT}/findings.md")
+        ),
+        world.read(&format!(
+            "days/{NEXT}/tasks/standards-1/attempt-1/output/findings/{DATE}-client-arrives.md"
+        ))
     );
 }
 

@@ -643,7 +643,11 @@ fn run(
             None => {
                 let mut tree = files(paper, previous.as_deref())?;
                 tree.extend(export::correction_files(
-                    &store, &coverage, correction, &date,
+                    &store,
+                    &coverage,
+                    correction,
+                    &date,
+                    material.findings.get(&correction.story).map(Vec::as_slice),
                 )?);
                 let message = format!(
                     "Correct {}\n\n{}\n",
@@ -681,6 +685,7 @@ fn run(
             let (readme, text) = export::readme_file(&prepared.target.public_base_url, &tree)?;
             tree.extend(export::edition_files(material)?);
             tree.insert(readme, text);
+            tree.extend(crate::paper::records::schema_files());
             let message = format!("Edition of {date}\n");
             match paper.commit("main", previous.as_deref(), &tree, &message)? {
                 Committed::At(commit) => {

@@ -1,6 +1,8 @@
 //! The public record an edition contributes to the paper.
 
 use super::Tree;
+use super::records::{InterviewLabel, NotebookRecord, SourceRecord};
+use crate::article::Article;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
 use crate::handover::SourceDescriptor;
@@ -118,6 +120,9 @@ pub struct Material<'a> {
     /// Per slug, the reporter output directories whose interviews/ the story relied on.
     pub interviews: BTreeMap<Slug, Vec<PathBuf>>,
     pub imported: bool,
+    pub findings: BTreeMap<StoryId, Vec<u8>>,
+    pub edition_findings: Option<Vec<u8>>,
+    pub notebooks: BTreeMap<StoryId, NotebookRecord>,
 }
 
 /// Every file the edition adds or replaces on main, keyed by record path.
@@ -146,6 +151,11 @@ pub fn edition_files(material: &Material<'_>) -> Result<Tree> {
     let mut tree = statistics_files(material.store)?;
     let base = format!("editions/{}", edition.date);
     tree.insert(format!("{base}/edition.json"), json::to_bytes(&public));
+    if !material.imported
+        && let Some(findings) = &material.edition_findings
+    {
+        tree.insert(format!("{base}/findings.md"), findings.clone());
+    }
     for placed in std::iter::once(&edition.lead)
         .chain(&edition.talker)
         .chain(&edition.stories)
@@ -173,7 +183,35 @@ fn placed_files(
         format!("{folder}/{article_name}"),
         material.store.read(&placed.article)?,
     )?;
-    source_files(material.store, &placed.sources, folder, tree)?;
+    if !material.imported {
+        let findings = material.findings.get(&placed.story).ok_or_else(|| {
+            Error::new(format!(
+                "the edition's export needs standards' findings for {}",
+                placed.story
+            ))
+        })?;
+        insert(tree, format!("{folder}/findings.md"), findings.clone())?;
+        let notebook = material.notebooks.get(&placed.story).ok_or_else(|| {
+            Error::new(format!(
+                "the edition's export needs a notebook record for {}",
+                placed.story
+            ))
+        })?;
+        insert(
+            tree,
+            format!("{folder}/notebook.json"),
+            json::to_bytes(notebook),
+        )?;
+        let article = Article::parse(&material.store.read(&placed.article)?).map_err(Error::new)?;
+        figure_files(material.store, &article, folder, tree)?;
+    }
+    source_files(
+        material.store,
+        &placed.sources,
+        folder,
+        tree,
+        material.imported,
+    )?;
     if let Some(outputs) = material.interviews.get(&placed.slug) {
         for output in outputs {
             let directory = output.join("interviews");
@@ -189,7 +227,12 @@ fn placed_files(
                     continue;
                 }
                 let interview = entry.path();
-                let marker = interview.join(interview::MARKER);
+                let label = if material.imported {
+                    interview::MARKER
+                } else {
+                    interview::LABEL
+                };
+                let marker = interview.join(label);
                 match fs::symlink_metadata(&marker) {
                     Ok(meta) if meta.is_file() => {}
                     Ok(_) => continue,
@@ -208,6 +251,16 @@ fn placed_files(
                     ))
                 })?;
                 Ref::new(&name)?;
+                if !material.imported {
+                    let bytes = read_file(&marker)?;
+                    let _: InterviewLabel =
+                        json::parse(&bytes, &marker.display().to_string()).map_err(Error::new)?;
+                    insert(
+                        tree,
+                        format!("{folder}/interviews/{name}/{}", interview::LABEL),
+                        bytes,
+                    )?;
+                }
                 for file in ["questions.md", "transcript.md"] {
                     insert(
                         tree,
@@ -221,23 +274,55 @@ fn placed_files(
     Ok(())
 }
 
-/// Each cited source's record under `folder/sources/`, its file field naming
-/// the held capture by hash, with the capture beside it.
-fn source_files(store: &Store, sources: &[Ref], folder: &str, tree: &mut Tree) -> Result<()> {
+/// Each cited source's public record, with a copy beside captures only.
+/// Imported editions retain their descriptors and held copies.
+fn source_files(
+    store: &Store,
+    sources: &[Ref],
+    folder: &str,
+    tree: &mut Tree,
+    imported: bool,
+) -> Result<()> {
     for reference in sources {
         let bytes = store.read(reference)?;
         let mut descriptor = SourceDescriptor::parse(&bytes).map_err(Error::new)?;
-        let capture = store.read(&Ref::new(&descriptor.file)?)?;
-        descriptor.file = json::sha256_hex(&capture);
-        insert(
-            tree,
-            format!("{folder}/sources/{}", descriptor.file),
-            capture,
-        )?;
+        let record = if imported || descriptor.pointer.is_none() {
+            let capture = store.read(&Ref::new(&descriptor.file)?)?;
+            let digest = json::sha256_hex(&capture);
+            insert(tree, format!("{folder}/sources/{digest}"), capture)?;
+            if imported {
+                descriptor.file = digest;
+                json::to_bytes(&descriptor)
+            } else {
+                json::to_bytes(&SourceRecord::of(&descriptor, &digest))
+            }
+        } else {
+            json::to_bytes(&SourceRecord::of(&descriptor, ""))
+        };
         insert(
             tree,
             format!("{folder}/sources/{}.json", json::sha256_hex(&bytes)),
-            json::to_bytes(&descriptor),
+            record,
+        )?;
+    }
+    Ok(())
+}
+
+/// The figures printed in the article, named by their retained asset paths.
+fn figure_files(store: &Store, article: &Article, folder: &str, tree: &mut Tree) -> Result<()> {
+    for asset in article.figures() {
+        let name = asset
+            .strip_prefix("evidence/assets/")
+            .filter(|name| name.ends_with(".png") && !name.contains('/'))
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "figure asset {asset} must name a PNG under evidence/assets/"
+                ))
+            })?;
+        insert(
+            tree,
+            format!("{folder}/figures/{name}"),
+            store.read(&Ref::new(asset)?)?,
         )?;
     }
     Ok(())
@@ -295,6 +380,7 @@ pub fn correction_files(
     coverage: &Coverage,
     correction: &Corrected,
     date: &EditionDate,
+    findings: Option<&[u8]>,
 ) -> Result<Tree> {
     let story = &correction.story;
     let first = coverage
@@ -327,8 +413,31 @@ pub fn correction_files(
             store.read(&first.article)?,
         ),
     ]);
-    source_files(store, &correction.sources, &folder, &mut tree)?;
+    if let Some(findings) = findings {
+        tree.insert(format!("{notice_folder}/findings.md"), findings.to_vec());
+        let article = Article::parse(&store.read(&correction.article)?).map_err(Error::new)?;
+        figure_files(store, &article, &folder, &mut tree)?;
+    }
+    source_files(
+        store,
+        &correction.sources,
+        &folder,
+        &mut tree,
+        findings.is_none(),
+    )?;
     Ok(tree)
+}
+
+/// The folder and article file of a story or brief held in the public record.
+pub fn record_folder(tree: &Tree, story: &StoryId) -> Option<(String, &'static str)> {
+    let folder = story_folder(story).ok()?;
+    if tree.contains_key(&format!("{folder}/article.json")) {
+        return Some((folder, "article.json"));
+    }
+    let (date, slug) = dated(story).ok()?;
+    let folder = format!("editions/{date}/briefs/{slug}");
+    tree.contains_key(&format!("{folder}/brief.json"))
+        .then_some((folder, "brief.json"))
 }
 
 /// The story folder of a story id: editions/<date>/<slug>.

@@ -69,3 +69,77 @@ pub fn edition_material(
     };
     (edition, articles)
 }
+
+/// The findings and launch records of every placement in an edition.
+pub fn material_for<'a>(
+    store: &'a Store,
+    edition: &'a candidate::Edition,
+) -> gazette::paper::export::Material<'a> {
+    use gazette::bindings::Harness;
+    use gazette::paper::records::{Launched, NotebookRecord};
+    use gazette::roles::Role;
+
+    let placements = std::iter::once((&edition.lead, false))
+        .chain(edition.talker.iter().map(|placed| (placed, false)))
+        .chain(edition.stories.iter().map(|placed| (placed, false)))
+        .chain(edition.briefs.iter().map(|placed| (placed, true)));
+    let mut findings = BTreeMap::new();
+    let mut notebooks = BTreeMap::new();
+    for (placed, brief) in placements {
+        findings.insert(
+            placed.story.clone(),
+            gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec(),
+        );
+        let roles = [
+            Role::Observer,
+            Role::Desk,
+            Role::Reporter,
+            Role::Writer,
+            Role::Standards,
+        ]
+        .into_iter()
+        .filter(|role| !brief || *role != Role::Reporter)
+        .map(|role| {
+            (
+                role,
+                Launched {
+                    harness: Harness::Codex,
+                    model: "gpt-6-astra".into(),
+                },
+            )
+        })
+        .collect();
+        notebooks.insert(
+            placed.story.clone(),
+            NotebookRecord {
+                roles: Some(roles),
+                works: Some(gazette::works_revision().into()),
+                key: Some(super::DID.into()),
+                memos: vec![],
+            },
+        );
+    }
+    for correction in &edition.corrections {
+        findings.insert(
+            correction.story.clone(),
+            gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec(),
+        );
+    }
+    gazette::paper::export::Material {
+        store,
+        edition,
+        interviews: BTreeMap::new(),
+        imported: false,
+        findings,
+        edition_findings: edition
+            .snapshot
+            .as_ref()
+            .map(|_| gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec()),
+        notebooks,
+    }
+}
+
+/// The public record of an edition with shaped findings and launch records.
+pub fn record_for(store: &Store, edition: &candidate::Edition) -> gazette::paper::Tree {
+    gazette::paper::export::edition_files(&material_for(store, edition)).unwrap()
+}

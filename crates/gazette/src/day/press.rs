@@ -1,10 +1,11 @@
 //! The press: it publishes the sealed edition, reads it back and records it.
 //! No role runs it.
 
-use super::{Step, Work, complete, need};
+use super::{Step, Work, complete, launched::story_roles, need, standards::entering_findings};
 use crate::corrections;
 use crate::error::Result;
 use crate::paper::export::Material;
+use crate::paper::records::NotebookRecord;
 use crate::publish::{self, DeliveryResult, candidate};
 use crate::record::Done;
 use crate::tasks::Day;
@@ -28,11 +29,51 @@ pub fn run(day: &mut Day) -> Result<Step> {
             Some((placed.slug.clone(), vec![output]))
         })
         .collect::<BTreeMap<_, _>>();
+    let findings_for = |name: &str| -> Result<Vec<u8>> {
+        let path = need(
+            entering_findings(day, &active, name),
+            &work,
+            &format!("standards' findings for {name}"),
+        )?;
+        store.read(&day.reference(&path)?)
+    };
+    let mut findings = BTreeMap::new();
+    let mut notebooks = BTreeMap::new();
+    for (placed, brief) in std::iter::once((&edition.lead, false))
+        .chain(edition.talker.iter().map(|placed| (placed, false)))
+        .chain(edition.stories.iter().map(|placed| (placed, false)))
+        .chain(edition.briefs.iter().map(|placed| (placed, true)))
+    {
+        findings.insert(placed.story.clone(), findings_for(placed.slug.as_str())?);
+        notebooks.insert(
+            placed.story.clone(),
+            NotebookRecord {
+                roles: Some(story_roles(day, &active, &placed.slug, brief)?),
+                works: Some(crate::works_revision().into()),
+                key: Some(day.config.public_key.clone()),
+                memos: vec![],
+            },
+        );
+    }
+    for correction in &edition.corrections {
+        findings.insert(
+            correction.story.clone(),
+            findings_for(correction.story.as_str())?,
+        );
+    }
+    let edition_findings = edition
+        .snapshot
+        .as_ref()
+        .map(|_| findings_for("edition"))
+        .transpose()?;
     let material = Material {
         store: &store,
         edition: &edition,
         interviews,
         imported: false,
+        findings,
+        edition_findings,
+        notebooks,
     };
     match publish::deliver(
         &mut day.newsroom,

@@ -97,7 +97,14 @@ fn the_import_creates_the_clone_commits_the_delivered_editions_and_registers_the
     assert_eq!(world.record_file(pages, "index.html"), index);
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
     let record = paper.files(main).unwrap();
-    assert!(record.keys().all(|path| !path.ends_with("findings.md")));
+    assert!(record.keys().all(|path| {
+        !["notebook.json", "findings.md", "interview.json"]
+            .iter()
+            .any(|name| path.ends_with(name))
+    }));
+    for schema in ["source", "interview", "notebook"] {
+        assert!(record.contains_key(&format!("schemas/{schema}.schema.json")));
+    }
     assert_eq!(
         paper.files(pages).unwrap(),
         files.into_iter().collect::<Tree>()
@@ -193,13 +200,16 @@ fn the_import_founds_an_empty_record_for_a_newsroom_that_published_nothing() {
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
     let founded = paper.files(&main).unwrap();
     assert!(
-        founded
-            .keys()
-            .all(|path| path == "README.md" || path.starts_with("statistics/")),
+        founded.keys().all(|path| path == "README.md"
+            || path.starts_with("statistics/")
+            || path.starts_with("schemas/")),
         "{:?}",
         founded.keys().collect::<Vec<_>>()
     );
     assert!(founded.contains_key("statistics/codebook.md"));
+    for schema in ["source", "interview", "notebook"] {
+        assert!(founded.contains_key(&format!("schemas/{schema}.schema.json")));
+    }
     let readme = String::from_utf8(founded["README.md"].clone()).unwrap();
     assert!(!readme.contains(IMPORTED_PARAGRAPH), "{readme}");
     assert!(
@@ -265,6 +275,11 @@ fn every_edition_commit_writes_the_readme_and_a_memo_leaves_it() {
         world.record_file(&commits[0], "README.md"),
         readme.as_bytes()
     );
+    let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
+    let tree = paper.files(&commits[1]).unwrap();
+    for schema in ["source", "interview", "notebook"] {
+        assert!(tree.contains_key(&format!("schemas/{schema}.schema.json")));
+    }
 }
 
 #[test]
