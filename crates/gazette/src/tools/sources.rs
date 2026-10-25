@@ -405,22 +405,7 @@ pub(crate) fn real_directories(root: &Path, relative: &Path) -> io::Result<PathB
 /// The commit a file inside a git work tree was taken at, when the file is
 /// tracked and its content is the content committed at that commit.
 fn derive_revision(original: &Path) -> Option<String> {
-    let directory = original.parent()?;
-    let name = original.file_name()?.to_str()?;
-    let run = |args: &[&str]| -> Option<String> {
-        let bytes = crate::git::git(directory, args).ok()?;
-        let text = String::from_utf8(bytes).ok()?.trim().to_string();
-        (!text.is_empty()).then_some(text)
-    };
-    let head = run(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?;
-    let committed = run(&[
-        "rev-parse",
-        "--verify",
-        "--quiet",
-        &format!("{head}:./{name}"),
-    ])?;
-    let current = run(&["hash-object", "--", name])?;
-    (committed == current).then_some(head)
+    crate::pointers::committed_revision(original)
 }
 
 /// What under `sources/` no descriptor accounts for: every file below the

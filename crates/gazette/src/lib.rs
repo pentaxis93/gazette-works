@@ -25,6 +25,7 @@ pub mod newsroom;
 pub mod observe;
 pub mod paper;
 pub mod png_check;
+pub mod pointers;
 pub mod preflight;
 pub mod publish;
 pub mod published;
