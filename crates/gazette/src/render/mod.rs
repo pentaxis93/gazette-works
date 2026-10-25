@@ -2,6 +2,7 @@
 //! construction with `maud`.
 
 pub mod edition;
+pub mod markdown;
 
 use crate::article::{Article, Element, ListStyle};
 use crate::doctrine;
