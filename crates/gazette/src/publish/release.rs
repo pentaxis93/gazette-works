@@ -7,6 +7,7 @@ use crate::error::{Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
 use crate::render;
+use crate::render::notebook::RecordAt;
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -133,6 +134,8 @@ pub struct EditionBuild<'a> {
     pub selection_sha256: &'a str,
     pub previous: Option<&'a Release>,
     pub base_url: &'a str,
+    /// The record on `main` at the commit the release publishes.
+    pub record: &'a RecordAt<'a>,
 }
 
 pub fn build_edition(input: &EditionBuild) -> Result<Release> {

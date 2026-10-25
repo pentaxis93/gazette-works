@@ -6,11 +6,13 @@ use gazette::coverage::{Coverage, VersionKind};
 use gazette::error::Result;
 use gazette::ids::{EditionDate, Slug, StoryId};
 use gazette::newsroom::Newsroom;
+use gazette::paper::Tree;
 use gazette::paper::export::Material;
 use gazette::paper::{Committed, Paper};
 use gazette::publish::release::{self, Feed, Release};
 use gazette::publish::{self, DeliveryResult, Intent, Publisher, candidate};
 use gazette::record::DeliveryStatus;
+use gazette::render::notebook::{Links, RecordAt};
 use gazette::store::{Ref, Store};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -651,10 +653,18 @@ fn an_edition_commit_an_earlier_works_made_before_the_intent_recorded_it_is_adop
     else {
         panic!("the earlier edition commit was not made")
     };
+    // The earlier works stopped after its edition commit, before recording
+    // it, so it stored no release.
     let mut recorded = intent(&desk);
     recorded.steps.main = None;
     recorded.steps.pages = None;
     save_intent(&desk, &recorded);
+    fs::remove_dir_all(
+        desk.world
+            .newsroom
+            .join(format!("publications/{}/release", recorded.action)),
+    )
+    .unwrap();
     desk.world.target.refuse_push(false);
     let result = deliver(&mut desk, &selection, "2026-10-15");
     assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
@@ -845,17 +855,34 @@ fn an_edition_dated_at_or_before_the_published_one_is_refused() {
 fn a_resumed_delivery_reuses_its_prepared_release() {
     let mut desk = desk();
     let selection = first_edition(desk.newsroom.store());
+    // Without its signing agent the paper cannot make the edition commit, so
+    // the run stops after writing its intent and before `steps.main`.
+    let mut unsigned = desk.config.clone();
+    unsigned.agent = desk.world.root().join("no-agent");
+    let signing = std::mem::replace(
+        &mut desk.publisher.paper,
+        Paper::open_with(&unsigned, desk.world.fake_env()).expect("the paper opens"),
+    );
+    let error = try_deliver(&mut desk, &selection, "2026-10-15")
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("signing the paper"), "{error}");
+    desk.publisher.paper = signing;
+    let prepared = actions(&desk);
+    assert_eq!(prepared.len(), 1);
+    assert_eq!(intent(&desk).steps.main, None);
+    let directory = desk
+        .world
+        .newsroom
+        .join(format!("publications/{}/release", prepared[0]));
+    assert!(!directory.exists());
     desk.world.target.refuse_push(true);
     pending(
         &deliver(&mut desk, &selection, "2026-10-15"),
         "refused the push",
     );
-    let prepared = actions(&desk);
-    assert_eq!(prepared.len(), 1);
-    let release = desk
-        .world
-        .newsroom
-        .join(format!("publications/{}/release/release.json", prepared[0]));
+    assert!(intent(&desk).steps.main.is_some());
+    let release = directory.join("release.json");
     let manifest = fs::read(&release).unwrap();
     desk.world.target.refuse_push(false);
     let result = deliver(&mut desk, &selection, "2026-10-15");
@@ -865,6 +892,35 @@ fn a_resumed_delivery_reuses_its_prepared_release() {
     assert_eq!(desk.world.public("release.json").1, manifest);
     let feed: Feed = serde_json::from_slice(&desk.world.public("feed.json").1).unwrap();
     assert_eq!(feed.stories[0].published, "2026-10-15");
+}
+
+#[test]
+fn a_delivery_stopped_after_its_edition_commit_rebuilds_the_same_release_from_that_commit() {
+    let mut desk = desk();
+    let selection = first_edition(desk.newsroom.store());
+    desk.world.target.refuse_push(true);
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "refused the push",
+    );
+    let mut recorded = intent(&desk);
+    let action = recorded.action.clone();
+    let stored = fs::read_dir(
+        desk.world
+            .newsroom
+            .join(format!("publications/{action}/release")),
+    )
+    .unwrap()
+    .count();
+    assert!(stored > 0);
+    recorded.steps.pages = None; // as if the run stopped before the pages commit
+    save_intent(&desk, &recorded);
+    desk.world.target.refuse_push(false);
+    assert!(matches!(
+        deliver(&mut desk, &selection, "2026-10-15"),
+        DeliveryResult::Delivered(_)
+    ));
+    assert_eq!(desk.world.pages_log().len(), 1);
 }
 
 #[test]
@@ -965,6 +1021,38 @@ fn a_retained_release_keeps_its_story_and_its_embedded_sources() {
     assert_eq!(second.source_urls(), ["https://example.org/source"]);
 }
 
+/// An empty record at a commit no delivery made, for a release built
+/// without a delivery.
+struct Unrecorded {
+    files: Tree,
+    commit: String,
+    links: Links,
+}
+
+impl Unrecorded {
+    fn new() -> Self {
+        Self {
+            files: Tree::new(),
+            commit: "0".repeat(40),
+            links: Links::new(
+                "https://explorer.example.invalid",
+                "https://seed.example.invalid",
+                "rad:zGazette",
+            )
+            .unwrap(),
+        }
+    }
+
+    fn at(&self) -> RecordAt<'_> {
+        RecordAt {
+            before: &self.files,
+            files: &self.files,
+            commit: &self.commit,
+            links: &self.links,
+        }
+    }
+}
+
 fn edition_built(store: &Store, selection: &Ref, previous: Option<&Release>) -> Release {
     let (edition, sha) = candidate::load_edition(store, selection).unwrap();
     release::build_edition(&release::EditionBuild {
@@ -973,6 +1061,7 @@ fn edition_built(store: &Store, selection: &Ref, previous: Option<&Release>) -> 
         selection_sha256: &sha,
         previous,
         base_url: "https://gazette.example.invalid",
+        record: &Unrecorded::new().at(),
     })
     .unwrap()
 }
@@ -1093,6 +1182,7 @@ fn an_edition_refuses_conflicting_story_addresses_on_every_publication_path() {
                     selection_sha256: &sha256,
                     previous: Some(&previous),
                     base_url: "https://gazette.example.invalid",
+                    record: &Unrecorded::new().at(),
                 })
                 .map(|_| ()),
             ),
@@ -1290,6 +1380,7 @@ fn a_correction_follows_its_story_path_across_base_urls() {
         selection_sha256: &sha,
         previous: Some(&first),
         base_url: "https://other.example.invalid",
+        record: &Unrecorded::new().at(),
     })
     .unwrap();
     let dated = std::str::from_utf8(&second.files["editions/2026-10-14/index.html"]).unwrap();
@@ -1438,6 +1529,7 @@ fn a_correction_the_dated_page_cannot_carry_is_refused() {
             selection_sha256: &sha,
             previous: Some(&carried),
             base_url: "https://gazette.example.invalid",
+            record: &Unrecorded::new().at(),
         })
         .unwrap_err()
         .to_string();
@@ -1464,6 +1556,7 @@ fn a_new_story_page_that_would_overwrite_a_carried_page_is_refused() {
         selection_sha256: &sha,
         previous: Some(&first),
         base_url: "https://gazette.example.invalid",
+        record: &Unrecorded::new().at(),
     })
     .unwrap_err()
     .to_string();

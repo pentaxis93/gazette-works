@@ -3,6 +3,7 @@
 
 pub mod edition;
 pub mod markdown;
+pub mod notebook;
 
 use crate::article::{Article, Element, ListStyle};
 use crate::doctrine;
