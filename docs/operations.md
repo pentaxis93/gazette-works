@@ -113,9 +113,14 @@ gazette inspect --config /absolute/path/gazette.toml --date 2026-10-15
 
 Inspection takes no newsroom lock. `record.json` holds the active `day`,
 with the `works` revision that claimed it, the day's accepted or failed
-`tasks` and its completed work in `done`, and publication state.
-The dated result records the outcome, receipt, memo status, any failure and
-each correction that failed.
+`tasks` and its completed work in `done`, and publication state. A newsroom
+path that does not exist yet, or is an empty directory, holds no record:
+`gazette inspect` without `--date` prints an empty one, whose `day` is null,
+and founds nothing, so a step that asks whether a day is active gets its
+answer before the first `gazette day` founds the newsroom. With `--date` on
+such a path it refuses, since no day has a result there. The dated result
+records the outcome, receipt, memo status, any failure and each correction
+that failed.
 
 ## Captures and trial sites
 

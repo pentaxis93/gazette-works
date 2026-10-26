@@ -106,16 +106,37 @@ fn inspect_prints_the_record_and_a_finished_result() {
 }
 
 #[test]
-fn inspect_founds_nothing_at_a_missing_path() {
+fn inspect_founds_nothing_at_a_vacant_path() {
     let world = World::new();
-    let output = world.gazette(&["inspect", "--config", world.config.to_str().unwrap()]);
-    assert_eq!(output.status.code(), Some(2));
-    assert!(
-        stderr(&output).contains("no newsroom exists"),
-        "{}",
-        stderr(&output)
-    );
+    let config = world.config.to_str().unwrap().to_string();
+    let record: Value = serde_json::from_slice(
+        &succeeded(&world.gazette(&["inspect", "--config", &config])).stdout,
+    )
+    .unwrap();
+    assert!(record["day"].is_null() && record["publication"].is_null());
     assert!(!world.newsroom.exists());
+    let dated = world.gazette(&["inspect", "--config", &config, "--date", DATE]);
+    assert_eq!(dated.status.code(), Some(2));
+    assert!(
+        stderr(&dated).contains("no newsroom exists"),
+        "{}",
+        stderr(&dated)
+    );
+    fs::create_dir_all(&world.newsroom).unwrap();
+    let empty: Value = serde_json::from_slice(
+        &succeeded(&world.gazette(&["inspect", "--config", &config])).stdout,
+    )
+    .unwrap();
+    assert!(empty["day"].is_null());
+    assert!(fs::read_dir(&world.newsroom).unwrap().next().is_none());
+    fs::create_dir_all(world.newsroom.join("not-a-newsroom")).unwrap();
+    let occupied = world.gazette(&["inspect", "--config", &config]);
+    assert_eq!(occupied.status.code(), Some(2));
+    assert!(
+        stderr(&occupied).contains("is not a Gazette newsroom"),
+        "{}",
+        stderr(&occupied)
+    );
 }
 
 #[test]

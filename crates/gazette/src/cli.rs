@@ -270,11 +270,19 @@ pub fn run(cli: Cli) -> Result<u8> {
 }
 
 fn inspect(config: &crate::config::Config, date: Option<&EditionDate>) -> Result<u8> {
-    if !config.newsroom.exists() {
-        return Err(Error::new(format!(
-            "no newsroom exists at {}; gazette day founds one",
-            config.newsroom.display()
-        )));
+    if crate::newsroom::vacant(&config.newsroom)? {
+        if date.is_some() {
+            return Err(Error::new(format!(
+                "no newsroom exists at {}; gazette day founds one",
+                config.newsroom.display()
+            )));
+        }
+        print!(
+            "{}",
+            String::from_utf8(json::to_bytes(&crate::record::Record::default()))
+                .expect("JSON is UTF-8")
+        );
+        return Ok(0);
     }
     let record = crate::newsroom::read_record(&config.newsroom)?;
     let bytes = match date {
