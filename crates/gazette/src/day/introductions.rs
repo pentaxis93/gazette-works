@@ -43,7 +43,7 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
     ),
     (
         "edition",
-        "The day's edition as JSON: for each story and brief, the top of its page, its article, its page, its reporting and commission, the held sources behind it and the findings file standards files for it, with the snapshot, any corrected page and the stories and briefs written in this round.",
+        "The day's edition as JSON: for each story and brief, the top of its page, its article, its page, its reporting and commission, the held sources behind it and the findings file standards files for it, with the snapshot, any corrected page and, under changed, the stories and briefs written in this round or revised by the desk since standards last read them.",
     ),
     (
         "revisions",
@@ -161,6 +161,7 @@ mod tests {
             "finishing note",
             "closing findings",
             "correction notice",
+            "earlier findings",
             "craft repository",
             "interview command",
         ] {

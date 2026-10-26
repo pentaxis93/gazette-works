@@ -53,6 +53,12 @@ as the charter places limits, whether or not the notice concerns that claim.
 The rest is the newsroom’s account of its own work, and the corrected article
 leaves it out.
 
+A correction goes to press only when standards finds nothing material in the
+corrected page. When an earlier day’s correction of the same notice stayed
+off the edition for that reason, standards’ file on it reaches the shift as
+`earlier findings`. Each material finding there names what that page would
+have told the reader wrongly, and today’s corrected article answers it.
+
 Suppose, hypothetically, the notice says that a story on October 14 reported
 an outage at the document service Plinth deleting its customers’ files, and
 that the service’s incident record, one of the story’s held sources, shows

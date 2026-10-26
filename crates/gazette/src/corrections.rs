@@ -110,6 +110,12 @@ pub fn pending(store: &Store) -> Result<Vec<(String, PendingCorrection)>> {
     Ok(found)
 }
 
+/// `corrections/held/<id>.md`: standards' findings on a corrected page that
+/// listed a material finding, kept for the next correction of the notice.
+pub fn held_findings(id: &str) -> Result<Ref> {
+    Ref::new(format!("corrections/held/{id}.md"))
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Resolution {

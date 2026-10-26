@@ -33,21 +33,26 @@ either finish, carries no commissions; the second finish places, revises and
 holds what the day already has. Put unfinished stories back on tomorrow’s
 budget with their reporting and unanswered question.
 
-Standards reads every revision before it reaches the press. When the finish
-that makes up the edition revises a story or brief, the closing check reads
-the revision against standards’ findings. A story or brief whose material
-finding still stands is held, and the desk makes up the edition once more
-with `make_up` alone, reading the `closing findings`: a `held/` file for each
-story or brief held, saying what still stands. That make-up places and holds
-the work as the finish left it and files no revision, because the page
-prints only text standards has read. It holds everything the closing check
-held, and when the lead is among them it names a new lead from what remains
-placeable. Its `finish.md` says what was held and why the new arrangement
-stands.
+Standards reads every revision before it reaches the press. A story or brief
+whose findings list a material finding goes on the page only in a revision
+by the finish that makes up the edition; otherwise the desk holds it. When
+that finish revises a story or brief, the closing check reads the revision
+against standards’ findings. A story or brief whose material finding still
+stands is held, and the desk makes up the edition once more with `make_up`
+alone, reading the `closing findings`: a `held/` file for each story or
+brief held, saying what still stands. That make-up files no revision,
+because the page prints only text standards has read. It holds everything
+the closing check held and everything the finish revised and held. A story
+the finish held unrevised may return when its findings list no material
+finding. When the lead is held, the make-up names a new lead from what
+remains placeable. Its `finish.md` says what was held and why the new
+arrangement stands.
 
 A notice from the reader’s editor gets a correction shift of its own before
 the day’s observing begins. File the corrected article with `file_article`
-and the notice readers will see in `notice.md`, as `correct` describes.
+and the notice readers will see in `notice.md`, as `correct` describes. A
+corrected page whose findings list a material finding stays off the edition,
+and the next day’s correction takes up the notice again with those findings.
 
 Suppose a library’s recovery initially earns a brief, but reporting establishes
 that it recovered years of missing local history. In the first finish, move it

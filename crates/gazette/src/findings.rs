@@ -116,6 +116,29 @@ impl Findings {
         }
         None
     }
+
+    /// The number of material findings **Checked by.** states: 0 for "no
+    /// material findings", M for "M material findings" or "1 material
+    /// finding", and `None` when it states neither.
+    pub fn material_stated(&self) -> Option<usize> {
+        let line = &self.box_lines[2];
+        for (start, _) in line.match_indices(" material finding") {
+            let before = &line[..start];
+            let digits = before.bytes().rev().take_while(u8::is_ascii_digit).count();
+            if digits > 0 {
+                if let Ok(count) = before[before.len() - digits..].parse() {
+                    return Some(count);
+                }
+            } else if before
+                .rsplit(char::is_whitespace)
+                .next()
+                .is_some_and(|word| word.eq_ignore_ascii_case("no"))
+            {
+                return Some(0);
+            }
+        }
+        None
+    }
 }
 
 fn heading(line: &str) -> bool {
@@ -182,6 +205,27 @@ mod tests {
         );
         assert_eq!(findings.checks, ["The date.", "The count, as wrapped."]);
         assert_eq!(findings.sources_checked(), Some(3));
+        assert_eq!(findings.material_stated(), Some(1));
+    }
+
+    #[test]
+    fn checked_by_states_the_material_count_in_figures_or_none() {
+        for (stated, expected) in [
+            ("no material findings", Some(0)),
+            ("No material findings", Some(0)),
+            ("2 material findings, repaired", Some(2)),
+            ("12 material findings, repaired", Some(12)),
+            ("some material findings", None),
+            ("two material findings, repaired", None),
+            ("material findings", None),
+        ] {
+            let text = SHAPED_FINDINGS.replace("1 material finding, repaired", stated);
+            assert_eq!(
+                Findings::parse(&text).unwrap().material_stated(),
+                expected,
+                "{stated}"
+            );
+        }
     }
 
     #[test]

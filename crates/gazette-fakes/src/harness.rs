@@ -27,6 +27,9 @@ const FAMILIES: [&str; 11] = [
 ];
 /// A findings file in the shape standards files.
 pub const SHAPED_FINDINGS: &str = "**What the records establish.** The seed served it.\n\n**What they do not.** Nobody ran the build.\n\n**Checked by.** Standards, against 3 sources, before publication; 1 material finding, repaired\n\n## Material findings\n\n- The headline said every user. The record names free accounts.\n\n## Checks that held\n\n- The date.\n- The count,\n  as wrapped.\n";
+/// A findings file in the same shape with no material finding, which the
+/// fake standards files unless a mode says otherwise.
+pub const CLEAN_FINDINGS: &str = "**What the records establish.** The seed served it.\n\n**What they do not.** Nobody ran the build.\n\n**Checked by.** Standards, against 3 sources, before publication; no material findings\n\n## Material findings\n\nNone.\n\n## Checks that held\n\n- The date.\n- The count,\n  as wrapped.\n";
 
 pub const FINISH_NOTE: &str = "The finished page answers the front page.";
 pub const MEMO: &str = "The lead earned the front page; the briefs told whole stories.\n";
@@ -279,7 +282,7 @@ fn run(
         "writer-briefs" => briefs(&out, &newsroom, prompt, mode, tools)?,
         "writer" => writer(&out, &newsroom, task, prompt, mode, tools)?,
         "standards" if task == CLOSING => closing(&out, prompt, mode)?,
-        "standards" => standards(&out, prompt)?,
+        "standards" => standards(&out, prompt, mode)?,
         "desk-finish" => finish(&out, prompt, mode, tools)?,
         "desk-make-up" => make_up(&out, prompt, mode, tools)?,
         "correction" => correction(&out, prompt, mode, tools)?,
@@ -289,16 +292,40 @@ fn run(
     Ok(0)
 }
 
-fn standards(out: &Out<'_>, prompt: &str) -> Result<(), String> {
+/// A standards round: a clean findings file for each story, brief,
+/// corrected page and the snapshot line. `material` lists a material finding
+/// for each story and brief, `material-snapshot` for the snapshot line and
+/// `material-correction` for each corrected page. `changed-only` files only
+/// the stories and briefs the index lists under `changed`.
+fn standards(out: &Out<'_>, prompt: &str, mode: &str) -> Result<(), String> {
     let bytes = fs::read(value(prompt, "edition").ok_or("no edition index")?)
         .map_err(|error| error.to_string())?;
     let index: Value = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
-    for section in ["stories", "briefs", "corrections"] {
-        for entry in index[section]
-            .as_object()
-            .ok_or("no index entries")?
-            .values()
-        {
+    let changed: Vec<&str> = index["changed"]
+        .as_array()
+        .map(|names| names.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let files = |section: &str, slug: &str| {
+        mode != "changed-only"
+            || changed.contains(&slug)
+            || (section == "briefs" && changed.contains(&"briefs"))
+    };
+    let shape = |material: bool| {
+        if material {
+            SHAPED_FINDINGS
+        } else {
+            CLEAN_FINDINGS
+        }
+    };
+    for (section, material) in [
+        ("stories", mode == "material"),
+        ("briefs", mode == "material"),
+        ("corrections", mode == "material-correction"),
+    ] {
+        for (slug, entry) in index[section].as_object().ok_or("no index entries")? {
+            if !files(section, slug) {
+                continue;
+            }
             let bytes = fs::read(entry["article"].as_str().ok_or("no article")?)
                 .map_err(|error| error.to_string())?;
             let article: Value =
@@ -307,18 +334,19 @@ fn standards(out: &Out<'_>, prompt: &str) -> Result<(), String> {
             article_citations(&article, &mut cited);
             out.write(
                 entry["findings"].as_str().ok_or("no findings path")?,
-                SHAPED_FINDINGS.replace(
+                shape(material).replace(
                     "against 3 sources",
                     &format!("against {} sources", cited.len()),
                 ),
             )?;
         }
     }
-    if index["snapshot"]
-        .as_str()
-        .is_some_and(|snapshot| Path::new(snapshot).is_file())
+    if mode != "changed-only"
+        && index["snapshot"]
+            .as_str()
+            .is_some_and(|snapshot| Path::new(snapshot).is_file())
     {
-        out.write("findings/edition.md", SHAPED_FINDINGS)?;
+        out.write("findings/edition.md", shape(mode == "material-snapshot"))?;
     }
     Ok(())
 }
@@ -327,7 +355,8 @@ fn standards(out: &Out<'_>, prompt: &str) -> Result<(), String> {
 const CLOSING: &str = "standards-closing";
 
 /// The closing check: files each revised story's or brief's findings again,
-/// or, in `hold-revised`, holds every one of them.
+/// listing the material finding its revision repaired, or, in
+/// `hold-revised`, holds every one of them.
 fn closing(out: &Out<'_>, prompt: &str, mode: &str) -> Result<(), String> {
     let index = read_json(Path::new(
         value(prompt, "revisions").ok_or("no revisions index")?,
@@ -924,6 +953,21 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
                 "Establish what the late release changes.\n",
             );
         }
+        "revise-lead-return-writer" => {
+            let lead = stories.first().ok_or("the edition has no story")?;
+            let current = edition["stories"][lead]["article"]
+                .as_str()
+                .ok_or("the edition names no lead article")?;
+            let mut article = read_json(Path::new(current))?;
+            article["standfirst"] = json!(REVISED_STANDFIRST);
+            tools.file("revise_article", json!({"slug": lead, "article": article}))?;
+            let other = stories.get(1).ok_or("the edition has one story")?;
+            tools.file(
+                "return_work",
+                returns(json!([{"shift": "write", "story": other}])),
+            )?;
+            return Ok(());
+        }
         "revise-brief" => {
             let brief = briefs.first().ok_or("the edition has no brief")?;
             let current = edition["briefs"][brief]["article"]
@@ -989,6 +1033,18 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         let mut article = read_json(Path::new(current))?;
         article["standfirst"] = json!(REVISED_STANDFIRST);
         tools.file("revise_article", json!({"slug": lead, "article": article}))?;
+    }
+    if mode == "revise-all" {
+        for (section, slugs) in [("stories", &stories), ("briefs", &briefs)] {
+            for slug in slugs {
+                let current = edition[section][slug]["article"]
+                    .as_str()
+                    .ok_or("the edition names no article")?;
+                let mut article = read_json(Path::new(current))?;
+                article["standfirst"] = json!(REVISED_STANDFIRST);
+                tools.file("revise_article", json!({"slug": slug, "article": article}))?;
+            }
+        }
     }
     if mode == "promote-brief" {
         briefs.extend(talker.take());

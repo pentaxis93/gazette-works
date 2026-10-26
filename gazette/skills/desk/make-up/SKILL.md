@@ -11,13 +11,16 @@ what the reader will most want to know. Arrange the briefs so their headlines
 reveal the day’s other news. A brief whose news has grown can take a story’s
 place and gets a page of its own; a story told whole in a paragraph can run
 among the briefs. The snapshot and the corrections take their standing places
-on the front page.
+on the front page, except a snapshot line or corrected page whose findings
+list a material finding, which stays off it.
 
-Resolve the words before placing them. `make_up` answers with any story or
-brief left unplaced or placed twice. A story or brief whose news runs inside
-another story is folded into it, and `finish.md` says where its news went.
-Explain a move or a held story in `finish.md`. A story held for another day
-carries its reporting back to the budget.
+`make_up` answers with any story or brief left unplaced or placed twice. A
+story or brief whose findings list a material finding takes a place only in
+the finish’s revision, which the closing check reads; otherwise it is held. A
+story or brief whose news runs inside another story is folded into it, and
+`finish.md` says where its news went. Explain a move or a held story in
+`finish.md`. A story held for another day carries its reporting back to the
+budget.
 
 Suppose, hypothetically, a storage service’s incident displaces a routine
 release as the lead. Put the finished incident story first. The release’s news

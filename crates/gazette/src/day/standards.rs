@@ -2,7 +2,8 @@
 //! runtime writes of every story, brief, snapshot and corrected page.
 
 use super::{
-    Step, Work, commission, complete, current_brief, current_story, day_dir, held_sources, need,
+    Step, Work, commission, complete, current_brief, current_story, day_dir, first_finish_revised,
+    held_sources, need,
 };
 use crate::article::Article;
 use crate::corrections;
@@ -10,6 +11,7 @@ use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
 use crate::findings::Findings;
 use crate::handover;
+use crate::ids::Slug;
 use crate::record::{ActiveDay, Done};
 use crate::roles::{Role, Round};
 use crate::statistics::DAY_SERIES;
@@ -21,6 +23,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const FINDINGS: &str = "findings";
+
+/// The name of standards' findings on the snapshot line.
+pub(crate) const SNAPSHOT_FINDINGS: &str = "edition";
 
 pub(crate) struct Expected {
     pub cited: BTreeMap<String, Option<usize>>,
@@ -141,6 +146,9 @@ pub(crate) fn accept_findings(
                         None => problems.push(format!("{label}: Checked by must say against N sources; the story cites {cited}")),
                     }
                 }
+                if let Some(problem) = material_count_problem(&findings) {
+                    problems.push(format!("{label}: {problem}"));
+                }
             }
             Err(more) => problems.extend(
                 more.into_iter()
@@ -153,6 +161,51 @@ pub(crate) fn accept_findings(
     } else {
         Err(problems)
     }
+}
+
+/// The problem with **Checked by.** when the material findings it states
+/// are not the ones `## Material findings` lists.
+fn material_count_problem(findings: &Findings) -> Option<String> {
+    let listed = match findings.material.len() {
+        0 => "reads None.".to_string(),
+        1 => "lists 1".to_string(),
+        count => format!("lists {count}"),
+    };
+    match findings.material_stated() {
+        Some(stated) if stated == findings.material.len() => None,
+        Some(0) => Some(format!(
+            "Checked by says no material findings; ## Material findings {listed}"
+        )),
+        Some(1) => Some(format!(
+            "Checked by says 1 material finding; ## Material findings {listed}"
+        )),
+        Some(stated) => Some(format!(
+            "Checked by says {stated} material findings; ## Material findings {listed}"
+        )),
+        None => Some(format!(
+            "Checked by must say M material findings, repaired, or no material findings; ## Material findings {listed}"
+        )),
+    }
+}
+
+/// Whether a story's text changed since standards' first read: written again
+/// in the second round, or revised by the first finish while it returned
+/// work.
+fn written_since_first_read(day: &Day, active: &ActiveDay, slug: &Slug, round: Round) -> bool {
+    active.written(slug, round).is_some()
+        || (round == Round::Second && first_finish_revised(day, active, slug))
+}
+
+/// Whether the findings that enter the record for `name` list a material
+/// finding.
+pub(crate) fn lists_material(day: &Day, active: &ActiveDay, name: &str) -> Result<bool> {
+    let Some(file) = entering_findings(day, active, name) else {
+        return Ok(false);
+    };
+    let text = fs::read_to_string(&file).context(|| format!("cannot read {}", file.display()))?;
+    let findings = Findings::parse(&text)
+        .map_err(|problems| Error::new(format!("{}: {}", file.display(), problems.join("; "))))?;
+    Ok(!findings.material.is_empty())
 }
 
 /// The latest completed standards shift that filed this name's findings.
@@ -197,7 +250,8 @@ fn edition_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Res
         let Some((article, page)) = current_story(day, active, &slug) else {
             continue;
         };
-        if active.written(&slug, round).is_some() {
+        let rewritten = written_since_first_read(day, active, &slug, round);
+        if rewritten {
             changed.push(Value::String(slug.to_string()));
         }
         let bytes = fs::read(&article).context(|| format!("cannot read the article of {slug}"))?;
@@ -208,7 +262,7 @@ fn edition_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Res
             slug.as_str(),
             format!("story \"{slug}\""),
             Some(parsed.citations().len()),
-            round == Round::First || active.written(&slug, round).is_some(),
+            round == Round::First || rewritten,
         )?;
         let top = directory.join(&format!("stories/{slug}/top.md"))?;
         tops.push((top.clone(), parsed.top()));
@@ -243,13 +297,17 @@ fn edition_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Res
         let brief = commission(day, active, &slug).map_or(Value::Null, |(_, file)| path(&file));
         let bytes = fs::read(&article).context(|| format!("cannot read the brief of {slug}"))?;
         let parsed = Article::parse(&bytes).map_err(Error::new)?;
+        let revised = round == Round::Second && first_finish_revised(day, active, &slug);
+        if revised && active.briefs_written(round).is_none() {
+            changed.push(Value::String(slug.to_string()));
+        }
         register_findings(
             &mut expected,
             &mut entries,
             slug.as_str(),
             format!("brief \"{slug}\""),
             Some(parsed.citations().len()),
-            round == Round::First || active.briefs_written(round).is_some(),
+            round == Round::First || revised || active.briefs_written(round).is_some(),
         )?;
         briefs.insert(
             slug.to_string(),
@@ -307,7 +365,7 @@ fn edition_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Res
         register_findings(
             &mut expected,
             &mut entries,
-            "edition",
+            SNAPSHOT_FINDINGS,
             "edition snapshot".into(),
             None,
             round == Round::First,
@@ -481,6 +539,48 @@ mod tests {
         write(dir.path(), "findings/brief.md", "Unshaped findings.\n");
         let problems = accept_findings(dir.path(), &expected).unwrap_err();
         assert!(problems.iter().any(|problem| problem == "findings/brief.md: the first paragraph must open with **What the records establish.**"), "{problems:?}");
+    }
+
+    #[test]
+    fn checked_by_states_as_many_material_findings_as_the_list_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let expected = Expected {
+            cited: BTreeMap::from([("lead".into(), Some(3))]),
+            required: BTreeSet::from(["lead".into()]),
+        };
+        let clean = gazette_fakes::harness::CLEAN_FINDINGS;
+        for (text, problem) in [
+            (
+                SHAPED.replace("1 material finding", "2 material findings"),
+                Some("Checked by says 2 material findings; ## Material findings lists 1"),
+            ),
+            (
+                SHAPED.replace("1 material finding, repaired", "no material findings"),
+                Some("Checked by says no material findings; ## Material findings lists 1"),
+            ),
+            (
+                clean.replace("no material findings", "1 material finding, repaired"),
+                Some("Checked by says 1 material finding; ## Material findings reads None."),
+            ),
+            (
+                SHAPED.replace("; 1 material finding, repaired", ""),
+                Some(
+                    "Checked by must say M material findings, repaired, or no material findings; ## Material findings lists 1",
+                ),
+            ),
+            (SHAPED.to_string(), None),
+            (clean.to_string(), None),
+        ] {
+            write(dir.path(), "findings/lead.md", &text);
+            match problem {
+                Some(problem) => assert_eq!(
+                    accept_findings(dir.path(), &expected).unwrap_err(),
+                    [format!("findings/lead.md: {problem}")],
+                    "{text}"
+                ),
+                None => assert!(accept_findings(dir.path(), &expected).is_ok(), "{text}"),
+            }
+        }
     }
 
     #[test]

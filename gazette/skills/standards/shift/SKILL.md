@@ -41,11 +41,11 @@ claim you could not examine, each told as a fact about the subject and its
 evidence. **Checked by.** reads “Standards, against N sources, before
 publication; M material findings, repaired”, or “Standards, against N sources,
 before publication; no material findings”. N is the number of distinct
-sources the page cites, which the works counts and compares; M is the number
-of material findings the file lists, and one reads “1 material finding,
-repaired”. Read the three paragraphs aloud as the reader meets them, above
-everything else in the notebook: do they say what to believe, and where
-belief should stop?
+sources the page cites and M the number of material findings the file lists;
+one reads “1 material finding, repaired”. The works counts both and refuses a
+file whose figures differ from the page or the list. Read the three
+paragraphs aloud as the reader meets them, above everything else in the
+notebook: do they say what to believe, and where belief should stop?
 
 Under `## Material findings`, give each finding its own list item, or the
 single line `None.`. Open each item with one sentence saying what the reader
@@ -53,20 +53,33 @@ would have believed differently, since the notebook quotes that sentence;
 then locate the passage, give its evidence and the smallest repair the
 evidence supports. Under `## Checks that held`, give one list item for each
 claim you checked and found standing. The desk answers these findings; read
-changed work against the evidence when it returns. In the second round, file
-again for each story and brief the index lists as written in this round. A
-file you leave unfiled stands from the first round.
+changed work against the evidence when it returns. In the second round the
+index lists under `changed` each story and brief written again or revised by
+the desk since your first read. File again for each of them, because only a
+file that read the text as it now stands can go out beside it. Everything
+else keeps the file you gave it in the first round.
+
+A material finding keeps a page from the press until the repair has been
+read. The desk places a story or brief whose file lists one only by
+revising it, so that the closing check reads the repair, and otherwise
+holds it. A corrected page whose file lists one waits for a later day’s
+correction, which receives your file. Nobody revises the snapshot line, so a
+line whose file lists one leaves the front page, and the table of statistics
+prints without it.
 
 The finish can revise a story or brief after your last read, and the closing
 check reads it once more before it goes to press. Its `revisions` input lists
 only what the finish revised, each with the findings you filed on it before.
 Read the revision against those findings and the evidence. Where the repair
 holds, file `findings/<slug>.md` again, its box written for the text as it
-will be published. Where a material finding still stands, file
-`held/<slug>.md` instead, saying what the reader would still be told wrongly
-and the evidence that shows it. Each revised story or brief gets exactly one
-of the two. A held story leaves the edition, and the desk makes up the page
-without it. Standards has the last word on what the paper publishes.
+will be published, listing under `## Material findings` each finding the
+revision repaired. That file goes out beside the story, and its list is what
+the notebook prints as repaired before publication. Where a material finding
+still stands, file `held/<slug>.md` instead, saying what the reader would
+still be told wrongly and the evidence that shows it. Each revised story or
+brief gets exactly one of the two. A held story leaves the edition, and the
+desk makes up the page without it. Standards has the last word on what the
+paper publishes.
 
 Suppose a build service’s headline announces revised queue rules. The
 reporting and service announcement establish that free accounts can no

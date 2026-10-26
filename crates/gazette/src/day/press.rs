@@ -1,7 +1,8 @@
 //! The press: it publishes the sealed edition, reads it back and records it.
 //! No role runs it.
 
-use super::{Step, Work, complete, launched::story_roles, need, standards::entering_findings};
+use super::standards::{SNAPSHOT_FINDINGS, entering_findings};
+use super::{Step, Work, complete, launched::story_roles, need};
 use crate::corrections;
 use crate::error::Result;
 use crate::paper::export::Material;
@@ -61,10 +62,12 @@ pub fn run(day: &mut Day) -> Result<Step> {
             findings_for(correction.story.as_str())?,
         );
     }
+    // Standards' findings on the snapshot line enter with the line they read.
     let edition_findings = edition
         .snapshot
         .as_ref()
-        .map(|_| findings_for("edition"))
+        .filter(|snapshot| !snapshot.line.is_empty())
+        .map(|_| findings_for(SNAPSHOT_FINDINGS))
         .transpose()?;
     let material = Material {
         store: &store,

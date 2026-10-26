@@ -12,7 +12,10 @@ shows it. The lead needs a size a reader can hold; where the reporting counts
 the people or projects its news reaches and the page lacks that count, put it
 in. Standards’ findings arrive as a directory with one file for each story and
 brief, `findings/<slug>.md`. Answer each material finding in it with evidence
-and the smallest repair, and cut what the news does not need. Keep the
+and the smallest repair, and cut what the news does not need. A story or
+brief whose file lists a material finding goes on the page only in your
+revision, which the closing check reads before the press; the works refuses
+a makeup that places it as it stands, so repair it or hold it. Keep the
 writer’s exactness, humour and rhythm. Read captions and source lines for the
 claims your edits leave them making.
 
@@ -156,6 +159,8 @@ read, so this finish revises nothing and holds everything the closing check
 held. What remains is the page. Picture it in the newsrack without the held
 story. When the lead is gone, the strongest story still placeable takes the
 top, and the arrangement beneath it is read again for what it now teaches. A
-story the earlier finish held without revising may return to the page; one it
-revised and held stays held, since standards never read that revision.
-`finish.md` says what was held, what leads and why.
+story the earlier finish held without revising may return to the page when
+its findings list no material finding. One it revised and held stays held,
+since standards never read that revision, and so does one whose material
+finding no revision has answered. `finish.md` says what was held, what leads
+and why.

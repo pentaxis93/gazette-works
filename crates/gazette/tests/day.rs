@@ -888,6 +888,155 @@ fn a_revised_lead_is_read_again_and_published_with_the_closing_findings() {
 }
 
 #[test]
+fn the_second_round_reads_again_what_the_first_finish_revised_while_returning_work() {
+    let world = World::new();
+    world.plan(json!({
+        "desk-finish": ["revise-lead-return-writer", "default"],
+        "standards": ["default", "changed-only"],
+    }));
+    succeeded(&world.day(DATE));
+    let index: Value =
+        serde_json::from_slice(&world.read(&format!("days/{DATE}/tasks/standards-2/edition.json")))
+            .unwrap();
+    assert_eq!(
+        index["changed"],
+        json!(["client-arrives", "registration-delay"]),
+        "{index}"
+    );
+    let second = world.read(&format!(
+        "days/{DATE}/tasks/standards-2/attempt-1/output/findings/client-arrives.md"
+    ));
+    assert_eq!(
+        world.record_file(
+            "main",
+            &format!("editions/{DATE}/client-arrives/findings.md")
+        ),
+        second
+    );
+    let lead = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    assert!(lead.contains(REVISED_STANDFIRST), "{lead}");
+    assert!(!world.tasks().contains(&"standards-closing".to_string()));
+}
+
+#[test]
+fn a_material_finding_reaches_the_page_only_through_a_revision_the_closing_check_reads() {
+    let world = World::new();
+    world.plan(json!({
+        "standards": ["material", "default"],
+        "desk-finish": ["default", "revise-all"],
+    }));
+    succeeded(&world.day(DATE));
+    let repair = &world.prompts("desk-finish-1")[1];
+    for slug in ["client-arrives", "registration-delay", "cache-rules"] {
+        assert!(
+            repair.contains(&format!(
+                "makeup.json places \"{slug}\", whose findings list a material finding, without revising it; revise it so the closing check reads the repair, or hold it"
+            )),
+            "{repair}"
+        );
+    }
+    let index: Value = serde_json::from_slice(
+        &world.read(&format!("days/{DATE}/tasks/standards-closing/edition.json")),
+    )
+    .unwrap();
+    assert!(index["stories"]["client-arrives"].is_object(), "{index}");
+    assert!(index["briefs"]["cache-rules"].is_object(), "{index}");
+    let closing = world.read(&format!(
+        "days/{DATE}/tasks/standards-closing/attempt-1/output/findings/client-arrives.md"
+    ));
+    assert_eq!(
+        world.record_file(
+            "main",
+            &format!("editions/{DATE}/client-arrives/findings.md")
+        ),
+        closing
+    );
+    let notebook = text(
+        &world,
+        &format!("stories/{DATE}-client-arrives/notebook/index.html"),
+    );
+    assert!(
+        notebook.contains("Repaired before publication."),
+        "{notebook}"
+    );
+    let lead = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    assert!(lead.contains(REVISED_STANDFIRST), "{lead}");
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_snapshot_line_with_a_material_finding_leaves_the_front_page() {
+    let world = World::new();
+    world.plan(json!({"standards": "material-snapshot"}));
+    succeeded(&world.day(DATE));
+    let front = text(&world, "index.html");
+    assert!(front.contains("WeForge by the numbers"), "{front}");
+    assert!(
+        !front.contains("Three repositories, no releases yet."),
+        "{front}"
+    );
+    assert!(
+        world
+            .target
+            .show("main", &format!("editions/{DATE}/findings.md"))
+            .is_none()
+    );
+    let notebook = text(&world, &format!("editions/{DATE}/notebook/index.html"));
+    assert!(!notebook.contains("The snapshot"), "{notebook}");
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_correction_with_a_material_finding_waits_for_a_later_day_with_the_findings() {
+    const THIRD: &str = "2026-10-17";
+    let world = World::new();
+    world.plan(json!({
+        "readers-editor": ["correct", "default"],
+        "standards": ["default", "material-correction", "default"],
+    }));
+    succeeded(&world.day(DATE));
+    succeeded(&world.day(NEXT));
+    let story = format!("stories/{DATE}-client-arrives/index.html");
+    let page = text(&world, &story);
+    assert!(!page.contains(r#"<aside class="correction">"#), "{page}");
+    let front = text(&world, &format!("editions/{NEXT}/index.html"));
+    assert!(!front.contains("Corrections"), "{front}");
+    assert!(!world.newsroom.join("corrections/resolved").exists());
+    let held: Vec<_> = fs::read_dir(world.newsroom.join("corrections/held"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(held.len(), 1, "{held:?}");
+    assert_eq!(
+        fs::read(&held[0]).unwrap(),
+        world.read(&format!(
+            "days/{NEXT}/tasks/standards-1/attempt-1/output/findings/{DATE}-client-arrives.md"
+        ))
+    );
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+
+    succeeded(&world.day(THIRD));
+    let prompt = world.correction_prompt();
+    assert_eq!(
+        value(&prompt, "earlier findings").map(Path::new),
+        Some(held[0].as_path()),
+        "{prompt}"
+    );
+    let page = text(&world, &story);
+    assert!(page.contains(r#"<aside class="correction">"#), "{page}");
+    assert!(text(&world, &format!("editions/{THIRD}/index.html")).contains("Corrections"));
+    assert_eq!(
+        world.record_file(
+            "main",
+            &format!("editions/{DATE}/client-arrives/corrections/{THIRD}/findings.md")
+        ),
+        world.read(&format!(
+            "days/{THIRD}/tasks/standards-1/attempt-1/output/findings/{DATE}-client-arrives.md"
+        ))
+    );
+}
+
+#[test]
 fn a_lead_the_closing_check_holds_is_replaced_by_a_make_up_that_publishes_no_revision() {
     let world = World::new();
     world.plan(json!({"desk-finish": "revise-lead", "standards": ["default", "hold-revised"]}));

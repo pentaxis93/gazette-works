@@ -52,6 +52,10 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
     if let Some(text) = uncertainty {
         inputs = inputs.text("earlier uncertainty", text);
     }
+    let held = corrections::held_findings(notice)?;
+    if store.exists(&held)? {
+        inputs = inputs.path("earlier findings", &day.at(&held));
+    }
     let base_url = day.config.public_base_url.clone();
     let accepted = story.clone();
     let handed = run_task(

@@ -5,6 +5,7 @@
 
 use super::conference::commissions;
 use super::launched::story_roles;
+use super::standards::{SNAPSHOT_FINDINGS, entering_findings, lists_material};
 use super::writing::{check_brief, render_article};
 use super::{
     Step, Work, commission, complete, current_brief, current_story, day_dir, need, output_of,
@@ -22,7 +23,7 @@ use crate::statistics;
 use crate::store::{Ref, Store};
 use crate::tasks::{Day, Filing, Handed, Inputs, ToolShift, run_task, task_dir};
 use crate::tools::ShiftKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -57,6 +58,8 @@ struct Judging {
     briefs: Vec<Slug>,
     assignments: Vec<Slug>,
     current: BTreeMap<Slug, PathBuf>,
+    /// The stories and briefs whose findings list a material finding.
+    material: BTreeSet<Slug>,
 }
 
 pub fn run(day: &mut Day, round: Round) -> Result<Step> {
@@ -109,6 +112,11 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         briefs: active.briefs(),
         assignments: active.assignments(),
         current: current_articles(day, &active),
+        material: material(
+            day,
+            &active,
+            active.stories().into_iter().chain(active.briefs()),
+        )?,
     };
     let handed = run_task(
         day,
@@ -200,6 +208,43 @@ pub(crate) fn pointer_problems(store: &Store, label: &str, article: &Article) ->
     problems
 }
 
+/// The stories and briefs among `slugs` whose entering findings list a
+/// material finding.
+fn material(
+    day: &Day,
+    active: &ActiveDay,
+    slugs: impl IntoIterator<Item = Slug>,
+) -> Result<BTreeSet<Slug>> {
+    let mut found = BTreeSet::new();
+    for slug in slugs {
+        if lists_material(day, active, slug.as_str())? {
+            found.insert(slug);
+        }
+    }
+    Ok(found)
+}
+
+/// The problem with each story or brief a finish's makeup places whose
+/// findings list a material finding and which that finish did not revise:
+/// only a revision sends it to the closing check, which reads the repair.
+fn unrepaired_problems(makeup: &Makeup, material: &BTreeSet<Slug>, finish: &Path) -> Vec<String> {
+    on_the_page(makeup)
+        .filter(|slug| material.contains(*slug))
+        .filter(|slug| {
+            !finish
+                .join("articles")
+                .join(slug.as_str())
+                .join("article.json")
+                .is_file()
+        })
+        .map(|slug| {
+            format!(
+                "makeup.json places \"{slug}\", whose findings list a material finding, without revising it; revise it so the closing check reads the repair, or hold it"
+            )
+        })
+        .collect()
+}
+
 /// Checks only the articles placed on the page, taking a finish's revision
 /// when it has one and otherwise the article supplied to the task.
 fn placed_pointer_problems(
@@ -247,10 +292,10 @@ fn seal(
     let store = day.newsroom.store();
     let articles = finals(day, active, finish, makeup)?;
     let snapshot = day.at(&observed.output).join("snapshot.md");
-    let edition = edition(day, active, &snapshot, makeup, &articles)?;
-    let corrected = active
-        .corrections()
-        .into_iter()
+    let corrections = corrections_to_press(day, active)?;
+    let edition = edition(day, active, &snapshot, makeup, &articles, &corrections)?;
+    let corrected = corrections
+        .iter()
         .map(|(notice, article, _, _)| {
             let bytes = fs::read(day.at(article))
                 .context(|| format!("cannot read the correction of {notice}"))?;
@@ -260,6 +305,31 @@ fn seal(
     let selection = candidate::record_edition_named(store, name, &edition, &articles, &corrected)?;
     hold(day, active, makeup, &articles, &observed.sources)?;
     candidate::sealed_edition(store, &selection)
+}
+
+/// A correction made today, as the record holds it: the notice, the
+/// corrected article, the sources it cites and the public notice.
+type Correction<'a> = (&'a str, &'a Ref, &'a [Ref], &'a str);
+
+/// The day's corrections whose findings list no material finding. A
+/// corrected page whose findings list one stays off the edition and its
+/// notice stays pending, so a later day's correction takes it up with those
+/// findings beside it.
+fn corrections_to_press<'a>(day: &Day, active: &'a ActiveDay) -> Result<Vec<Correction<'a>>> {
+    let store = day.newsroom.store();
+    let mut pressed = Vec::new();
+    for correction in active.corrections() {
+        let story = corrections::queued(store, correction.0)?.story_id;
+        match entering_findings(day, active, story.as_str()) {
+            Some(file) if lists_material(day, active, story.as_str())? => {
+                let bytes =
+                    fs::read(&file).context(|| format!("cannot read {}", file.display()))?;
+                store.replace(&corrections::held_findings(correction.0)?, &bytes)?;
+            }
+            _ => pressed.push(correction),
+        }
+    }
+    Ok(pressed)
 }
 
 /// The make-up's filing: the note and the makeup, and no revision.
@@ -286,6 +356,9 @@ struct MakingUp {
     earlier: Makeup,
     /// The stories and briefs that finish revised, placed or held.
     revisions: Vec<Slug>,
+    /// The stories and briefs whose findings list a material finding that
+    /// the closing check did not read repaired.
+    unrepaired: BTreeSet<Slug>,
 }
 
 /// The desk's make-up after the closing check held a story or brief: it
@@ -332,17 +405,28 @@ pub fn run_make_up(day: &mut Day) -> Result<Step> {
                 .join("article.json"),
         );
     }
+    let articles: Vec<Slug> = active
+        .stories()
+        .into_iter()
+        .chain(active.briefs())
+        .collect();
+    let closing = day.at(findings);
+    let unrepaired = material(
+        day,
+        &active,
+        articles
+            .iter()
+            .filter(|slug| !closing.join(format!("{slug}.md")).is_file())
+            .cloned(),
+    )?;
     let judging = MakingUp {
         store: day.newsroom.store().clone(),
         current,
-        articles: active
-            .stories()
-            .into_iter()
-            .chain(active.briefs())
-            .collect(),
+        articles,
         held: held.to_vec(),
         revisions,
         earlier,
+        unrepaired,
     };
     let handed = run_task(
         day,
@@ -419,6 +503,10 @@ fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Make
             if judging.revisions.contains(slug) {
                 problems.push(format!(
                     "makeup.json places \"{slug}\", which the finish revised and held, so standards never read the revision; hold it"
+                ));
+            } else if judging.unrepaired.contains(slug) {
+                problems.push(format!(
+                    "makeup.json places \"{slug}\", whose findings list a material finding no revision has repaired; hold it"
                 ));
             }
         } else if !on_the_page(earlier).any(|placed| placed == slug) {
@@ -558,6 +646,7 @@ fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, V
                 &parsed,
                 Some(output),
             ));
+            problems.extend(unrepaired_problems(&parsed, &judging.material, output));
             problems.extend(commissions_beside_makeup(
                 output,
                 judging.round == Round::First,
@@ -842,14 +931,17 @@ fn citations(bytes: &[u8]) -> Result<Vec<Ref>> {
         .collect()
 }
 
-/// The dated edition the makeup describes, with the snapshot and every
-/// correction made today.
+/// The dated edition the makeup describes, with the snapshot and the
+/// corrections going to press. The snapshot's table prints without the
+/// observer's line when standards' findings on the line list a material
+/// finding, since no shift revises the line.
 fn edition(
     day: &Day,
     active: &ActiveDay,
     snapshot: &Path,
     makeup: &Makeup,
     articles: &BTreeMap<Slug, Vec<u8>>,
+    pressed: &[Correction<'_>],
 ) -> Result<Edition> {
     let store = day.newsroom.store();
     let snapshot = match active
@@ -859,8 +951,13 @@ fn edition(
         Some(current) => {
             let text =
                 fs::read_to_string(snapshot).context(|| "cannot read snapshot.md".to_string())?;
+            let line = if lists_material(day, active, SNAPSHOT_FINDINGS)? {
+                String::new()
+            } else {
+                snapshot_line(&text)
+            };
             Some(Snapshot {
-                line: snapshot_line(&text),
+                line,
                 current,
                 previous: statistics::previous_statistics(store, &day.date)?,
             })
@@ -868,7 +965,7 @@ fn edition(
         None => None,
     };
     let mut corrections = Vec::new();
-    for (notice, _, sources, text) in active.corrections() {
+    for (notice, _, sources, text) in pressed {
         corrections.push(Corrected {
             notice_id: notice.to_string(),
             story: corrections::queued(store, notice)?.story_id,
@@ -1027,6 +1124,7 @@ mod tests {
             briefs: vec![slug("cache-rules")],
             assignments: vec![slug("client-arrives")],
             current: current_fixtures(dir, &["client-arrives", "cache-rules"]),
+            material: BTreeSet::new(),
         }
     }
 
@@ -1208,6 +1306,7 @@ mod tests {
                 folded: vec![slug("late-release")],
             },
             revisions: vec![slug("client-arrives"), slug("registration-delay")],
+            unrepaired: BTreeSet::new(),
         }
     }
 
@@ -1288,6 +1387,63 @@ mod tests {
             ),
             ["makeup.json places \"client-arrives\", which the closing check held; hold it"]
         );
+    }
+
+    #[test]
+    fn a_finish_places_a_material_finding_only_in_its_own_revision() {
+        for name in ["client-arrives", "cache-rules"] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut judging = judging(dir.path(), Round::First);
+            judging.material.insert(slug(name));
+            let output = dir.path().join("finish");
+            write(&output, "finish.md", "The finish.\n");
+            write(
+                &output,
+                "makeup.json",
+                r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":[]}"#,
+            );
+            assert_eq!(
+                problems(&output, &judging),
+                [format!(
+                    "makeup.json places \"{name}\", whose findings list a material finding, without revising it; revise it so the closing check reads the repair, or hold it"
+                )]
+            );
+            write(&output, &format!("articles/{name}/article.json"), ARTICLE);
+            assert!(problems(&output, &judging).is_empty());
+            fs::remove_dir_all(output.join("articles")).unwrap();
+            let lead = if name == "client-arrives" {
+                "cache-rules"
+            } else {
+                "client-arrives"
+            };
+            write(
+                &output,
+                "makeup.json",
+                &serde_json::json!({"lead": lead, "stories": [], "briefs": [], "held": [name]})
+                    .to_string(),
+            );
+            assert!(problems(&output, &judging).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_make_up_keeps_held_a_story_whose_material_finding_no_revision_repaired() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(output, "finish.md", "The make-up.\n");
+        let mut judging = making_up(output);
+        judging.revisions = vec![slug("client-arrives")];
+        judging.unrepaired.insert(slug("registration-delay"));
+        let placed = r#"{"lead":"registration-delay","talker":null,"stories":[],"briefs":["cache-rules"],"held":["client-arrives"],"folded":["late-release"]}"#;
+        write(output, "makeup.json", placed);
+        assert_eq!(
+            accept_make_up(output, &judging).unwrap_err(),
+            [
+                "makeup.json places \"registration-delay\", whose findings list a material finding no revision has repaired; hold it"
+            ]
+        );
+        judging.unrepaired.clear();
+        assert!(accept_make_up(output, &judging).is_ok());
     }
 
     #[test]

@@ -533,6 +533,17 @@ pub(crate) fn current_story(
         .map(|written| (day.at(&written.article), day.at(&written.page)))
 }
 
+/// Whether the first finish filed a revision of this story or brief.
+pub(crate) fn first_finish_revised(day: &Day, active: &ActiveDay, slug: &Slug) -> bool {
+    active.finish(Round::First).is_some_and(|(note, _)| {
+        output_of(day, note)
+            .join("articles")
+            .join(slug.as_str())
+            .join("article.json")
+            .is_file()
+    })
+}
+
 /// The current article of a brief: the latest of the writer's briefs and the
 /// first finish's revision.
 pub(crate) fn current_brief(day: &Day, active: &ActiveDay, slug: &Slug) -> Option<PathBuf> {
