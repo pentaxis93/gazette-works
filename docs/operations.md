@@ -88,6 +88,21 @@ and opens the clone at
 `record.path`, which must be a Git repository root with a `rad` remote. A
 date whose day has closed reports its outcome before these checks run.
 
+Gazette reads its configuration strictly: every command that reads it,
+`gazette inspect` included, refuses with exit 2 a file that sets a table or
+key the table above does not name or lacks a key it requires. In production
+the Gazette guest runs the works it builds from `main` against a file that
+changes only with a deploy of the guest, so a change to the table moves the
+works and the guest's file in turn, and each deploy of the file waits until
+the works build that accepts it is the one the guest runs. A new key arrives
+in the works as optional, with a default; once that build runs, a deploy of
+the guest sets the key, and only then may the works require it. A key the
+works requires first becomes optional; once that build runs, a deploy drops
+the key from the file, and only then does the works stop accepting it. A
+rename adds the new key and removes the old one, each in that order. The
+infrastructure's operations guide, under "The works' builds" in
+weforge-infra's `docs/operations.md`, carries the deploy side.
+
 Run a day with a calendar date in `YYYY-MM-DD` form:
 
 ```sh
