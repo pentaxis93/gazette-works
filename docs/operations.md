@@ -8,7 +8,14 @@ craft between days.
 
 ## Install
 
-Build and install from a checkout:
+In production the Gazette guest builds the works itself, as a static
+`x86_64-unknown-linux-musl` executable from the canonical `main` of
+gazette-works on its own Radicle node, and adopts a new build only between
+days, because a day is finished by the works that claimed it (see
+[Retention and upgrades](#retention-and-upgrades)). The `ring` crate
+compiles C and assembly sources for every target, so the building machine
+needs a C compiler for the musl target. For development and trials, install
+from a checkout:
 
 ```sh
 cargo install --locked --path crates/gazette
