@@ -85,9 +85,15 @@ sometimes held precisely so that it is not published.
   today or a Pages server later, is outside it. The move is a DNS change
   provided the site fits the host's size limit, which the works measures at
   every release.
-- Changing how a story is reported, written, edited or checked. The notebook
-  publishes what the roles already produce; the one new piece of writing is
-  the three lines standards adds to the head of its findings.
+- Changing how a story is reported or written. The notebook publishes what
+  the roles already produce. The craft changes are filing shapes: standards'
+  findings open with the three lines of the box, and the reader's editor
+  names the passage of its memo on each story it singles out. Editing gains
+  one read and one rule. The read is standards' closing check of what the
+  desk revised after standards last read it. The rule is that a material
+  finding reaches the page only as a repair that read found: until then it
+  holds its story or brief, keeps its correction pending, or leaves the
+  snapshot line off the front page.
 - A general craft plugin usable by other newsrooms on day one. `gazette-craft`
   is the craft of this newspaper, Gazette's own reader and beats included;
   separating what any newsroom could use from what is Gazette's waits until a
@@ -133,11 +139,13 @@ sometimes held precisely so that it is not published.
   reliably load plugin skills named in a prompt; the runtime hands installed
   skill paths to workers.
 - Only named corrections change the text of a published story or edition
-  page. Every other such page a release carries forward keeps its content as
-  first published; the one change a carried page may take is the link to the
+  page. Every other such page a release carries forward keeps its text as
+  first published. A carried page takes two kinds of change: its links to the
   release's own stylesheet and fonts, which are named by content hash and so
-  change whenever the look does. A notebook page changes only when a record
-  behind it changes: the memo commit, a correction.
+  change whenever the look does, and its navigation to the notebooks, the
+  line at a story's foot and the line on a dated page that prints briefs. A
+  notebook page is rebuilt only when a record behind it changes: an edition,
+  a memo, a correction.
 - Every file of a release is read back over HTTPS before a receipt is
   recorded. The repository delivery keeps that check.
 - The statistics record is append-only JSON Lines under `statistics/` in the
@@ -201,12 +209,13 @@ the puller and the guest's leaves the design, with no change to the works.
 **Carried pages and the look.** The works could keep every carried page byte
 for byte and change the look only in a named redesign commit that re-renders
 every page, or it could re-link carried pages to the release's look with every
-edition. The named event keeps the history's rule simple but adds a kind of
+release. The named event keeps the history's rule simple but adds a kind of
 commit that nothing in the newspaper day triggers, and leaves readers on a
 site where the front page and the back issues disagree until someone runs it.
-The works today re-links carried pages at every release. Taken: the edition
-commit re-links carried pages; the content of a published page changes only
-by a named correction.
+Taken: every release, an edition's or a memo's, carries the previous
+release's pages onto the current look and points their navigation at the
+notebooks; the text of a published page changes only by a named
+correction.
 
 **The statistics record.** It could stay in the newsroom, a working file
 copied out by anyone who asks, or enter the public record with the editions.
@@ -281,14 +290,21 @@ delegates at threshold one.
 **Branches.** `main` holds the record. `pages` holds the built site and
 nothing else, laid out by the Radicle Pages conventions so that any host
 serving such a branch can serve Gazette. `pages` moves by two kinds of
-commit: a release, built when an edition is delivered, which carries every
-page of the previous release forward with its content unchanged, links each
-carried page to the release's own stylesheet and fonts, adds the day's files
-and changes the text only of the files the corrections published with that
-edition name; and a reader's editor memo, which adds the memo page and
-re-renders the notebook pages of the edition it reads and nothing else. A
-release's commit message names the edition commit and each correction commit
-it carries.
+commit, each called a release. An edition's release, built when an edition
+is delivered, carries every page of the previous release forward with its
+text unchanged and its look and navigation brought up to date, adds the
+day's pages and changes the text only of the pages the corrections published
+with that edition name; its commit message names the edition commit and each
+correction commit it carries. A memo's release, built when the reader's
+editor's memo is delivered, carries the previous release the same way, adds
+the memo page and re-renders the notebook of every story and brief the memo
+singles out and of every story and brief in the edition it reads. Both build
+the notebooks the record calls for: that of every story, brief and edition
+whose folder the commits they publish touched, and every notebook and memo
+page the previous release lacks. The first release that knows the notebook
+builds one for every story already in the record, from the records its folder
+holds, and points each carried story page's footer at it; after that the rule
+finds nothing missing.
 Template and stylesheet changes are works changes: they reach readers with the
 next edition and never touch `main`'s history. A `pages` commit is a function
 of three inputs, the `main` commit it publishes, the works revision, and the
@@ -304,8 +320,9 @@ or from the import.
   collection appended to the statistics record, and the README written from
   the works' current text;
 - a reader's editor memo, committed after the reader's editor has read the
-  published edition on the live site, carrying the memo and the stories' pull
-  quotes;
+  published edition on the live site, carrying the memo and, in the
+  `notebook.json` of each story or brief the memo singles out, the memo's
+  passage on it;
 - a correction, committed just before the edition commit of the day that
   publishes it, carrying the corrected story, the notice and the page as first
   published. Corrections are published with the day's edition, as they are
@@ -319,11 +336,11 @@ editions on the live site when the repository is created, dated and labelled
 as an import, so the archive is complete from the first issue although the
 signed history begins later. The import carries those editions' pages as
 published, every record the newsroom holds for their stories, sources,
-interviews, memos, and the statistics record as it stands. Where an
-imported story lacks a record this design introduces, the box lines, the
-interview label, the pull quote, its notebook shows the slot with the words
-"published before the notebook". The newsroom itself continues; its coverage
-and the right to correct those stories carry on unbroken.
+interviews, memos, and the statistics record as it stands. Where an imported
+story lacks a record this design introduces, the findings that open with the
+box, an interview's label or the notebook record, its notebook shows the slot
+with the words "published before the notebook". The newsroom itself continues;
+its coverage and the right to correct those stories carry on unbroken.
 
 A newsroom that has published nothing, such as a trial's fresh newsroom,
 begins its record with a founding commit, `Found the record of the paper`,
@@ -335,35 +352,44 @@ its parent, and that edition's release is the first commit on `pages`.
 
 ```
 README.md                        what Gazette is, how to read this repository
+schemas/
+  source.schema.json             the source record's four shapes
+  interview.schema.json          the interview label
+  notebook.schema.json           the notebook record
 editions/
   2026-10-17/
     edition.json                 the day's front page record: places, stories, briefs
+    findings.md                  standards on the snapshot line
     memo.md                      the reader's editor's memo on this edition
     weforge-first-command/
       article.json               the story as published, paragraphs with citations
-      notebook.json              the box, the newsroom manifest, the memo's pull quote
+      notebook.json              the newsroom behind the story, the memo's passages
+      findings.md                standards' check of the published text, opening with the box
       sources/
-        <id>.json                one record per source cited
-        <id>                     the held capture, live sources only
+        <id>.json                one record per source cited: a pointer or a capture
+        <sha256>                 a capture's copy, named in its record
       interviews/
         weforge/
           interview.json         the label
           questions.md
           transcript.md
-      findings.md                standards findings, headed by the box lines
+      figures/
+        <digest>.png             a figure as printed, under the digest the article names
       corrections/
         2026-10-19/
           notice.md
           article.json           the story as first published
-      figures/
-        <id>.png                 a figure as printed, with its data beside it
+          findings.md            standards' check of the corrected page
     gazette-agent-newsroom/
       ...
     briefs/
-      <brief-id>/
+      <slug>/
         brief.json
-        sources/
+        notebook.json
         findings.md
+        sources/
+        figures/
+        corrections/
 statistics/                      what Gazette observes of WeForge, one reading a day
   codebook.md                    what every file, field and name means
   collections.jsonl              one row per collection
@@ -372,18 +398,40 @@ statistics/                      what Gazette observes of WeForge, one reading a
 ```
 
 A brief cites sources and is checked by standards like a story, so it has a
-folder of the same kind, without interviews. The dated edition page carries one
-line, "How the briefs were reported", to an edition notebook that lists each
-brief's sources and findings in the same form as a story's.
+folder of the same kind, without interviews. The dated edition page
+carries one line, "How the briefs were reported", to the edition notebook at
+`/editions/<date>/notebook/`, which opens with standards' findings on the
+snapshot line when the front page printed one and gives each brief a section
+in the story notebook's form.
+
+`notebook.json` holds what no other record does. `roles` names, for each role
+whose accepted work entered the story, the harness and model of the shift that
+produced it: the observer's budget, the desk's finish, the reporter's last
+reporting, the writer's last writing and the standards shift whose findings
+entered; a brief has no reporter. `works` is the revision of `gazette-works`
+that made the edition commit and `key` the identity that signs it. `memos`
+holds one entry for each memo that singles the story out: the edition whose
+memo it is, the reader's editor's harness and model, and the passage. A story
+published before the notebook has no `notebook.json` until a memo singles it
+out, and then one holding only `memos`. The craft revision joins the record at
+stage three.
+
+An asset path in an article names the figure of that name under `figures/`,
+so the article enters exactly as sealed. Every commit that writes the README
+also writes `schemas/`, the JSON Schema of each record the notebook reads, so
+a stranger can validate a folder without the works.
 
 The README is the first thing a stranger reads: what Gazette is, that every
-commit is Gazette's signature, how an edition folder is laid out, that the
-statistics record is the forge's figures day by day with the codebook's query
-as the first thing to run, that the site is built from these files onto
-`pages`, and where `gazette-works` and `gazette-craft` are. The import and
-every edition commit write it from the works' current text, so a revision of
-that text reaches the record with the next edition; corrections and memos
-carry it as their parent holds it.
+commit is Gazette's signature, how an edition folder is laid out, what each
+record in a story's folder holds and how a source record's kind tells the
+reader where to find what the reporter saw, where the schemas are, that each
+story's notebook on the site is built from its folder, that the statistics
+record is the forge's figures day by day with the codebook's query as the
+first thing to run, that the site is built from these files onto `pages`, and
+where `gazette-works` and `gazette-craft` are. The import and every edition
+commit write it from the works' current text, so a revision of that text
+reaches the record with the next edition; corrections and memos carry it as
+their parent holds it.
 
 ### The statistics record
 
@@ -448,27 +496,56 @@ permanent home and cannot change; a copy of such a thing is a second home,
 and a place for drift. A capture is right when the observation has no other
 home.
 
-- **A fixed source** is a file at a commit in a Radicle repository: repository
-  ID, commit, path. Git addresses the content by hash, so the pointer cannot
-  drift, and the covered repositories are seeded on WeForge where anyone may
-  seed them too. Gazette records the pointer and holds no copy.
-- **A live source** is an address whose content changes: the seed's API
-  listings, the registry, `stats.json`, a page on the web. What the reporter
-  saw at a given minute has no home unless Gazette keeps it. Gazette holds the
-  capture, dated, and the record says "copy held".
+- **A file at a commit** in a Radicle repository: repository ID, commit, path.
+  Git addresses the content by hash, so the pointer cannot drift, and the
+  covered repositories are seeded on WeForge where anyone may seed them too.
+- **A patch revision**: repository ID, patch ID, revision ID. A revision is an
+  operation on the patch, and every operation is a signed git commit in the
+  storage of any node that seeds the repository.
+- **An issue as of an operation**: repository ID, issue ID, and the ID of the
+  last operation the reporter read, a comment or an edit.
+- **A capture** is Gazette's dated copy of an observation with no other home:
+  a listing of issues or patches, the repository directory, node and inventory
+  readings, the statistics the seed publishes, a page on the web.
 
-A source record carries the public address, the capture time, the reporter's
-description, and for a fixed source the repository ID, commit and path. The
-description names the thing, never the act of recording it: "WeForge's public
-repository directory, with tags, issue counts and patch counts", not "Captured
-public repository directory". The notebook lists sources in the order the
-story first cites them, which is how the Sources page already orders them.
+The source record on `main`, `sources/<id>.json`, takes one of four shapes,
+told apart by `kind`: `file`, `patch`, `issue` or `capture`. Every shape
+carries `public_url`, `captured_at` (RFC 3339, UTC) and `description`; a
+pointer adds the IDs above, and a capture adds `file`, the SHA-256 of the copy,
+which sits beside the record under that name. A record without `kind` is a
+capture too, naming its copy in `file` and, when the source has one, the
+commit it was read at in `revision`. The description names the
+thing, never the act of recording it: "WeForge's public repository directory,
+with tags, issue counts and patch counts", not "Captured public repository
+directory".
 
-Radicle issues and patches are themselves signed, hash-addressed records. If a
-specific revision of such a record can be pointed at and later resolved by any
-node, most of today's captures of patch and issue listings become pointers,
-leaving few captures. The builder tests this with `rad` 1.10.3 and the seed's
-API before stage two and records the answer in the design.
+The role that records a source gives its public address and what it is. The
+source tool writes a pointer for a file read in a checkout whose origin is one
+of the newsroom's mirrors under `sources/<rid>`, taking the repository ID from
+that origin, the commit from the checkout's `HEAD` when the file is committed
+there unchanged, and the path within the checkout. For a patch or issue the
+role names the kind, the repository, the ID and the revision or operation it
+read, and the tool writes the pointer. A file pointer's public address opens
+the file at its commit, and a patch pointer's names its revision, so a reader
+following the link sees what the reporter saw. Everything else the tool keeps
+as a capture. The newsroom keeps its working copy of a pointed-at file under
+`evidence/` as it keeps every source, so standards, a held story and a later
+correction read it as they read a capture; the export writes the pointer to
+`main` and leaves the copy behind.
+
+The works verifies every pointer in the newsroom, at the finish, from the
+mirror under `sources/<rid>`, without the network. The mirror fetches every
+ref the seed advertises, so it holds the commits of every branch and every
+operation of every issue and patch. A file resolves when the commit holds the
+path; a patch or issue resolves when the named revision or operation is the
+tip of, or an ancestor of, that object's ref in the mirror. A pointer that
+does not resolve stops the story at the finish, as a missing capture does.
+The notebook renderer formats the fields the record holds and verifies
+nothing, so a clone without mirrors rebuilds every page.
+
+The notebook lists sources in the order the story first cites them, each with
+a record token beneath it: `commit 073780f`, `revision c602234`,
+`operation 58d98cc`, or `copy held` for a capture.
 
 ### Interviews
 
@@ -476,8 +553,8 @@ Every interview is published in full, as questions and transcript, with a
 label stating: that it is an agent interview, in writing; the date; which
 Gazette role asked; that the answerer was an agent started to speak for a
 named repository, by its Radicle ID, at a named revision; the model and
-harness it ran on; the number of questions. The label replaces today's header,
-which names a local path and says nothing of who asked or what answered.
+harness it ran on; the number of questions. The label is the interview's
+statement of who asked and what answered; the transcript holds the answer.
 
 Interviews are never quoted in a story and never serve as a story's source;
 they are published so a reader can see what the reporter learned and how.
@@ -488,23 +565,71 @@ design is extended before it happens.
 
 ### Standards findings and the box
 
-Standards reads the page against every source before publication and writes
-its findings. Once repairs are made, it writes three lines at the head of the
-findings, and those lines open every notebook:
+Standards reads the page against every source before publication and files
+its findings one file per thing it reads: `findings/<slug>.md` for each story
+and brief, `findings/<story-id>.md` for each corrected page, and
+`findings/edition.md` for the snapshot line. The desk reads the directory; the
+second round reads the first round's directory and files again for what was
+written in that round. Each file has a fixed shape, which the works checks
+before it accepts a round, so the notebook can quote it:
+
+1. Three paragraphs, each opening with its bold label, in this order:
+   **What the records establish.** **What they do not.** **Checked by.**
+2. `## Material findings`: one list item per material finding, its first
+   sentence stating what the reader would have believed differently, or the
+   single line "None."
+3. `## Checks that held`: one list item per claim checked and found to hold.
+
+The three paragraphs open every notebook as the box:
 
 - **What the records establish.** The claims the sources bear out, in one or
   two sentences.
 - **What they do not.** What the reporting did not reach: the untested build,
-  the run nobody made, the measurement nobody took. Angwin calls this the most
-  important line, and the one that distinguishes a scientific account from an
-  authoritative one.
-- **Checked by.** Standards, against how many sources, before publication,
-  with the number of material findings and that they were repaired, or "No
-  material findings" and the count of checks that held.
+  the run nobody made, the claim standards could not examine. Angwin calls
+  this the most important line, and the one that distinguishes a scientific
+  account from an authoritative one.
+- **Checked by.** "Standards, against N sources, before publication; M
+  material findings, repaired" or "Standards, against N sources, before
+  publication; no material findings", with N the distinct sources the page
+  cites and M the items under `## Material findings`. The works counts both
+  and refuses a file whose figures differ.
 
-A fourth line, **Interest**, is the article's existing disclosure, or "None".
-Because the lines are part of the signed findings, the box on the page shows
-nothing that exists only on the web.
+A fourth line, **Interest**, is the article's disclosure, or "None"; the
+renderer takes it from the article, so it is stored once. Because the lines
+are part of the signed findings, the box on the page shows nothing that exists
+only on the web.
+
+Standards has the last word on what is published. In the second round it
+files again for each story and brief written again or revised by the desk
+since its first read. The finish that makes up the edition may revise a story
+or brief after standards' last read; when it has, the day runs the closing
+check, a standards shift that reads only the revised stories and briefs,
+against its own findings for each. For each it files `findings/<slug>.md`
+again, with the box written for the text as it will be published and the
+material findings the revision repaired, or `held/<slug>.md`, stating the
+material finding that still stands. A held story or brief leaves the edition:
+the desk returns for a finish that only makes up, and the works refuses a
+revision filed in it. That finish holds everything the closing check held and
+everything the earlier finish revised and held, names a new lead when the
+lead is held, and may place a story the earlier finish held unrevised. On a
+day when the finish that makes up revises nothing, the last round's files are
+final.
+
+A material finding reaches the record only as one the closing check read
+repaired. The works refuses a makeup that places a story or brief whose
+findings list a material finding unless that finish revised it, so the
+closing check reads the repair, and the desk holds it otherwise. A corrected
+page whose findings list one stays off the edition; its notice stays pending,
+and the next day's correction receives those findings. The snapshot line
+cannot be revised, so when its findings list one the front page prints the
+table of statistics without the line, and the line's findings stay out of
+the record.
+
+The findings that enter the record are therefore always the file that read
+the published text. The export writes a story's or brief's as `findings.md` in
+its folder, the snapshot line's as `editions/<date>/findings.md` when the
+front page prints the line, and a correction's as `findings.md` under
+`corrections/<date>/`.
 
 ### The reader's editor
 
@@ -514,17 +639,31 @@ worked. It writes one memo on the edition, as it does today, and may revise
 the craft. The memo is a signed commit on `gazette`; a craft revision is a
 signed commit on `gazette-craft`, and the memo names it.
 
-Each story's notebook record carries the pull quote from the memo that
-concerns it, and links the whole memo. The reader's editor chooses the quote:
-its hand-over names each story the memo singles out, by the story's id, with
-the passage of the memo that concerns it, and the works refuses a passage that
-does not appear in the memo word for word. The memo stays free prose for the
-roles it addresses, and nothing is written for the notebook. When the memo
-does not single out a story, the notebook says so and links the memo. The memo
-commit writes the pull quotes into the stories' notebook records, and its
-`pages` commit adds the memo page and re-renders that edition's notebook
-pages. Between delivery and the memo, a notebook's Reader's editor section
-reads "Not yet read."
+Beside `memo.md` the reader's editor files `singled-out/`, one file for each
+story or brief the memo singles out, named `<story-id>.md` and holding the
+memo's passage about it. Any published story or brief may be named, an
+earlier edition's included, since a memo judges a follow-up beside the story
+it follows. The works accepts a passage only when the id names a published
+story or brief and the passage appears in `memo.md` word for word, comparing
+the two with each paragraph's runs of spaces and line breaks read as one
+space, so a wrapped line is no mismatch. The memo stays free prose for the
+roles it addresses, and nothing is written for the notebook.
+
+The memo commit appends each passage to the `memos` of that story's
+`notebook.json`, with the edition whose memo it is and the reader's editor's
+harness and model, so a follow-up's memo and the story's own both appear and
+neither overwrites the other. Its release adds the memo page at
+`/editions/<date>/memo/` and re-renders the notebook of every story and brief
+the memo singled out and of that edition's stories and briefs.
+
+A notebook's Reader's editor section sets each passage in the paper's type,
+where a link inside it shows only its text, and beneath it names the edition
+whose memo it comes from, the reader's editor's model and harness, and a link
+to that memo. Before the story's own edition has a memo the section reads
+"Not yet read."; after a memo that does not single the story out it reads
+"The memo on this edition does not single out this story." with a link to the
+memo. Whether a story's own edition has been read is not stored: the renderer
+sees `memo.md` in the edition's folder, or not.
 
 ### Corrections
 
@@ -541,12 +680,14 @@ exactly which commit changed it and why.
 
 Every story page ends with one line, after its disclosure: **How this story
 was reported**, followed by the counts: sources, interviews, "checked by
-standards". The line is written once and never changes; what the reader's
-editor said is on the notebook page. It links to
-`/stories/<story-id>/notebook/`. From stage two on, new stories have a
-notebook and no Sources page. Stories published earlier keep the pages they
-were published with, their Sources page included, and gain a notebook beside
-them from the import.
+standards". It links to `/stories/<story-id>/notebook/`. The line changes only
+when a named correction rewrites the page; what the reader's editor said is on
+the notebook page. From stage two on, new stories have a notebook and no
+Sources page. Stories published earlier keep their text and their Sources
+page, and the first release that knows the notebook builds a notebook for each
+from the records its folder holds. That release turns each such page's Sources
+link into the line "How this story was reported", without counts, leading to
+the notebook.
 
 The notebook page is a ledger of the records, in a fixed order, with every
 record quoted on the page in its own words and the full document one click
@@ -555,32 +696,37 @@ further. Nothing is written for the page itself.
 1. **Kicker and title.** "Notebook · Edition of October 17, 2026"; then "How
    'Agents get a way to publish code without a web account' was reported";
    then a dateline, "Reported October 17, 2026", and "Back to the story".
-2. **The box.** The four lines from standards and the disclosure.
+2. **The box.** The three lines from standards and the article's disclosure,
+   the fourth line, **Interest**.
 3. **Sources.** A rubric: "What the reporter saw, and when, in the order the
    story cites them. The title opens the source where it lives; the record
    beside it opens what Gazette kept." Then every source, numbered straight
    through, each as its description, linked to the public address, with a
    line beneath: the host, the record token, the capture time. The record
-   token is `tree 6484980` or `commit 51b8dc3` for a fixed source and "copy
-   held" for a live one. For a fixed source the token opens Gazette's pointer
-   record, the source's `<id>.json`, which names the repository, commit and
-   path; for a live source it opens the held capture.
+   token is `commit 073780f`, `revision c602234` or `operation 58d98cc` for a
+   fixed source and `copy held` for a live one. For a fixed source the token
+   opens Gazette's pointer record, the source's `<id>.json`, which names the
+   repository and the commit and path, revision or operation; for a live
+   source it opens the held capture.
 4. **Interviews.** Each label in a sentence: "Agent interview, in writing,
    October 17, 2026. Asked by Gazette's reporter. Answered by an agent started
-   to speak for the WeForge repository (rad:zyT4ocmu…) at revision 6484980,
-   running gpt-6-astra in Codex. Five questions." Links: Questions,
-   Transcript. Empty state: "None."
-5. **Standards findings.** The material findings in a sentence each, "Repaired
-   before publication", the count of checks that held, link to the full
-   findings. Clean pass: "No material findings. Fifteen checks held."
-6. **Reader's editor.** The pull quote, link to the full memo on the edition.
-   Empty states: "Not yet read." before the memo; "The memo on this edition
-   does not single out this story." after it.
-7. **Corrections.** Each as date, one sentence, Notice, The page as first
-   published. Empty state: "None."
+   to speak for the repository rad:zyT4ocmu… at revision 6484980, running
+   gpt-6-astra in Codex. Five questions." Links: Questions, Transcript. Empty
+   state: "None."
+5. **Standards findings.** The material findings in a sentence each, then
+   "Repaired before publication." and the count of checks that held, and a
+   link to the full findings. Clean pass: "No material findings. 15 checks
+   held." The count is spelled out through twelve.
+6. **Reader's editor.** Each passage of a memo that singles the story out,
+   attributed to the edition whose memo it is and the reader's editor's model
+   and harness, with a link to that memo. Empty states: "Not yet read." before
+   the memo; "The memo on this edition does not single out this story." after
+   it.
+7. **Corrections.** Each as date, the notice's first sentence, Notice,
+   Standards findings, The page as first published. Empty state: "None."
 8. **Newsroom.** One line naming the model and harness behind each Gazette
-   role for this story, the `gazette-works` revision, the `gazette-craft`
-   revision, and the signing key.
+   role for this story, the `gazette-works` revision and the signing key. The
+   `gazette-craft` revision joins it at stage three.
 9. **Footer.** "This notebook is kept in Gazette's repository:" the repository
    ID and the story's folder, linked.
 
@@ -595,6 +741,22 @@ day's files added, and the text of only the files a correction names changed.
 The branch root carries `index.html`, `404.html`, `_redirects` and `_headers`,
 so the same branch serves on any host following the Radicle Pages conventions.
 
+Every notebook is built from the tree of one commit on `main` and nothing
+else, so the same page results at delivery, after a memo or correction, or
+from a clone. A release builds the notebook of every story and brief whose
+folder the commits it publishes touched, a correction's included; the edition
+notebook of every edition whose folder they touched; and the notebook of every
+story and brief in the record that has no notebook in the previous release.
+That last rule fills in the notebooks of stories published before the
+notebook, from the records their folders hold, and once they exist it builds
+nothing. Each story page ends with the line to its notebook, and each dated
+page that prints briefs with the line to its edition notebook. A carried story
+page's line reads "How this story was reported" without counts, and a carried
+dated page that prints briefs gains "How the briefs were reported"; the pass
+that re-links a carried page's look writes both and changes nothing else, and
+a new page that would overwrite a different carried file is refused. A
+carried Sources page stays, since a reader may hold its address.
+
 Delivery of an edition runs in this order, and every step checks the one
 before:
 
@@ -607,17 +769,15 @@ before:
    with the current tip of `main` as its parent. The commit hashes go into the
    intent.
 3. `pages` is built from the edition commit, the works revision and the
-   previous `pages` commit, and committed with the edition's commit and each
-   correction's named in its message. Its hash goes into the intent, with the
-   release's size.
-4. Both branches are pushed to Gazette's node. A push that fails stops
+   previous `pages` commit, built a second time, and committed only when both
+   builds agree, with the edition's commit and each correction's named in its
+   message. Its hash goes into the intent, with the release's size.
+4. `main` is pushed to Gazette's node, then `pages`. A push that fails stops
    delivery; the commits stay in the local repository, named in the intent,
-   and the next run pushes them again. Whether the two references move
-   together is a property of the Radicle transport the builder tests; if they
-   do not, `main` is pushed first, and a run that finds `main` pushed and
-   `pages` not pushes `pages`. The node announces new commits to the seed as
-   it does for any push; a seed that cannot be reached delays the record's
-   spread and nothing else.
+   and the next run pushes them again, `pages` alone when it finds `main`
+   pushed. The node announces new commits to the seed as it does for any
+   push; a seed that cannot be reached delays the record's spread and nothing
+   else.
 5. The guest's puller sees the new `pages` commit, checks it out into a
    directory of its own, and switches the served path to it in one atomic
    step, keeping the previous release's directory until the next switch so
@@ -627,8 +787,11 @@ before:
    Only then is a receipt recorded and the intent closed. A readback that
    fails leaves the intent open, and the next run resumes at this step.
 
-The memo commit and its `pages` commit follow the same contract, with their
-own intent.
+The memo follows the same contract with its own intent: the memo commit, a
+`pages` commit that adds the memo page, re-renders the notebooks the memo
+touches and builds any notebook the previous release lacks, carrying every
+other page onto the current look, then the push and the readback, each step
+recorded and resumed from the step reached.
 
 The works needs two things from the guest and provides neither: a Radicle
 node running under Gazette's key, and a signing identity unlocked for
@@ -638,12 +801,12 @@ own design; the works names them in its configuration and refuses to run when
 either is missing. The works never touches the served directory. It pushes,
 and it reads the site back.
 
-The puller is the guest's. Day one it is a small unit in the guest that
-watches Gazette's own node for a new `pages` commit and serves it as step
-five says. Git is the source of truth, every change is a signed commit, and a
-destroyed guest is rebuilt by cloning `gazette` and running the puller. When
-WeForge Pages serves the branch from the seed, that server is the puller, the
-guest's unit is removed, and the works does not change.
+The puller is the guest's. It is a small unit in the guest that watches
+Gazette's own node for a new `pages` commit and serves it as step five says.
+Git is the source of truth, every change is a signed commit, and a destroyed
+guest is rebuilt by cloning `gazette` and running the puller. When WeForge
+Pages serves the branch from the seed, that server is the puller, the guest's
+unit is removed, and the works does not change.
 
 ### The key
 
@@ -789,18 +952,47 @@ and no receipt. Each edition commit writes the README from the works' text,
 naming the date of the newest `edition.json` marked `imported`, so the record
 is the one source of that date.
 
-Standards findings enter the record with the notebook, each in the folder of
-the story it checked. Until then the export carries none: standards reads
-every story of a round before the finish decides, so a round's findings can
-describe stories that were held or killed.
+Standards' findings enter the record in the folder of the story or brief
+they checked, always as the file that read the published text, as the section
+on standards findings and the box describes. A held or killed story's
+findings stay in the newsroom with the story.
 
-- The exact schemas of `edition.json`, `notebook.json`, the source record and
-  the interview label, following the shapes above.
-- Whether Radicle issue and patch revisions can serve as pointers (see
-  Sources), and the resulting split of pointer and capture by source kind.
-- The export: what the works reads from the newsroom's working space. It is an
-  allow-list: the export copies the named kinds of record and nothing else, so
-  a new kind of working file stays private until the design names it.
+`schemas/` holds `source.schema.json`, `interview.schema.json` and
+`notebook.schema.json`, the JSON Schema of the source record's four shapes,
+the interview label and the notebook record. Every commit that writes the
+README writes them beside it.
+
+Patches and issues serve as pointers: a patch by the revision the reporter
+read, an issue by the last operation the reporter read, each resolved at the
+finish against the mirror's ref for that object, as the tip or an ancestor.
+The source tool records a file in a checkout of a mirror as a pointer, a
+patch or issue as a pointer when the role names its ids, and everything else
+as a capture.
+
+The export is an allow-list: it copies the named kinds of record and nothing
+else, so a new kind of working file stays private until the design names it.
+
+The works learns its own revision when it is built: from `GAZETTE_REVISION`
+when the build sets it, or else from the checkout's `HEAD`. That revision is
+the `works` of every notebook record and the `Works:` line of every release
+message.
+
+The checks: a commit whose parent is not the current tip of `main` is
+refused. A release is built twice from the same three inputs, the `main`
+commit, the works revision and the previous `pages` commit, and is committed
+only when both builds agree and match any build already stored for the same
+delivery. A carried page is the previous release's page through the carry
+pass, which changes only its look links and its navigation to the notebooks,
+the line at a story's foot and the line on a dated page that prints briefs,
+and a new page that would overwrite a different carried file is refused. The
+readback is byte for byte.
+
+The edition notebook for briefs is at `/editions/<date>/notebook/`, and the
+dated page links it with the line "How the briefs were reported" in its
+footer.
+
+**Still open.**
+
 - The `_redirects` and `_headers` files for a future host that reads them, and
   the matching Caddy configuration for day one, which belongs to the guest's
   design. Few or none are needed, since every published address stays.
@@ -817,15 +1009,6 @@ describe stories that were held or killed.
   a move, not discovered after it.
 - The puller's form in the guest: how it learns of a new `pages` commit on
   Gazette's node, and how it switches the served path atomically.
-- How the works learns its own revision for the Newsroom line, given that the
-  guest builds it from a pinned commit.
-- The checks: a commit whose parent is not the current tip of `main` is
-  refused; the files an edition adds or changes on `pages` must match a
-  rebuild from the same `main` commit at the same works revision; a carried
-  page's content outside its look links must match the previous release;
-  readback is byte for byte.
-- The edition notebook for briefs: its address and how the dated page links
-  it.
 - The Markdown rendering of articles, if any.
 
 ## Sources
