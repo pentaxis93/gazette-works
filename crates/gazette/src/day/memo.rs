@@ -1,6 +1,7 @@
 //! The reader's editor's shift: the memo, any revised skills or reader page,
 //! and correction notices for later days. It closes the day.
 
+use super::launched::launched;
 use super::{Step, Work, complete, conclude, day_dir, need};
 use crate::corrections;
 use crate::coverage::Coverage;
@@ -48,10 +49,7 @@ struct Filed {
     reader: Option<PathBuf>,
     skills: BTreeMap<(Role, String), PathBuf>,
     corrections: Vec<(StoryId, String)>,
-    #[allow(
-        dead_code,
-        reason = "Retained passages accompany the memo for publication."
-    )]
+    /// The normalized passage on each story or brief the memo singles out.
     singled_out: BTreeMap<StoryId, String>,
 }
 
@@ -162,12 +160,17 @@ pub fn run(day: &mut Day) -> Result<Step> {
                 corrections::queue(&store, &day.date, story, notice, saved.started_at, position)?;
             }
             let memo = day.reference(&output.join("memo.md"))?;
+            let material = publish::MemoMaterial {
+                date: day.date,
+                memo: &memo,
+                singled_out: value.singled_out,
+                launched: launched(&store, &day.reference(&output)?)?,
+            };
             let result = publish::deliver_memo(
                 &mut day.newsroom,
                 &day.config,
                 &day.edges.publisher,
-                day.date,
-                &memo,
+                &material,
             )?;
             if !matches!(result, publish::DeliveryResult::Delivered(_)) {
                 return Ok(Step::Waiting(result.describe()));

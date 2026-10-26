@@ -21,6 +21,10 @@ start from what readers know. A material public error also needs its
 correction notice at `corrections/<story-id>.md` so the desk can repair the
 published account.
 
+The memo is published with the edition. Where it judges a story, that
+passage is quoted on the story’s notebook exactly as the memo says it, with
+the whole memo a click away.
+
 Name each word the reader stopped at to the role that introduced it, with
 the sentence it stopped them in and what they took it to mean, and give the
 description that would have carried them through. Carry forward a

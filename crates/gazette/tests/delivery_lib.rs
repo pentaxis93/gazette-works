@@ -1,6 +1,7 @@
 mod support;
 
 use gazette::article::Article;
+use gazette::bindings::Harness;
 use gazette::config::Config;
 use gazette::coverage::{Coverage, VersionKind};
 use gazette::error::Result;
@@ -8,9 +9,10 @@ use gazette::ids::{EditionDate, Slug, StoryId};
 use gazette::newsroom::Newsroom;
 use gazette::paper::Tree;
 use gazette::paper::export::Material;
+use gazette::paper::records::{Launched, MemoEntry, NotebookRecord};
 use gazette::paper::{Committed, Paper};
 use gazette::publish::release::{self, Feed, Release};
-use gazette::publish::{self, DeliveryResult, Intent, Publisher, candidate};
+use gazette::publish::{self, DeliveryResult, Intent, MemoMaterial, Publisher, candidate};
 use gazette::record::DeliveryStatus;
 use gazette::render::notebook::{Links, RecordAt};
 use gazette::store::{Ref, Store};
@@ -2246,4 +2248,409 @@ fn a_corrected_brief_is_reprinted_on_its_dated_page_and_stays_out_of_the_feed() 
         .clone();
     assert_eq!(version.kind, VersionKind::Correction);
     assert_eq!(version.page, "editions/2026-10-14/index.html");
+}
+
+/// Delivers an edition led by story `a` on each date, in order.
+fn deliver_editions(desk: &mut Desk, dates: &[&str]) {
+    for date in dates {
+        let selection = edition_for(desk.newsroom.store(), date, "a", None, &[]);
+        let result = deliver(desk, &selection, date);
+        assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
+    }
+}
+
+/// Delivers an edition led by story `a` as one imported from before the
+/// notebook: its folders hold no findings and no notebook record.
+fn deliver_before_the_notebook(desk: &mut Desk, date: &str) {
+    let store = desk.newsroom.store().clone();
+    let selection = edition_for(&store, date, "a", None, &[]);
+    let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+    let material = Material {
+        imported: true,
+        ..support::edition::material_for(&store, &edition)
+    };
+    let result = publish::deliver(
+        &mut desk.newsroom,
+        &desk.config,
+        &desk.publisher,
+        &selection,
+        day(date),
+        &material,
+    )
+    .unwrap();
+    assert!(matches!(result, DeliveryResult::Delivered(_)), "{result:?}");
+}
+
+/// Stores the memo on the newest delivered edition at days/<date>/memo.md.
+fn write_memo(desk: &Desk, text: &str) -> Ref {
+    let store = desk.newsroom.store();
+    let selection = desk
+        .newsroom
+        .record()
+        .publication
+        .clone()
+        .unwrap()
+        .selection;
+    let (edition, _) = candidate::load_edition(store, &selection).unwrap();
+    let memo = Ref::new(format!("days/{}/memo.md", edition.date)).unwrap();
+    store.write_once(&memo, text.as_bytes()).unwrap();
+    memo
+}
+
+/// The memo at days/<date>/memo.md, filed by the reader's editor on Claude,
+/// singling out each story with its passage.
+fn memo_material<'a>(memo: &'a Ref, passages: &[(&str, &str)]) -> MemoMaterial<'a> {
+    let date = memo
+        .as_str()
+        .strip_prefix("days/")
+        .and_then(|rest| rest.strip_suffix("/memo.md"))
+        .unwrap();
+    MemoMaterial {
+        date: day(date),
+        memo,
+        launched: claude(),
+        singled_out: passages
+            .iter()
+            .map(|(id, passage)| (story(id), passage.to_string()))
+            .collect(),
+    }
+}
+
+fn deliver_memo(desk: &mut Desk, material: &MemoMaterial) -> DeliveryResult {
+    publish::deliver_memo(&mut desk.newsroom, &desk.config, &desk.publisher, material).unwrap()
+}
+
+fn claude() -> Launched {
+    Launched {
+        harness: Harness::Claude,
+        model: "claude-opus-5-5".into(),
+    }
+}
+
+fn story(id: &str) -> StoryId {
+    id.parse().unwrap()
+}
+
+#[test]
+fn a_memo_appends_its_passage_to_each_story_it_singles_out_whichever_edition() {
+    let mut desk = desk();
+    deliver_editions(&mut desk, &["2026-10-15", "2026-10-16"]);
+    let memo = write_memo(&desk, "The lead told it.\n\nThe follow-up held.\n");
+    let material = MemoMaterial {
+        date: day("2026-10-16"),
+        memo: &memo,
+        launched: claude(),
+        singled_out: BTreeMap::from([
+            (story("2026-10-15-a"), "The follow-up held.".into()),
+            (story("2026-10-16-a"), "The lead told it.".into()),
+        ]),
+    };
+    assert!(matches!(
+        publish::deliver_memo(&mut desk.newsroom, &desk.config, &desk.publisher, &material)
+            .unwrap(),
+        DeliveryResult::Delivered(_)
+    ));
+    let record: NotebookRecord = serde_json::from_slice(
+        &desk
+            .world
+            .record_file("main", "editions/2026-10-15/a/notebook.json"),
+    )
+    .unwrap();
+    assert_eq!(
+        record.memos,
+        [MemoEntry {
+            edition: day("2026-10-16"),
+            harness: Harness::Claude,
+            model: "claude-opus-5-5".into(),
+            passage: "The follow-up held.".into()
+        }]
+    );
+    assert!(
+        desk.world
+            .public("editions/2026-10-16/memo/index.html")
+            .1
+            .starts_with(b"<!DOCTYPE html>")
+    );
+    let notebook = String::from_utf8(
+        desk.world
+            .public("stories/2026-10-15-a/notebook/index.html")
+            .1,
+    )
+    .unwrap();
+    assert!(
+        notebook.contains("<blockquote><p>The follow-up held.</p></blockquote>"),
+        "{notebook}"
+    );
+    assert_eq!(
+        desk.world.pages_log()[0],
+        "Release the memo on the edition of 2026-10-16"
+    );
+}
+
+#[test]
+fn a_memo_on_a_story_published_before_the_notebook_writes_a_record_of_memos_alone() {
+    let mut desk = desk();
+    deliver_before_the_notebook(&mut desk, "2026-10-15");
+    deliver_editions(&mut desk, &["2026-10-16"]);
+    let path = "editions/2026-10-15/a/notebook.json";
+    assert_eq!(desk.world.target.show("main", path), None);
+    let memo = write_memo(&desk, "The lead told it.\n\nThe follow-up held.\n");
+    let material = memo_material(
+        &memo,
+        &[
+            ("2026-10-15-a", "The follow-up held."),
+            ("2026-10-16-a", "The lead told it."),
+        ],
+    );
+    assert!(matches!(
+        deliver_memo(&mut desk, &material),
+        DeliveryResult::Delivered(_)
+    ));
+    let value: serde_json::Value =
+        serde_json::from_slice(&desk.world.record_file("main", path)).unwrap();
+    assert_eq!(
+        value.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["memos"]
+    );
+    let notebook = String::from_utf8(
+        desk.world
+            .public("stories/2026-10-15-a/notebook/index.html")
+            .1,
+    )
+    .unwrap();
+    assert!(notebook.contains("<blockquote><p>The follow-up held.</p></blockquote>"));
+    assert!(
+        notebook[notebook.find("id=\"newsroom\"").unwrap()..]
+            .contains("Published before the notebook.")
+    );
+}
+
+#[test]
+fn a_memo_delivery_stopped_after_each_step_ends_with_one_memo_commit_one_pages_commit_and_one_receipt()
+ {
+    let mut desk = desk();
+    deliver_editions(&mut desk, &["2026-10-15"]);
+    let memo = write_memo(&desk, "The lead told it.\n");
+    let material = memo_material(&memo, &[("2026-10-15-a", "The lead told it.")]);
+    desk.world.target.refuse_push(true);
+    pending(&deliver_memo(&mut desk, &material), "refused the push");
+    desk.world.target.refuse_push(false);
+    desk.world.target.hold_pull(true);
+    pending(&deliver_memo(&mut desk, &material), "still serves");
+    desk.world.target.hold_pull(false);
+    desk.world.target.pull();
+    assert!(matches!(
+        deliver_memo(&mut desk, &material),
+        DeliveryResult::Delivered(_)
+    ));
+    assert_eq!(
+        desk.world
+            .main_log()
+            .iter()
+            .filter(|subject| subject.starts_with("Memo on the edition of"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        desk.world
+            .pages_log()
+            .iter()
+            .filter(|subject| subject.starts_with("Release the memo"))
+            .count(),
+        1
+    );
+    let action = desk
+        .newsroom
+        .record()
+        .memo_publication
+        .clone()
+        .unwrap()
+        .action;
+    assert!(
+        desk.world
+            .newsroom
+            .join(format!("publications/{action}/receipt.json"))
+            .is_file()
+    );
+}
+
+#[test]
+fn a_memo_release_after_a_look_change_carries_the_current_look_and_relinks_its_pages() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let edition = edition_of(store, "2026-10-15", "a");
+    let before = record_for(store, &edition);
+    let mut previous = build(store, &edition, None, &Tree::new(), &before, COMMIT_ONE);
+    // The edition's release was built by a works with another look.
+    let links = gazette::look::head_links().into_string();
+    let old = r#"<link rel="preload" href="/fonts/old-0.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/site-0.css">"#;
+    previous
+        .files
+        .retain(|path, _| !gazette::look::is_look_file(path));
+    previous
+        .files
+        .insert("site-0.css".into(), b"an earlier look".to_vec());
+    previous
+        .files
+        .insert("fonts/old-0.woff2".into(), b"wOF2".to_vec());
+    for (path, bytes) in previous.files.iter_mut() {
+        if path.ends_with(".html") {
+            let page = String::from_utf8(bytes.clone()).unwrap();
+            assert!(page.contains(&links), "{path}");
+            *bytes = page.replace(&links, old).into_bytes();
+        }
+    }
+    let mut after = before.clone();
+    after.insert(
+        "editions/2026-10-15/memo.md".into(),
+        b"The lead told it.\n".to_vec(),
+    );
+    let unrecorded = Unrecorded::new();
+    let record = RecordAt {
+        before: &before,
+        files: &after,
+        commit: COMMIT_TWO,
+        links: &unrecorded.links,
+    };
+    let build_memo = || {
+        release::build_memo(&release::MemoBuild {
+            previous: &previous,
+            record: &record,
+            date: day("2026-10-15"),
+            singled_out: &[story("2026-10-15-a")],
+            selection_sha256: "memo",
+        })
+        .unwrap()
+    };
+    let memo = build_memo();
+    assert_eq!(build_memo(), memo);
+    assert!(!memo.files.contains_key("site-0.css"));
+    assert!(!memo.files.contains_key("fonts/old-0.woff2"));
+    for (path, bytes) in &gazette::look::look().files {
+        assert_eq!(memo.files.get(path), Some(bytes), "{path}");
+    }
+    for path in [
+        "editions/2026-10-15/memo/index.html",
+        "stories/2026-10-15-a/notebook/index.html",
+        "stories/2026-10-15-a/index.html",
+        "editions/2026-10-15/index.html",
+        "index.html",
+    ] {
+        assert!(memo.files.contains_key(path), "{path}");
+    }
+    for (path, bytes) in &memo.files {
+        if path.ends_with(".html") {
+            let html = String::from_utf8(bytes.clone()).unwrap();
+            assert_eq!(html.matches(&links).count(), 1, "{path}");
+            assert!(!html.contains("site-0.css"), "{path}");
+        }
+    }
+    assert_eq!(memo.manifest.article, previous.manifest.article);
+    assert_eq!(memo.manifest.edition.as_deref(), Some("2026-10-15"));
+    Release::from_files(memo.files.clone()).unwrap();
+}
+
+#[test]
+fn a_memo_release_builds_each_notebook_the_previous_release_lacks() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let older_edition = edition_of(store, "2026-10-14", "old");
+    let older_tree = record_for(store, &older_edition);
+    let older = build(
+        store,
+        &older_edition,
+        None,
+        &Tree::new(),
+        &older_tree,
+        COMMIT_ONE,
+    );
+    let edition = edition_of(store, "2026-10-15", "a");
+    let mut before = older_tree.clone();
+    before.extend(record_for(store, &edition));
+    let mut previous = build(
+        store,
+        &edition,
+        Some(&older),
+        &older_tree,
+        &before,
+        COMMIT_TWO,
+    );
+    // The previous release came from a works that built no notebook for the
+    // earlier story, though its carried page now leads to one.
+    let unrelated = "stories/2026-10-14-old/notebook/index.html";
+    assert!(previous.files.remove(unrelated).is_some());
+    let mut after = before.clone();
+    after.insert(
+        "editions/2026-10-15/memo.md".into(),
+        b"The lead told it.\n".to_vec(),
+    );
+    let unrecorded = Unrecorded::new();
+    let memo = release::build_memo(&release::MemoBuild {
+        previous: &previous,
+        record: &RecordAt {
+            before: &before,
+            files: &after,
+            commit: "3333333333333333333333333333333333333333",
+            links: &unrecorded.links,
+        },
+        date: day("2026-10-15"),
+        singled_out: &[story("2026-10-15-a")],
+        selection_sha256: "memo",
+    })
+    .unwrap();
+    let page = String::from_utf8(memo.files["stories/2026-10-14-old/index.html"].clone()).unwrap();
+    assert!(
+        page.contains(r#"href="/stories/2026-10-14-old/notebook/""#),
+        "{page}"
+    );
+    let notebook = String::from_utf8(memo.files[unrelated].clone()).unwrap();
+    assert!(notebook.contains("Story old"), "{notebook}");
+    Release::from_files(memo.files.clone()).unwrap();
+}
+
+#[test]
+fn a_memo_on_an_earlier_editions_brief_stores_its_passage_and_refreshes_that_edition_notebook() {
+    let mut desk = desk();
+    let selection = edition_for(desk.newsroom.store(), "2026-10-15", "a", None, &["short"]);
+    assert!(matches!(
+        deliver(&mut desk, &selection, "2026-10-15"),
+        DeliveryResult::Delivered(_)
+    ));
+    deliver_editions(&mut desk, &["2026-10-16"]);
+    let memo = write_memo(&desk, "The brief held up.\n");
+    let material = memo_material(&memo, &[("2026-10-15-short", "The brief held up.")]);
+    assert!(matches!(
+        deliver_memo(&mut desk, &material),
+        DeliveryResult::Delivered(_)
+    ));
+    let record: NotebookRecord = serde_json::from_slice(
+        &desk
+            .world
+            .record_file("main", "editions/2026-10-15/briefs/short/notebook.json"),
+    )
+    .unwrap();
+    assert!(record.roles.is_some());
+    assert_eq!(
+        record.memos,
+        [MemoEntry {
+            edition: day("2026-10-16"),
+            harness: Harness::Claude,
+            model: "claude-opus-5-5".into(),
+            passage: "The brief held up.".into()
+        }]
+    );
+    let notebook = String::from_utf8(
+        desk.world
+            .public("editions/2026-10-15/notebook/index.html")
+            .1,
+    )
+    .unwrap();
+    let brief = &notebook[notebook
+        .find(r#"<article class="brief" id="2026-10-15-short">"#)
+        .unwrap()..];
+    assert!(
+        brief.contains("<blockquote><p>The brief held up.</p></blockquote>"),
+        "{notebook}"
+    );
+    assert!(brief.contains("/editions/2026-10-16/memo/"), "{notebook}");
 }

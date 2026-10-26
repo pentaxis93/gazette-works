@@ -24,7 +24,7 @@ fn a_refused_push_is_pushed_by_the_next_run_without_a_second_release() {
     assert_eq!(world.releases(), 0);
     world.target.refuse_push(false);
     succeeded(&world.day(DATE));
-    assert_eq!(world.releases(), 1);
+    assert_eq!(world.releases(), 2);
     assert_eq!(
         world.main_log(),
         [
@@ -49,7 +49,7 @@ fn a_blocked_delivery_is_delivered_once_the_public_bytes_are_repaired() {
     assert!(stderr(&still).contains("blocked"), "{}", stderr(&still));
     world.target.clear();
     succeeded(&world.day(DATE));
-    assert_eq!(world.releases(), 1);
+    assert_eq!(world.releases(), 2);
     assert_eq!(world.record()["publication"]["status"], "delivered");
 }
 

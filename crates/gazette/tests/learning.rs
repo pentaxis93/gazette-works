@@ -269,7 +269,7 @@ fn the_craft_is_read_only_to_a_shift_and_a_stray_edit_is_discarded() {
     );
     assert_ne!(fs::read_to_string(&reader).unwrap(), LEARNED_READER);
     assert!(!stray.exists());
-    assert_eq!(world.releases(), 2);
+    assert_eq!(world.releases(), 4);
 }
 
 #[test]
@@ -378,7 +378,7 @@ fn a_refused_push_of_the_memo_leaves_the_day_waiting_and_the_next_run_pushes_it(
         intent["selection"]["sha256"],
         gazette::json::sha256_hex(MEMO.as_bytes())
     );
-    assert!(intent["steps"]["pages"].is_null());
+    assert!(intent["steps"]["pages"]["commit"].is_string());
     let commit = intent["steps"]["main"].as_str().unwrap();
     world.target.refuse_push(false);
     succeeded(&world.day(DATE));
@@ -397,7 +397,13 @@ fn a_refused_push_of_the_memo_leaves_the_day_waiting_and_the_next_run_pushes_it(
         world.record_file(commit, &format!("editions/{DATE}/memo.md")),
         MEMO.as_bytes()
     );
-    assert_eq!(world.pages_log().len(), 1);
+    assert_eq!(
+        world.pages_log(),
+        [
+            format!("Release the memo on the edition of {DATE}"),
+            format!("Release the edition of {DATE}")
+        ]
+    );
     assert_eq!(world.prompts("readers-editor").len(), 1);
     assert_eq!(world.craft_log().len(), 2);
     let receipt: Value = serde_json::from_slice(
@@ -405,7 +411,10 @@ fn a_refused_push_of_the_memo_leaves_the_day_waiting_and_the_next_run_pushes_it(
     )
     .unwrap();
     assert_eq!(receipt["main_commit"], commit);
-    assert!(receipt["pages_commit"].is_null());
-    assert!(receipt["release_id"].is_null());
+    assert_eq!(receipt["pages_commit"], intent["steps"]["pages"]["commit"]);
+    assert_eq!(
+        receipt["release_id"],
+        intent["steps"]["pages"]["release_id"]
+    );
     assert_eq!(record["last_receipt"], edition["receipt"]);
 }

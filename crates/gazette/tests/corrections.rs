@@ -307,7 +307,7 @@ fn a_failed_correction_stays_pending_while_the_day_publishes_and_is_retried_the_
     )
     .unwrap();
     assert!(corrected.contains(PUBLIC_NOTICE.trim()), "{corrected}");
-    assert_eq!(world.releases(), 3);
+    assert_eq!(world.releases(), 6);
 }
 
 #[test]
@@ -400,7 +400,7 @@ fn a_correction_repeated_by_a_restart_writes_the_same_notice_once() {
     );
     assert_eq!(world.craft_log(), log);
     assert_eq!(world.prompts("readers-editor").len(), 1);
-    assert_eq!(world.releases(), 1);
+    assert_eq!(world.releases(), 2);
     assert_eq!(world.result(DATE)["memo"], true);
 }
 

@@ -245,7 +245,7 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
             .unwrap();
     assert!(brief["roles"].get("reporter").is_none());
     assert!(world.verify_commit("main"));
-    assert_eq!(world.pages_log().len(), 1);
+    assert_eq!(world.pages_log().len(), 2);
     assert_eq!(record["memo_publication"]["status"], "delivered");
     assert!(
         world

@@ -29,7 +29,7 @@ fn the_first_delivery_publishes_the_edition_the_feed_and_the_manifest() {
     assert_eq!(world.public(&format!("editions/{DATE}/index.html")).0, 200);
     let receipt = world.record()["last_receipt"].as_str().unwrap().to_string();
     let receipt: Value = serde_json::from_slice(&world.read(&receipt)).unwrap();
-    assert_eq!(receipt["release_id"], manifest["release_id"]);
+    assert_eq!(receipt["release_id"], manifest["previous_release"]);
     assert_eq!(
         receipt["public"]["edition_url"],
         format!("{}/editions/{DATE}/", world.target.url())

@@ -1,5 +1,7 @@
 //! A release: the previous release's pages and figures, the edition rendered
 //! with its date, the front page, `feed.json` and the `release.json` manifest.
+//! A memo's release carries the previous release on the current look and
+//! adds the memo page and the notebooks the memo touches.
 
 use super::candidate::Edition;
 use crate::article::Article;
@@ -327,6 +329,86 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
     )
 }
 
+pub struct MemoBuild<'a> {
+    /// The release on `pages` the memo's release follows.
+    pub previous: &'a Release,
+    /// The record on `main` at the memo commit.
+    pub record: &'a RecordAt<'a>,
+    /// The edition the memo reads.
+    pub date: EditionDate,
+    /// Each story and brief the memo singles out.
+    pub singled_out: &'a [StoryId],
+    pub selection_sha256: &'a str,
+}
+
+/// The memo's release: every file of the previous release carried on the
+/// current look, that look's files, the notebooks every release builds
+/// (those whose folders the memo commit touched and those the previous
+/// release lacks), the memo page, and the notebook of each story the memo
+/// singles out (the edition notebook for a brief) and of every story and
+/// brief in the memo's own edition. The manifest names the previous
+/// release's article and edition.
+pub fn build_memo(input: &MemoBuild) -> Result<Release> {
+    let record = input.record;
+    let mut files = carried(input.previous, &[]);
+    files.extend(crate::look::look().files.clone());
+    files.extend(notebook_files(record, Some(input.previous))?);
+    files.insert(
+        notebook::memo_path(input.date),
+        notebook::memo_page(record, input.date).map_err(Error::new)?,
+    );
+    let mut stories: BTreeSet<StoryId> = input.singled_out.iter().cloned().collect();
+    let mut editions = BTreeSet::new();
+    for folder in notebook::folders(record.files) {
+        match folder {
+            notebook::Folder::Story(story) if story.date() == Some(input.date) => {
+                stories.insert(story);
+            }
+            notebook::Folder::Brief(date, _) if date == input.date => {
+                editions.insert(date);
+            }
+            _ => {}
+        }
+    }
+    if record
+        .files
+        .contains_key(&format!("editions/{}/findings.md", input.date))
+    {
+        editions.insert(input.date);
+    }
+    for story in &stories {
+        match crate::paper::export::record_folder(record.files, story) {
+            Some((_, "brief.json")) => {
+                editions.insert(story.date().expect("a brief's folder is dated"));
+            }
+            Some(_) => {
+                files.insert(
+                    notebook::notebook_path(story),
+                    notebook::story_notebook(record, story).map_err(Error::new)?,
+                );
+            }
+            None => {
+                return Err(Error::new(format!(
+                    "the record holds no folder for {story}, which the memo singles out"
+                )));
+            }
+        }
+    }
+    for date in editions {
+        files.insert(
+            notebook::edition_notebook_path(date),
+            notebook::edition_notebook(record, date).map_err(Error::new)?,
+        );
+    }
+    finish(
+        files,
+        input.previous.manifest.article.clone(),
+        input.previous.manifest.edition.clone(),
+        input.selection_sha256,
+        Some(input.previous),
+    )
+}
+
 /// Builds touched notebooks and the notebook and memo pages a release lacks.
 pub(super) fn notebook_files(
     record: &RecordAt,
@@ -436,36 +518,48 @@ fn previous_feed(previous: Option<&Release>) -> Result<Feed> {
     }
 }
 
+/// What an edition release carries from the previous one: every file but
+/// the front page and the conventions the edition writes afresh.
 fn carried_files(previous: Option<&Release>) -> BTreeMap<String, Vec<u8>> {
     previous
         .map(|previous| {
-            previous
-                .files
-                .iter()
-                .filter(|(path, _)| {
-                    !matches!(
-                        path.as_str(),
-                        "index.html"
-                            | "feed.json"
-                            | "release.json"
-                            | "404.html"
-                            | "_headers"
-                            | "_redirects"
-                    ) && !crate::look::is_look_file(path)
-                })
-                .map(|(path, bytes)| {
-                    let bytes = if path.ends_with(".html") {
-                        let page = crate::look::carry_page(bytes);
-                        let page = carry_story_footer(path, &page);
-                        carry_briefs_line(path, &page)
-                    } else {
-                        bytes.clone()
-                    };
-                    (path.clone(), bytes)
-                })
-                .collect()
+            carried(
+                previous,
+                &[
+                    "index.html",
+                    "feed.json",
+                    "404.html",
+                    "_headers",
+                    "_redirects",
+                ],
+            )
         })
         .unwrap_or_default()
+}
+
+/// Every file of `previous` but its manifest, its look and the paths in
+/// `rebuilt`, each page linked to the current look with its navigation to
+/// the notebooks.
+fn carried(previous: &Release, rebuilt: &[&str]) -> BTreeMap<String, Vec<u8>> {
+    previous
+        .files
+        .iter()
+        .filter(|(path, _)| {
+            path.as_str() != "release.json"
+                && !rebuilt.contains(&path.as_str())
+                && !crate::look::is_look_file(path)
+        })
+        .map(|(path, bytes)| {
+            let bytes = if path.ends_with(".html") {
+                let page = crate::look::carry_page(bytes);
+                let page = carry_story_footer(path, &page);
+                carry_briefs_line(path, &page)
+            } else {
+                bytes.clone()
+            };
+            (path.clone(), bytes)
+        })
+        .collect()
 }
 
 /// Repoints a story’s Sources anchor, preserving every surrounding byte.

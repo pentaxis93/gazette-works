@@ -215,7 +215,7 @@ fn a_day_stopped_after_the_edition_is_pushed_records_it_without_a_second_release
     world.release_agents();
     let resumed = coordinator.wait_with_output().unwrap();
     succeeded(&resumed);
-    assert_eq!(world.releases(), 1);
+    assert_eq!(world.releases(), 2);
     assert!(press["receipt"].is_string(), "{press}");
     assert_eq!(world.result(DATE)["receipt"], press["receipt"]);
     assert_eq!(world.prompts("readers-editor").len(), 1);
@@ -265,7 +265,7 @@ fn a_delivered_edition_waiting_for_the_press_record_keeps_one_version_per_receip
         );
         assert_eq!(story["current"], if corrected { 1 } else { 0 });
     }
-    assert_eq!(world.releases(), 2);
+    assert_eq!(world.releases(), 4);
     assert_eq!(world.prompts("readers-editor").len(), 2);
     assert_eq!(
         fs::read_dir(collision.parent().unwrap()).unwrap().count(),
@@ -386,7 +386,7 @@ fn a_day_stopped_after_its_notices_are_queued_closes_without_another_role() {
     );
     assert!(world.record()["day"].is_null());
     assert_eq!(world.result(DATE)["outcome"], "published");
-    assert_eq!(world.releases(), 1);
+    assert_eq!(world.releases(), 2);
     succeeded(&world.day(NEXT));
     let tasks = world.tasks();
     assert!(tasks[launched].starts_with("correction-"), "{tasks:?}");
@@ -612,6 +612,13 @@ fn a_memo_committed_before_its_step_is_saved_is_adopted() {
         [
             format!("Memo on the edition of {DATE}"),
             format!("Edition of {DATE}")
+        ]
+    );
+    assert_eq!(
+        world.pages_log(),
+        [
+            format!("Release the memo on the edition of {DATE}"),
+            format!("Release the edition of {DATE}")
         ]
     );
     assert_eq!(world.prompts("readers-editor").len(), 1);

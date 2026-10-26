@@ -249,7 +249,7 @@ fn the_import_founds_an_empty_record_for_a_newsroom_that_published_nothing() {
             FOUNDING
         ]
     );
-    assert_eq!(world.target.commits("pages").len(), 1);
+    assert_eq!(world.target.commits("pages").len(), 2);
     let edition = &world.target.commits("main")[1];
     assert_eq!(
         world.record_file(edition, "README.md"),
@@ -349,7 +349,7 @@ fn the_import_refuses_a_clone_that_exists_and_coverage_without_a_receipt() {
         "{}",
         stderr(&output)
     );
-    assert_eq!(world.target.commits("pages").len(), 1);
+    assert_eq!(world.target.commits("pages").len(), 2);
     cutover(&world);
     save_record(&world, |record| record["last_receipt"] = Value::Null);
     let output = import(&world);
@@ -444,7 +444,7 @@ fn the_next_edition_after_the_import_builds_on_the_imported_pages() {
             IMPORT
         ]
     );
-    assert_eq!(world.target.commits("pages").len(), 2);
+    assert_eq!(world.target.commits("pages").len(), 3);
     let edition = &world.target.commits("main")[1];
     let readme = world.record_file(edition, "README.md");
     assert_eq!(readme, world.record_file(&imported, "README.md"));
