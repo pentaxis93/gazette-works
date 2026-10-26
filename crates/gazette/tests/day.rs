@@ -13,6 +13,35 @@ use support::{World, stderr, succeeded};
 const DATE: &str = "2026-10-15";
 const NEXT: &str = "2026-10-16";
 
+#[test]
+fn a_day_publishes_when_the_memo_singles_out_its_lead() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["single-out"]}));
+    succeeded(&world.day(DATE));
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "published");
+    assert_eq!(result["memo"], true);
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join(format!(
+            "days/{DATE}/tasks/readers-editor/attempt-1/output/singled-out/{DATE}-client-arrives.md"
+        )))
+        .unwrap(),
+        "The lead earned the front page; the briefs told whole stories."
+    );
+    assert_eq!(
+        world.record_file("main", &format!("editions/{DATE}/memo.md")),
+        MEMO.as_bytes()
+    );
+    assert_eq!(
+        world
+            .tasks()
+            .iter()
+            .filter(|task| task.as_str() == "readers-editor")
+            .count(),
+        1
+    );
+}
+
 fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }

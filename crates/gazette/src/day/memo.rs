@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
 
 const FILING: Filing = Filing {
-    write: "memo.md, reader.md, skills/<role>/<name>/SKILL.md, corrections/<story-id>.md",
+    write: "memo.md, reader.md, skills/<role>/<name>/SKILL.md, corrections/<story-id>.md, singled-out/<story-id>.md",
     tools: &[],
 };
 
@@ -48,6 +48,11 @@ struct Filed {
     reader: Option<PathBuf>,
     skills: BTreeMap<(Role, String), PathBuf>,
     corrections: Vec<(StoryId, String)>,
+    #[allow(
+        dead_code,
+        reason = "Retained passages accompany the memo for publication."
+    )]
+    singled_out: BTreeMap<StoryId, String>,
 }
 
 pub fn run(day: &mut Day) -> Result<Step> {
@@ -206,12 +211,17 @@ fn failed_corrections(
 
 /// `memo.md` is prose; each `skills/<role>/<name>/SKILL.md` names a role and
 /// a skill and opens with a description; `reader.md` is prose; each
-/// `corrections/<story-id>.md` is a prose notice for a delivered story.
+/// `corrections/<story-id>.md` is a prose notice for a delivered story;
+/// `singled-out/<story-id>.md` quotes the memo on a published story or brief.
 fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String>> {
     let mut problems = Vec::new();
-    if let Err(problem) = handover::prose(&output.join("memo.md"), "memo.md") {
-        problems.push(problem);
-    }
+    let memo = match handover::prose(&output.join("memo.md"), "memo.md") {
+        Ok(text) => text,
+        Err(problem) => {
+            problems.push(problem);
+            String::new()
+        }
+    };
     let reader = output.join("reader.md");
     let reader = if fs::symlink_metadata(&reader).is_ok() {
         if let Err(problem) = handover::prose(&reader, "reader.md") {
@@ -234,32 +244,111 @@ fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String
         }
     }
     let mut corrections = Vec::new();
-    match (
-        Coverage::load(store).map_err(|error| error.to_string()),
-        entries(&output.join("corrections"), "corrections"),
-    ) {
-        (Ok(coverage), Ok(names)) => {
-            for name in names {
-                match accept_correction(output, &coverage, &name) {
-                    Ok(correction) => corrections.push(correction),
-                    Err(problem) => problems.push(problem),
+    let mut singled_out = BTreeMap::new();
+    match Coverage::load(store) {
+        Ok(coverage) => {
+            match entries(&output.join("corrections"), "corrections") {
+                Ok(names) => {
+                    for name in names {
+                        match accept_correction(output, &coverage, &name) {
+                            Ok(correction) => corrections.push(correction),
+                            Err(problem) => problems.push(problem),
+                        }
+                    }
                 }
+                Err(problem) => problems.push(problem),
+            }
+            match entries(&output.join("singled-out"), "singled-out") {
+                Ok(names) => {
+                    for name in names {
+                        match accept_passage(output, &coverage, &memo, &name) {
+                            Ok((story, passage)) => {
+                                singled_out.insert(story, passage);
+                            }
+                            Err(problem) => problems.push(problem),
+                        }
+                    }
+                }
+                Err(problem) => problems.push(problem),
             }
         }
-        (coverage, names) => {
-            problems.extend(coverage.err());
-            problems.extend(names.err());
-        }
+        Err(error) => problems.push(error.to_string()),
     }
     if problems.is_empty() {
         Ok(Filed {
             reader,
             skills,
             corrections,
+            singled_out,
         })
     } else {
         Err(problems)
     }
+}
+
+/// Raw Markdown with wrapping and repeated whitespace removed within paragraphs.
+pub(crate) fn normalized(text: &str) -> String {
+    let mut paragraphs = Vec::new();
+    let mut words = Vec::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if !words.is_empty() {
+                paragraphs.push(words.join(" "));
+                words.clear();
+            }
+        } else {
+            words.extend(line.split_whitespace());
+        }
+    }
+    if !words.is_empty() {
+        paragraphs.push(words.join(" "));
+    }
+    paragraphs.join("\n\n")
+}
+
+/// A nonblank passage must appear verbatim after paragraph normalization,
+/// starting and ending at word boundaries.
+pub(crate) fn passage_in(memo: &str, passage: &str) -> bool {
+    let passage = normalized(passage);
+    if passage.is_empty() {
+        return false;
+    }
+    let memo = normalized(memo);
+    let word = |character: Option<char>| character.is_some_and(char::is_alphanumeric);
+    let opens = word(passage.chars().next());
+    let closes = word(passage.chars().next_back());
+    let mut from = 0;
+    while let Some(found) = memo[from..].find(&passage) {
+        let start = from + found;
+        let end = start + passage.len();
+        if !(opens && word(memo[..start].chars().next_back()))
+            && !(closes && word(memo[end..].chars().next()))
+        {
+            return true;
+        }
+        from = start + memo[start..].chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
+/// One passage of the memo about a published story or brief.
+fn accept_passage(
+    output: &Path,
+    coverage: &Coverage,
+    memo: &str,
+    name: &str,
+) -> std::result::Result<(StoryId, String), String> {
+    let label = format!("singled-out/{name}");
+    let story = name
+        .strip_suffix(".md")
+        .and_then(|id| id.parse::<StoryId>().ok())
+        .filter(|id| coverage.current(id).is_some())
+        .ok_or_else(|| format!("{label} names no published story or brief"))?;
+    let passage = handover::prose(&output.join(&label), &label)?;
+    if !passage_in(memo, &passage) {
+        return Err(format!("{label} does not appear in memo.md word for word"));
+    }
+    Ok((story, normalized(&passage)))
 }
 
 /// The skills filed for one role directory, or every problem with them.
@@ -365,6 +454,156 @@ mod tests {
         let path = output.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_wrapped_passage_matches_its_memo_and_a_paraphrase_does_not() {
+        let memo = "The lead told the reader what happened\nin its first sentence.\n\nThe briefs ran long.\n";
+        assert!(passage_in(
+            memo,
+            "The lead told the reader what happened in its\n first sentence."
+        ));
+        assert!(passage_in(
+            memo,
+            "in its first sentence.\n\nThe briefs ran long."
+        ));
+        assert!(!passage_in(memo, "The lead told readers what happened."));
+        assert_eq!(normalized("  a\n b  \n\n\n c "), "a b\n\nc");
+        assert_eq!(normalized(" a\r\n b\r\n \t\r\n c\t d\n"), "a b\n\nc d");
+        assert!(!passage_in(memo, "first sentence. The briefs"));
+        assert!(!passage_in(memo, " \n\t"));
+        assert!(!passage_in(memo, "the lead told the reader"));
+    }
+
+    #[test]
+    fn a_passage_starts_and_ends_at_word_boundaries() {
+        let memo = "The rebuild told the reader (twice) what happened.\n";
+        assert!(passage_in(memo, "The rebuild told the reader"));
+        assert!(passage_in(memo, "(twice) what happened."));
+        assert!(passage_in(memo, "twice"));
+        assert!(!passage_in(memo, "build told the reader"));
+        assert!(!passage_in(memo, "The rebuild told the read"));
+        assert!(!passage_in(memo, "happen"));
+        assert!(passage_in("A rebuild, then a build.", "build."));
+        assert!(passage_in("Élan, élan.", "élan."));
+    }
+
+    fn memo_store(root: &Path) -> Store {
+        use crate::coverage::{Version, VersionKind};
+
+        fs::create_dir(root.join("newsroom")).unwrap();
+        let store = Store::new(root.join("newsroom"));
+        let mut coverage = Coverage::default();
+        for (id, page) in [
+            (
+                "2026-10-15-client-arrives",
+                "stories/2026-10-15-client-arrives/index.html",
+            ),
+            (
+                "2026-10-14-earlier-story",
+                "stories/2026-10-14-earlier-story/index.html",
+            ),
+            ("2026-10-14-earlier-brief", "editions/2026-10-14/index.html"),
+        ] {
+            coverage.record(
+                &id.parse().unwrap(),
+                Version {
+                    kind: VersionKind::Article,
+                    article: Ref::new(format!("articles/{id}.json")).unwrap(),
+                    sources: Vec::new(),
+                    receipt: Ref::new(format!("publications/{id}/receipt.json")).unwrap(),
+                    release: id.into(),
+                    page: page.into(),
+                },
+            );
+        }
+        coverage.save(&store).unwrap();
+        store
+    }
+
+    #[test]
+    fn singled_out_passages_accept_published_stories_and_earlier_stories_and_briefs() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = memo_store(dir.path());
+        let output = dir.path().join("output");
+        write(
+            &output,
+            "memo.md",
+            "The lead earned its place.\n\nThe earlier coverage helped.\n",
+        );
+        assert!(accept(&store, &output).unwrap().singled_out.is_empty());
+        fs::create_dir(output.join("singled-out")).unwrap();
+        assert!(accept(&store, &output).unwrap().singled_out.is_empty());
+        for id in [
+            "2026-10-15-client-arrives",
+            "2026-10-14-earlier-story",
+            "2026-10-14-earlier-brief",
+        ] {
+            write(
+                &output,
+                &format!("singled-out/{id}.md"),
+                "  The lead earned\n its place.\n\n\nThe earlier coverage helped.\n",
+            );
+        }
+        let filed = accept(&store, &output).unwrap();
+        assert_eq!(
+            filed.singled_out,
+            BTreeMap::from([
+                (
+                    "2026-10-15-client-arrives".parse().unwrap(),
+                    "The lead earned its place.\n\nThe earlier coverage helped.".into()
+                ),
+                (
+                    "2026-10-14-earlier-story".parse().unwrap(),
+                    "The lead earned its place.\n\nThe earlier coverage helped.".into()
+                ),
+                (
+                    "2026-10-14-earlier-brief".parse().unwrap(),
+                    "The lead earned its place.\n\nThe earlier coverage helped.".into()
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn singled_out_passages_refuse_paraphrases_unpublished_names_and_empty_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = memo_store(dir.path());
+        for (index, (name, passage, problem)) in [
+            (
+                "2026-10-15-client-arrives.md",
+                "The lead deserved its place.",
+                "singled-out/2026-10-15-client-arrives.md does not appear in memo.md word for word",
+            ),
+            (
+                "2026-10-15-unpublished.md",
+                "The lead earned its place.",
+                "singled-out/2026-10-15-unpublished.md names no published story or brief",
+            ),
+            (
+                "bad name.md",
+                "The lead earned its place.",
+                "singled-out/bad name.md names no published story or brief",
+            ),
+            (
+                "2026-10-15-client-arrives.txt",
+                "The lead earned its place.",
+                "singled-out/2026-10-15-client-arrives.txt names no published story or brief",
+            ),
+            (
+                "2026-10-15-client-arrives.md",
+                " \n\t\n",
+                "singled-out/2026-10-15-client-arrives.md is empty",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let output = dir.path().join(format!("output-{index}"));
+            write(&output, "memo.md", "The lead earned its place.\n");
+            write(&output, &format!("singled-out/{name}"), passage);
+            assert_eq!(accept(&store, &output).err().unwrap(), [problem]);
+        }
     }
 
     #[test]

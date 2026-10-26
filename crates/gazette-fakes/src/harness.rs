@@ -1124,6 +1124,18 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
         out.write("memo.md", MEMO)?;
     }
     match mode {
+        "single-out" => {
+            let makeup = read_json(Path::new(value(prompt, "makeup").ok_or("no makeup")?))?;
+            let lead = makeup["lead"].as_str().ok_or("no lead")?;
+            let address = value(prompt, "edition address").ok_or("no edition address")?;
+            let date = address
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .ok_or("no edition date")?;
+            let passage = MEMO.split_inclusive('.').next().ok_or("no memo sentence")?;
+            out.write(&format!("singled-out/{date}-{lead}.md"), passage)?;
+        }
         "revise-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", LEARNED_SKILL)?,
         "add-skill" => out.write(
             "skills/desk/newsrack/SKILL.md",
