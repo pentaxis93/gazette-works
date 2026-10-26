@@ -530,6 +530,14 @@ mod tests {
     }
 
     #[test]
+    fn the_readme_names_the_notebook_records_and_their_schemas() {
+        let text = readme(BASE, None);
+        for name in ["notebook.json", "findings.md", "schemas/"] {
+            assert!(text.contains(name), "{name} is missing from\n{text}");
+        }
+    }
+
+    #[test]
     fn the_last_imported_date_is_the_newest_imported_edition_in_the_tree() {
         let edition = |date: &str, imported: bool| {
             json::to_bytes(&PublicEdition {

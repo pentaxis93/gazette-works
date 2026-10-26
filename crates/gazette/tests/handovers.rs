@@ -252,6 +252,16 @@ fn standards_receives_the_edition_index_and_each_storys_top() {
     let prompt = world.prompt("standards-1");
     let paths = prompt.split("# Concrete paths").nth(1).unwrap();
     assert!(paths.trim_start().starts_with("- edition: "), "{paths}");
+    let introduction = paths
+        .lines()
+        .skip_while(|line| !line.starts_with("- edition: "))
+        .nth(1)
+        .unwrap();
+    assert!(
+        introduction.starts_with("  The day's edition as JSON")
+            && introduction.contains("the findings file standards files for it"),
+        "{introduction}"
+    );
     let index = value(&prompt, "edition").unwrap();
     assert!(
         index.ends_with(&format!("days/{DATE}/tasks/standards-1/edition.json")),
@@ -616,4 +626,30 @@ fn a_source_beneath_an_interview_directory_receives_a_repair() {
     for entry in fs::read_dir(world.newsroom.join("evidence/held")).unwrap() {
         assert_ne!(fs::read(entry.unwrap().path()).unwrap(), b"An answer.\n");
     }
+}
+
+/// The skills part of a prompt, before yesterday's memo and the paths.
+fn skills_of(prompt: &str) -> &str {
+    prompt.split("# Yesterday's memo").next().unwrap_or("")
+}
+
+#[test]
+fn the_craft_teaches_each_role_to_file_what_the_notebook_quotes() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let standards = world.prompt("standards-1");
+    assert!(
+        skills_of(&standards).contains("`findings/<slug>.md`"),
+        "{standards}"
+    );
+    let readers_editor = world.prompt("readers-editor");
+    assert!(
+        skills_of(&readers_editor).contains("`singled-out/<story-id>.md`"),
+        "{readers_editor}"
+    );
+    let reporter = world.prompt("reporter-client-arrives-1");
+    assert!(
+        skills_of(&reporter).contains("Number each question at the margin"),
+        "{reporter}"
+    );
 }
