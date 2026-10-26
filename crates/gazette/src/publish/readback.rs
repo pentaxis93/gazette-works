@@ -72,9 +72,9 @@ pub enum Readback {
 
 pub fn readback(client: &reqwest::blocking::Client, base_url: &str, release: &Release) -> Readback {
     let links = release.source_urls();
-    let sources_page = release.sources_page();
-    let sources_page = if release.files.contains_key(&sources_page) {
-        &sources_page
+    let notebook_page = release.notebook_page();
+    let notebook_page = if release.files.contains_key(&notebook_page) {
+        &notebook_page
     } else {
         &release.manifest.article
     };
@@ -88,7 +88,7 @@ pub fn readback(client: &reqwest::blocking::Client, base_url: &str, release: &Re
             Ok(fetched) if fetched.status != 200 => {
                 return Readback::Unverifiable(format!("{url} returned HTTP {}", fetched.status));
             }
-            Ok(fetched) if path == sources_page && source_urls(&fetched.body) != links => {
+            Ok(fetched) if path == notebook_page && source_urls(&fetched.body) != links => {
                 return Readback::Mismatch(format!("{url} links different sources"));
             }
             Ok(fetched) if fetched.body != *bytes => {

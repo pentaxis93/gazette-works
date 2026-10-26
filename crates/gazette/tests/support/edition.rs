@@ -18,7 +18,11 @@ pub fn hold_source(store: &Store) -> Ref {
         pointer: None,
         revision: None,
     };
-    let reference = Ref::new("evidence/sources/one.json").unwrap();
+    let reference = Ref::new(format!(
+        "evidence/sources/{}.json",
+        gazette::json::sha256_hex(&gazette::json::to_bytes(&descriptor))
+    ))
+    .unwrap();
     store.write_json_once(&reference, &descriptor).unwrap();
     reference
 }

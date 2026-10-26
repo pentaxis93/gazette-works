@@ -1,8 +1,9 @@
 //! The dated front page, edition archive and permanent story pages.
 
 pub use super::Rendered;
+use super::notebook::Counts;
 use super::{
-    Notice, article_blocks, edition_date, instant, long_date, render, resolve_figures,
+    Footer, Notice, article_blocks, edition_date, instant, long_date, render, resolve_figures,
     resolve_sources, stylesheet_name,
 };
 use crate::article::Article;
@@ -26,6 +27,7 @@ pub fn render_edition(
     corrected_briefs: &BTreeMap<StoryId, EditionDate>,
     base_url: &str,
     earlier_editions: &[EditionDate],
+    counts: &BTreeMap<StoryId, Counts>,
 ) -> Result<Rendered, String> {
     edition.validate().map_err(|error| error.to_string())?;
     let mut files = BTreeMap::new();
@@ -42,6 +44,10 @@ pub fn render_edition(
             base_url,
             None,
             Some(edition.date.date()),
+            counts
+                .get(&placed.story)
+                .copied()
+                .map_or(Footer::Preview, Footer::Counts),
         )?;
         if placed == &edition.lead {
             source_urls = rendered.source_urls;
@@ -119,6 +125,11 @@ pub fn render_edition(
         footer {
             p class="disclosure" { (doctrine::DISCLOSURE) }
             p { a href="/editions/" { "All editions" } }
+            @if !edition.briefs.is_empty() {
+                p class="notebook" {
+                    a href={ "/" (super::notebook::edition_notebook_path(edition.date).trim_end_matches("index.html")) } { "How the briefs were reported" }
+                }
+            }
             p { "Published by Gazette." }
         }
     };
@@ -186,7 +197,6 @@ pub fn render_edition(
     Ok(Rendered {
         files,
         page: super::page_path(&edition.lead.story),
-        sources_page: super::sources_path(&edition.lead.story),
         stylesheet,
         source_urls,
     })
@@ -523,6 +533,30 @@ mod tests {
     }
 
     #[test]
+    fn the_dated_page_links_the_briefs_notebook_only_when_it_prints_briefs() {
+        let (_dir, store, mut edition, articles) = fixture();
+        let line = r#"<p class="notebook"><a href="/editions/2026-10-15/notebook/">How the briefs were reported</a></p>"#;
+        for has_briefs in [true, false] {
+            if !has_briefs {
+                edition.briefs.clear();
+            }
+            let rendered = render_edition(
+                &store,
+                &edition,
+                &articles,
+                &BTreeMap::new(),
+                "https://g.invalid",
+                &[],
+                &BTreeMap::new(),
+            )
+            .unwrap();
+            let dated =
+                std::str::from_utf8(&rendered.files["editions/2026-10-15/index.html"]).unwrap();
+            assert_eq!(dated.contains(line), has_briefs, "{dated}");
+        }
+    }
+
+    #[test]
     fn a_corrected_lead_replaces_its_block_and_keeps_the_rest_of_the_page() {
         let (_dir, store, edition, articles) = fixture();
         let rendered = render_edition(
@@ -532,6 +566,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -589,6 +624,7 @@ mod tests {
                 &BTreeMap::new(),
                 "https://gazette.example.invalid",
                 &[],
+                &BTreeMap::new(),
             )
             .unwrap();
             let page = String::from_utf8(
@@ -698,6 +734,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let mut page = rendered.files["editions/2026-10-15/index.html"].clone();
@@ -741,6 +778,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -783,6 +821,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let problem = correct_edition_page(
@@ -825,6 +864,7 @@ mod tests {
                 &BTreeMap::new(),
                 "https://gazette.example.invalid",
                 &[],
+                &BTreeMap::new(),
             );
             match result {
                 Err(error)
@@ -847,6 +887,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let mut expected = vec![
@@ -855,9 +896,7 @@ mod tests {
             "evidence/assets/pixel.png".into(),
             "index.html".into(),
             "stories/2026-10-15-client-arrives/index.html".into(),
-            "stories/2026-10-15-client-arrives/sources/index.html".into(),
             "stories/2026-10-15-registration-delay/index.html".into(),
-            "stories/2026-10-15-registration-delay/sources/index.html".into(),
         ];
         expected.extend(crate::look::look().files.keys().cloned());
         expected.sort();
@@ -954,6 +993,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         for path in ["index.html", "editions/2026-10-15/index.html"] {
@@ -1020,6 +1060,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let archive = String::from_utf8(rendered.files["editions/index.html"].clone()).unwrap();
@@ -1047,6 +1088,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1070,6 +1112,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1093,6 +1136,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1118,6 +1162,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         assert!(
@@ -1142,6 +1187,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -1212,6 +1258,7 @@ mod tests {
             &briefs,
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1249,6 +1296,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1266,6 +1314,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1289,6 +1338,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
         )
         .unwrap();
         // Cargo runs tests from the package directory; a relative directory
@@ -1327,10 +1377,6 @@ mod tests {
             ("front", "index.html"),
             ("dated", "editions/2026-10-15/index.html"),
             ("story", "stories/2026-10-15-client-arrives/index.html"),
-            (
-                "sources",
-                "stories/2026-10-15-client-arrives/sources/index.html",
-            ),
             ("editions", "editions/index.html"),
         ] {
             let page = relative(std::str::from_utf8(&rendered.files[path]).unwrap());

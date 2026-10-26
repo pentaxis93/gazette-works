@@ -163,8 +163,16 @@ pub(crate) fn check_brief(
         Err(error) => return Err(format!("{label} cannot be read: {error}")),
     };
     let article = Article::parse(&bytes).map_err(|problem| format!("{label}: {problem}"))?;
-    render::render(store, &article, story, base_url, None, None)
-        .map_err(|problem| format!("{label}: {problem}"))?;
+    render::render(
+        store,
+        &article,
+        story,
+        base_url,
+        None,
+        None,
+        render::Footer::Preview,
+    )
+    .map_err(|problem| format!("{label}: {problem}"))?;
     Ok(())
 }
 

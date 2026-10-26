@@ -25,12 +25,11 @@ const MARKER_BYTES: &[u8] = b"gazette.render/1\n";
 
 #[derive(Clone, Debug)]
 pub struct Rendered {
-    /// The look, the story and sources pages, and every figure, keyed by release path.
+    /// The look, the story page and every figure, keyed by release path.
     pub files: BTreeMap<String, Vec<u8>>,
     pub page: String,
-    pub sources_page: String,
     pub stylesheet: String,
-    /// The sources page's links, in numbered order.
+    /// The article’s cited source URLs, in citation order.
     pub source_urls: Vec<String>,
 }
 
@@ -80,10 +79,6 @@ pub fn page_path(story: &StoryId) -> String {
     format!("stories/{story}/index.html")
 }
 
-pub fn sources_path(story: &StoryId) -> String {
-    format!("stories/{story}/sources/index.html")
-}
-
 /// The house style for a date a reader sees: `October 16, 2026`.
 pub fn long_date(date: Date) -> String {
     format!("{} {}, {}", date.month(), date.day(), date.year())
@@ -119,6 +114,12 @@ pub struct Notice<'a> {
     pub corrected: Option<Date>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum Footer {
+    Preview,
+    Counts(notebook::Counts),
+}
+
 pub fn render(
     store: &Store,
     article: &Article,
@@ -126,6 +127,7 @@ pub fn render(
     base_url: &str,
     notice: Option<Notice>,
     published: Option<Date>,
+    footer: Footer,
 ) -> Result<Rendered, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let figures = resolve_figures(store, article)?;
@@ -162,54 +164,34 @@ pub fn render(
                 }
                 footer {
                     p class="disclosure" { (doctrine::DISCLOSURE) }
-                    p { a href={ "/stories/" (story) "/sources/" } { "Sources" } }
-                    p { "Published by Gazette." }
-                }
-            }
-        }
-    };
-    let sources_page = html! {
-        (DOCTYPE)
-        html lang="en" {
-            (head)
-            body {
-                header { a class="nameplate" href="/" { "Gazette" } }
-                main {
-                    h1 { "Sources for " (article.title) }
-                    p { a href={ "/stories/" (story) "/" } { "Back to the story" } }
-                    ol class="citations" {
-                        @for (index, source) in sources.iter().enumerate() {
-                            li id={ "citation-" (index + 1) } {
-                                a class="source" href=(source.public_url) {
-                                    "[" (index + 1) "] " (source.description)
-                                }
-                                " Captured " (instant(&source.captured_at))
-                                @if let Some(revision) = &source.revision { " · revision " (revision) }
+                    p class="notebook" {
+                        a href={ "/" (notebook::notebook_path(story).trim_end_matches("index.html")) } { "How this story was reported" }
+                        @if let Footer::Counts(counts) = footer {
+                            " · " (counts.sources) " "
+                            @if counts.sources == 1 { "source" } @else { "sources" }
+                            " · "
+                            @match counts.interviews {
+                                0 => { "no interviews" },
+                                1 => { "1 interview" },
+                                count => { (count) " interviews" },
                             }
+                            " · checked by standards"
                         }
                     }
-                }
-                footer {
-                    p class="disclosure" { (doctrine::DISCLOSURE) }
                     p { "Published by Gazette." }
                 }
             }
         }
     };
     let page_path = page_path(story);
-    let sources_path = sources_path(story);
     let mut files = figures;
     files.extend(look::look().files.clone());
     let mut bytes = page.into_string().into_bytes();
     bytes.push(b'\n');
     files.insert(page_path.clone(), bytes);
-    let mut bytes = sources_page.into_string().into_bytes();
-    bytes.push(b'\n');
-    files.insert(sources_path.clone(), bytes);
     Ok(Rendered {
         files,
         page: page_path,
-        sources_page: sources_path,
         stylesheet,
         source_urls: sources
             .into_iter()
@@ -262,7 +244,15 @@ pub fn render_bytes_to_directory(
         text,
         corrected: None,
     });
-    let rendered = render(store, &parsed, story, base_url, notice, None)?;
+    let rendered = render(
+        store,
+        &parsed,
+        story,
+        base_url,
+        notice,
+        None,
+        Footer::Preview,
+    )?;
     install(output, &rendered.files, bytes)?;
     Ok(rendered)
 }
@@ -566,6 +556,37 @@ mod tests {
     }
 
     #[test]
+    fn the_notebook_footer_uses_the_folders_counts_and_pluralizes_them() {
+        let (_dir, store) = newsroom();
+        for (sources, interviews, line) in [
+            (2, 1, "2 sources · 1 interview"),
+            (1, 0, "1 source · no interviews"),
+            (0, 2, "0 sources · 2 interviews"),
+        ] {
+            let rendered = render(
+                &store,
+                &article(BODY),
+                &story(),
+                "https://g.invalid",
+                None,
+                None,
+                Footer::Counts(notebook::Counts {
+                    sources,
+                    interviews,
+                }),
+            )
+            .unwrap();
+            let page = page(&rendered);
+            assert!(page.contains(&format!(r#"<p class="notebook"><a href="/stories/story-1/notebook/">How this story was reported</a> · {line} · checked by standards</p>"#)), "{page}");
+            assert!(
+                !rendered
+                    .files
+                    .contains_key("stories/story-1/sources/index.html")
+            );
+        }
+    }
+
+    #[test]
     fn a_page_carries_every_part_in_order_and_escapes_text() {
         let (_dir, store) = newsroom();
         let rendered = render(
@@ -575,6 +596,7 @@ mod tests {
             "https://gazette.example.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap();
         let html = page(&rendered);
@@ -588,7 +610,7 @@ mod tests {
             "standfirst",
             "First.",
             "disclosure",
-            "Sources",
+            "How this story was reported",
             "Published by Gazette.",
         ];
         let positions: Vec<usize> = order.iter().map(|part| html.find(part).unwrap()).collect();
@@ -599,7 +621,6 @@ mod tests {
         let mut expected = vec![
             "evidence/assets/pixel.png".to_string(),
             rendered.page.clone(),
-            rendered.sources_page.clone(),
         ];
         expected.extend(crate::look::look().files.keys().cloned());
         expected.sort();
@@ -616,13 +637,12 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap();
         let html = page(&rendered);
-        let sources = String::from_utf8(rendered.files[&rendered.sources_page].clone()).unwrap();
         let links = crate::look::head_links().into_string();
         assert!(html.contains(&format!("</title>{links}</head>")), "{html}");
-        assert!(sources.contains(&links));
         for path in crate::look::look().files.keys() {
             assert!(rendered.files.contains_key(path), "{path}");
         }
@@ -638,6 +658,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap();
         let html = page(&rendered);
@@ -648,31 +669,17 @@ mod tests {
         assert!(!html.contains("citation-marker"));
         assert!(!html.contains("<h2>Sources</h2>"));
         assert!(!html.contains("Uncertainty"));
-        assert!(html.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p><a href="/stories/story-1/sources/">Sources</a></p><p>Published by Gazette.</p></footer>"#), "{html}");
+        assert!(html.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p class="notebook"><a href="/stories/story-1/notebook/">How this story was reported</a></p><p>Published by Gazette.</p></footer>"#), "{html}");
         assert!(
             html.contains(r#"<p class="disclosure">D</p></article>"#),
             "{html}"
         );
-        assert_eq!(html.matches(">Sources</a>").count(), 1);
-        assert_eq!(rendered.sources_page, "stories/story-1/sources/index.html");
-        let sources = String::from_utf8(rendered.files[&rendered.sources_page].clone()).unwrap();
+        assert_eq!(html.matches("How this story was reported</a>").count(), 1);
         assert!(
-            sources.contains(
-                r#"<body><header><a class="nameplate" href="/">Gazette</a></header><main>"#
-            ),
-            "{sources}"
+            !rendered
+                .files
+                .contains_key("stories/story-1/sources/index.html")
         );
-        assert!(sources.contains(r#"<footer><p class="disclosure">Gazette is WeForge’s own newspaper and a project on the forge it covers.</p><p>Published by Gazette.</p></footer>"#), "{sources}");
-        assert!(sources.contains(r#"<a class="source" href="https://example.org/one">"#));
-        assert!(sources.contains("revision abc123"));
-        assert!(
-            sources.contains("Captured September 27, 2026, 00:00 UTC"),
-            "{sources}"
-        );
-        assert!(sources.contains("<h1>Sources for The code moves &lt;house&gt;</h1>"));
-        assert!(sources.contains(r#"<a href="/stories/story-1/">Back to the story</a>"#));
-        assert_eq!(sources.matches("<li id=\"citation-").count(), 2);
-        assert!(sources.find("Source one").unwrap() < sources.find("Source two").unwrap());
         assert_eq!(
             rendered.source_urls,
             ["https://example.org/one", "https://example.org/two"]
@@ -695,6 +702,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap();
         let html = page(&rendered);
@@ -713,6 +721,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap();
         assert!(!page(&rendered).contains("source-line"));
@@ -726,7 +735,16 @@ mod tests {
         let (article, uncertainty) =
             Article::parse_retained(&serde_json::to_vec(&value).unwrap()).unwrap();
         assert_eq!(uncertainty.as_deref(), Some("A retained qualification."));
-        let rendered = render(&store, &article, &story(), "https://g.invalid", None, None).unwrap();
+        let rendered = render(
+            &store,
+            &article,
+            &story(),
+            "https://g.invalid",
+            None,
+            None,
+            Footer::Preview,
+        )
+        .unwrap();
         assert!(!page(&rendered).contains("Uncertainty"));
         assert!(!page(&rendered).contains("A retained qualification."));
     }
@@ -761,6 +779,7 @@ mod tests {
                 corrected: Some(date!(2026 - 10 - 16)),
             }),
             Some(date!(2026 - 10 - 01)),
+            Footer::Preview,
         )
         .unwrap();
         let html = page(&rendered);
@@ -807,6 +826,7 @@ mod tests {
                 "https://g.invalid",
                 None,
                 None,
+                Footer::Preview,
             )
             .unwrap_err();
             assert!(problem.contains(named), "{body}: {problem}");
@@ -834,6 +854,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap_err();
         assert!(problem.contains("outside evidence"), "{problem}");
@@ -847,6 +868,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap_err();
         assert!(problem.contains("not a PNG"), "{problem}");
@@ -866,6 +888,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap_err();
         assert!(problem.contains("symlink"), "{problem}");
@@ -882,6 +905,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap_err();
         assert!(problem.contains("not a regular file"), "{problem}");
@@ -900,6 +924,7 @@ mod tests {
             "https://g.invalid",
             None,
             None,
+            Footer::Preview,
         )
         .unwrap_err();
         assert!(problem.contains("not a regular file"), "{problem}");

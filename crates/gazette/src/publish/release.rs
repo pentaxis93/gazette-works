@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
 use crate::render;
-use crate::render::notebook::RecordAt;
+use crate::render::notebook::{self, RecordAt};
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -112,9 +112,9 @@ impl Release {
         &self.manifest.article
     }
 
-    pub fn sources_page(&self) -> String {
+    pub fn notebook_page(&self) -> String {
         format!(
-            "{}sources/index.html",
+            "{}notebook/index.html",
             self.manifest.article.trim_end_matches("index.html")
         )
     }
@@ -122,7 +122,7 @@ impl Release {
     pub fn source_urls(&self) -> Vec<String> {
         let page = self
             .files
-            .get(&self.sources_page())
+            .get(&self.notebook_page())
             .unwrap_or_else(|| &self.files[&self.manifest.article]);
         source_urls(page)
     }
@@ -168,6 +168,23 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             ))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
+    let counts = std::iter::once(&edition.lead.story)
+        .chain(edition.talker.iter().map(|placed| &placed.story))
+        .chain(edition.stories.iter().map(|placed| &placed.story))
+        .chain(edition.briefs.iter().map(|placed| &placed.story))
+        .chain(
+            edition
+                .corrections
+                .iter()
+                .map(|correction| &correction.story),
+        )
+        .map(|story| {
+            let folder = crate::paper::export::record_folder(input.record.files, story)
+                .map(|(folder, _)| Ok(folder))
+                .unwrap_or_else(|| crate::paper::export::story_folder(story))?;
+            Ok((story.clone(), notebook::counts(input.record.files, &folder)))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
     let mut files = carried_files(input.previous);
     // A brief has no story page or feed entry; its dated page carries it.
     let mut corrected_briefs = BTreeMap::new();
@@ -186,6 +203,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         &corrected_briefs,
         input.base_url,
         &earlier_editions,
+        &counts,
     )
     .map_err(Error::new)?;
     let mut replaceable = BTreeSet::new();
@@ -244,10 +262,10 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
                 corrected: Some(edition.date.date()),
             }),
             Some(parse_date(&published)?),
+            render::Footer::Counts(counts[&correction.story]),
         )
         .map_err(Error::new)?;
         replaceable.insert(story.page);
-        replaceable.insert(story.sources_page);
         rendered.files.extend(story.files);
         let entry = FeedEntry {
             title: article.title.clone(),
@@ -286,6 +304,9 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
     });
     feed.editions.sort_by(|a, b| b.date.cmp(&a.date));
     files.remove("editions/index.html");
+    let notebooks = notebook_files(input.record, input.previous)?;
+    replaceable.extend(notebooks.keys().cloned());
+    rendered.files.extend(notebooks);
     merge_rendered(&mut files, rendered.files, &replaceable)?;
     files.insert("feed.json".into(), json::to_bytes(&feed));
     files.insert("404.html".into(), render::not_found());
@@ -304,6 +325,63 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         input.selection_sha256,
         input.previous,
     )
+}
+
+/// Builds touched notebooks and the notebook and memo pages a release lacks.
+pub(super) fn notebook_files(
+    record: &RecordAt,
+    previous: Option<&Release>,
+) -> Result<BTreeMap<String, Vec<u8>>> {
+    let mut files = BTreeMap::new();
+    let missing = |path: &str| previous.is_none_or(|release| !release.files.contains_key(path));
+    let changed = |folder: &str| {
+        let prefix = format!("{folder}/");
+        record
+            .before
+            .iter()
+            .filter(|(path, _)| path.starts_with(&prefix))
+            .ne(record
+                .files
+                .iter()
+                .filter(|(path, _)| path.starts_with(&prefix)))
+    };
+    for folder in notebook::folders(record.files) {
+        if let notebook::Folder::Story(story) = folder {
+            let path = notebook::notebook_path(&story);
+            let folder = crate::paper::export::story_folder(&story)?;
+            if missing(&path) || changed(&folder) {
+                files.insert(
+                    path,
+                    notebook::story_notebook(record, &story).map_err(Error::new)?,
+                );
+            }
+        }
+    }
+    for (path, bytes) in record.files {
+        let parts: Vec<_> = path.split('/').collect();
+        let ["editions", date, "edition.json"] = parts.as_slice() else {
+            continue;
+        };
+        let date: EditionDate = date.parse().map_err(Error::new)?;
+        let edition: crate::paper::export::PublicEdition =
+            json::parse(bytes, path).map_err(Error::new)?;
+        let folder = format!("editions/{date}");
+        let path = notebook::edition_notebook_path(date);
+        if (!edition.briefs.is_empty()
+            || record.files.contains_key(&format!("{folder}/findings.md")))
+            && (missing(&path) || changed(&folder))
+        {
+            files.insert(
+                path,
+                notebook::edition_notebook(record, date).map_err(Error::new)?,
+            );
+        }
+        let path = notebook::memo_path(date);
+        if record.files.contains_key(&format!("{folder}/memo.md")) && missing(&path) {
+            files.insert(path, notebook::memo_page(record, date).map_err(Error::new)?);
+        }
+    }
+    Ok(files)
 }
 
 /// The date of the carried edition page that prints `story` as a brief.
@@ -377,7 +455,9 @@ fn carried_files(previous: Option<&Release>) -> BTreeMap<String, Vec<u8>> {
                 })
                 .map(|(path, bytes)| {
                     let bytes = if path.ends_with(".html") {
-                        crate::look::carry_page(bytes)
+                        let page = crate::look::carry_page(bytes);
+                        let page = carry_story_footer(path, &page);
+                        carry_briefs_line(path, &page)
                     } else {
                         bytes.clone()
                     };
@@ -386,6 +466,54 @@ fn carried_files(previous: Option<&Release>) -> BTreeMap<String, Vec<u8>> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Repoints a story’s Sources anchor, preserving every surrounding byte.
+pub(crate) fn carry_story_footer(path: &str, page: &[u8]) -> Vec<u8> {
+    let Some(story) = path
+        .strip_prefix("stories/")
+        .and_then(|rest| rest.strip_suffix("/index.html"))
+        .filter(|story| !story.contains('/'))
+    else {
+        return page.to_vec();
+    };
+    let Ok(text) = std::str::from_utf8(page) else {
+        return page.to_vec();
+    };
+    text.replace(
+        &format!(r#"<a href="/stories/{story}/sources/">Sources</a>"#),
+        &format!(r#"<a href="/stories/{story}/notebook/">How this story was reported</a>"#),
+    )
+    .into_bytes()
+}
+
+/// Adds the notebook navigation to a dated page that prints briefs.
+pub(crate) fn carry_briefs_line(path: &str, page: &[u8]) -> Vec<u8> {
+    let Some(date) = path
+        .strip_prefix("editions/")
+        .and_then(|rest| rest.strip_suffix("/index.html"))
+        .and_then(|date| date.parse::<EditionDate>().ok())
+    else {
+        return page.to_vec();
+    };
+    let Ok(text) = std::str::from_utf8(page) else {
+        return page.to_vec();
+    };
+    let line = format!(
+        r#"<p class="notebook"><a href="/editions/{date}/notebook/">How the briefs were reported</a></p>"#
+    );
+    if !text.contains(r#"<section class="briefs">"#) || text.contains(&line) {
+        return page.to_vec();
+    }
+    let Some(footer) = text.rfind("<footer>") else {
+        return page.to_vec();
+    };
+    let Some(published) = text[footer..].find("<p>Published by Gazette.</p>") else {
+        return page.to_vec();
+    };
+    let mut carried = text.to_string();
+    carried.insert_str(footer + published, &line);
+    carried.into_bytes()
 }
 
 fn merge_rendered(
@@ -504,6 +632,133 @@ fn parse_date(value: &str) -> Result<Date> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_urls_read_the_notebook_before_other_pages() {
+        let release = finish(BTreeMap::from([
+            ("stories/2026-10-22-x/index.html".into(), br#"<a class="source" href="https://example.org/story">Story</a>"#.to_vec()),
+            ("stories/2026-10-22-x/sources/index.html".into(), br#"<a class="source" href="https://example.org/sources">Sources</a>"#.to_vec()),
+            ("stories/2026-10-22-x/notebook/index.html".into(), br#"<a class="source" href="https://example.org/notebook?a=1&amp;b=2">Notebook</a>"#.to_vec()),
+        ]), "stories/2026-10-22-x/index.html".into(), None, "selection", None).unwrap();
+        assert_eq!(
+            release.source_urls(),
+            ["https://example.org/notebook?a=1&b=2"]
+        );
+    }
+
+    #[test]
+    fn a_carried_story_page_leads_to_its_notebook_and_nothing_else_changes() {
+        let page = br#"<footer><p class="disclosure">D</p><p><a href="/stories/2026-10-22-x/sources/">Sources</a></p><p>Published by Gazette.</p></footer>"#;
+        assert_eq!(carry_story_footer("stories/2026-10-22-x/index.html", page),
+            br#"<footer><p class="disclosure">D</p><p><a href="/stories/2026-10-22-x/notebook/">How this story was reported</a></p><p>Published by Gazette.</p></footer>"#);
+        let inline = br#"<p>Read the <a href="/stories/2026-10-22-x/sources/">Sources</a>.</p>"#;
+        assert!(
+            String::from_utf8(carry_story_footer(
+                "stories/2026-10-22-x/index.html",
+                inline
+            ))
+            .unwrap()
+            .contains("/notebook/\">How this story was reported</a>")
+        );
+        let bare = b"<footer><p>Published by Gazette.</p></footer>";
+        assert_eq!(
+            carry_story_footer("stories/2026-10-22-x/index.html", bare),
+            bare
+        );
+        assert_eq!(
+            carry_story_footer("stories/2026-10-22-x/sources/index.html", page),
+            page
+        );
+        let carried = carry_story_footer("stories/2026-10-22-x/index.html", page);
+        assert_eq!(
+            carry_story_footer("stories/2026-10-22-x/index.html", &carried),
+            carried
+        );
+        assert_eq!(carry_story_footer("index.html", page), page);
+        assert_eq!(
+            carry_story_footer("stories/2026-10-22-x/notebook/index.html", page),
+            page
+        );
+        let other = br#"<a href="/stories/2026-10-21-y/sources/">Sources</a>"#;
+        assert_eq!(
+            carry_story_footer("stories/2026-10-22-x/index.html", other),
+            other
+        );
+    }
+
+    #[test]
+    fn a_carried_dated_page_with_briefs_gains_the_briefs_line_once() {
+        let page = br#"<main><section class="briefs"><h2>In brief</h2></section></main><footer><p class="disclosure">D</p><p><a href="/editions/">All editions</a></p><p>Published by Gazette.</p></footer>"#;
+        let carried = carry_briefs_line("editions/2026-10-22/index.html", page);
+        assert_eq!(
+            String::from_utf8(carried.clone()).unwrap(),
+            concat!(
+                r#"<main><section class="briefs"><h2>In brief</h2></section></main><footer><p class="disclosure">D</p><p><a href="/editions/">All editions</a></p>"#,
+                r#"<p class="notebook"><a href="/editions/2026-10-22/notebook/">How the briefs were reported</a></p><p>Published by Gazette.</p></footer>"#
+            )
+        );
+        assert_eq!(
+            carry_briefs_line("editions/2026-10-22/index.html", &carried),
+            carried
+        );
+        let without = b"<main></main><footer><p>Published by Gazette.</p></footer>";
+        assert_eq!(
+            carry_briefs_line("editions/2026-10-22/index.html", without),
+            without
+        );
+        assert_eq!(carry_briefs_line("index.html", page), page);
+        assert_eq!(
+            carry_briefs_line("editions/2026-10-22/notebook/index.html", page),
+            page
+        );
+        assert_eq!(
+            carry_briefs_line("editions/not-a-date/index.html", page),
+            page
+        );
+    }
+
+    #[test]
+    fn carried_files_update_navigation_and_relink_the_sources_pages_look() {
+        let story = br#"<head><link rel="stylesheet" href="/old.css"></head><footer><p><a href="/stories/2026-10-22-x/sources/">Sources</a></p></footer>"#.to_vec();
+        let sources = br#"<head><link rel="stylesheet" href="/old.css"></head><main>Sources as published</main>"#.to_vec();
+        let dated =
+            br#"<section class="briefs"></section><footer><p>Published by Gazette.</p></footer>"#
+                .to_vec();
+        let previous = finish(
+            BTreeMap::from([
+                ("stories/2026-10-22-x/index.html".into(), story.clone()),
+                (
+                    "stories/2026-10-22-x/sources/index.html".into(),
+                    sources.clone(),
+                ),
+                ("editions/2026-10-22/index.html".into(), dated.clone()),
+            ]),
+            "stories/2026-10-22-x/index.html".into(),
+            None,
+            "selection",
+            None,
+        )
+        .unwrap();
+        let carried = carried_files(Some(&previous));
+        assert_eq!(
+            carried["stories/2026-10-22-x/index.html"],
+            carry_story_footer(
+                "stories/2026-10-22-x/index.html",
+                &crate::look::carry_page(&story)
+            )
+        );
+        assert_eq!(
+            carried["stories/2026-10-22-x/sources/index.html"],
+            crate::look::carry_page(&sources)
+        );
+        assert_eq!(
+            carried["editions/2026-10-22/index.html"],
+            carry_briefs_line(
+                "editions/2026-10-22/index.html",
+                &crate::look::carry_page(&dated)
+            )
+        );
+    }
 
     #[test]
     fn the_action_id_keeps_its_bytes() {

@@ -131,6 +131,7 @@ fn check(
             &context.base_url,
             None,
             None,
+            render::Footer::Preview,
         )
         .map_err(|problem| vec![problem])?;
         Ok(())

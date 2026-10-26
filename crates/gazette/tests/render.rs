@@ -96,17 +96,17 @@ fn render_writes_a_preview_and_prints_its_file_hashes() {
     let html = String::from_utf8(page).unwrap();
     assert!(html.contains("A &lt;b&gt;bold&lt;/b&gt; title"));
     assert!(!html.contains(r#"class="source""#));
-    let sources =
-        fs::read(output.join("stories/2026-10-15-client-arrives/sources/index.html")).unwrap();
-    assert_eq!(
-        hashes["stories/2026-10-15-client-arrives/sources/index.html"],
-        gazette::json::sha256_hex(&sources)
+    assert!(
+        !output
+            .join("stories/2026-10-15-client-arrives/sources/index.html")
+            .exists()
     );
     assert!(
-        String::from_utf8(sources)
-            .unwrap()
-            .contains(r#"class="source" href="https://example.org/source""#)
+        hashes
+            .get("stories/2026-10-15-client-arrives/sources/index.html")
+            .is_none()
     );
+    assert!(html.contains(r#"<p class="notebook"><a href="/stories/2026-10-15-client-arrives/notebook/">How this story was reported</a></p>"#));
     assert!(output.join("article.json").is_file());
     assert_eq!(
         fs::read_to_string(output.join(".gazette-render")).unwrap(),

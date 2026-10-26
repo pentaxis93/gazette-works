@@ -154,6 +154,14 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     assert!(front.contains(r#"<a href="/editions/">"#), "{front}");
     assert!(text(&world, "editions/index.html").contains(&format!("/editions/{DATE}/")));
     text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
+    let notebook = text(
+        &world,
+        &format!("stories/{DATE}-client-arrives/notebook/index.html"),
+    );
+    assert!(
+        notebook.contains(&format!("How “{TITLE}” was reported")),
+        "{notebook}"
+    );
     let feed = feed(&world);
     assert_eq!(feed["stories"][0]["edition"], DATE);
     assert_eq!(feed["stories"][0]["place"], "lead");
@@ -926,7 +934,6 @@ fn a_second_day_carries_yesterdays_memo_and_the_last_edition() {
     let pages = [
         format!("stories/{DATE}-client-arrives/index.html"),
         format!("stories/{DATE}-registration-delay/index.html"),
-        format!("stories/{DATE}-client-arrives/sources/index.html"),
     ];
     let before: Vec<_> = pages.iter().map(|page| world.public(page)).collect();
     let launched = world.launches().len();

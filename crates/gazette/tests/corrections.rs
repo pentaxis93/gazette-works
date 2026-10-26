@@ -132,6 +132,14 @@ fn a_pending_correction_is_handed_to_the_desk_after_collection_and_published_wit
         )),
         "{page}"
     );
+    let (status, notebook) = world.public("stories/2026-10-15-client-arrives/notebook/index.html");
+    assert_eq!(status, 200);
+    let notebook = String::from_utf8(notebook).unwrap();
+    assert!(notebook.contains("October 16, 2026."), "{notebook}");
+    assert!(
+        notebook.contains(">The page as first published</a>"),
+        "{notebook}"
+    );
     let (status, dated) = world.public("editions/2026-10-15/index.html");
     assert_eq!(status, 200);
     let dated = String::from_utf8(dated).unwrap();
@@ -446,6 +454,14 @@ fn a_correction_to_a_brief_reaches_the_dated_page_that_printed_it_and_its_brief_
     assert!(
         edition.contains("/editions/2026-10-15/#2026-10-15-cache-rules"),
         "{edition}"
+    );
+    let (status, notebook) = world.public("editions/2026-10-15/notebook/index.html");
+    assert_eq!(status, 200);
+    let notebook = String::from_utf8(notebook).unwrap();
+    assert!(notebook.contains("October 16, 2026."), "{notebook}");
+    assert!(
+        notebook.contains("/briefs/cache-rules/corrections/2026-10-16/brief.json"),
+        "{notebook}"
     );
     let coverage: Value = serde_json::from_slice(&world.read("coverage.json")).unwrap();
     let versions = coverage["stories"]

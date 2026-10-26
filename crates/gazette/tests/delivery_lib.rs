@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::time::Duration;
 use support::World;
-use support::edition::{edition_for, edition_material};
+use support::edition::{edition_for, edition_material, record_for};
 
 struct Desk {
     world: World,
@@ -131,7 +131,6 @@ fn a_release_carries_the_pages_conventions_at_its_root_and_measures_itself() {
         "feed.json",
         "release.json",
         LEAD,
-        LEAD_SOURCES,
     ] {
         assert!(first.files.contains_key(path), "{path}");
     }
@@ -368,8 +367,13 @@ fn a_second_delivery_builds_on_the_pages_tip_and_names_its_parent() {
     let first_main = desk.world.target.commits("main").remove(0);
     let first_action = intent(&desk).action;
     let first_page = desk.world.public(LEAD);
+    let first_notebook = desk
+        .world
+        .public("stories/2026-10-15-a/notebook/index.html");
+    assert_eq!(first_notebook.0, 200);
+    assert!(String::from_utf8_lossy(&first_notebook.1).contains("https://example.org/source"));
     let first_sources = desk.world.public(LEAD_SOURCES);
-    assert_eq!(first_sources.0, 200);
+    assert_eq!(first_sources.0, 404);
     let b = edition_for(desk.newsroom.store(), "2026-10-16", "b", None, &[]);
     let DeliveryResult::Delivered(second) = deliver(&mut desk, &b, "2026-10-16") else {
         panic!("the second delivery did not complete")
@@ -398,16 +402,22 @@ fn a_second_delivery_builds_on_the_pages_tip_and_names_its_parent() {
     assert_eq!(manifest["previous_release"], first.release.as_str());
     assert_eq!(desk.world.public(LEAD), first_page);
     assert_eq!(desk.world.public(LEAD_SOURCES), first_sources);
-    let receipt: serde_json::Value = desk.newsroom.store().read_json(&second.receipt).unwrap();
-    let (status, sources) = desk.world.public("stories/2026-10-16-b/sources/index.html");
-    assert_eq!(status, 200);
     assert_eq!(
-        release::source_urls(&sources),
-        ["https://example.org/source"]
+        desk.world
+            .public("stories/2026-10-15-a/notebook/index.html"),
+        first_notebook
     );
     assert_eq!(
-        receipt["public"]["source_urls"],
-        json!(release::source_urls(&sources))
+        desk.world
+            .public("stories/2026-10-16-b/sources/index.html")
+            .0,
+        404
+    );
+    let (_, page) = desk.world.public("stories/2026-10-16-b/index.html");
+    let page = String::from_utf8(page).unwrap();
+    assert!(
+        page.contains("1 source · no interviews · checked by standards"),
+        "{page}"
     );
 }
 
@@ -789,22 +799,34 @@ fn a_readback_mismatch_blocks_the_delivery() {
 }
 
 #[test]
-fn a_sources_page_with_changed_links_blocks_the_delivery() {
+fn a_notebook_with_changed_source_links_blocks_the_delivery() {
     let mut desk = desk();
+    desk.world.target.hold_pull(true);
     let selection = first_edition(desk.newsroom.store());
-    let release = edition_built(desk.newsroom.store(), &selection, None);
-    let sources = String::from_utf8(release.files[LEAD_SOURCES].clone()).unwrap();
-    let changed = sources.replace(
+    pending(
+        &deliver(&mut desk, &selection, "2026-10-15"),
+        "the site still serves",
+    );
+    let notebook_path = "stories/2026-10-15-a/notebook/index.html";
+    let pages = intent(&desk).steps.pages.unwrap().commit;
+    let notebook = String::from_utf8(desk.world.record_file(&pages, notebook_path)).unwrap();
+    assert!(
+        notebook.contains("https://example.org/source"),
+        "{notebook}"
+    );
+    let changed = notebook.replace(
         "https://example.org/source",
         "https://example.org/different",
     );
     desk.world.target.fault(
-        LEAD_SOURCES,
+        notebook_path,
         gazette_fakes::target::Fault::Bytes(changed.into_bytes()),
     );
+    desk.world.target.hold_pull(false);
+    desk.world.target.pull();
     let result = deliver(&mut desk, &selection, "2026-10-15");
     assert!(
-        matches!(result, DeliveryResult::Blocked(ref reason) if reason.contains("sources/index.html") && reason.contains("links different sources")),
+        matches!(result, DeliveryResult::Blocked(ref reason) if reason.contains("notebook/index.html") && reason.contains("links different sources")),
         "{result:?}"
     );
     assert_eq!(
@@ -812,6 +834,16 @@ fn a_sources_page_with_changed_links_blocks_the_delivery() {
         DeliveryStatus::Blocked
     );
     assert_eq!(desk.newsroom.record().last_receipt, None);
+    assert!(
+        !desk
+            .world
+            .newsroom
+            .join(format!(
+                "publications/{}/receipt.json",
+                intent(&desk).action
+            ))
+            .exists()
+    );
 }
 
 #[test]
@@ -1018,7 +1050,296 @@ fn a_retained_release_keeps_its_story_and_its_embedded_sources() {
     );
     assert_eq!(second.files[LEAD], page);
     assert!(!second.files.contains_key(LEAD_SOURCES));
-    assert_eq!(second.source_urls(), ["https://example.org/source"]);
+}
+
+const COMMIT_ONE: &str = "1111111111111111111111111111111111111111";
+const COMMIT_TWO: &str = "2222222222222222222222222222222222222222";
+
+fn edition_of(store: &Store, date: &str, lead: &str) -> candidate::Edition {
+    let selection = edition_for(store, date, lead, None, &[]);
+    candidate::load_edition(store, &selection).unwrap().0
+}
+
+fn build(
+    store: &Store,
+    edition: &candidate::Edition,
+    previous: Option<&Release>,
+    before: &Tree,
+    files: &Tree,
+    commit: &str,
+) -> Release {
+    release::build_edition(&release::EditionBuild {
+        store,
+        edition,
+        selection_sha256: COMMIT_ONE,
+        previous,
+        base_url: "https://gazette.example.invalid",
+        record: &RecordAt {
+            before,
+            files,
+            commit,
+            links: &Unrecorded::new().links,
+        },
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_release_builds_each_notebook_the_previous_release_lacks_and_carries_the_rest() {
+    let desk = desk();
+    let store = desk.newsroom.store().clone();
+    let first_edition = edition_of(&store, "2026-10-15", "a");
+    let first_tree = record_for(&store, &first_edition);
+    let first = build(
+        &store,
+        &first_edition,
+        None,
+        &Tree::new(),
+        &first_tree,
+        COMMIT_ONE,
+    );
+    let notebook = "stories/2026-10-15-a/notebook/index.html";
+    assert!(first.files.contains_key(notebook));
+    let mut lacking = first.clone();
+    lacking.files.remove(notebook);
+    let second_edition = edition_of(&store, "2026-10-16", "b");
+    let mut second_tree = first_tree.clone();
+    second_tree.extend(record_for(&store, &second_edition));
+    let backfilled = build(
+        &store,
+        &second_edition,
+        Some(&lacking),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    assert!(String::from_utf8_lossy(&backfilled.files[notebook]).contains(COMMIT_TWO));
+    let carried = build(
+        &store,
+        &second_edition,
+        Some(&first),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    assert_eq!(carried.files[notebook], first.files[notebook]);
+    assert_eq!(
+        carried,
+        build(
+            &store,
+            &second_edition,
+            Some(&first),
+            &first_tree,
+            &second_tree,
+            COMMIT_TWO
+        )
+    );
+    Release::from_files(carried.files).unwrap();
+}
+
+#[test]
+fn a_story_folder_without_records_gets_a_notebook_that_says_so() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first_edition = edition_of(store, "2026-10-15", "a");
+    let first_tree = record_for(store, &first_edition);
+    let mut earlier = first_tree.clone();
+    earlier.remove("editions/2026-10-15/a/notebook.json");
+    earlier.remove("editions/2026-10-15/a/findings.md");
+    let release = build(
+        store,
+        &first_edition,
+        None,
+        &Tree::new(),
+        &earlier,
+        COMMIT_ONE,
+    );
+    let notebook = "stories/2026-10-15-a/notebook/index.html";
+    let page = String::from_utf8_lossy(&release.files[notebook]).into_owned();
+    assert!(page.contains("Published before the notebook."), "{page}");
+    let story =
+        String::from_utf8_lossy(&release.files["stories/2026-10-15-a/index.html"]).into_owned();
+    assert!(
+        story.contains("href=\"/stories/2026-10-15-a/notebook/\""),
+        "{story}"
+    );
+}
+
+#[test]
+fn a_correction_rebuilds_its_storys_notebook_and_footer_counts() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first_edition = edition_of(store, "2026-10-15", "a");
+    let mut first_tree = record_for(store, &first_edition);
+    let source = first_tree
+        .iter()
+        .find(|(path, _)| path.contains("/sources/") && path.ends_with(".json"))
+        .unwrap()
+        .1
+        .clone();
+    first_tree.insert(
+        "editions/2026-10-15/a/sources/two.json".into(),
+        source.clone(),
+    );
+    let first = build(
+        store,
+        &first_edition,
+        None,
+        &Tree::new(),
+        &first_tree,
+        COMMIT_ONE,
+    );
+    let (mut second_edition, articles) = edition_material(store, "2026-10-16", "b", None, &[]);
+    let corrected = edition_correction_named(
+        &mut second_edition,
+        "2026-10-15-a",
+        "material",
+        "Gazette corrected the material statement.",
+    );
+    let selection =
+        candidate::record_edition(store, &second_edition, &articles, &corrected).unwrap();
+    let (second_edition, _) = candidate::load_edition(store, &selection).unwrap();
+    let mut second_tree = first_tree.clone();
+    second_tree.extend(record_for(store, &second_edition));
+    let folder = "editions/2026-10-15/a";
+    for (name, bytes) in [
+        (
+            "notice.md",
+            second_edition.corrections[0].notice.as_bytes().to_vec(),
+        ),
+        (
+            "article.json",
+            first_tree[&format!("{folder}/article.json")].clone(),
+        ),
+        (
+            "findings.md",
+            gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec(),
+        ),
+    ] {
+        second_tree.insert(format!("{folder}/corrections/2026-10-16/{name}"), bytes);
+    }
+    second_tree.insert(
+        format!("{folder}/article.json"),
+        store.read(&second_edition.corrections[0].article).unwrap(),
+    );
+    second_tree.insert(format!("{folder}/sources/three.json"), source);
+    let release = build(
+        store,
+        &second_edition,
+        Some(&first),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    let notebook = "stories/2026-10-15-a/notebook/index.html";
+    let page = String::from_utf8_lossy(&release.files[notebook]).into_owned();
+    assert!(
+        page.contains("October 16, 2026. Gazette corrected the material statement. "),
+        "{page}"
+    );
+    assert!(page.contains(">The page as first published</a>"), "{page}");
+    assert!(page.contains(COMMIT_TWO), "{page}");
+    let story =
+        String::from_utf8_lossy(&release.files["stories/2026-10-15-a/index.html"]).into_owned();
+    assert!(story.contains("· 3 sources ·"), "{story}");
+}
+
+#[test]
+fn edition_notebooks_and_memos_are_backfilled_once_and_changed_folders_rebuild() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let selection = edition_for(store, "2026-10-15", "a", None, &["brief"]);
+    let (first_edition, _) = candidate::load_edition(store, &selection).unwrap();
+    let mut first_tree = record_for(store, &first_edition);
+    first_tree.insert(
+        "editions/2026-10-15/memo.md".into(),
+        gazette_fakes::harness::MEMO.as_bytes().to_vec(),
+    );
+    let first = build(
+        store,
+        &first_edition,
+        None,
+        &Tree::new(),
+        &first_tree,
+        COMMIT_ONE,
+    );
+    let edition_notebook = "editions/2026-10-15/notebook/index.html";
+    let memo = "editions/2026-10-15/memo/index.html";
+    assert!(first.files.contains_key(edition_notebook));
+    assert!(first.files.contains_key(memo));
+    assert!(
+        !first
+            .files
+            .contains_key("stories/2026-10-15-brief/notebook/index.html")
+    );
+    let second_edition = edition_of(store, "2026-10-16", "b");
+    let mut second_tree = first_tree.clone();
+    second_tree.extend(record_for(store, &second_edition));
+    let carried = build(
+        store,
+        &second_edition,
+        Some(&first),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    for path in [edition_notebook, memo] {
+        assert_eq!(carried.files[path], first.files[path], "{path}");
+    }
+    assert!(
+        !carried
+            .files
+            .contains_key("editions/2026-10-16/notebook/index.html")
+    );
+    let mut lacking = first.clone();
+    lacking.files.remove(edition_notebook);
+    lacking.files.remove(memo);
+    let backfilled = build(
+        store,
+        &second_edition,
+        Some(&lacking),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    for path in [edition_notebook, memo] {
+        assert!(
+            String::from_utf8_lossy(&backfilled.files[path]).contains(COMMIT_TWO),
+            "{path}"
+        );
+    }
+    // A removed record changes the brief folder, too.
+    second_tree.remove("editions/2026-10-15/briefs/brief/findings.md");
+    let changed = build(
+        store,
+        &second_edition,
+        Some(&first),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    let page = String::from_utf8_lossy(&changed.files[edition_notebook]);
+    assert!(page.contains(COMMIT_TWO), "{page}");
+    assert_eq!(changed.files[memo], first.files[memo]);
+    assert_eq!(changed.files[LEAD], first.files[LEAD]);
+    // An edition with findings and no briefs still has a notebook.
+    second_tree.insert(
+        "editions/2026-10-16/findings.md".into(),
+        gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec(),
+    );
+    let findings_only = build(
+        store,
+        &second_edition,
+        Some(&first),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    assert!(
+        findings_only
+            .files
+            .contains_key("editions/2026-10-16/notebook/index.html")
+    );
 }
 
 /// An empty record at a commit no delivery made, for a release built
@@ -1064,6 +1385,92 @@ fn edition_built(store: &Store, selection: &Ref, previous: Option<&Release>) -> 
         record: &Unrecorded::new().at(),
     })
     .unwrap()
+}
+
+#[test]
+fn story_footers_count_the_edition_records_including_corrected_folders() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "old", None, &[]),
+        None,
+    );
+    let (mut edition, mut articles) =
+        edition_material(store, "2026-10-15", "lead", Some("talker"), &[]);
+    let slug = Slug::new("extra").unwrap();
+    articles.insert(slug.clone(), articles[&edition.lead.slug].clone());
+    edition.stories.push(candidate::Placed {
+        story: StoryId::of(&edition.date, &slug),
+        slug,
+        ..edition.lead.clone()
+    });
+    let corrected = edition_correction(&mut edition, "2026-10-14-old");
+    let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
+    let (edition, sha) = candidate::load_edition(store, &selection).unwrap();
+    let mut record = Unrecorded::new();
+    record.files = record_for(store, &edition);
+    let source = record
+        .files
+        .iter()
+        .find(|(path, _)| path.contains("/sources/") && path.ends_with(".json"))
+        .unwrap()
+        .1
+        .clone();
+    for folder in [
+        "editions/2026-10-15/lead",
+        "editions/2026-10-15/talker",
+        "editions/2026-10-15/extra",
+        "editions/2026-10-14/old",
+    ] {
+        let article = if folder.ends_with("/old") {
+            store.read(&edition.corrections[0].article).unwrap()
+        } else {
+            record.files[&format!("{folder}/article.json")].clone()
+        };
+        record
+            .files
+            .insert(format!("{folder}/article.json"), article);
+        if folder.ends_with("/old") {
+            record
+                .files
+                .insert(format!("{folder}/sources/one.json"), source.clone());
+        }
+        record
+            .files
+            .insert(format!("{folder}/sources/two.json"), source.clone());
+        record.files.insert(
+            format!("{folder}/interviews/reporter/transcript.md"),
+            b"Answer.".to_vec(),
+        );
+    }
+    record
+        .files
+        .insert("editions/2026-10-14/old/sources/three.json".into(), source);
+    let release = release::build_edition(&release::EditionBuild {
+        store,
+        edition: &edition,
+        selection_sha256: &sha,
+        previous: Some(&first),
+        base_url: "https://gazette.example.invalid",
+        record: &record.at(),
+    })
+    .unwrap();
+    for (story, count) in [
+        ("2026-10-15-lead", 2),
+        ("2026-10-15-talker", 2),
+        ("2026-10-15-extra", 2),
+        ("2026-10-14-old", 3),
+    ] {
+        let page =
+            std::str::from_utf8(&release.files[&format!("stories/{story}/index.html")]).unwrap();
+        assert!(page.contains(&format!(r#"<p class="notebook"><a href="/stories/{story}/notebook/">How this story was reported</a> · {count} sources · 1 interview · checked by standards</p>"#)), "{page}");
+        assert!(
+            !release
+                .files
+                .contains_key(&format!("stories/{story}/sources/index.html"))
+        );
+    }
 }
 
 fn edition_correction(edition: &mut candidate::Edition, story: &str) -> BTreeMap<String, Vec<u8>> {
@@ -1262,7 +1669,6 @@ fn a_later_edition_carries_earlier_pages_and_lists_editions_newest_first() {
     );
     for path in [
         "stories/2026-10-14-one/index.html",
-        "stories/2026-10-14-one/sources/index.html",
         "editions/2026-10-14/index.html",
     ] {
         assert_eq!(second.files[path], first.files[path], "{path}");
@@ -1348,7 +1754,6 @@ fn a_correction_keeps_the_first_date_and_reaches_the_edition_that_printed_it() {
             "editions/index.html",
             "editions/2026-10-14/index.html",
             "stories/2026-10-14-one/index.html",
-            "stories/2026-10-14-one/sources/index.html",
         ]
         .contains(&path.as_str())
         {
@@ -1356,7 +1761,9 @@ fn a_correction_keeps_the_first_date_and_reaches_the_edition_that_printed_it() {
         }
     }
     assert!(
-        release::source_urls(&second.files["stories/2026-10-14-one/sources/index.html"]).is_empty()
+        !second
+            .files
+            .contains_key("stories/2026-10-14-one/sources/index.html")
     );
     Release::from_files(second.files.clone()).unwrap();
 }
@@ -1582,7 +1989,6 @@ fn an_edition_delivery_reaches_an_empty_target_and_is_read_back() {
         receipt.public.edition_url.as_deref(),
         Some(format!("{}/editions/2026-10-15/", desk.config.public_base_url).as_str())
     );
-    assert_eq!(receipt.public.source_urls, ["https://example.org/source"]);
     assert_eq!(
         receipt.public.article_url,
         format!(
@@ -1595,7 +2001,6 @@ fn an_edition_delivery_reaches_an_empty_target_and_is_read_back() {
         "editions/2026-10-15/index.html",
         "editions/index.html",
         "stories/2026-10-15-registration-delay/index.html",
-        "stories/2026-10-15-client-arrives/sources/index.html",
     ] {
         assert_eq!(desk.world.public(path).0, 200, "{path}");
     }
