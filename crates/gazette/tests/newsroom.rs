@@ -1,4 +1,5 @@
-//! Founding, the marker, the lock and inspection through the binary.
+//! Founding, the marker, the lock and inspection through the binary, and
+//! the works revision the binary reports.
 
 mod support;
 
@@ -102,6 +103,16 @@ fn inspect_prints_the_record_and_a_finished_result() {
         stderr(&missing).contains("no result"),
         "{}",
         stderr(&missing)
+    );
+}
+
+#[test]
+fn version_prints_the_works_revision() {
+    let world = World::new();
+    let output = world.gazette(&["--version"]);
+    assert_eq!(
+        String::from_utf8_lossy(&succeeded(&output).stdout),
+        format!("gazette {}\n", gazette::works_revision())
     );
 }
 

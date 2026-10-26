@@ -13,7 +13,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
-#[command(name = "gazette", about = "Gazette's newsroom runtime")]
+#[command(
+    name = "gazette",
+    about = "Gazette's newsroom runtime",
+    version = crate::works_revision()
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
