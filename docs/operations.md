@@ -111,8 +111,9 @@ gazette inspect --config /absolute/path/gazette.toml
 gazette inspect --config /absolute/path/gazette.toml --date 2026-10-15
 ```
 
-Inspection takes no newsroom lock. `record.json` holds the active `day`, its
-accepted or failed `tasks`, completed work in `done`, and publication state.
+Inspection takes no newsroom lock. `record.json` holds the active `day`,
+with the `works` revision that claimed it, the day's accepted or failed
+`tasks` and its completed work in `done`, and publication state.
 The dated result records the outcome, receipt, memo status, any failure and
 each correction that failed.
 
@@ -490,10 +491,20 @@ that copy's day: the next collection replays the days after it, and they too
 have no `site.*` rows.
 
 Finish or abandon active work before changing the installed binary. The
-charter, tools, bindings and renderer come from that binary. Founding seeds
-the reader page and skills into `craft/`; upgrading preserves its learned
-commits. Reconcile founding guidance deliberately in a craft commit, and
-assess founding skills on a fresh newsroom.
+charter, tools, bindings and renderer come from that binary, so a day run by
+two binaries would mix two versions of the works in one edition.
+`gazette day` for a date whose active day records another works revision
+refuses with exit 2 and names both revisions: finish the day with the binary
+that claimed it, or end it with `gazette abandon` under any binary that
+reads the record. An earlier binary that does not know the `works` field
+refuses a record that carries it, so return to one only between days. A day
+whose record names no revision resumes under any works. The revision is
+`GAZETTE_REVISION` or the checkout's `HEAD`, as [Install](#install)
+describes; a build from a tree with neither records `unversioned`, and two
+such builds pass for the same works, so give every production build its
+revision. Founding seeds the reader page and skills into `craft/`; upgrading
+preserves its learned commits. Reconcile founding guidance deliberately in a
+craft commit, and assess founding skills on a fresh newsroom.
 
 A format-1 newsroom (`gazette-newsroom/1`) is refused by its format, because
 this Gazette keeps `gazette-newsroom/2`. Configure a new newsroom path. Keep

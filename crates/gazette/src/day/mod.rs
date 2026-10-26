@@ -193,6 +193,14 @@ pub(crate) fn need<T>(input: Option<T>, work: &Work, what: &str) -> Result<T> {
 fn claim(newsroom: &mut Newsroom, date: &EditionDate, capture: Option<PathBuf>) -> Result<()> {
     match &newsroom.record().day {
         Some(active) if active.date == *date => {
+            if let Some(recorded) = &active.works
+                && recorded != crate::works_revision()
+            {
+                return Err(Error::new(format!(
+                    "day {date} was claimed by works {recorded}; this is works {}; finish the day with the works that claimed it, or abandon it",
+                    crate::works_revision()
+                )));
+            }
             if active.capture != capture {
                 let source = |capture: &Option<PathBuf>| match capture {
                     Some(path) => format!("the capture {}", path.display()),

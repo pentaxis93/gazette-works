@@ -48,6 +48,11 @@ impl Record {
 #[serde(deny_unknown_fields)]
 pub struct ActiveDay {
     pub date: EditionDate,
+    /// The revision of the works that claimed the day. `gazette day`
+    /// resumes the day only under that works; a day that names none
+    /// resumes under any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub works: Option<String>,
     /// The retained capture the day collects from instead of the live seed.
     pub capture: Option<PathBuf>,
     pub invocation: Option<Invocation>,
@@ -61,6 +66,7 @@ impl ActiveDay {
     pub fn new(date: EditionDate, capture: Option<PathBuf>) -> Self {
         Self {
             date,
+            works: Some(crate::works_revision().into()),
             capture,
             invocation: None,
             tasks: BTreeMap::new(),
@@ -630,6 +636,18 @@ mod tests {
 
     fn slug(value: &str) -> Slug {
         Slug::new(value).unwrap()
+    }
+
+    #[test]
+    fn an_active_day_without_works_keeps_the_field_absent() {
+        let day: ActiveDay = serde_json::from_str(
+            r#"{"date":"2026-10-15","capture":null,"invocation":null,"tasks":{},"done":{}}"#,
+        )
+        .unwrap();
+        assert_eq!(day.works, None);
+
+        let serialized = serde_json::to_value(day).unwrap();
+        assert!(serialized.get("works").is_none());
     }
 
     #[test]

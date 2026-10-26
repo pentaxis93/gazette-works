@@ -24,6 +24,66 @@ fn crash_during(world: &World, task: &str) -> i32 {
 }
 
 #[test]
+fn a_new_day_records_the_works_that_claimed_it() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let agent = crash_during(&world, "observer-1");
+    assert_eq!(world.record()["day"]["works"], gazette::works_revision());
+    world.release_agents();
+    wait_gone(agent);
+}
+
+#[test]
+fn a_day_claimed_by_another_works_is_refused() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let agent = crash_during(&world, "observer-1");
+    world.release_agents();
+    wait_gone(agent);
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    save_record(&world, |record| record["day"]["works"] = json!(other));
+    let refused = world.day(DATE);
+    assert_eq!(refused.status.code(), Some(2));
+    let message = stderr(&refused);
+    assert!(
+        message.contains(other) && message.contains(gazette::works_revision()),
+        "{message}"
+    );
+    assert!(
+        message.contains("finish the day with the works that claimed it, or abandon it"),
+        "{message}"
+    );
+    assert_eq!(world.record()["day"]["works"], other);
+    // Abandonment is not guarded: the works that claimed the day may be gone.
+    let config = world.config_arg().to_string();
+    succeeded(&world.gazette(&[
+        "abandon",
+        "--config",
+        &config,
+        "--date",
+        DATE,
+        "--reason",
+        "its works is gone",
+    ]));
+    assert!(world.record()["day"].is_null());
+    assert_eq!(world.result(DATE)["outcome"], "abandoned");
+}
+
+#[test]
+fn a_day_claimed_before_the_works_was_recorded_resumes() {
+    let world = World::new();
+    world.plan(json!({"observer": "wait"}));
+    let agent = crash_during(&world, "observer-1");
+    world.release_agents();
+    wait_gone(agent);
+    save_record(&world, |record| {
+        record["day"].as_object_mut().unwrap().remove("works");
+    });
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
 fn sigterm_to_the_coordinator_terminates_the_agents_group() {
     let world = World::new();
     world.plan(json!({"observer": "wait"}));
