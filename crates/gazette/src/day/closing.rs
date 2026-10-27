@@ -7,6 +7,7 @@ use super::standards::{Expected, FINDINGS, accept_findings, entering_findings, p
 use super::{Step, Work, complete, need, output_of};
 use crate::article::Article;
 use crate::error::{Context, Error, Result};
+use crate::filing::Problem;
 use crate::handover;
 use crate::ids::{Slug, StoryId};
 use crate::record::Done;
@@ -30,6 +31,7 @@ const HELD: &str = "held";
 const FILING: Filing = Filing {
     write: "findings/<slug>.md, held/<slug>.md",
     tools: &[],
+    shapes: &[],
 };
 
 /// What the closing check reads: each revised story or brief and the number
@@ -107,7 +109,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
         &FILING,
         None,
         |day| day.newsroom.store().replace_json(&index_ref, &index),
-        |output| accept(output, &reading),
+        |output| {
+            accept(output, &reading)
+                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
+        },
     )?;
     match handed {
         Handed::Failed(_) => Ok(Step::Completed),

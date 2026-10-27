@@ -7,6 +7,7 @@ use super::{
 use crate::budget::{self, Budget};
 use crate::coverage::Coverage;
 use crate::error::{Context, Result};
+use crate::filing::Problem;
 use crate::handover;
 use crate::published;
 use crate::record::Done;
@@ -22,6 +23,7 @@ const TASK: &str = "observer-1";
 const FILING: Filing = Filing {
     write: "snapshot.md, notebook.md",
     tools: &["record_source", "file_budget"],
+    shapes: &[],
 };
 
 pub fn run(day: &mut Day) -> Result<Step> {
@@ -115,13 +117,15 @@ pub fn run(day: &mut Day) -> Result<Step> {
                         Path::new("budget.md"),
                         budget.render(&descriptors).as_bytes(),
                     )
-                    .map_err(|error| vec![format!("cannot write budget.md: {error}")])?;
+                    .map_err(|error| {
+                        vec![Problem::other(format!("cannot write budget.md: {error}"))]
+                    })?;
                     Ok(sources)
                 }
-                Ok(_) => Err(problems),
+                Ok(_) => Err(problems.into_iter().map(Problem::other).collect()),
                 Err(more) => {
                     problems.extend(more);
-                    Err(problems)
+                    Err(problems.into_iter().map(Problem::other).collect())
                 }
             }
         },

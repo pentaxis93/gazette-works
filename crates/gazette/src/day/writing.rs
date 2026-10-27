@@ -6,6 +6,7 @@ use super::{
 };
 use crate::article::Article;
 use crate::error::Result;
+use crate::filing::Problem;
 use crate::handover;
 use crate::ids::{Slug, StoryId};
 use crate::published;
@@ -22,11 +23,13 @@ use std::path::Path;
 const STORY: Filing = Filing {
     write: "writing.md",
     tools: &["file_article"],
+    shapes: &[],
 };
 
 const BRIEFS: Filing = Filing {
     write: "",
     tools: &["file_brief"],
+    shapes: &[],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -99,7 +102,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             if problems.is_empty() {
                 Ok(())
             } else {
-                Err(problems)
+                Err(problems.into_iter().map(Problem::other).collect())
             }
         },
     )?;
@@ -243,7 +246,7 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
             if problems.is_empty() {
                 Ok(())
             } else {
-                Err(problems)
+                Err(problems.into_iter().map(Problem::other).collect())
             }
         },
     )?;

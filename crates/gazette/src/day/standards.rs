@@ -9,6 +9,7 @@ use crate::article::Article;
 use crate::corrections;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
+use crate::filing::Problem;
 use crate::findings::Findings;
 use crate::handover;
 use crate::ids::Slug;
@@ -62,6 +63,7 @@ fn register_findings(
 const FILING: Filing = Filing {
     write: "findings/<slug>.md, findings/<story-id>.md, findings/edition.md",
     tools: &[],
+    shapes: &[],
 };
 
 pub fn run(day: &mut Day, round: Round) -> Result<Step> {
@@ -84,7 +86,10 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         &FILING,
         None,
         |day| write_index(day, &task, &prepared),
-        |output| accept_findings(output, &prepared.expected),
+        |output| {
+            accept_findings(output, &prepared.expected)
+                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
+        },
     )?;
     match handed {
         Handed::Failed(_) => Ok(Step::Completed),

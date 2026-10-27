@@ -93,6 +93,7 @@ pub fn run(
         &Filing {
             write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
             tools: &[],
+            shapes: &[],
         },
         None,
     );

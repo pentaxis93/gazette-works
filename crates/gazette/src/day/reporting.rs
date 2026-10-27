@@ -6,6 +6,7 @@ use super::{
 };
 use crate::bindings::Binding;
 use crate::error::Result;
+use crate::filing::Problem;
 use crate::handover::{self, SourceDescriptor};
 use crate::ids::{EditionDate, Slug};
 use crate::json;
@@ -23,6 +24,7 @@ use std::path::Path;
 const FILING: Filing = Filing {
     write: "reporting.md",
     tools: &["record_source"],
+    shapes: &[],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -95,10 +97,10 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             }
             match accept_sources(output) {
                 Ok(sources) if problems.is_empty() => Ok(sources),
-                Ok(_) => Err(problems),
+                Ok(_) => Err(problems.into_iter().map(Problem::other).collect()),
                 Err(more) => {
                     problems.extend(more);
-                    Err(problems)
+                    Err(problems.into_iter().map(Problem::other).collect())
                 }
             }
         },

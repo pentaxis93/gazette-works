@@ -13,6 +13,7 @@ pub mod day;
 pub mod doctrine;
 pub mod error;
 pub mod exercise;
+pub mod filing;
 pub mod findings;
 pub mod git;
 pub mod handover;

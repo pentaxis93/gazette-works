@@ -13,6 +13,7 @@ use super::{
 use crate::article::Article;
 use crate::corrections;
 use crate::error::{Context, Error, Result};
+use crate::filing::Problem;
 use crate::handover::{self, Makeup, Return, Returnable, Returns, Shift};
 use crate::ids::{Slug, StoryId};
 use crate::publish::candidate::{self, Corrected, Edition, Placed, Snapshot};
@@ -30,11 +31,13 @@ use std::path::{Path, PathBuf};
 const FIRST: Filing = Filing {
     write: "finish.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
     tools: &["revise_article", "make_up", "return_work"],
+    shapes: &[],
 };
 
 const SECOND: Filing = Filing {
     write: "finish.md",
     tools: &["revise_article", "make_up"],
+    shapes: &[],
 };
 
 /// What a finish filed.
@@ -128,7 +131,10 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             kind: ShiftKind::Finish,
             story: None,
         }),
-        |output| accept(output, &judging),
+        |output| {
+            accept(output, &judging)
+                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
+        },
     )?;
     let (output, finished) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -336,6 +342,7 @@ fn corrections_to_press<'a>(day: &Day, active: &'a ActiveDay) -> Result<Vec<Corr
 const MAKE_UP: Filing = Filing {
     write: "finish.md",
     tools: &["make_up"],
+    shapes: &[],
 };
 
 /// The make-up's task.
@@ -438,7 +445,10 @@ pub fn run_make_up(day: &mut Day) -> Result<Step> {
             kind: ShiftKind::Finish,
             story: None,
         }),
-        |output| accept_make_up(output, &judging),
+        |output| {
+            accept_make_up(output, &judging)
+                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
+        },
     )?;
     let (output, makeup) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),

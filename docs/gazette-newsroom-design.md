@@ -29,12 +29,15 @@ questions of its craft, shows how to do the work, says what to file and gives
 a worked example. The role supplies the judgment.
 
 Every invocation receives `# Charter`, `# The reader`, `# Skills`,
-`# Yesterday's memo` and `# Concrete paths`, in that order. Skills arrive in
-full from the craft repository's `HEAD`, with `shift` first and the others
-sorted by name. The memo is the latest committed one dated before the day.
-Concrete paths name inputs, each structured file or address introduced in a
-sentence beneath it, the output directory, the files to write and the tools
-the shift files its structured hand-overs through.
+`# Yesterday's memo`, `# Concrete paths` and `# Filing`, in that order. Skills
+arrive in full from the craft repository's `HEAD`, with `shift` first and the
+others sorted by name. The memo is the latest committed one dated before the
+day. Concrete paths name inputs, each structured file or address introduced in
+a sentence beneath it, and the output directory. Filing names the files to
+write and the tools the shift files its structured hand-overs through, and
+gives each file the works reads as a skeleton with the rules the works checks
+across it, rendered from the definition the shift's acceptance parses with. A
+repair restates the rule each problem broke.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds roles to installed
 `claude` or `codex` harnesses, models and effort. The reader's editor uses a

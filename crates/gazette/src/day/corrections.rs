@@ -7,6 +7,7 @@ use crate::article::Article;
 use crate::corrections;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
+use crate::filing::Problem;
 use crate::handover;
 use crate::record::{Done, correction_task};
 use crate::render;
@@ -19,6 +20,7 @@ use std::fs;
 const FILING: Filing = Filing {
     write: "notice.md",
     tools: &["file_article"],
+    shapes: &[],
 };
 
 pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
@@ -118,7 +120,7 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
             }
             match notice {
                 Some(notice) if problems.is_empty() => Ok(notice),
-                _ => Err(problems),
+                _ => Err(problems.into_iter().map(Problem::other).collect()),
             }
         },
     )?;

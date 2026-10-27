@@ -2,6 +2,7 @@ mod support;
 
 use gazette::bindings::Bindings;
 use gazette::doctrine;
+use gazette::filing::{Problem, Rule, Shape, Skeleton};
 use gazette::newsroom::Newsroom;
 use gazette::record::{ActiveDay, Invocation, TaskResult};
 use gazette::roles::Role;
@@ -17,10 +18,12 @@ const OBSERVER: &str = "days/2026-10-15/tasks/observer-1";
 const FILING: Filing = Filing {
     write: "budget.json, snapshot.md, notebook.md",
     tools: &[],
+    shapes: &[],
 };
 const STANDARDS_FILING: Filing = Filing {
     write: "findings/edition.md",
     tools: &[],
+    shapes: &[],
 };
 
 fn day(world: &World) -> Day {
@@ -49,25 +52,25 @@ fn inputs(world: &World) -> Inputs {
         )
 }
 
-fn budget(output: &Path) -> Result<usize, Vec<String>> {
+fn budget(output: &Path) -> Result<usize, Vec<Problem>> {
     let bytes = fs::read(output.join("budget.json"))
-        .map_err(|_| vec!["budget.json is missing".to_string()])?;
-    gazette::budget::Budget::parse(&bytes).map_err(|problem| vec![problem])?;
+        .map_err(|_| vec![Problem::other("budget.json is missing")])?;
+    gazette::budget::Budget::parse(&bytes).map_err(|problem| vec![Problem::other(problem)])?;
     let count = fs::read_dir(output.join("sources"))
-        .map_err(|_| vec!["sources/ is missing".to_string()])?
+        .map_err(|_| vec![Problem::other("sources/ is missing")])?
         .count();
     if count == 0 {
-        Err(vec!["sources/ is empty".into()])
+        Err(vec![Problem::other("sources/ is empty")])
     } else {
         Ok(count)
     }
 }
 
-fn two_problems(output: &Path) -> Result<(), Vec<String>> {
+fn two_problems(output: &Path) -> Result<(), Vec<Problem>> {
     let mut problems = Vec::new();
     for file in ["budget.json", "snapshot.md"] {
         if let Err(problem) = gazette::handover::prose(&output.join(file), file) {
-            problems.push(problem);
+            problems.push(Problem::other(problem));
         }
     }
     if problems.is_empty() {
@@ -77,9 +80,9 @@ fn two_problems(output: &Path) -> Result<(), Vec<String>> {
     }
 }
 
-fn findings(output: &Path) -> Result<String, Vec<String>> {
+fn findings(output: &Path) -> Result<String, Vec<Problem>> {
     gazette::handover::prose(&output.join("findings/edition.md"), "findings/edition.md")
-        .map_err(|p| vec![p])
+        .map_err(|p| vec![Problem::other(p)])
 }
 
 fn standards_inputs(world: &World) -> Inputs {
@@ -226,6 +229,59 @@ fn a_second_unusable_return_is_recorded_as_the_tasks_failure() {
     assert!(
         matches!(recorded, TaskResult::Failed { attempt: 2, .. }),
         "{recorded:?}"
+    );
+}
+
+#[test]
+fn a_repair_restates_rules_and_tools_while_the_failure_records_only_the_problems() {
+    let world = World::new();
+    world.plan(json!({"observer": ["missing", "missing"]}));
+    let mut day = day(&world);
+    let filing = Filing {
+        write: "snapshot.md",
+        tools: &[],
+        shapes: &[Shape {
+            file: "snapshot.md",
+            holds: "the snapshot line",
+            skeleton: Skeleton::Prose,
+            rules: &[Rule::Prose],
+        }],
+    };
+    let handed = run_task(
+        &mut day,
+        Role::Observer,
+        "observer-1",
+        &inputs(&world),
+        &filing,
+        None,
+        |_| {
+            Err::<(), _>(vec![
+                filing.broke(Rule::Prose, "snapshot.md is missing"),
+                Problem::Tool {
+                    tool: "file_budget",
+                    text: "budget.json is missing".into(),
+                },
+            ])
+        },
+    )
+    .unwrap();
+    let prompts = world.prompts("observer-1");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].ends_with(
+            "Problems:\n- snapshot.md is missing\n  Rule: The file is nonblank prose.\n- budget.json is missing\n  Filed through the file_budget tool.\n"
+        ),
+        "{}",
+        prompts[1]
+    );
+    let expected = "snapshot.md is missing\nbudget.json is missing";
+    assert!(matches!(handed, Handed::Failed(problem) if problem == expected));
+    assert_eq!(
+        day.newsroom.active().unwrap().tasks["observer-1"],
+        TaskResult::Failed {
+            attempt: 2,
+            problem: expected.into(),
+        }
     );
 }
 

@@ -5,6 +5,7 @@ use crate::config::Config;
 use crate::craft;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
+use crate::filing::Problem;
 use crate::http;
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
@@ -115,15 +116,7 @@ pub enum Handed<T> {
     Failed(String),
 }
 
-/// What a shift files: the files the role writes in the output directory
-/// itself, and the tools it files structured hand-overs through. A file a
-/// tool writes is never listed among the files to write, so the role files
-/// it through the tool's checks and preview.
-#[derive(Clone, Copy, Debug)]
-pub struct Filing {
-    pub write: &'static str,
-    pub tools: &'static [&'static str],
-}
+pub use crate::filing::Filing;
 
 /// The shift a tool server serves, for the hand-overs it files.
 #[derive(Clone, Debug)]
@@ -135,8 +128,8 @@ pub struct ToolShift {
 
 /// Adapts an acceptance that stops at its first problem.
 pub fn first_problem<T>(
-    accept: impl Fn(&Path) -> std::result::Result<T, String>,
-) -> impl Fn(&Path) -> std::result::Result<T, Vec<String>> {
+    accept: impl Fn(&Path) -> std::result::Result<T, Problem>,
+) -> impl Fn(&Path) -> std::result::Result<T, Vec<Problem>> {
     move |output| accept(output).map_err(|problem| vec![problem])
 }
 
@@ -174,17 +167,6 @@ pub fn prompt(
         })
         .collect();
     paths.push(format!("- output directory: {}", output.display()));
-    let mut filing_parts = Vec::new();
-    if !filing.write.is_empty() {
-        filing_parts.push(format!("Write in the output directory: {}.", filing.write));
-    }
-    if !filing.tools.is_empty() {
-        filing_parts.push(format!(
-            "File through the tools: {}.",
-            filing.tools.join(", ")
-        ));
-    }
-    let filing_line = filing_parts.join(" ");
     let mut sections = vec![
         format!("# Charter\n\n{}", charter.trim()),
         format!("# The reader\n\n{}", reader.trim()),
@@ -196,7 +178,7 @@ pub fn prompt(
                 .unwrap_or("None.")
         ),
         format!("# Concrete paths\n\n{}", paths.join("\n")),
-        filing_line,
+        filing.section().trim_end().to_string(),
     ];
     if let Some(problems) = repair {
         sections.push(REPAIR.to_string());
@@ -206,7 +188,7 @@ pub fn prompt(
                 "Problems:\n{}",
                 problems
                     .iter()
-                    .map(|problem| format!("- {problem}"))
+                    .map(|problem| format!("- {}", problem.replace('\n', "\n  ")))
                     .collect::<Vec<_>>()
                     .join("\n")
             ),
@@ -250,7 +232,7 @@ pub fn run_task<T>(
     inputs: &Inputs,
     filing: &Filing,
     tools: Option<ToolShift>,
-    accept: impl Fn(&Path) -> std::result::Result<T, Vec<String>>,
+    accept: impl Fn(&Path) -> std::result::Result<T, Vec<Problem>>,
 ) -> Result<Handed<T>> {
     run_task_prepared(day, role, task, inputs, filing, tools, |_| Ok(()), accept)
 }
@@ -267,7 +249,7 @@ pub fn run_task_prepared<T>(
     filing: &Filing,
     tools: Option<ToolShift>,
     prepare: impl Fn(&Day) -> Result<()>,
-    accept: impl Fn(&Path) -> std::result::Result<T, Vec<String>>,
+    accept: impl Fn(&Path) -> std::result::Result<T, Vec<Problem>>,
 ) -> Result<Handed<T>> {
     let active = day.newsroom.active()?.clone();
     let store = day.newsroom.store().clone();
@@ -289,7 +271,11 @@ pub fn run_task_prepared<T>(
                 let value = accept(&output).map_err(|problems| {
                     Error::new(format!(
                         "{task} was accepted, but its output no longer passes: {}",
-                        problems.join("; ")
+                        problems
+                            .iter()
+                            .map(Problem::text)
+                            .collect::<Vec<_>>()
+                            .join("; ")
                     ))
                 })?;
                 Ok(Handed::Accepted { output, value })
@@ -380,7 +366,7 @@ enum Judged<T> {
     /// The hand-over passed its acceptance.
     Accepted(T),
     /// The harness finished, and the hand-over has these problems.
-    Unacceptable(Vec<String>),
+    Unacceptable(Vec<Problem>),
     /// The harness never finished, so the role never did its work.
     LaunchFailed(String),
     /// The harness finished, but the shift ran without its tools.
@@ -443,11 +429,18 @@ fn conclude<T>(
         }
         Judged::Unacceptable(problems) => {
             if retry.repair.is_none() {
-                retry.repair = Some(problems);
+                retry.repair = Some(problems.iter().map(Problem::restated).collect());
                 retry.relaunched = false;
                 return Ok(None);
             }
-            fail(day, problems.join("\n"))
+            fail(
+                day,
+                problems
+                    .iter()
+                    .map(Problem::text)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
         }
     }
 }
@@ -458,7 +451,7 @@ fn judge<T>(
     dir: &Path,
     had_tools: bool,
     harness: Harness,
-    accept: &impl Fn(&Path) -> std::result::Result<T, Vec<String>>,
+    accept: &impl Fn(&Path) -> std::result::Result<T, Vec<Problem>>,
 ) -> Judged<T> {
     match (facts.code, facts.signal) {
         (Some(0), _) => {

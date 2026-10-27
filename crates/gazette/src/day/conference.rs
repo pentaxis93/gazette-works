@@ -2,6 +2,7 @@
 
 use super::{Step, Work, complete, day_dir, held_stories, last_edition, need};
 use crate::error::Result;
+use crate::filing::Problem;
 use crate::handover;
 use crate::ids::Slug;
 use crate::published;
@@ -16,6 +17,7 @@ use std::path::Path;
 const FILING: Filing = Filing {
     write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
     tools: &[],
+    shapes: &[],
 };
 
 /// The slugs the conference commissioned, each sorted.
@@ -53,7 +55,9 @@ pub fn run(day: &mut Day) -> Result<Step> {
         &inputs,
         &FILING,
         None,
-        accept,
+        |output| {
+            accept(output).map_err(|problems| problems.into_iter().map(Problem::other).collect())
+        },
     )?;
     let (output, slugs) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),

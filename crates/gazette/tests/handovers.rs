@@ -57,9 +57,11 @@ fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
             "# Concrete paths",
             "- capture: ",
             "- output directory: ",
+            "# Filing",
             "Write in the output directory: ",
         ],
     );
+    assert!(prompt.contains("\n# Filing\n\nWrite in the output directory: snapshot.md, notebook.md. File through the tools: record_source, file_budget.\n"));
     assert!(!prompt.contains("# Hand-over"));
     assert!(!prompt.contains("# Current"));
     // A structured input is introduced under its path; a prose input is not.

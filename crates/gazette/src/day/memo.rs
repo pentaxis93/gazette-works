@@ -8,6 +8,7 @@ use crate::coverage::Coverage;
 use crate::craft;
 use crate::doctrine;
 use crate::error::{Error, Result};
+use crate::filing::Problem;
 use crate::handover;
 use crate::ids::{EditionDate, StoryId};
 use crate::publish;
@@ -25,6 +26,7 @@ use time::OffsetDateTime;
 const FILING: Filing = Filing {
     write: "memo.md, reader.md, skills/<role>/<name>/SKILL.md, corrections/<story-id>.md, singled-out/<story-id>.md",
     tools: &[],
+    shapes: &[],
 };
 
 const DIRTY: &str = "the craft repository was edited in place, and those edits are discarded; file the memo and any revision in the output directory";
@@ -135,11 +137,13 @@ pub fn run(day: &mut Day) -> Result<Step> {
             // An attempt that moved the craft away from its base is repaired
             // from the restored base.
             if !already_accepted
-                && craft::restore(store.root(), &base).map_err(|error| vec![error.to_string()])?
+                && craft::restore(store.root(), &base)
+                    .map_err(|error| vec![Problem::other(error.to_string())])?
             {
-                return Err(vec![DIRTY.into()]);
+                return Err(vec![Problem::other(DIRTY)]);
             }
             accept(&store, output)
+                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
         },
     )?;
     let memo = match handed {

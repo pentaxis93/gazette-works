@@ -45,15 +45,17 @@ lets the desk ask for more reporting or writing before it makes up the page.
 
 ## Prompts and hand-overs
 
-Every newsroom role invocation receives five sections in this order:
+Every newsroom role invocation receives six sections in this order:
 
 1. `# Charter`: the charter compiled into the binary.
 2. `# The reader`: the reader page at the craft repository's committed `HEAD`.
 3. `# Skills`: the role's skills in full, with `shift` first.
 4. `# Yesterday's memo`: the latest committed memo dated before the day, or `None.`.
 5. `# Concrete paths`: the shift's inputs, each structured one introduced in a
-   sentence under its path, the output directory, the files to write and the
-   tools to file through.
+   sentence under its path, and the output directory.
+6. `# Filing`: the files to write and the tools to file through, and for each
+   file the works reads, a skeleton of its shape and the rules the works
+   checks, rendered from the definition its acceptance parses with.
 
 A shift files its structured hand-overs through tools the `gazette` binary
 serves to the harness for that shift: `record_source` for the observer and
@@ -66,7 +68,7 @@ The article supports paragraphs, headings, lists, comparisons and PNG figures.
 Citations name retained source descriptors. The runtime checks the files and
 the rendering; the roles judge the journalism. A hand-over that is still
 unusable when the shift ends receives one repair attempt listing every
-problem.
+problem with the rule it broke or the tool that files it.
 
 ## Run a day
 
