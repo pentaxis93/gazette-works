@@ -5,10 +5,10 @@ use super::launched::launched;
 use super::{Step, Work, complete, conclude, day_dir, need};
 use crate::corrections;
 use crate::coverage::Coverage;
-use crate::craft;
+use crate::craft::{self, Layout};
 use crate::doctrine;
 use crate::error::{Error, Result};
-use crate::filing::Problem;
+use crate::filing::{Problem, Rule, Shape, Skeleton, form_stated};
 use crate::handover;
 use crate::ids::{EditionDate, StoryId};
 use crate::publish;
@@ -23,11 +23,88 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use time::OffsetDateTime;
 
-const FILING: Filing = Filing {
+const MEMO: Shape = Shape {
+    file: "memo.md",
+    holds: "the reader's editor's judgment of the edition, one page, addressed to the role whose choice made the difference",
+    skeleton: Skeleton::Prose,
+    rules: &[Rule::Prose],
+};
+const READER: Shape = Shape {
+    file: "reader.md",
+    holds: "the standing finding about the reader, filed only when evidence supports a change",
+    skeleton: Skeleton::Prose,
+    rules: &[Rule::Prose],
+};
+const CORRECTION: Shape = Shape {
+    file: "corrections/<story-id>.md",
+    holds: "a correction notice: the story, the mistaken claim, the right account and its evidence by descriptor path or public address",
+    skeleton: Skeleton::Notice,
+    rules: &[Rule::Prose, Rule::StoryId, Rule::CorrectsDelivered],
+};
+const PASSAGE: Shape = Shape {
+    file: "singled-out/<story-id>.md",
+    holds: "the memo's passage about that story",
+    skeleton: Skeleton::Passage,
+    rules: &[
+        Rule::Prose,
+        Rule::StoryId,
+        Rule::SinglesOutPublished,
+        Rule::QuotedFromMemo,
+    ],
+};
+
+const NESTED: Filing = Filing {
     write: "memo.md, reader.md, skills/<role>/<name>/SKILL.md, corrections/<story-id>.md, singled-out/<story-id>.md",
     tools: &[],
-    shapes: &[],
+    shapes: &[
+        MEMO,
+        READER,
+        CORRECTION,
+        PASSAGE,
+        Shape {
+            file: "skills/<role>/<name>/SKILL.md",
+            holds: "a complete replacement of one skill: judgment and technique, never the form of a filing",
+            skeleton: Skeleton::NestedSkill,
+            rules: &[
+                Rule::Prose,
+                Rule::RoleDirectory,
+                Rule::SkillName,
+                Rule::SkillDescription,
+                Rule::NoFilingForm,
+            ],
+        },
+    ],
 };
+const PLUGIN: Filing = Filing {
+    write: NESTED.write,
+    tools: &[],
+    shapes: &[
+        MEMO,
+        READER,
+        CORRECTION,
+        PASSAGE,
+        Shape {
+            file: "skills/<role>/<name>/SKILL.md",
+            holds: "a complete replacement of one skill: judgment and technique, never the form of a filing",
+            skeleton: Skeleton::Skill,
+            rules: &[
+                Rule::Prose,
+                Rule::RoleDirectory,
+                Rule::SkillName,
+                Rule::SkillFrontmatter,
+                Rule::PluginName,
+                Rule::NoFilingForm,
+            ],
+        },
+    ],
+};
+
+pub(crate) fn filing(layout: Layout) -> &'static Filing {
+    match layout {
+        Layout::Nested => &NESTED,
+        Layout::Plugin => &PLUGIN,
+    }
+}
 
 const DIRTY: &str = "the craft repository was edited in place, and those edits are discarded; file the memo and any revision in the output directory";
 
@@ -116,12 +193,14 @@ pub fn run(day: &mut Day) -> Result<Step> {
         active.tasks.get(MEMO_TASK),
         Some(TaskResult::Accepted { .. })
     );
+    let layout = Layout::Nested;
+    let filing = filing(layout);
     let handed = run_task_prepared(
         day,
         Role::ReadersEditor,
         MEMO_TASK,
         &inputs,
-        &FILING,
+        filing,
         None,
         |day| {
             // Each attempt starts from the base commit with a clean worktree,
@@ -142,8 +221,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
             {
                 return Err(vec![Problem::other(DIRTY)]);
             }
-            accept(&store, output)
-                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
+            accept(&store, output, filing, layout)
         },
     )?;
     let memo = match handed {
@@ -217,22 +295,27 @@ fn failed_corrections(
 }
 
 /// `memo.md` is prose; each `skills/<role>/<name>/SKILL.md` names a role and
-/// a skill and opens with a description; `reader.md` is prose; each
+/// a skill and opens as its craft layout requires; `reader.md` is prose; each
 /// `corrections/<story-id>.md` is a prose notice for a delivered story;
 /// `singled-out/<story-id>.md` quotes the memo on a published story or brief.
-fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String>> {
+fn accept(
+    store: &Store,
+    output: &Path,
+    filing: &Filing,
+    layout: Layout,
+) -> std::result::Result<Filed, Vec<Problem>> {
     let mut problems = Vec::new();
     let memo = match handover::prose(&output.join("memo.md"), "memo.md") {
         Ok(text) => text,
         Err(problem) => {
-            problems.push(problem);
+            problems.push(filing.broke(Rule::Prose, problem));
             String::new()
         }
     };
     let reader = output.join("reader.md");
     let reader = if fs::symlink_metadata(&reader).is_ok() {
         if let Err(problem) = handover::prose(&reader, "reader.md") {
-            problems.push(problem);
+            problems.push(filing.broke(Rule::Prose, problem));
         }
         Some(reader)
     } else {
@@ -243,7 +326,7 @@ fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String
         Err(problem) => problems.push(problem),
         Ok(roles) => {
             for role_name in roles {
-                match accept_skills(output, &role_name) {
+                match accept_skills(output, &role_name, filing, layout) {
                     Ok(filed) => skills.extend(filed),
                     Err(more) => problems.extend(more),
                 }
@@ -257,7 +340,7 @@ fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String
             match entries(&output.join("corrections"), "corrections") {
                 Ok(names) => {
                     for name in names {
-                        match accept_correction(output, &coverage, &name) {
+                        match accept_correction(output, &coverage, &name, filing) {
                             Ok(correction) => corrections.push(correction),
                             Err(problem) => problems.push(problem),
                         }
@@ -268,7 +351,7 @@ fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String
             match entries(&output.join("singled-out"), "singled-out") {
                 Ok(names) => {
                     for name in names {
-                        match accept_passage(output, &coverage, &memo, &name) {
+                        match accept_passage(output, &coverage, &memo, &name, filing) {
                             Ok((story, passage)) => {
                                 singled_out.insert(story, passage);
                             }
@@ -279,7 +362,7 @@ fn accept(store: &Store, output: &Path) -> std::result::Result<Filed, Vec<String
                 Err(problem) => problems.push(problem),
             }
         }
-        Err(error) => problems.push(error.to_string()),
+        Err(error) => problems.push(Problem::other(error.to_string())),
     }
     if problems.is_empty() {
         Ok(Filed {
@@ -344,16 +427,26 @@ fn accept_passage(
     coverage: &Coverage,
     memo: &str,
     name: &str,
-) -> std::result::Result<(StoryId, String), String> {
+    filing: &Filing,
+) -> std::result::Result<(StoryId, String), Problem> {
     let label = format!("singled-out/{name}");
     let story = name
         .strip_suffix(".md")
         .and_then(|id| id.parse::<StoryId>().ok())
         .filter(|id| coverage.current(id).is_some())
-        .ok_or_else(|| format!("{label} names no published story or brief"))?;
-    let passage = handover::prose(&output.join(&label), &label)?;
+        .ok_or_else(|| {
+            filing.broke(
+                Rule::SinglesOutPublished,
+                format!("{label} names no published story or brief"),
+            )
+        })?;
+    let passage = handover::prose(&output.join(&label), &label)
+        .map_err(|problem| filing.broke(Rule::Prose, problem))?;
     if !passage_in(memo, &passage) {
-        return Err(format!("{label} does not appear in memo.md word for word"));
+        return Err(filing.broke(
+            Rule::QuotedFromMemo,
+            format!("{label} does not appear in memo.md word for word"),
+        ));
     }
     Ok((story, normalized(&passage)))
 }
@@ -362,11 +455,13 @@ fn accept_passage(
 fn accept_skills(
     output: &Path,
     role_name: &str,
-) -> std::result::Result<BTreeMap<(Role, String), PathBuf>, Vec<String>> {
+    filing: &Filing,
+    layout: Layout,
+) -> std::result::Result<BTreeMap<(Role, String), PathBuf>, Vec<Problem>> {
     let Some(role) = Role::parse(role_name) else {
-        return Err(vec![format!(
+        return Err(vec![filing.broke(Rule::RoleDirectory, format!(
             "skills/{role_name}/ names no role; the roles are observer, desk, reporter, writer, standards and readers-editor"
-        )]);
+        ))]);
     };
     let names = entries(
         &output.join("skills").join(role_name),
@@ -381,22 +476,62 @@ fn accept_skills(
                 .bytes()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
         if !valid {
-            problems.push(format!(
+            problems.push(filing.broke(Rule::SkillName, format!(
                 "skills/{role_name}/{name}/ must be named with lowercase letters, digits and hyphens"
-            ));
+            )));
             continue;
         }
         let label = format!("skills/{role_name}/{name}/SKILL.md");
         let path = output.join(&label);
-        match handover::prose(&path, &label) {
-            Ok(text) if doctrine::skill_description(&text).is_empty() => {
-                problems.push(format!("{label} has no description line"));
+        let text = match handover::prose(&path, &label) {
+            Ok(text) => text,
+            Err(problem) => {
+                problems.push(filing.broke(Rule::Prose, problem));
+                continue;
             }
-            Ok(_) => {
-                skills.insert((role, name), path);
+        };
+        let body = match layout {
+            Layout::Nested => {
+                if doctrine::skill_description(&text).is_empty() {
+                    problems.push(filing.broke(
+                        Rule::SkillDescription,
+                        format!("{label} has no description line"),
+                    ));
+                    continue;
+                }
+                text.as_str()
             }
-            Err(problem) => problems.push(problem),
+            Layout::Plugin => {
+                let Some((named, _, body)) = doctrine::skill_frontmatter(&text) else {
+                    problems.push(filing.broke(
+                        Rule::SkillFrontmatter,
+                        format!("{label} needs frontmatter with name and description"),
+                    ));
+                    continue;
+                };
+                if body.trim().is_empty() {
+                    problems.push(filing.broke(
+                        Rule::Prose,
+                        format!("{label} has no prose after its frontmatter"),
+                    ));
+                    continue;
+                }
+                let expected = craft::plugin_name(role, &name);
+                if named != expected {
+                    problems.push(filing.broke(
+                        Rule::PluginName,
+                        format!("{label} is named {named}; the plugin names it {expected}"),
+                    ));
+                    continue;
+                }
+                body
+            }
+        };
+        if let Some(found) = form_stated(body) {
+            problems.push(filing.broke(Rule::NoFilingForm, format!("{label} states {found:?}; the works states the form of a filing, a skill states the judgment")));
+            continue;
         }
+        skills.insert((role, name), path);
     }
     if problems.is_empty() {
         Ok(skills)
@@ -410,42 +545,46 @@ fn accept_correction(
     output: &Path,
     coverage: &Coverage,
     name: &str,
-) -> std::result::Result<(StoryId, String), String> {
+    filing: &Filing,
+) -> std::result::Result<(StoryId, String), Problem> {
     let label = format!("corrections/{name}");
     let story: StoryId = name
         .strip_suffix(".md")
-        .ok_or_else(|| format!("{label} is not a .md notice"))?
+        .ok_or_else(|| filing.broke(Rule::StoryId, format!("{label} is not a .md notice")))?
         .parse()
-        .map_err(|problem| format!("{label}: {problem}"))?;
+        .map_err(|problem| filing.broke(Rule::StoryId, format!("{label}: {problem}")))?;
     if coverage.current(&story).is_none() {
-        return Err(format!(
-            "{label} corrects {story}, which has not been delivered"
+        return Err(filing.broke(
+            Rule::CorrectsDelivered,
+            format!("{label} corrects {story}, which has not been delivered"),
         ));
     }
-    let notice = handover::prose(&output.join(&label), &label)?;
+    let notice = handover::prose(&output.join(&label), &label)
+        .map_err(|problem| filing.broke(Rule::Prose, problem))?;
     Ok((story, notice))
 }
 
 /// The sorted names in `directory`, which may be absent.
-fn entries(directory: &Path, label: &str) -> std::result::Result<Vec<String>, String> {
+fn entries(directory: &Path, label: &str) -> std::result::Result<Vec<String>, Problem> {
     let listing = match fs::read_dir(directory) {
         Ok(listing) => listing,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return match fs::symlink_metadata(directory) {
                 Err(_) => Ok(Vec::new()),
-                Ok(_) => Err(format!("{label}/ is not a directory")),
+                Ok(_) => Err(Problem::other(format!("{label}/ is not a directory"))),
             };
         }
-        Err(error) => return Err(format!("cannot read {label}/: {error}")),
+        Err(error) => return Err(Problem::other(format!("cannot read {label}/: {error}"))),
     };
     let mut names = Vec::new();
     for entry in listing {
-        let entry = entry.map_err(|error| format!("cannot read {label}/: {error}"))?;
+        let entry =
+            entry.map_err(|error| Problem::other(format!("cannot read {label}/: {error}")))?;
         names.push(
             entry
                 .file_name()
                 .into_string()
-                .map_err(|_| format!("a name in {label}/ is not UTF-8"))?,
+                .map_err(|_| Problem::other(format!("a name in {label}/ is not UTF-8")))?,
         );
     }
     names.sort();
@@ -461,6 +600,440 @@ mod tests {
         let path = output.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_filed_skill_that_states_a_findings_label_is_refused_as_form() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "skills/standards/check-the-facts/SKILL.md",
+            "# Check the facts\n\nRead when a claim needs evidence.\n\n**Checked by.** reads against the sources.\n",
+        );
+        let problems = accept_skills(
+            dir.path(),
+            "standards",
+            filing(Layout::Nested),
+            Layout::Nested,
+        )
+        .unwrap_err();
+        assert_eq!(problems.len(), 1);
+        assert!(matches!(
+            &problems[0],
+            Problem::Rule {
+                rule: Rule::NoFilingForm,
+                ..
+            }
+        ));
+        assert!(problems[0].text().ends_with("a skill states the judgment"));
+    }
+
+    #[test]
+    fn a_plugin_layout_skill_needs_frontmatter_and_a_nested_one_a_description_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let label = "skills/standards/check-the-facts/SKILL.md";
+        for (layout, text, rule, message) in [
+            (
+                Layout::Nested,
+                "# Check the facts\n",
+                Rule::SkillDescription,
+                "has no description line",
+            ),
+            (
+                Layout::Plugin,
+                "# Check the facts\n\nRead when a claim needs evidence.\n",
+                Rule::SkillFrontmatter,
+                "needs frontmatter with name and description",
+            ),
+            (
+                Layout::Plugin,
+                "---\nname: check-the-facts\n---\n\n# Check the facts\n",
+                Rule::SkillFrontmatter,
+                "needs frontmatter with name and description",
+            ),
+        ] {
+            write(dir.path(), label, text);
+            assert_eq!(
+                accept_skills(dir.path(), "standards", filing(layout), layout).unwrap_err(),
+                [Problem::Rule {
+                    rule,
+                    text: format!("{label} {message}")
+                }],
+            );
+        }
+    }
+
+    #[test]
+    fn a_plugin_skill_carries_the_name_the_plugin_gives_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill = |name: &str| {
+            format!(
+                "---\nname: {name}\ndescription: Read when a claim needs evidence.\n---\n\n# Check the facts\n\nCheck every claim against its source.\n"
+            )
+        };
+        for (directory, named, expected) in [
+            (
+                "check-the-facts",
+                "check-the-facts",
+                "standards-check-the-facts",
+            ),
+            ("shift", "shift", "standards"),
+            ("shift", "standards-shift", "standards"),
+            ("check-the-facts", "standards", "standards-check-the-facts"),
+        ] {
+            let output = dir.path().join(format!("{directory}-{named}"));
+            let label = format!("skills/standards/{directory}/SKILL.md");
+            write(&output, &label, &skill(named));
+            assert_eq!(
+                accept_skills(&output, "standards", filing(Layout::Plugin), Layout::Plugin)
+                    .unwrap_err(),
+                [Problem::Rule {
+                    rule: Rule::PluginName,
+                    text: format!("{label} is named {named}; the plugin names it {expected}"),
+                }],
+            );
+            write(&output, &label, &skill(expected));
+            assert_eq!(
+                accept_skills(&output, "standards", filing(Layout::Plugin), Layout::Plugin)
+                    .unwrap()
+                    .len(),
+                1,
+            );
+        }
+        // The newsroom's own craft takes no frontmatter, so no name.
+        assert!(!filing(Layout::Nested).states(Rule::PluginName));
+    }
+
+    #[test]
+    fn a_plugin_skill_with_an_empty_body_is_refused_as_prose() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "skills/standards/check-the-facts/SKILL.md",
+            "---\nname: standards-check-the-facts\ndescription: Read when checking claims.\n---\n",
+        );
+        assert_eq!(
+            accept_skills(
+                dir.path(),
+                "standards",
+                filing(Layout::Plugin),
+                Layout::Plugin
+            )
+            .unwrap_err(),
+            [Problem::Rule {
+                rule: Rule::Prose,
+                text:
+                    "skills/standards/check-the-facts/SKILL.md has no prose after its frontmatter"
+                        .into(),
+            }],
+        );
+    }
+
+    #[test]
+    fn a_plugin_skill_with_a_whitespace_only_body_is_refused_as_prose() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "skills/standards/check-the-facts/SKILL.md",
+            "---\nname: standards-check-the-facts\ndescription: Read when checking claims.\n---\n\n \t\r\n",
+        );
+        assert_eq!(
+            accept_skills(
+                dir.path(),
+                "standards",
+                filing(Layout::Plugin),
+                Layout::Plugin
+            )
+            .unwrap_err(),
+            [Problem::Rule {
+                rule: Rule::Prose,
+                text:
+                    "skills/standards/check-the-facts/SKILL.md has no prose after its frontmatter"
+                        .into(),
+            }],
+        );
+    }
+
+    #[test]
+    fn skills_refuse_each_reserved_label_and_filing_heading_in_either_layout() {
+        let dir = tempfile::tempdir().unwrap();
+        for layout in [Layout::Nested, Layout::Plugin] {
+            let opening = match layout {
+                Layout::Nested => "# Check the facts\n\nRead when a claim needs evidence.\n",
+                Layout::Plugin => {
+                    "---\nname: standards-check-the-facts\ndescription: Read when a claim needs evidence.\n---\n\n# Check the facts\n"
+                }
+            };
+            for found in crate::findings::reserved().chain(["# Filing"]) {
+                for line in [
+                    format!("  {found}"),
+                    format!("  {found} The source bears this out."),
+                    format!("State the claim you could not examine in {found}, plainly."),
+                ] {
+                    write(
+                        dir.path(),
+                        "skills/standards/check-the-facts/SKILL.md",
+                        &format!("{opening}\n{line}\n"),
+                    );
+                    assert_eq!(
+                        accept_skills(dir.path(), "standards", filing(layout), layout).unwrap_err(),
+                        [Problem::Rule {
+                            rule: Rule::NoFilingForm,
+                            text: format!(
+                                "skills/standards/check-the-facts/SKILL.md states {found:?}; the works states the form of a filing, a skill states the judgment"
+                            ),
+                        }],
+                    );
+                }
+            }
+            write(
+                dir.path(),
+                "skills/standards/check-the-facts/SKILL.md",
+                &format!(
+                    "{opening}\nAsk whether the claim is supported, and check every source.\n"
+                ),
+            );
+            assert_eq!(
+                accept_skills(dir.path(), "standards", filing(layout), layout)
+                    .unwrap()
+                    .len(),
+                1,
+            );
+        }
+    }
+
+    #[test]
+    fn memo_accepts_each_layouts_rendered_skill_skeleton_filled_in() {
+        let dir = tempfile::tempdir().unwrap();
+        for layout in [Layout::Nested, Layout::Plugin] {
+            let section = filing(layout).section();
+            let rendered = section
+                .split("## skills/<role>/<name>/SKILL.md\n")
+                .nth(1)
+                .unwrap()
+                .split("```\n")
+                .nth(1)
+                .unwrap()
+                .split("\n```")
+                .next()
+                .unwrap();
+            let filled = rendered
+                .replace(
+                    "<role>-<name>, or <role> for the shift skill",
+                    "standards-check-the-facts",
+                )
+                .replace("<Title>", "Check the facts")
+                .replace("<one sentence saying when the role reaches for this skill>", "Read when a claim needs evidence.")
+                .replace("<One sentence saying when the role reaches for this skill.>", "Read when a claim needs evidence.")
+                .replace("<The judgment and the technique, with an example from real journalism or plainly hypothetical.>", "In a hypothetical release story, check the advertised speed against a measured run.");
+            assert!(!filled.contains('<'), "{filled}");
+            write(
+                dir.path(),
+                "skills/standards/check-the-facts/SKILL.md",
+                &filled,
+            );
+            assert_eq!(
+                accept_skills(dir.path(), "standards", filing(layout), layout)
+                    .unwrap()
+                    .keys()
+                    .collect::<Vec<_>>(),
+                [&(Role::Standards, "check-the-facts".to_string())],
+            );
+            match layout {
+                Layout::Nested => {
+                    assert!(filled.starts_with("# Check the facts\n"));
+                    assert_eq!(
+                        doctrine::skill_description(&filled),
+                        "Read when a claim needs evidence."
+                    );
+                }
+                Layout::Plugin => {
+                    let (name, description, body) = doctrine::skill_frontmatter(&filled).unwrap();
+                    assert_eq!(name, "standards-check-the-facts");
+                    assert_eq!(description, "Read when a claim needs evidence.");
+                    assert!(body.contains("# Check the facts"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn memo_accepts_the_rendered_notice_and_passage_skeletons_filled_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = memo_store(dir.path());
+        let output = dir.path().join("output");
+        let section = filing(Layout::Nested).section();
+        let rendered = |file| {
+            section
+                .split(&format!("## {file}\n"))
+                .nth(1)
+                .unwrap()
+                .split("```\n")
+                .nth(1)
+                .unwrap()
+                .split("\n```")
+                .next()
+                .unwrap()
+                .to_string()
+        };
+        let notice = rendered("corrections/<story-id>.md")
+            .replace("<date>", "October 15")
+            .replace("<what it said>", "the client was free")
+            .replace("<What is right>", "The client costs ten dollars");
+        let passage = rendered("singled-out/<story-id>.md").replace(
+            "<The memo's sentences about this story, word for word.>",
+            "The lead earned its place.",
+        );
+        write(&output, "memo.md", "The lead earned its place.");
+        write(
+            &output,
+            "reader.md",
+            "The reader follows software as a user.",
+        );
+        write(&output, "corrections/2026-10-15-client-arrives.md", &notice);
+        write(
+            &output,
+            "singled-out/2026-10-15-client-arrives.md",
+            &passage,
+        );
+        let filed = accept(&store, &output, filing(Layout::Nested), Layout::Nested).unwrap();
+        assert_eq!(filed.reader, Some(output.join("reader.md")));
+        assert_eq!(
+            filed.corrections,
+            [("2026-10-15-client-arrives".parse().unwrap(), "A Gazette story on October 15 said the client was free. The client costs ten dollars. Gazette has corrected the story.\n".into())],
+        );
+        assert_eq!(
+            filed.singled_out,
+            BTreeMap::from([(
+                "2026-10-15-client-arrives".parse().unwrap(),
+                "The lead earned its place.".into()
+            )]),
+        );
+    }
+
+    #[test]
+    fn every_memo_problem_is_a_rule_the_filing_states() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = memo_store(dir.path());
+        for layout in [Layout::Nested, Layout::Plugin] {
+            let filing = filing(layout);
+            let mut reported = Vec::new();
+            let mut fixtures = vec![
+                ("memo.md", "", Rule::Prose),
+                ("reader.md", "", Rule::Prose),
+                ("skills/boss/x/SKILL.md", "A skill.", Rule::RoleDirectory),
+                ("skills/desk/Bad Name/SKILL.md", "A skill.", Rule::SkillName),
+                ("skills/desk/newsrack/SKILL.md", "", Rule::Prose),
+                (
+                    "skills/desk/newsrack/SKILL.md",
+                    "# Newsrack",
+                    match layout {
+                        Layout::Nested => Rule::SkillDescription,
+                        Layout::Plugin => Rule::SkillFrontmatter,
+                    },
+                ),
+                ("corrections/bad name.md", "A notice.", Rule::StoryId),
+                (
+                    "corrections/2026-10-15-client-arrives.txt",
+                    "A notice.",
+                    Rule::StoryId,
+                ),
+                (
+                    "corrections/2026-10-15-unknown.md",
+                    "A notice.",
+                    Rule::CorrectsDelivered,
+                ),
+                ("corrections/2026-10-15-client-arrives.md", "", Rule::Prose),
+                (
+                    "singled-out/bad name.md",
+                    "A passage.",
+                    Rule::SinglesOutPublished,
+                ),
+                (
+                    "singled-out/2026-10-15-unknown.md",
+                    "A passage.",
+                    Rule::SinglesOutPublished,
+                ),
+                (
+                    "singled-out/2026-10-15-client-arrives.txt",
+                    "A passage.",
+                    Rule::SinglesOutPublished,
+                ),
+                ("singled-out/2026-10-15-client-arrives.md", "", Rule::Prose),
+                (
+                    "singled-out/2026-10-15-client-arrives.md",
+                    "A paraphrase.",
+                    Rule::QuotedFromMemo,
+                ),
+                (
+                    "skills/desk/newsrack/SKILL.md",
+                    match layout {
+                        Layout::Nested => {
+                            "# Newsrack\n\nRead when choosing the front page.\n\n# Filing\n"
+                        }
+                        Layout::Plugin => {
+                            "---\nname: desk-newsrack\ndescription: Read when choosing the front page.\n---\n\n# Newsrack\n\n# Filing\n"
+                        }
+                    },
+                    Rule::NoFilingForm,
+                ),
+            ];
+            if layout == Layout::Plugin {
+                fixtures.push((
+                    "skills/desk/newsrack/SKILL.md",
+                    "---\nname: newsrack\ndescription: Read when choosing the front page.\n---\n\n# Newsrack\n",
+                    Rule::PluginName,
+                ));
+            }
+            for (index, (name, text, expected)) in fixtures.into_iter().enumerate() {
+                let output = dir.path().join(format!("{layout:?}-{index}"));
+                write(&output, "memo.md", "The lead earned its place.");
+                write(&output, name, text);
+                let problems = accept(&store, &output, filing, layout).err().unwrap();
+                assert_eq!(problems.len(), 1, "{name}: {problems:?}");
+                let Problem::Rule { rule, .. } = &problems[0] else {
+                    panic!("{name}: {problems:?}");
+                };
+                assert_eq!(*rule, expected, "{name}");
+                assert!(filing.states(*rule));
+                assert!(filing.section().contains(&rule.statement()));
+                assert!(
+                    problems[0]
+                        .restated()
+                        .ends_with(&format!("Rule: {}", rule.statement()))
+                );
+                reported.push(*rule);
+            }
+            for shape in filing.shapes {
+                for rule in shape.rules {
+                    assert!(reported.contains(rule), "{layout:?}: {rule:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn directory_and_coverage_failures_remain_operational_problems() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = memo_store(dir.path());
+        for directory in ["skills", "skills/desk", "corrections", "singled-out"] {
+            let output = dir.path().join(directory.replace('/', "-"));
+            write(&output, "memo.md", "The lead earned its place.");
+            write(&output, directory, "A file where a directory belongs.");
+            let problems = accept(&store, &output, filing(Layout::Nested), Layout::Nested)
+                .err()
+                .unwrap();
+            assert_eq!(problems.len(), 1, "{directory}: {problems:?}");
+            assert!(matches!(&problems[0], Problem::Other(_)), "{problems:?}");
+        }
+        let output = dir.path().join("bad-coverage");
+        write(&output, "memo.md", "The lead earned its place.");
+        fs::write(store.root().join("coverage.json"), "broken").unwrap();
+        let problems = accept(&store, &output, filing(Layout::Nested), Layout::Nested)
+            .err()
+            .unwrap();
+        assert_eq!(problems.len(), 1);
+        assert!(matches!(&problems[0], Problem::Other(_)), "{problems:?}");
     }
 
     #[test]
@@ -538,9 +1111,19 @@ mod tests {
             "memo.md",
             "The lead earned its place.\n\nThe earlier coverage helped.\n",
         );
-        assert!(accept(&store, &output).unwrap().singled_out.is_empty());
+        assert!(
+            accept(&store, &output, filing(Layout::Nested), Layout::Nested)
+                .unwrap()
+                .singled_out
+                .is_empty()
+        );
         fs::create_dir(output.join("singled-out")).unwrap();
-        assert!(accept(&store, &output).unwrap().singled_out.is_empty());
+        assert!(
+            accept(&store, &output, filing(Layout::Nested), Layout::Nested)
+                .unwrap()
+                .singled_out
+                .is_empty()
+        );
         for id in [
             "2026-10-15-client-arrives",
             "2026-10-14-earlier-story",
@@ -552,7 +1135,7 @@ mod tests {
                 "  The lead earned\n its place.\n\n\nThe earlier coverage helped.\n",
             );
         }
-        let filed = accept(&store, &output).unwrap();
+        let filed = accept(&store, &output, filing(Layout::Nested), Layout::Nested).unwrap();
         assert_eq!(
             filed.singled_out,
             BTreeMap::from([
@@ -609,7 +1192,15 @@ mod tests {
             let output = dir.path().join(format!("output-{index}"));
             write(&output, "memo.md", "The lead earned its place.\n");
             write(&output, &format!("singled-out/{name}"), passage);
-            assert_eq!(accept(&store, &output).err().unwrap(), [problem]);
+            assert_eq!(
+                accept(&store, &output, filing(Layout::Nested), Layout::Nested)
+                    .err()
+                    .unwrap()
+                    .iter()
+                    .map(Problem::text)
+                    .collect::<Vec<_>>(),
+                [problem]
+            );
         }
     }
 
@@ -627,8 +1218,11 @@ mod tests {
         let output = dir.path().join("output");
         fs::create_dir(&output).unwrap();
         assert_eq!(
-            accept(&store, &output).err().unwrap(),
-            ["memo.md is missing"]
+            accept(&store, &output, filing(Layout::Nested), Layout::Nested)
+                .err()
+                .unwrap()[0]
+                .text(),
+            "memo.md is missing"
         );
         write(&output, "memo.md", "The lead earned its place.\n");
         write(
@@ -637,7 +1231,7 @@ mod tests {
             "# Walk\n\nRead the release first.\n",
         );
         write(&output, "reader.md", "# The reader\n\nA stranger.\n");
-        let filed = accept(&store, &output).unwrap();
+        let filed = accept(&store, &output, filing(Layout::Nested), Layout::Nested).unwrap();
         assert_eq!(filed.reader, Some(output.join("reader.md")));
         assert_eq!(
             filed.skills.keys().collect::<Vec<_>>(),
@@ -672,9 +1266,11 @@ mod tests {
             fs::create_dir(&attempt).unwrap();
             write(&attempt, "memo.md", "A memo.\n");
             write(&attempt, name, text);
-            let refused = accept(&store, &attempt).err().unwrap();
+            let refused = accept(&store, &attempt, filing(Layout::Nested), Layout::Nested)
+                .err()
+                .unwrap();
             assert_eq!(refused.len(), 1, "{name}: {refused:?}");
-            assert!(refused[0].contains(problem), "{name}: {refused:?}");
+            assert!(refused[0].text().contains(problem), "{name}: {refused:?}");
         }
         // Every problem is named at once.
         let attempt = dir.path().join("attempt-all");
@@ -686,8 +1282,10 @@ mod tests {
             "corrections/2026-10-15-client-arrives.md",
             "Wrong.\n",
         );
-        let refused = accept(&store, &attempt).err().unwrap();
+        let refused = accept(&store, &attempt, filing(Layout::Nested), Layout::Nested)
+            .err()
+            .unwrap();
         assert_eq!(refused.len(), 4, "{refused:?}");
-        assert_eq!(refused[0], "memo.md is missing");
+        assert_eq!(refused[0].text(), "memo.md is missing");
     }
 }

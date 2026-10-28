@@ -191,6 +191,31 @@ pub fn skill_description(text: &str) -> &str {
         .unwrap_or("")
 }
 
+/// The name, description and body of a skill opening with frontmatter.
+pub fn skill_frontmatter(text: &str) -> Option<(String, String, &str)> {
+    let mut lines = text.split_inclusive('\n');
+    let opening = lines.next()?;
+    if opening.trim_end_matches(['\r', '\n']) != "---" {
+        return None;
+    }
+    let mut offset = opening.len();
+    let mut name = None;
+    let mut description = None;
+    for line in lines {
+        offset += line.len();
+        let line = line.trim_end_matches(['\r', '\n']);
+        if line == "---" {
+            return Some((name?, description?, &text[offset..]));
+        }
+        if let Some(value) = line.strip_prefix("name:") {
+            name = (!value.trim().is_empty()).then(|| value.trim().to_string());
+        } else if let Some(value) = line.strip_prefix("description:") {
+            description = (!value.trim().is_empty()).then(|| value.trim().to_string());
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +227,28 @@ mod tests {
             .join("../../gazette")
             .join(relative);
         std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn skill_frontmatter_returns_the_name_description_and_body() {
+        for newline in ["\n", "\r\n"] {
+            let text = "---\nname: check-the-facts\ndescription: Read when a claim needs evidence.\n---\n\n# Check the facts\n".replace('\n', newline);
+            let (name, description, body) = skill_frontmatter(&text).unwrap();
+            assert_eq!(name, "check-the-facts");
+            assert_eq!(description, "Read when a claim needs evidence.");
+            assert_eq!(body, format!("{newline}# Check the facts{newline}"));
+        }
+        for text in [
+            "# Check the facts\n\nRead when a claim needs evidence.",
+            "\n---\nname: check-the-facts\ndescription: Read when a claim needs evidence.\n---\n",
+            "---\nname: check-the-facts\ndescription: Read when a claim needs evidence.\n",
+            "---\nname: check-the-facts\n---\nA skill.",
+            "---\ndescription: Read when a claim needs evidence.\n---\nA skill.",
+            "---\nname: \ndescription: Read when a claim needs evidence.\n---\nA skill.",
+            "---\nname: check-the-facts\ndescription: \n---\nA skill.",
+        ] {
+            assert!(skill_frontmatter(text).is_none(), "{text}");
+        }
     }
 
     #[test]

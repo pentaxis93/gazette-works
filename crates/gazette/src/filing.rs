@@ -41,6 +41,7 @@ pub enum Rule {
     SkillName,
     SkillDescription,
     SkillFrontmatter,
+    PluginName,
     NoFilingForm,
     ToolFiled {
         tool: &'static str,
@@ -94,6 +95,7 @@ impl Rule {
             Self::SkillName => "The skill's name starts with a lowercase letter and contains only lowercase letters, digits and hyphens.".into(),
             Self::SkillDescription => "The skill has a description line: its first line of text that is not a heading.".into(),
             Self::SkillFrontmatter => "The skill opens with frontmatter giving its name and its description.".into(),
+            Self::PluginName => "The frontmatter's name is the plugin's name for the skill: <role> for skills/<role>/shift/SKILL.md, <role>-<name> for any other.".into(),
             Self::NoFilingForm => "A skill states no label or section title the works checks; the works states the form of a filing, a skill states the judgment.".into(),
             Self::ToolFiled { tool, file } => format!("{file} is filed with the {tool} tool."),
         }
@@ -132,6 +134,7 @@ pub enum Skeleton {
     Prose,
     Findings,
     Skill,
+    NestedSkill,
     Passage,
     Notice,
 }
@@ -197,6 +200,17 @@ impl Filing {
     }
 }
 
+/// The first label or title the works checks that `text` states anywhere
+/// in a line: a findings file's box labels and section titles, or the
+/// prompt's `# Filing` heading. A skill states none of them.
+pub fn form_stated(text: &str) -> Option<&'static str> {
+    text.lines().find_map(|line| {
+        crate::findings::reserved()
+            .chain(["# Filing"])
+            .find(|label| line.contains(label))
+    })
+}
+
 pub fn skeleton(kind: Skeleton) -> &'static str {
     match kind {
         Skeleton::Findings => "**What the records establish.** The claims the sources bear out, in one or two sentences a stranger can carry away.
@@ -217,7 +231,21 @@ None.
 
 - One claim you checked and found standing.",
         Skeleton::Notice => "A Gazette story on <date> said <what it said>. <What is right>. Gazette has corrected the story.",
-        Skeleton::Prose | Skeleton::Skill | Skeleton::Passage => "",
+        Skeleton::Skill => "---
+name: <role>-<name>, or <role> for the shift skill
+description: <one sentence saying when the role reaches for this skill>
+---
+
+# <Title>
+
+<The judgment and the technique, with an example from real journalism or plainly hypothetical.>",
+        Skeleton::NestedSkill => "# <Title>
+
+<One sentence saying when the role reaches for this skill.>
+
+<The judgment and the technique, with an example from real journalism or plainly hypothetical.>",
+        Skeleton::Passage => "<The memo's sentences about this story, word for word.>",
+        Skeleton::Prose => "",
     }
 }
 
@@ -368,6 +396,10 @@ mod tests {
         assert_eq!(
             Rule::SkillFrontmatter.statement(),
             "The skill opens with frontmatter giving its name and its description."
+        );
+        assert_eq!(
+            Rule::PluginName.statement(),
+            "The frontmatter's name is the plugin's name for the skill: <role> for skills/<role>/shift/SKILL.md, <role>-<name> for any other."
         );
         assert_eq!(
             Rule::NoFilingForm.statement(),

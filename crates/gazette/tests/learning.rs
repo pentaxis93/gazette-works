@@ -149,6 +149,33 @@ fn the_reader_page_is_revised_in_one_commit_with_the_memo() {
 }
 
 #[test]
+fn a_skill_revision_that_states_a_filing_label_is_repaired_before_anything_is_committed() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["form-in-skill", "default"]}));
+    succeeded(&world.day(DATE));
+    let prompts = world.prompts("readers-editor");
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("Rule: A skill states no label or section title the works checks"),
+        "{}",
+        prompts[1]
+    );
+    assert_eq!(
+        world.craft_log(),
+        ["File the memo for 2026-10-15", "Founding craft"]
+    );
+    assert!(
+        !fs::read_to_string(
+            world
+                .newsroom
+                .join("craft/skills/standards/check-the-facts/SKILL.md")
+        )
+        .unwrap()
+        .contains("**Checked by.** reads against the sources.")
+    );
+}
+
+#[test]
 fn a_skill_outside_the_roles_or_without_a_description_is_repaired_before_anything_is_committed() {
     for (mode, problem) in [
         ("bad-role-dir", "skills/boss/ names no role"),

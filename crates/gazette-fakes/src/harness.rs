@@ -1205,6 +1205,10 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
             "# Newsrack\n\nA learned newsrack lesson.\n",
         )?,
         "revise-reader" => out.write("reader.md", LEARNED_READER)?,
+        "form-in-skill" => out.write(
+            "skills/standards/check-the-facts/SKILL.md",
+            "# Check the facts\n\nRead when a claim needs evidence.\n\n**Checked by.** reads against the sources.\n",
+        )?,
         "bad-role-dir" => out.write("skills/boss/x/SKILL.md", LEARNED_SKILL)?,
         "bad-skill-name" => out.write("skills/observer/Bad Name/SKILL.md", LEARNED_SKILL)?,
         "empty-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", "")?,

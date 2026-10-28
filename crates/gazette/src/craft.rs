@@ -11,6 +11,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// The newsroom's private repository: skills/<role>/<name>/SKILL.md, a
+    /// description line under the title.
+    Nested,
+    /// A checkout of gazette-craft: skills/<role>/SKILL.md is the shift and
+    /// skills/<role>-<technique>/SKILL.md a technique, each opening with
+    /// frontmatter.
+    Plugin,
+}
+
+/// The plugin's name for a role's skill, which is also its directory under
+/// `skills/`: the role for its shift skill, `<role>-<name>` for a technique.
+pub fn plugin_name(role: Role, name: &str) -> String {
+    match name {
+        "shift" => role.name().to_string(),
+        _ => format!("{}-{name}", role.name()),
+    }
+}
+
 /// Creates the repository with one founding commit of the reader page and
 /// every role's founding skills.
 pub fn seed(craft: &Path) -> Result<()> {
