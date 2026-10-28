@@ -37,7 +37,10 @@ The fixed [charter](gazette/charter.md) governs their journalism. The
 [reader page](gazette/reader.md) describes whom they write for. A newsroom's
 Git repository holds that page, `skills/<role>/<name>/SKILL.md`, and dated
 memos. The reader's editor can revise the reader page and skills. A later
-edition shows whether the newsroom learned.
+edition shows whether the newsroom learned. A newsroom configured with a
+checkout of gazette-craft, the craft's public repository, reads its charter,
+reader page and skills from that checkout instead, as
+[The craft](docs/operations.md#the-craft) describes.
 
 The runtime collects the seed and public site, runs the shifts in a fixed
 order, carries their files and publishes the edition. One round of returns
@@ -47,10 +50,12 @@ lets the desk ask for more reporting or writing before it makes up the page.
 
 Every newsroom role invocation receives six sections in this order:
 
-1. `# Charter`: the charter compiled into the binary.
-2. `# The reader`: the reader page at the craft repository's committed `HEAD`.
+1. `# Charter`: the charter compiled into the binary, or the craft
+   checkout's.
+2. `# The reader`: the reader page at the craft's committed revision.
 3. `# Skills`: the role's skills in full, with `shift` first.
-4. `# Yesterday's memo`: the latest committed memo dated before the day, or `None.`.
+4. `# Yesterday's memo`: the latest memo dated before the day, from the
+   newsroom's craft or, with a checkout, from the record, or `None.`.
 5. `# Concrete paths`: the shift's inputs, each structured one introduced in a
    sentence under its path, and the output directory.
 6. `# Filing`: the files to write and the tools to file through, and for each

@@ -3,8 +3,9 @@
 `gazette day` runs one dated newspaper day. It collects the seed and public
 site, launches the six newsroom roles in order and delivers the edition as
 signed commits to [the record](#the-record), the `gazette` repository, whose
-`pages` branch is the site. The newsroom keeps its sources, notebook and
-craft between days.
+`pages` branch is the site. The newsroom keeps its sources and notebook
+between days, and the roles' craft lives in Git, in the newsroom or in a
+checkout of [gazette-craft](#the-craft).
 
 ## Install
 
@@ -148,7 +149,9 @@ and founds nothing, so a step that asks whether a day is active gets its
 answer before the first `gazette day` founds the newsroom. With `--date` on
 such a path it refuses, since no day has a result there. The dated result
 records the outcome, receipt, memo status, any failure and each correction
-that failed.
+that failed. A day run from a checkout of the craft names its craft
+revision, `craft`, in the active day, and its result says what the memo
+shift's push did, as [The craft](#the-craft) describes.
 
 ## Captures and trial sites
 
@@ -236,25 +239,9 @@ refused.
 | `publications/<action>/` | One delivery: the release's files under `release/` for an edition, the delivery intent `intent.json` and, once delivered, `receipt.json`. The folder of the release the import committed to `pages` also holds the `import-intent.json` and `import-receipt.json` that `gazette import` writes. |
 | `publications/import/intent.json` | The import's intent, recording each step `gazette import` has completed. |
 
-The craft is a Git repository: the newsroom's own `craft/`, or the checkout
-`craft.path` names. A checkout is laid out as a plugin: `charter.md`,
-`reader.md`, `interview.md`, each role's shift skill at
-`skills/<role>/SKILL.md` and each of its techniques at
-`skills/<role>-<technique>/SKILL.md`, every skill opening with frontmatter that
-names and describes it, the desk's exercises under `exercises/desk/`, and
-`memos/<date>.md`. A skill whose frontmatter has no description stops the
-shift that reads it, naming the file. Prompts read the newsroom's `craft/` at
-its committed `HEAD` and a checkout at the commit `main` names, and a skill
-enters a prompt without its frontmatter. The memo shift records the commit
-`main` names when it starts, in `days/<date>/memo-outcome.json`. Each attempt
-of the reader’s editor is launched from that commit with `main` checked out
-and a clean worktree, once no earlier attempt is running, so stray commits,
-uncommitted changes and untracked files are discarded and never charged to
-the next attempt. An attempt that moves the craft away from that commit, by an
-edit or a commit, gets one repair and must file in its output directory. A
-skill the reader's editor files at `skills/<role>/<name>/SKILL.md` is
-committed at the craft's own path for it. Standards' edition
-index is likewise written just before each launch of its shift.
+The craft is a Git repository, the newsroom's own `craft/` or the checkout
+`craft.path` names, as [The craft](#the-craft) describes. Standards' edition
+index is written just before each launch of its shift.
 A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
 filing in `output/`. The day retains `held/<slug>/` for work the desk carries
 forward: its commission, latest reporting, article and `sources.json`, which
@@ -263,6 +250,195 @@ newsroom. The next day's observer holds those sources again, and so does a
 reporter assigned the same slug, so the writer and standards receive them
 with the story.
 Completed and abandoned day folders stay in the newsroom.
+
+## The craft
+
+The craft is what a role reads before it judges: the charter, the reader
+page, the interview brief, each role's skills and the desk's exercises. The
+works holds none of its judgment; it holds the form of every filing it reads.
+Each prompt's `# Filing` section gives a skeleton of each file the shift
+writes, its labels and lists in order, and the rules the works checks across
+it, rendered from the same definition the works' acceptance parses with. A
+skill states judgment and technique and never the form of a filing.
+
+The craft lives in one of two places, and `[craft] path` chooses.
+
+Without the key, the newsroom keeps a private Git repository, `craft/`.
+Founding writes the founding reader page and every role's founding skills
+into it in one commit, `Founding craft`, each skill at
+`skills/<role>/<name>/SKILL.md` as a title, a description line and its text.
+The charter, the interview brief and the desk's exercises come from the
+binary. Prompts read `craft/` at its committed `HEAD`, and each accepted memo
+is committed there at `memos/<date>.md`, from which the next day reads it.
+Nothing fetches or pushes this repository.
+
+With the key, the works reads the craft from a clone of gazette-craft, the
+public repository of Gazette's craft, held under Gazette's identity. Founding
+a newsroom writes no craft and requires the checkout: a Git repository with a
+`main` branch whose metadata lies in its own `.git` directory, and with the
+`rad` remote a `rad clone` gives it, through which the press reads the
+checkout's repository ID and the memo shift pushes. The checkout
+is laid out as a plugin named `gazette`, so a harness can load it, though
+prompts carry every skill's text and never depend on one doing so:
+
+| Path | Contents |
+| --- | --- |
+| `.claude-plugin/marketplace.json` | The marketplace naming the one plugin, `gazette`. |
+| `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` | The plugin's manifests, each listing `skills/`. |
+| `charter.md` | The paper's charter. |
+| `reader.md` | The reader page. |
+| `interview.md` | The brief an interviewed subject's agent answers from. |
+| `skills/<role>/SKILL.md` | A role's shift skill, read in a harness as `gazette:<role>`. |
+| `skills/<role>-<technique>/SKILL.md` | One of the role's techniques, read as `gazette:<role>-<technique>`. |
+| `exercises/desk/<name>/` | A desk exercise's `budget.md` and `snapshot.md`. |
+
+Each skill opens with frontmatter between two `---` lines naming it and
+describing it, such as `name: reporter-interview` and a
+`description:` line. The works takes the skill's description from it, and the
+text after it is what enters the prompt; a skill whose frontmatter lacks a
+name or a description stops the shift that reads it, naming the file. A
+role's skills reach its prompt with the shift first and the techniques after
+it by name. The checkout holds no memos: every shift reads yesterday's memo
+from the record clone, at `editions/<date>/memo.md` for the latest edition
+dated before the day, and the works writes none to the checkout.
+
+### The start of a day
+
+Claiming a new day prepares the checkout before any role runs:
+
+1. It heals the checkout: it ends a rebase or merge left in progress, checks
+   `main` out and discards every uncommitted change and untracked or ignored
+   file, so a checkout a failed shift left dirty never stops a day.
+2. It fetches: `rad sync --fetch`, then `git fetch --all --prune`, under
+   Gazette's Radicle home and agent.
+3. It moves Gazette's `main` forward. Every remote but `rad`, Gazette's own,
+   is a developer's, and of their fetched `main` heads the works takes the
+   one that descends from `main` and from every other such head, and
+   fast-forwards `main` to it. A head that does not descend from Gazette's
+   `main` waits for the memo shift, which merges it. When either fetch
+   failed, `main` stays where it is, since a partial fetch may hold stale
+   heads.
+4. It records the commit `main` names as the day's craft revision, `craft`,
+   in the active day of `record.json`.
+
+Every craft read of the day uses that revision: each prompt, and the
+interview brief the works writes for a shift's interviews. A resumed day
+keeps the revision it recorded. Each edition's notebook names it on its
+Newsroom line, after the works revision, linked to the commit at the
+repository's home on the seed.
+
+What the start could not do, a failed heal, sync or fetch, is kept in the
+active day's `craft_note`, and the day runs on `main` as it stands. Only a
+checkout the works cannot open stops the day: one that is missing, has no
+`main`, keeps its Git metadata outside it or has no `rad` remote. Each is
+refused when the day opens the checkout, naming its path.
+
+### The reader's editor's revision
+
+The memo shift records the commit `main` names when it starts, in
+`days/<date>/memo-outcome.json`. Each attempt of the reader's editor is
+launched from that commit with `main` checked out and a clean worktree, once
+no earlier attempt is running, so stray commits, uncommitted changes and
+untracked files are discarded and never charged to the next attempt. An
+attempt that moves the craft away from that commit, by an edit or a commit,
+gets one repair and must file in its output directory.
+
+The reader's editor files a revised skill whole, at
+`skills/<role>/<name>/SKILL.md` in its output, `shift` naming the shift
+skill, and a revised reader page at `reader.md`. With a checkout, a skill
+opens with its frontmatter, named as the plugin names it, `<role>` for the
+shift skill and `<role>-<name>` for a technique, and holds text after it.
+The acceptance refuses a skill that states, anywhere in a line, a label or
+heading the works checks: a findings file's three box labels, its two
+section titles, or `# Filing`. Once the filing is accepted, the works
+commits the revision on `main` as one commit with a plain message, such as
+`Revise the reporter's interview skill`, at the craft's own path for each
+skill. The newsroom's own craft commits it unsigned, with the memo. A
+checkout's commit is signed with Gazette's key through the agent, and the
+memo goes to the record alone.
+
+After the memo's delivery, the works saves the commit `main` names in
+`memo-outcome.json` as the push's starting point, then reconciles the
+checkout with the developers and pushes it:
+
+1. It fetches again, as the day's start does. A push under Gazette's key
+   lands in Gazette's own namespace and is never refused for a developer's
+   merge, so the fetched heads are the only sign that the developers moved.
+   When the fetch fails, `main` is pushed as it stands, as in step 5, and the
+   merge waits for a later memo shift; `craft_note` says the fetch failed.
+2. It sets aside every fetched developer head `main` already holds, such as
+   one the day's start adopted, and finds the developers' tip: the remaining
+   head that descends from every other. When no head does, the developers
+   have diverged among themselves, and `main` is pushed as it stands, on
+   Gazette's line.
+3. When no developer head remains, `main` is pushed as it stands. When
+   `main` is an ancestor of the tip, `main` moves forward to it. Otherwise
+   the works merges the tip into `main` in a commit signed with Gazette's
+   key, `Merge the developers' craft`, which keeps every commit of Gazette's
+   line, including those a failed push left behind.
+4. When that merge conflicts, the works ends it and keeps Gazette's head from
+   before it on a branch, `unmerged/<date>`. It merges again with the
+   developers' side winning each conflicting hunk; a conflict no hunk
+   resolves, such as a file one side deleted, takes the developers' tree
+   whole in a merge commit with both parents. The works pushes the branch
+   before `main`. A merge Git cannot make at all, such as one of histories
+   with no common commit, leaves `main` at Gazette's own head and removes the
+   branch. `main` is then pushed as it stands, as in step 5, the merge waits
+   for a later memo shift, and `craft_note` names the failure.
+5. It pushes `main` through the `rad` remote to Gazette's node, and announces
+   the checkout to the network with `rad sync --announce`. "What the day's
+   result says" below gives where each failure is reported.
+
+Gazette's `main` is never rewritten, so every push fast-forwards Gazette's
+namespace and every commit a notebook names stays reachable from `main`. A
+push that does not land leaves its commits on `main`; the next day runs on
+them, and the next memo shift's push carries them all. A rerun after an
+interruption resumes the push from the saved commit and never applies the
+revision again.
+
+The next memo shift receives what of Gazette's line the merge did not keep.
+When the checkout holds an `unmerged/` branch, the works writes the diff from
+`main` to the newest one, in the files Gazette's own commits on it changed,
+to `days/<date>/unmerged-revision.diff` and hands it to the reader's editor
+as the `unmerged revision`, to fold into the skill as `main` holds it or to let
+go. Once that shift's filing is accepted and its memo delivered, the works
+deletes the branch on the node, where the node holds it, and in the
+checkout; a deletion the node refuses is tried again after the next shift.
+
+Nothing in the push fails the day.
+
+### What the day's result says
+
+A day run from a checkout writes two fields to `days/<date>/result.json`
+when they apply. `craft_note` says what the day could not do to the checkout,
+at its start or in the memo shift's push, and `gazette day` prints it as a
+`gazette:` line on standard error. `craft` says how the memo shift left
+`main`. Read the two together: `craft` names the outcome of the
+reconciliation, and a failure in the memo shift's push appears in one place:
+
+- A refused push of `main` is the `refused` outcome, its reason in
+  `refused.reason`, except after a conflict, where the outcome stays
+  `unmerged` and `craft_note` names the refusal.
+- A refused push of `unmerged/<date>`, a failed announcement, a failed
+  fetch, a merge Git could not make and a failed deletion of the previous
+  shift's `unmerged/` branch are named in `craft_note`.
+- A push stopped by an error, such as a `main` that no longer descends from
+  the shift's own commit, leaves `craft` absent and is named in
+  `craft_note`; the revision waits on `main` for the next memo shift's push.
+
+| `craft` | Meaning |
+| --- | --- |
+| `{"pushed": {"revision": "<commit>"}}` | `main` reached Gazette's node at that commit. After a failed fetch or a merge Git could not make, `craft_note` says so, and the developers' craft is merged at a later memo shift. |
+| `{"unmerged": {"branch": "unmerged/<date>", "revision": "<commit>"}}` | Gazette's revision conflicted with the developers' tip. `revision` is the checkout's `main` after the merge the developers' side won, and `branch` keeps Gazette's head from before it. This outcome is recorded whether or not the pushes of `branch` and `main` landed; `craft_note` names each that failed. |
+| `{"diverged": {"revision": "<commit>"}}` | The developers' heads descend from none of each other; `main` reached Gazette's node at that commit, on Gazette's line. |
+| `{"refused": {"revision": "<commit>", "reason": "<text>"}}` | The push of `main` to Gazette's node did not land, for the reason given; the commit stays on `main` for the next push. |
+
+`craft` is absent for a day on the newsroom's own craft, for a day whose
+memo shift failed or did not reach its push, and for one whose push an error
+stopped.
+
+[Switching to a checkout](craft-switch.md) is the recipe that moves a running
+newsroom from its own `craft/` onto a checkout of gazette-craft.
 
 ## The record
 
@@ -502,7 +678,9 @@ again leaves that result in place.
 ## Retention and upgrades
 
 Retain the complete newsroom, including its craft Git history, day folders,
-evidence, source repositories and publication records. `record.json` and the
+evidence, source repositories and publication records, and a configured
+checkout of the craft beside it: an edition's notebook can name a commit of
+the checkout that the network has not yet received. `record.json` and the
 receipts refer to those files. The `gazette` repository retains every
 edition, correction, memo and release in its history, on Gazette's node and
 every seed that holds it. The newsroom keeps the clone at `record.path`
@@ -549,9 +727,8 @@ whose record names no revision resumes under any works. The revision is
 `GAZETTE_REVISION` or the checkout's `HEAD`, as [Install](#install)
 describes; a build from a tree with neither records `unversioned`, and two
 such builds pass for the same works, so give every production build its
-revision. Founding seeds the reader page and skills into `craft/`; upgrading
-preserves its learned commits. Reconcile founding guidance deliberately in a
-craft commit, and assess founding skills on a fresh newsroom.
+revision. A works adopted at the start of a day writes nothing to the craft;
+the shapes it checks travel in the binary.
 
 A format-1 newsroom (`gazette-newsroom/1`) is refused by its format, because
 this Gazette keeps `gazette-newsroom/2`. Configure a new newsroom path. Keep

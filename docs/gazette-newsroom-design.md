@@ -32,14 +32,17 @@ so no skill states it.
 
 Every invocation receives `# Charter`, `# The reader`, `# Skills`,
 `# Yesterday's memo`, `# Concrete paths` and `# Filing`, in that order. Skills
-arrive in full from the craft repository's `HEAD`, with `shift` first and the
-others sorted by name. The memo is the latest committed one dated before the
-day. Concrete paths name inputs, each structured file or address introduced in
-a sentence beneath it, and the output directory. Filing names the files to
-write and the tools the shift files its structured hand-overs through, and
-gives each file the works reads as a skeleton with the rules the works checks
-across it, rendered from the definition the shift's acceptance parses with. A
-repair restates the rule each problem broke.
+arrive in full, with `shift` first and the others sorted by name, from the
+craft the day runs on: a checkout of gazette-craft at the revision the day
+recorded when it began, or else the newsroom's own `craft/` at its `HEAD`. The
+memo is the latest one dated before the day, read from the record with a
+checkout and from `craft/memos/` without one. Concrete paths name inputs, each
+structured file or address introduced in a sentence beneath it, and the output
+directory. Filing names the files to write and the tools the shift files its
+structured hand-overs through, and gives each file the works reads as a
+skeleton with the rules the works checks across it, rendered from the
+definition the shift's acceptance parses with. A repair restates the rule each
+problem broke.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds roles to installed
 `claude` or `codex` harnesses, models and effort. The reader's editor uses a
@@ -197,6 +200,11 @@ Founding creates a Git repository at `craft/` with `reader.md` and the role
 skills. The charter stays compiled into the binary and outside every role's
 authority. The reader's editor files its proposed revisions in its output;
 the runtime commits accepted files. Memos live at `craft/memos/<date>.md`.
+A newsroom configured with a checkout of gazette-craft, the craft's public
+repository, reads the charter, reader page and skills from it at the day's
+recorded revision and yesterday's memo from the record; the runtime signs the
+reader's editor's revision with Gazette's key, merges the developers' changes
+and pushes it, as [The craft](operations.md#the-craft) describes.
 
 The reader's editor records its first impression of the published edition
 before opening the budget, reporting and beat, with each word where the reader
