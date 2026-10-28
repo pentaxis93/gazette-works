@@ -53,6 +53,11 @@ impl Links {
     pub fn file(&self, commit: &str, path: &str) -> String {
         format!("{}/tree/{commit}/{path}", self.explorer)
     }
+
+    /// The explorer's page for `sha`.
+    pub fn commit(&self, sha: &str) -> String {
+        format!("{}/commits/{sha}", self.explorer)
+    }
 }
 
 /// The record a release renders from.
@@ -65,6 +70,9 @@ pub struct RecordAt<'a> {
     /// The commit on `main` the release publishes.
     pub commit: &'a str,
     pub links: &'a Links,
+    /// Where gazette-craft's commits open, when the newsroom runs from a
+    /// checkout of it.
+    pub craft: Option<&'a Links>,
 }
 
 /// The sources and interviews held directly in a story's folder.
@@ -447,6 +455,9 @@ impl<'a> Held<'a> {
         html! {
             p {
                 (roles.join(" · ")) " · gazette-works " (short(notebook.works.as_deref().unwrap_or_default(), 7))
+                @if let (Some(sha), Some(craft)) = (notebook.craft.as_deref(), self.at.craft) {
+                    " · gazette-craft " a href=(craft.commit(sha)) { (short(sha, 7)) }
+                }
                 " · signed by " (notebook.key.as_deref().unwrap_or_default())
             }
         }
@@ -620,6 +631,7 @@ mod tests {
             files: tree,
             commit: COMMIT,
             links: &LINKS,
+            craft: None,
         }
     }
 
@@ -648,6 +660,7 @@ mod tests {
                     .collect(),
             ),
             works: Some("071312b0123456789".into()),
+            craft: None,
             key: Some("did:key:zGazette".into()),
             memos: vec![],
         }
@@ -807,6 +820,46 @@ mod tests {
             "{page}"
         );
         assert_eq!(page.matches("class=\"source\"").count(), 2);
+    }
+
+    #[test]
+    fn the_newsroom_line_links_the_craft_revision_the_notebook_names() {
+        let mut tree = full();
+        let sha = "4f3b702c043356e2319a3bed798224cf7bde66d6";
+        tree.insert(
+            "editions/2026-10-25/lead/notebook.json".into(),
+            json::to_bytes(&NotebookRecord {
+                craft: Some(sha.into()),
+                ..full_record()
+            }),
+        );
+        let craft = Links {
+            repository: "rad:zCraft".into(),
+            explorer: "https://explorer.example.invalid/nodes/seed/rad:zCraft".into(),
+        };
+        let at = RecordAt {
+            craft: Some(&craft),
+            ..record(&tree)
+        };
+        let page = text(story_notebook(&at, &story("2026-10-25-lead")).unwrap());
+        assert!(
+            page.contains(&format!(
+                "· gazette-works 071312b · gazette-craft <a href=\"https://explorer.example.invalid/nodes/seed/rad:zCraft/commits/{sha}\">4f3b702</a> · signed by"
+            )),
+            "{page}"
+        );
+
+        // Without the craft's links, or a notebook that names no revision,
+        // the line ends at the works.
+        let page = text(story_notebook(&record(&tree), &story("2026-10-25-lead")).unwrap());
+        assert!(!page.contains("gazette-craft"), "{page}");
+        let full = full();
+        let unnamed = RecordAt {
+            craft: Some(&craft),
+            ..record(&full)
+        };
+        let page = text(story_notebook(&unnamed, &story("2026-10-25-lead")).unwrap());
+        assert!(!page.contains("gazette-craft"), "{page}");
     }
 
     #[test]

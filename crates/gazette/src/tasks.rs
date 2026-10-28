@@ -595,7 +595,8 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
     let output = dir.join("output");
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
     let craft = Craft::open(&day.config, store.root())?;
-    let craft = craft.at(None);
+    let revision = day.newsroom.active()?.craft.clone();
+    let craft = craft.at(revision.as_deref());
     let charter = craft.charter()?;
     let reader = craft.reader()?;
     let skills = craft.skills(role)?;

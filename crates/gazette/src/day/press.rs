@@ -51,6 +51,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
             NotebookRecord {
                 roles: Some(story_roles(day, &active, &placed.slug, brief)?),
                 works: Some(crate::works_revision().into()),
+                craft: active.craft.clone(),
                 key: Some(day.config.public_key.clone()),
                 memos: vec![],
             },

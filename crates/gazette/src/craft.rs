@@ -6,7 +6,7 @@
 use crate::config::Config;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
-use crate::git::{git, git_with};
+use crate::git::{git, git_output, git_with};
 use crate::handover;
 use crate::ids::EditionDate;
 use crate::paper::Paper;
@@ -153,6 +153,18 @@ impl Craft {
 
     pub fn layout(&self) -> Layout {
         self.layout
+    }
+
+    /// The checkout's repository ID on the network, as `rad inspect`
+    /// reports it.
+    pub fn rid(&self, config: &Config) -> Result<String> {
+        crate::paper::read_rid(
+            crate::git::rad()
+                .args(["inspect", "--rid"])
+                .current_dir(&self.path)
+                .env("RAD_HOME", &config.rad_home)
+                .output(),
+        )
     }
 
     /// Whether the craft is a configured checkout rather than the
@@ -386,6 +398,169 @@ pub fn head(craft: &Craft) -> Result<String> {
         &craft.path,
         &["rev-parse", "--verify", "refs/heads/main"],
     )?))
+}
+
+/// The craft a day runs on, as the day's start left it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DayStart {
+    /// The commit every craft read of the day uses.
+    pub revision: String,
+    /// Whether the node synced and every delegate's head was fetched.
+    pub fetched: bool,
+    /// What the start could not do, said for the day's result.
+    pub note: Option<String>,
+}
+
+/// Heals the checkout, fetches every remote, fast-forwards main to the
+/// newest developer head that descends from it, and returns the commit the
+/// day runs on. A fetch that fails leaves main as it is and says so in
+/// `note`. A head that does not descend from main waits for the memo shift.
+pub fn prepare_day(craft: &Craft, config: &Config) -> Result<DayStart> {
+    let path = &craft.path;
+    let mut problems = heal(path);
+    let fetched = fetch(path, config, &mut problems);
+    // Heads from an incomplete fetch may be stale or missing a delegate, so
+    // main moves only when every head arrived.
+    if fetched && let Err(error) = fast_forward(path) {
+        problems.push(format!("moving main forward failed: {error}"));
+    }
+    let revision = head(craft).map_err(|_| {
+        Error::new(format!(
+            "the craft checkout {} has no main branch",
+            path.display()
+        ))
+    })?;
+    let note = (!problems.is_empty()).then(|| {
+        format!(
+            "the day runs on the craft checkout's main at {revision}; {}",
+            problems.join("; ")
+        )
+    });
+    Ok(DayStart {
+        revision,
+        fetched,
+        note,
+    })
+}
+
+/// Ends any merge or rebase left in progress, checks `main` out and
+/// discards every uncommitted change and untracked file. Returns what
+/// failed. The forced checkout of `main` ends a merge; a rebase keeps its
+/// state until it is aborted.
+fn heal(path: &Path) -> Vec<String> {
+    let git_dir = path.join(".git");
+    if ["rebase-merge", "rebase-apply"]
+        .iter()
+        .any(|state| git_dir.join(state).exists())
+        && git(path, &["rebase", "--abort"]).is_err()
+    {
+        // A rebase whose state cannot be read is dropped where it stands;
+        // the checkout below resets the worktree.
+        let _ = git(path, &["rebase", "--quit"]);
+    }
+    let mut problems = Vec::new();
+    for args in [
+        &[
+            "checkout",
+            "--quiet",
+            "--force",
+            "-B",
+            "main",
+            "refs/heads/main",
+        ][..],
+        &["clean", "--quiet", "-d", "-f", "-f", "-x"],
+    ] {
+        if let Err(error) = git(path, args) {
+            problems.push(format!("healing the checkout failed: {error}"));
+        }
+    }
+    problems
+}
+
+/// Syncs the node and fetches every remote, recording what failed. Returns
+/// whether both succeeded.
+fn fetch(path: &Path, config: &Config, problems: &mut Vec<String>) -> bool {
+    let mut fetched = true;
+    let sync = crate::git::rad()
+        .args(["sync", "--fetch", "--timeout", "60"])
+        .current_dir(path)
+        .env("RAD_HOME", &config.rad_home)
+        .env("SSH_AUTH_SOCK", &config.agent)
+        .output();
+    let failure = match sync {
+        Ok(output) if output.status.success() => None,
+        Ok(output) => Some(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+        Err(error) => Some(format!("rad cannot be started: {error}")),
+    };
+    if let Some(failure) = failure {
+        fetched = false;
+        problems.push(format!("rad sync --fetch failed: {failure}"));
+    }
+    // A remote on the network is read through the node's storage under
+    // Gazette's profile.
+    let env = [
+        ("RAD_HOME", config.rad_home.as_os_str()),
+        ("SSH_AUTH_SOCK", config.agent.as_os_str()),
+    ];
+    if let Err(error) = git_with(path, &["fetch", "--all", "--prune", "--quiet"], &env, None) {
+        fetched = false;
+        problems.push(format!("fetching the delegates failed: {error}"));
+    }
+    fetched
+}
+
+/// Moves `main` to the developer head that descends from it and from every
+/// other such head. Gazette's own remote, `rad`, is no developer's.
+fn fast_forward(path: &Path) -> Result<()> {
+    let main = line(git(path, &["rev-parse", "--verify", "refs/heads/main"])?);
+    let remotes = String::from_utf8_lossy(&git(path, &["remote"])?).into_owned();
+    let mut heads = Vec::new();
+    for remote in remotes.lines().filter(|remote| *remote != "rad") {
+        let reference = format!("refs/remotes/{remote}/main^{{commit}}");
+        let Ok(found) = git(path, &["rev-parse", "--verify", "--quiet", &reference]) else {
+            continue;
+        };
+        let found = line(found);
+        if found != main && !heads.contains(&found) && descends(path, &main, &found)? {
+            heads.push(found);
+        }
+    }
+    let mut newest = None;
+    for candidate in &heads {
+        let mut above_all = true;
+        for other in &heads {
+            above_all &= descends(path, other, candidate)?;
+        }
+        if above_all {
+            newest = Some(candidate);
+            break;
+        }
+    }
+    let Some(newest) = newest else {
+        return Ok(());
+    };
+    git(path, &["update-ref", "refs/heads/main", newest, &main])?;
+    git(path, &["reset", "--hard", "--quiet", "refs/heads/main"])?;
+    Ok(())
+}
+
+/// Whether `commit` is `ancestor` or descends from it.
+fn descends(path: &Path, ancestor: &str, commit: &str) -> Result<bool> {
+    let output = git_output(
+        path,
+        &["merge-base", "--is-ancestor", ancestor, commit],
+        &[],
+        None,
+    )?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(Error::new(format!(
+            "git merge-base --is-ancestor {ancestor} {commit} in {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))),
+    }
 }
 
 /// Restores the craft repository to `main` at `base`, checked out with a

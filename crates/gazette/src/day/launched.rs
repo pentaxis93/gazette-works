@@ -146,7 +146,7 @@ mod tests {
     fn the_last_reporting_writing_and_sealing_finish_enter_the_story() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
-        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None);
+        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None, None);
         let slug = Slug::new("a-story").unwrap();
         active.done.insert(
             "observe".into(),
@@ -214,7 +214,7 @@ mod tests {
     fn held_reporting_and_writing_stay_until_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
-        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None);
+        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None, None);
         let slug = Slug::new("a-story").unwrap();
         let roles = accepted_roles(&store, &active, &slug, false, held_roles(), None).unwrap();
         assert_eq!(roles, held_roles());
@@ -239,7 +239,7 @@ mod tests {
     fn a_brief_named_output_names_its_latest_batch_writer_and_has_no_reporter() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
-        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None);
+        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None, None);
         let slug = Slug::new("output").unwrap();
         for round in [1, 2] {
             let article = shift(&store, &format!("briefs-{round}"))
@@ -265,7 +265,7 @@ mod tests {
     fn a_story_placed_as_a_brief_keeps_its_story_writer() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
-        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None);
+        let mut active = ActiveDay::new("2026-10-25".parse().unwrap(), None, None);
         let slug = Slug::new("a-story").unwrap();
         active.done.insert(
             "write-a-story-1".into(),

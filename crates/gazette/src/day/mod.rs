@@ -23,6 +23,7 @@ mod writing;
 
 use crate::bindings::Bindings;
 use crate::config::Config;
+use crate::craft::{Craft, DayStart, prepare_day};
 use crate::error::{Context, Error, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::newsroom::Newsroom;
@@ -82,7 +83,16 @@ pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> R
         Some(newsroom) => newsroom,
         None => Newsroom::open_or_found(&config)?,
     };
-    claim(&mut newsroom, &date, capture)?;
+    // A new day starts from the checkout healed, fetched and moved forward;
+    // a resumed day keeps the revision it recorded.
+    let craft = Craft::open(&config, newsroom.root())?;
+    claim(&mut newsroom, &date, capture, || {
+        if craft.is_checkout() {
+            prepare_day(&craft, &config).map(Some)
+        } else {
+            Ok(None)
+        }
+    })?;
     let interrupt = Interrupt::register()
         .map_err(|error| Error::new(format!("cannot watch for SIGTERM and SIGINT: {error}")))?;
     let mut day = Day {
@@ -190,7 +200,14 @@ pub(crate) fn need<T>(input: Option<T>, work: &Work, what: &str) -> Result<T> {
     input.ok_or_else(|| Error::new(format!("{work} needs {what}, which has no outcome")))
 }
 
-fn claim(newsroom: &mut Newsroom, date: &EditionDate, capture: Option<PathBuf>) -> Result<()> {
+/// Resumes the day claimed for `date`, or claims a new one on the craft
+/// `start` prepares.
+fn claim(
+    newsroom: &mut Newsroom,
+    date: &EditionDate,
+    capture: Option<PathBuf>,
+    start: impl FnOnce() -> Result<Option<DayStart>>,
+) -> Result<()> {
     match &newsroom.record().day {
         Some(active) if active.date == *date => {
             if let Some(recorded) = &active.works
@@ -231,7 +248,16 @@ fn claim(newsroom: &mut Newsroom, date: &EditionDate, capture: Option<PathBuf>) 
                     "day {date} comes at or before day {latest}, the latest the newsroom has closed or published; run a later day"
                 )));
             }
-            newsroom.update(|record| record.day = Some(ActiveDay::new(*date, capture)))
+            let start = start()?;
+            newsroom.update(|record| {
+                let (craft, note) = match start {
+                    Some(start) => (Some(start.revision), start.note),
+                    None => (None, None),
+                };
+                let mut day = ActiveDay::new(*date, capture, craft);
+                day.craft_note = note;
+                record.day = Some(day);
+            })
         }
     }
 }
@@ -341,6 +367,7 @@ fn conclude(day: &mut Day) -> Result<Outcome> {
         memo_failure: active.memo_failure().map(String::from),
         correction_failures: active.correction_failures(),
         reason: None,
+        craft_note: active.craft_note.clone(),
     };
     close(&mut day.newsroom, &result)?;
     announce(&result);
@@ -348,8 +375,12 @@ fn conclude(day: &mut Day) -> Result<Outcome> {
 }
 
 /// Says on standard error what a closed day left undone without failing:
-/// each correction that failed, whose notice waits for the next day.
+/// what its start could not do to the craft checkout, and each correction
+/// that failed, whose notice waits for the next day.
 fn announce(result: &DayResult) {
+    if let Some(note) = &result.craft_note {
+        eprintln!("gazette: {note}");
+    }
     for (notice, problem) in &result.correction_failures {
         eprintln!(
             "gazette: correction {notice} failed after its repair: {problem}; the notice stays pending for the next day"
@@ -368,12 +399,14 @@ pub fn interview_command(day: &Day, role: Role) -> Result<String> {
         quote(&day.root().display().to_string()),
         role.name(),
     );
-    let craft = crate::craft::Craft::open(&day.config, &day.root())?;
+    let craft = Craft::open(&day.config, &day.root())?;
     if craft.is_checkout() {
         let brief = day_dir(&day.date)?.join("interview-brief.md")?;
-        day.newsroom
-            .store()
-            .replace(&brief, craft.at(None).interview_brief()?.as_bytes())?;
+        let revision = day.newsroom.active()?.craft.clone();
+        day.newsroom.store().replace(
+            &brief,
+            craft.at(revision.as_deref()).interview_brief()?.as_bytes(),
+        )?;
         command.push_str(&format!(
             " --brief {}",
             quote(&day.at(&brief).display().to_string())

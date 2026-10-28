@@ -30,7 +30,7 @@ fn day(world: &World) -> Day {
     let config = world.config();
     let mut newsroom = Newsroom::open_or_found(&config).unwrap();
     newsroom
-        .update(|record| record.day = Some(ActiveDay::new(DATE.parse().unwrap(), None)))
+        .update(|record| record.day = Some(ActiveDay::new(DATE.parse().unwrap(), None, None)))
         .unwrap();
     gazette::published::write_day_page(newsroom.store(), &DATE.parse().unwrap()).unwrap();
     Day {

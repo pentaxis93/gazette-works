@@ -291,7 +291,7 @@ mod tests {
     }
 
     fn day() -> ActiveDay {
-        ActiveDay::new("2026-10-15".parse().unwrap(), None)
+        ActiveDay::new("2026-10-15".parse().unwrap(), None, None)
     }
 
     #[test]

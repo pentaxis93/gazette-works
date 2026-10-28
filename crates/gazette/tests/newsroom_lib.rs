@@ -197,7 +197,7 @@ fn the_record_survives_a_save() {
     let mut newsroom = Newsroom::open_or_found(&world.config()).unwrap();
     newsroom
         .update(|record| {
-            record.day = Some(ActiveDay::new("2026-10-15".parse().unwrap(), None));
+            record.day = Some(ActiveDay::new("2026-10-15".parse().unwrap(), None, None));
         })
         .unwrap();
     let saved = newsroom.record().clone();

@@ -5,6 +5,9 @@ use serde_json::json;
 use std::path::Path;
 use std::process::Command;
 
+/// The repository ID the fake reports for any repository but the record.
+pub const CRAFT_RID: &str = "rad:zFakeGazetteCraft";
+
 pub fn main(args: &[String]) -> i32 {
     if let Some(state) = state_dir()
         && let Err(error) = append_line(&state.join("rad.jsonl"), &json!({"words": args}))
@@ -74,15 +77,32 @@ pub fn main(args: &[String]) -> i32 {
             return 0;
         }
         ["inspect", "--rid"] => {
-            if !Command::new("git")
+            let Some(remote) = Command::new("git")
                 .args(["remote", "get-url", "rad"])
                 .output()
-                .is_ok_and(|output| output.status.success())
-            {
+                .ok()
+                .filter(|output| output.status.success())
+            else {
                 eprintln!("rad: the repository needs a rad remote");
                 return 1;
+            };
+            // The record registers its rad remote at the fake target's
+            // record; any other repository is the craft's.
+            let remote = String::from_utf8_lossy(&remote.stdout);
+            let record =
+                std::env::var_os(RECORD).map(|record| record.to_string_lossy().into_owned());
+            if record.as_deref() == Some(remote.trim()) {
+                println!("rad:zFakeGazetteRecord");
+            } else {
+                println!("{CRAFT_RID}");
             }
-            println!("rad:zFakeGazetteRecord");
+            return 0;
+        }
+        ["sync", "--fetch", "--timeout", _] => {
+            if home.join("fake-sync-fails").exists() {
+                eprintln!("rad: the sync timed out with no seed reachable");
+                return 1;
+            }
             return 0;
         }
         ["id", "update", ..] => return 0,
@@ -121,5 +141,16 @@ pub fn set_node_running(rad_home: &Path, running: bool) {
         std::fs::write(marker, "").expect("the node is running");
     } else if marker.exists() {
         std::fs::remove_file(marker).expect("the node is stopped");
+    }
+}
+
+/// Makes every `rad sync` fail, as when no seed answers before the timeout.
+pub fn set_sync_failing(rad_home: &Path, failing: bool) {
+    let marker = rad_home.join("fake-sync-fails");
+    if failing {
+        std::fs::create_dir_all(rad_home).expect("RAD_HOME is created");
+        std::fs::write(marker, "").expect("the sync fails");
+    } else if marker.exists() {
+        std::fs::remove_file(marker).expect("the sync succeeds");
     }
 }

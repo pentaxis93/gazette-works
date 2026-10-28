@@ -1081,6 +1081,7 @@ fn build(
             files,
             commit,
             links: &Unrecorded::new().links,
+            craft: None,
         },
     })
     .unwrap()
@@ -1372,6 +1373,7 @@ impl Unrecorded {
             files: &self.files,
             commit: &self.commit,
             links: &self.links,
+            craft: None,
         }
     }
 }
@@ -2511,6 +2513,7 @@ fn a_memo_release_after_a_look_change_carries_the_current_look_and_relinks_its_p
         files: &after,
         commit: COMMIT_TWO,
         links: &unrecorded.links,
+        craft: None,
     };
     let build_memo = || {
         release::build_memo(&release::MemoBuild {
@@ -2592,6 +2595,7 @@ fn a_memo_release_builds_each_notebook_the_previous_release_lacks() {
             files: &after,
             commit: "3333333333333333333333333333333333333333",
             links: &unrecorded.links,
+            craft: None,
         },
         date: day("2026-10-15"),
         singled_out: &[story("2026-10-15-a")],

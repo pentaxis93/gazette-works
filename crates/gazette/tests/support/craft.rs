@@ -98,6 +98,18 @@ impl FixtureCraft {
             .collect()
     }
 
+    /// The commit the checkout's `main` names.
+    pub fn head(&self) -> String {
+        git(&self.path, &["rev-parse", "refs/heads/main"])
+            .trim()
+            .to_string()
+    }
+
+    /// Runs git in the checkout and returns what it printed.
+    pub fn git(&self, args: &[&str]) -> String {
+        git(&self.path, args)
+    }
+
     /// A file at the checkout's `main`.
     pub fn file(&self, path: &str) -> String {
         git(&self.path, &["show", &format!("refs/heads/main:{path}")])

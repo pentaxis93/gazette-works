@@ -55,6 +55,14 @@ pub struct ActiveDay {
     pub works: Option<String>,
     /// The retained capture the day collects from instead of the live seed.
     pub capture: Option<PathBuf>,
+    /// The commit of the craft checkout every craft read of the day uses.
+    /// A day on the newsroom's own craft names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub craft: Option<String>,
+    /// What the day's start could not do to the craft checkout, carried to
+    /// the day's result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub craft_note: Option<String>,
     pub invocation: Option<Invocation>,
     /// Each settled task's accepted output or failure.
     pub tasks: BTreeMap<String, TaskResult>,
@@ -63,11 +71,13 @@ pub struct ActiveDay {
 }
 
 impl ActiveDay {
-    pub fn new(date: EditionDate, capture: Option<PathBuf>) -> Self {
+    pub fn new(date: EditionDate, capture: Option<PathBuf>, craft: Option<String>) -> Self {
         Self {
             date,
             works: Some(crate::works_revision().into()),
             capture,
+            craft,
+            craft_note: None,
             invocation: None,
             tasks: BTreeMap::new(),
             done: BTreeMap::new(),
@@ -623,6 +633,10 @@ pub struct DayResult {
     pub correction_failures: BTreeMap<String, String>,
     /// Why the day was abandoned.
     pub reason: Option<String>,
+    /// What the day's start could not do to the craft checkout: the day ran
+    /// on its `main` as it stood.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub craft_note: Option<String>,
 }
 
 #[cfg(test)]
@@ -648,6 +662,29 @@ mod tests {
 
         let serialized = serde_json::to_value(day).unwrap();
         assert!(serialized.get("works").is_none());
+    }
+
+    #[test]
+    fn a_day_on_the_newsrooms_own_craft_writes_no_craft_fields() {
+        let earlier =
+            r#"{"date":"2026-10-15","capture":null,"invocation":null,"tasks":{},"done":{}}"#;
+        let day: ActiveDay = serde_json::from_str(earlier).unwrap();
+        assert_eq!(
+            (day.craft.as_deref(), day.craft_note.as_deref()),
+            (None, None)
+        );
+        assert_eq!(serde_json::to_string(&day).unwrap(), earlier);
+
+        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None, Some("4f3b702".into()));
+        day.craft_note = Some("the fetch failed".into());
+        let value = serde_json::to_value(&day).unwrap();
+        assert_eq!(value["craft"], "4f3b702");
+        assert_eq!(value["craft_note"], "the fetch failed");
+
+        let earlier = r#"{"date":"2026-10-15","outcome":"published","baseline":null,"receipt":null,"memo":true,"failure":null,"memo_failure":null,"correction_failures":{},"reason":null}"#;
+        let result: DayResult = serde_json::from_str(earlier).unwrap();
+        assert_eq!(result.craft_note, None);
+        assert_eq!(serde_json::to_string(&result).unwrap(), earlier);
     }
 
     #[test]
@@ -705,7 +742,7 @@ mod tests {
 
     #[test]
     fn the_first_finish_adds_its_new_stories_and_briefs_after_the_conferences() {
-        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None);
+        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None, None);
         day.done.insert(
             "conference".into(),
             Done::Conference {
@@ -756,7 +793,7 @@ mod tests {
 
     #[test]
     fn only_a_failure_outside_the_memo_and_the_corrections_fails_the_day() {
-        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None);
+        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None, None);
         let failed = TaskResult::Failed {
             attempt: 2,
             problem: "memo.md is missing".into(),

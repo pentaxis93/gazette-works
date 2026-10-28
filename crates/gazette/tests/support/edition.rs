@@ -118,6 +118,7 @@ pub fn material_for<'a>(
             NotebookRecord {
                 roles: Some(roles),
                 works: Some(gazette::works_revision().into()),
+                craft: None,
                 key: Some(super::DID.into()),
                 memos: vec![],
             },

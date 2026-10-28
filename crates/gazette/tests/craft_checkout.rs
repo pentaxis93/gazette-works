@@ -377,3 +377,315 @@ fn a_checkout_reads_the_latest_record_memo_strictly_before_the_date() {
         Some(b"The latest hypothetical memo.\n".to_vec())
     );
 }
+
+/// The craft revision the day's lead story's notebook names.
+fn notebook_craft(world: &World, date: &str) -> serde_json::Value {
+    let main = Paper::open_with(&world.config(), world.fake_env())
+        .unwrap()
+        .files("main")
+        .unwrap();
+    let notebook: serde_json::Value =
+        serde_json::from_slice(&main[&format!("editions/{date}/client-arrives/notebook.json")])
+            .unwrap();
+    notebook["craft"].clone()
+}
+
+const REVISED_CHARTER: &str = "# A revised fixture charter\n\nGazette reports the fixture forge.\n";
+
+const REVISED_DESK: &str = "---\nname: desk\ndescription: Read at the start of every desk shift on the fixture forge.\n---\n\n# The desk's revised fixture shift\n\nLead with the change a reader following the fixture forge would stop for.\n";
+
+#[test]
+fn a_day_on_a_checkout_records_the_craft_revision_and_the_notebook_names_it() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &[]);
+    world.with_craft(&checkout);
+    let head = checkout.head();
+
+    succeeded(&world.day(DATE));
+
+    assert_eq!(notebook_craft(&world, DATE), head.as_str());
+    assert!(world.result(DATE).get("craft_note").is_none());
+    let (status, page) = world.public(&format!(
+        "stories/{DATE}-client-arrives/notebook/index.html"
+    ));
+    assert_eq!(status, 200);
+    let page = String::from_utf8(page).unwrap();
+    assert!(
+        page.contains(&format!(
+            " · gazette-craft <a href=\"{}/nodes/",
+            world.site.url()
+        )),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!(
+            "/{}/commits/{head}\">{}</a>",
+            gazette_fakes::rad::CRAFT_RID,
+            &head[..7]
+        )),
+        "{page}"
+    );
+}
+
+#[test]
+fn a_developer_merge_based_on_gazettes_main_is_adopted_at_day_start() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    checkout.developer_commit(
+        "babbie",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+
+    succeeded(&world.day(DATE));
+
+    assert_eq!(
+        checkout.log(),
+        ["Revise the desk's shift skill", "Founding craft"]
+    );
+    assert_eq!(notebook_craft(&world, DATE), checkout.head().as_str());
+    assert!(
+        world
+            .prompt("desk-conference-1")
+            .contains(body(REVISED_DESK)),
+        "{}",
+        world.prompt("desk-conference-1")
+    );
+    assert_eq!(
+        fs::read_to_string(checkout.path.join("skills/desk/SKILL.md")).unwrap(),
+        REVISED_DESK
+    );
+}
+
+#[test]
+fn of_two_developer_heads_on_one_line_the_day_start_adopts_the_newer() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie", "ana"]);
+    world.with_craft(&checkout);
+    checkout.developer_commit(
+        "babbie",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+    // Ana's main holds babbie's patch and one of her own on top of it.
+    let ana = checkout.git(&["remote", "get-url", "ana"]);
+    checkout.git(&["fetch", "--quiet", "babbie"]);
+    checkout.git(&[
+        "push",
+        "--quiet",
+        ana.trim(),
+        "refs/remotes/babbie/main:refs/heads/main",
+    ]);
+    checkout.developer_commit("ana", "charter.md", REVISED_CHARTER, "Revise the charter");
+
+    succeeded(&world.day(DATE));
+
+    assert_eq!(
+        checkout.log(),
+        [
+            "Revise the charter",
+            "Revise the desk's shift skill",
+            "Founding craft"
+        ]
+    );
+    assert_eq!(notebook_craft(&world, DATE), checkout.head().as_str());
+    assert!(world.result(DATE).get("craft_note").is_none());
+}
+
+#[test]
+fn developer_heads_that_diverged_from_each_other_leave_main_where_it_is_at_day_start() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie", "ana"]);
+    world.with_craft(&checkout);
+    let head = checkout.head();
+    checkout.developer_commit(
+        "babbie",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+    checkout.developer_commit("ana", "charter.md", REVISED_CHARTER, "Revise the charter");
+
+    succeeded(&world.day(DATE));
+
+    assert_eq!(notebook_craft(&world, DATE), head.as_str());
+    assert!(
+        !world
+            .prompt("desk-conference-1")
+            .contains(body(REVISED_DESK))
+    );
+    assert!(!world.prompt("observer-1").contains(REVISED_CHARTER.trim()));
+}
+
+#[test]
+fn a_developer_head_that_diverges_from_gazettes_main_waits_for_the_memo_shift() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    // Gazette's own commit, which never reached the network.
+    checkout.commit(
+        "skills/writer/SKILL.md",
+        "---\nname: writer\ndescription: Read at the start of every writer shift on the fixture forge.\n---\n\n# The writer's learned fixture shift\n\nOpen on the person the change reaches.\n",
+        "Revise the writer's shift skill",
+    );
+    let gazette = checkout.head();
+    checkout.developer_commit(
+        "babbie",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+
+    succeeded(&world.day(DATE));
+
+    assert_eq!(
+        checkout.log(),
+        ["Revise the writer's shift skill", "Founding craft"]
+    );
+    assert_eq!(notebook_craft(&world, DATE), gazette.as_str());
+    assert!(
+        !world
+            .prompt("desk-conference-1")
+            .contains(body(REVISED_DESK))
+    );
+    assert!(world.result(DATE).get("craft_note").is_none());
+}
+
+/// Runs git in the checkout as a person would, where it stops on a
+/// conflict.
+fn stopped_on_a_conflict(checkout: &FixtureCraft, args: &[&str]) {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(&checkout.path)
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.org",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "git {} succeeded", args.join(" "));
+}
+
+#[test]
+fn a_checkout_left_mid_rebase_is_healed_at_day_start() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &[]);
+    world.with_craft(&checkout);
+    // A rebase that stopped on a conflict: HEAD detached, the rebase's
+    // state in .git, a conflicted file and a stray one in the worktree.
+    checkout.git(&["checkout", "--quiet", "-b", "revision"]);
+    checkout.commit("charter.md", "# A revised charter\n", "Revise the charter");
+    checkout.git(&["checkout", "--quiet", "main"]);
+    checkout.commit("charter.md", "# Another charter\n", "Rewrite the charter");
+    let head = checkout.head();
+    checkout.git(&["checkout", "--quiet", "revision"]);
+    stopped_on_a_conflict(&checkout, &["rebase", "--quiet", "main"]);
+    assert!(checkout.path.join(".git/rebase-merge").is_dir());
+    fs::write(checkout.path.join("stray.md"), "Left by a crashed shift.\n").unwrap();
+
+    succeeded(&world.day(DATE));
+
+    assert!(!checkout.path.join(".git/rebase-merge").exists());
+    assert_eq!(
+        checkout.git(&["symbolic-ref", "HEAD"]).trim(),
+        "refs/heads/main"
+    );
+    assert_eq!(checkout.git(&["status", "--porcelain", "--ignored"]), "");
+    assert_eq!(checkout.head(), head);
+    assert_eq!(notebook_craft(&world, DATE), head.as_str());
+    assert!(
+        world
+            .prompt("observer-1")
+            .starts_with("# Charter\n\n# Another charter\n\n")
+    );
+}
+
+#[test]
+fn a_checkout_left_mid_merge_is_healed_at_day_start() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &[]);
+    world.with_craft(&checkout);
+    // A merge that stopped on a conflict: the merge's state in .git, a
+    // conflicted file and a stray one in the worktree.
+    checkout.git(&["checkout", "--quiet", "-b", "revision"]);
+    checkout.commit("charter.md", "# A revised charter\n", "Revise the charter");
+    checkout.git(&["checkout", "--quiet", "main"]);
+    checkout.commit("charter.md", "# Another charter\n", "Rewrite the charter");
+    let head = checkout.head();
+    stopped_on_a_conflict(&checkout, &["merge", "--quiet", "--no-edit", "revision"]);
+    assert!(checkout.path.join(".git/MERGE_HEAD").exists());
+    fs::write(checkout.path.join("stray.md"), "Left by a crashed shift.\n").unwrap();
+
+    succeeded(&world.day(DATE));
+
+    assert!(!checkout.path.join(".git/MERGE_HEAD").exists());
+    assert_eq!(checkout.git(&["status", "--porcelain", "--ignored"]), "");
+    assert_eq!(checkout.head(), head);
+    assert_eq!(notebook_craft(&world, DATE), head.as_str());
+    assert!(
+        world
+            .prompt("observer-1")
+            .starts_with("# Charter\n\n# Another charter\n\n")
+    );
+}
+
+/// A checkout whose `ana` remote already holds a developer head descending
+/// from main, fetched before the day, and main's commit: a fetch that fails
+/// must not adopt it.
+fn checkout_with_a_fetched_developer_head(world: &World) -> (FixtureCraft, String) {
+    let checkout = FixtureCraft::new(world.root(), &["babbie", "ana"]);
+    world.with_craft(&checkout);
+    let head = checkout.head();
+    checkout.developer_commit(
+        "ana",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+    checkout.git(&["fetch", "--quiet", "ana"]);
+    (checkout, head)
+}
+
+#[test]
+fn a_fetch_that_fails_runs_the_day_on_the_current_main_and_says_so() {
+    let world = World::new();
+    let (checkout, head) = checkout_with_a_fetched_developer_head(&world);
+    let nowhere = world.root().join("nowhere");
+    checkout.git(&["remote", "set-url", "babbie", nowhere.to_str().unwrap()]);
+
+    succeeded(&world.day(DATE));
+
+    let note = world.result(DATE)["craft_note"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(note.contains("fetching the delegates failed"), "{note}");
+    assert_eq!(notebook_craft(&world, DATE), head.as_str());
+    assert_eq!(checkout.head(), head);
+}
+
+#[test]
+fn a_sync_that_fails_runs_the_day_on_the_current_main_and_says_so() {
+    let world = World::new();
+    let (checkout, head) = checkout_with_a_fetched_developer_head(&world);
+    gazette_fakes::rad::set_sync_failing(&world.rad_home, true);
+
+    succeeded(&world.day(DATE));
+
+    let note = world.result(DATE)["craft_note"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(note.contains("rad sync --fetch failed"), "{note}");
+    assert!(!note.contains("fetching the delegates failed"), "{note}");
+    assert_eq!(notebook_craft(&world, DATE), head.as_str());
+    assert_eq!(checkout.head(), head);
+}

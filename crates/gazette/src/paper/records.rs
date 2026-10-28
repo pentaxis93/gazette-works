@@ -230,6 +230,9 @@ pub struct NotebookRecord {
     pub roles: Option<BTreeMap<Role, Launched>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub works: Option<String>,
+    /// The commit of gazette-craft the day ran from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub craft: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     #[serde(default)]
@@ -433,6 +436,13 @@ mod tests {
         let files = schema_files();
         let notebook: serde_json::Value =
             serde_json::from_slice(&files["schemas/notebook.schema.json"]).unwrap();
+        assert!(notebook["properties"]["craft"].is_object(), "{notebook}");
+        assert!(
+            !notebook["required"]
+                .as_array()
+                .is_some_and(|required| required.contains(&"craft".into())),
+            "{notebook}"
+        );
         let memo = &notebook["properties"]["memos"]["items"]["properties"];
         assert_eq!(memo["edition"]["type"], "string");
         assert_eq!(memo["edition"]["format"], "date");

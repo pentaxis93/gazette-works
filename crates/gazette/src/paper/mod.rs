@@ -115,23 +115,8 @@ impl Paper {
             .envs(self.env.iter().map(|(key, value)| (key, value)))
             .env("RAD_HOME", &self.rad_home)
             .env("SSH_AUTH_SOCK", &self.agent)
-            .output()
-            .context(|| "rad cannot be started; install it on PATH".into())?;
-        if !output.status.success() {
-            return Err(Error::new(format!(
-                "rad inspect --rid failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            )));
-        }
-        let rid = String::from_utf8(output.stdout)
-            .context(|| "rad inspect returned an unreadable RID".into())?;
-        let rid = rid.trim();
-        if !rid.starts_with("rad:") || rid.chars().any(char::is_whitespace) {
-            return Err(Error::new(format!(
-                "rad inspect must report one RID beginning rad:, not {rid:?}"
-            )));
-        }
-        Ok(rid.to_string())
+            .output();
+        read_rid(output)
     }
 
     pub fn tip(&self, branch: &str) -> Result<Option<String>> {
@@ -490,4 +475,24 @@ impl Paper {
         ]);
         git(&self.path, &settings, &env, stdin)
     }
+}
+
+/// The one RID beginning `rad:` that `rad inspect --rid` printed.
+pub(crate) fn read_rid(output: std::io::Result<std::process::Output>) -> Result<String> {
+    let output = output.context(|| "rad cannot be started; install it on PATH".into())?;
+    if !output.status.success() {
+        return Err(Error::new(format!(
+            "rad inspect --rid failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let rid = String::from_utf8(output.stdout)
+        .context(|| "rad inspect returned an unreadable RID".into())?;
+    let rid = rid.trim();
+    if !rid.starts_with("rad:") || rid.chars().any(char::is_whitespace) {
+        return Err(Error::new(format!(
+            "rad inspect must report one RID beginning rad:, not {rid:?}"
+        )));
+    }
+    Ok(rid.to_string())
 }
