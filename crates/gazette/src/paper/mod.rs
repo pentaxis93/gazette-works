@@ -147,6 +147,36 @@ impl Paper {
         }))
     }
 
+    /// A file on a branch, or none when the branch or file is absent.
+    pub fn file_at(&self, branch: &str, path: &str) -> Result<Option<Vec<u8>>> {
+        if !self.paths_at(branch, path)?.iter().any(|file| file == path) {
+            return Ok(None);
+        }
+        let reference = self.reference(branch)?;
+        self.git(&["show", &format!("{reference}:{path}")])
+            .map(Some)
+    }
+
+    /// File paths under a directory or at a file on a branch.
+    pub(crate) fn paths_at(&self, branch: &str, path: &str) -> Result<Vec<String>> {
+        if self.tip(branch)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let reference = self.reference(branch)?;
+        let listing = self.git(&[
+            "ls-tree",
+            "-rz",
+            "--name-only",
+            "--full-tree",
+            &reference,
+            "--",
+            &format!(":(literal){path}"),
+        ])?;
+        let listing =
+            String::from_utf8(listing).context(|| "the paper's file paths must be UTF-8".into())?;
+        Ok(listing.split_terminator('\0').map(String::from).collect())
+    }
+
     pub fn has_commit(&self, sha: &str) -> Result<bool> {
         if sha.contains(['\n', '\r', '\0']) {
             return Err(Error::new("a commit name must be one line"));

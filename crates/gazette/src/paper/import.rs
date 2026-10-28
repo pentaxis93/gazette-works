@@ -135,8 +135,9 @@ pub fn run(config: &Config) -> Result<u8> {
         return Ok(0);
     }
     let (tree, prepared) = step("prepare record", || match &intent.editions {
-        Some(editions) => prepare(&store, editions, &config.public_base_url)
-            .map(|(tree, prepared)| (tree, Some(prepared))),
+        Some(editions) => {
+            prepare(&store, editions, config).map(|(tree, prepared)| (tree, Some(prepared)))
+        }
         None => Ok((founding_tree(&store, &config.public_base_url)?, None)),
     })?;
     step("record intent", || intent.save(&store))?;
@@ -343,7 +344,7 @@ fn require_vacant(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn prepare(store: &Store, intent: &Imported, public_base_url: &str) -> Result<(Tree, Prepared)> {
+fn prepare(store: &Store, intent: &Imported, config: &Config) -> Result<(Tree, Prepared)> {
     let delivered: DeliveredRelease = store.read_json(&intent.source)?;
     let release = publish::check_release(
         publish::load_release(store, &delivered.action)?,
@@ -362,6 +363,11 @@ fn prepare(store: &Store, intent: &Imported, public_base_url: &str) -> Result<(T
         .filter(|(path, _)| path.as_str() != "release.json")
         .map(|(_, bytes)| bytes.len() as u64)
         .sum();
+    let memos = config
+        .craft
+        .as_ref()
+        .map(|_| delivered_memos(store))
+        .transpose()?;
     let coverage = Coverage::load(store)?;
     let dates: BTreeSet<_> = coverage
         .stories
@@ -381,11 +387,11 @@ fn prepare(store: &Store, intent: &Imported, public_base_url: &str) -> Result<(T
             "publications/candidates/edition-{date}/edition.json"
         ))?;
         let (edition, sha256) = candidate::load_edition(store, &reference)?;
-        tree.extend(edition_tree(store, &coverage, &edition)?);
+        tree.extend(edition_tree(store, &coverage, &edition, memos.as_ref())?);
         selected = Some((edition, Pair { reference, sha256 }));
     }
     let (edition, selection) = selected.expect("the delivered dates include the last edition");
-    let (path, text) = export::readme_file(public_base_url, &tree)?;
+    let (path, text) = export::readme_file(&config.public_base_url, &tree)?;
     tree.insert(path, text);
     tree.extend(super::records::schema_files());
     Ok((
@@ -517,7 +523,12 @@ fn step<T>(name: &str, operation: impl FnOnce() -> Result<T>) -> Result<T> {
     operation().context(|| format!("import step {name} failed; rerun gazette import to resume"))
 }
 
-fn edition_tree(store: &Store, coverage: &Coverage, edition: &Edition) -> Result<Tree> {
+fn edition_tree(
+    store: &Store,
+    coverage: &Coverage,
+    edition: &Edition,
+    memos: Option<&BTreeMap<EditionDate, Vec<u8>>>,
+) -> Result<Tree> {
     let tasks = store.root().join(format!("days/{}/tasks", edition.date));
     let mut interviews = BTreeMap::new();
     for placed in std::iter::once(&edition.lead)
@@ -548,15 +559,76 @@ fn edition_tree(store: &Store, coverage: &Coverage, edition: &Edition) -> Result
             None,
         )?);
     }
-    if let Some(bytes) =
-        store.read_if_present(&Ref::new(format!("craft/memos/{}.md", edition.date))?)?
-    {
+    let memo = match memos {
+        Some(memos) => memos.get(&edition.date).cloned(),
+        None => store.read_if_present(&Ref::new(format!("craft/memos/{}.md", edition.date))?)?,
+    };
+    if let Some(bytes) = memo {
         let text = std::str::from_utf8(&bytes)
             .context(|| format!("the memo on {} must be UTF-8", edition.date))?;
         let (path, bytes) = export::memo_file(&edition.date, text);
         tree.insert(path, bytes);
     }
     Ok(tree)
+}
+
+/// Memo bytes selected by a delivered memo's intent and checked against its
+/// hash.
+fn delivered_memos(store: &Store) -> Result<BTreeMap<EditionDate, Vec<u8>>> {
+    #[derive(Deserialize)]
+    struct ReceiptKind {
+        #[serde(default)]
+        kind: Option<Kind>,
+    }
+
+    let publications = store.root().join("publications");
+    let mut memos = BTreeMap::new();
+    for entry in
+        fs::read_dir(&publications).context(|| "cannot list retained publications".into())?
+    {
+        let entry = entry.context(|| "cannot read a retained publication".into())?;
+        if !entry
+            .file_type()
+            .context(|| "cannot inspect a retained publication".into())?
+            .is_dir()
+        {
+            continue;
+        }
+        let directory = store.reference(&entry.path())?;
+        let reference = directory.join("receipt.json")?;
+        let Some(bytes) = store.read_if_present(&reference)? else {
+            continue;
+        };
+        let delivered: ReceiptKind =
+            crate::json::parse(&bytes, reference.as_str()).map_err(Error::new)?;
+        let Some(Kind::Memo { date }) = delivered.kind else {
+            continue;
+        };
+        let receipt: Receipt =
+            crate::json::parse(&bytes, reference.as_str()).map_err(Error::new)?;
+        let intent: Intent = store.read_json(&receipt.intent)?;
+        if receipt.intent != directory.join("intent.json")?
+            || receipt.action != intent.action
+            || receipt.kind != intent.kind
+        {
+            return Err(Error::new(format!(
+                "the memo receipt on {date} disagrees with its intent"
+            )));
+        }
+        let bytes = store.read(&intent.selection.reference)?;
+        if crate::json::sha256_hex(&bytes) != intent.selection.sha256 {
+            return Err(Error::new(format!(
+                "the delivered memo on {date} no longer matches its recorded hash"
+            )));
+        }
+        if memos.get(&date).is_some_and(|known| known != &bytes) {
+            return Err(Error::new(format!(
+                "there are conflicting delivered memos on {date}"
+            )));
+        }
+        memos.insert(date, bytes);
+    }
+    Ok(memos)
 }
 
 /// The highest numbered round and attempt that retained the named material.

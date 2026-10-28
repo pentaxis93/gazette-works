@@ -1,7 +1,7 @@
 //! The craft in Git: the reader page, each role's skills and the reader's
-//! editor's memos, in the newsroom's own repository or in a configured
-//! checkout of gazette-craft, which also holds the charter, the interview
-//! brief and the desk's exercises.
+//! editor's memos in the newsroom's own repository. A configured checkout
+//! of gazette-craft holds the charter, the interview brief and the desk's
+//! exercises too; its memos live in the paper's record.
 
 use crate::config::Config;
 use crate::doctrine;
@@ -9,6 +9,7 @@ use crate::error::{Context, Error, Result};
 use crate::git::{git, git_with};
 use crate::handover;
 use crate::ids::EditionDate;
+use crate::paper::Paper;
 use crate::roles::Role;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -279,7 +280,31 @@ impl CraftAt<'_> {
     }
 
     /// The latest memo dated before `date`.
-    pub fn memo_before(&self, date: &EditionDate) -> Result<Option<String>> {
+    pub fn memo_before(&self, paper: &Paper, date: &EditionDate) -> Result<Option<String>> {
+        if self.craft.layout == Layout::Nested {
+            return self.nested_memo_before(date);
+        }
+        let latest = paper
+            .paths_at("main", "editions/")?
+            .into_iter()
+            .filter_map(|file| {
+                let stem = file.strip_prefix("editions/")?.strip_suffix("/memo.md")?;
+                let dated: EditionDate = stem.parse().ok()?;
+                (dated < *date).then_some((dated, file))
+            })
+            .max();
+        let Some((_, file)) = latest else {
+            return Ok(None);
+        };
+        paper
+            .file_at("main", &file)?
+            .map(|bytes| {
+                String::from_utf8(bytes).context(|| format!("the record's {file} must be UTF-8"))
+            })
+            .transpose()
+    }
+
+    fn nested_memo_before(&self, date: &EditionDate) -> Result<Option<String>> {
         let latest = self
             .names(&["ls-tree", "-z", "--name-only"], "memos/")?
             .into_iter()
@@ -547,7 +572,7 @@ mod tests {
     }
 
     fn memo_before(root: &Path, date: &EditionDate) -> Result<Option<String>> {
-        nested(root).at(None).memo_before(date)
+        nested(root).at(None).nested_memo_before(date)
     }
 
     fn apply(root: &Path, proposals: &Proposals) -> Result<bool> {

@@ -599,7 +599,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
     let charter = craft.charter()?;
     let reader = craft.reader()?;
     let skills = craft.skills(role)?;
-    let memo = craft.memo_before(&day.date)?;
+    let memo = craft.memo_before(&day.edges.publisher.paper, &day.date)?;
     fs::write(
         dir.join("prompt.txt"),
         prompt(

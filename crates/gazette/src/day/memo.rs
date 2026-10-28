@@ -234,7 +234,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         }
         Handed::Accepted { output, value } => {
             let proposals = craft::Proposals {
-                memo: Some((day.date, output.join("memo.md"))),
+                memo: (!craft.is_checkout()).then(|| (day.date, output.join("memo.md"))),
                 reader: value.reader,
                 skills: value.skills,
             };
