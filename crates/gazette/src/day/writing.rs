@@ -6,9 +6,9 @@ use super::{
 };
 use crate::article::Article;
 use crate::error::Result;
-use crate::filing::Problem;
+use crate::filing::{Problem, Rule, Shape, Skeleton};
 use crate::handover;
-use crate::ids::{Slug, StoryId};
+use crate::ids::{EditionDate, Slug, StoryId};
 use crate::published;
 use crate::record::Done;
 use crate::render;
@@ -23,13 +23,37 @@ use std::path::Path;
 const STORY: Filing = Filing {
     write: "writing.md",
     tools: &["file_article"],
-    shapes: &[],
+    shapes: &[
+        Shape {
+            file: "writing.md",
+            holds: "the writer's note to the desk: where the piece departs from its commission and why",
+            skeleton: Skeleton::Prose,
+            rules: &[Rule::Prose],
+        },
+        Shape {
+            file: "article.json",
+            holds: "the story for publication",
+            skeleton: Skeleton::Prose,
+            rules: &[Rule::ToolFiled {
+                tool: "file_article",
+                file: "article.json",
+            }],
+        },
+    ],
 };
 
 const BRIEFS: Filing = Filing {
     write: "",
     tools: &["file_brief"],
-    shapes: &[],
+    shapes: &[Shape {
+        file: "briefs/<slug>/article.json",
+        holds: "one of the day's briefs",
+        skeleton: Skeleton::Prose,
+        rules: &[Rule::ToolFiled {
+            tool: "file_brief",
+            file: "briefs/<slug>/article.json",
+        }],
+    }],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -89,22 +113,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             kind: ShiftKind::Write,
             story: Some(story.clone()),
         }),
-        |output| {
-            let mut problems = Vec::new();
-            if let Err(problem) =
-                render_article(&store, output, &accepted, &base_url, "file_article")
-            {
-                problems.push(problem);
-            }
-            if let Err(problem) = handover::note(&output.join("writing.md"), "writing.md") {
-                problems.push(problem);
-            }
-            if problems.is_empty() {
-                Ok(())
-            } else {
-                Err(problems.into_iter().map(Problem::other).collect())
-            }
-        },
+        |output| accept_story(&store, output, &accepted, &base_url),
     )?;
     let output = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -115,6 +124,29 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         page: day.reference(&output.join("preview").join(render::page_path(&story)))?,
     };
     complete(day, &work, done)
+}
+
+fn accept_story(
+    store: &Store,
+    output: &Path,
+    story: &StoryId,
+    base_url: &str,
+) -> std::result::Result<(), Vec<Problem>> {
+    let mut problems = Vec::new();
+    if let Err(problem) = render_article(store, output, story, base_url, "file_article") {
+        problems.push(Problem::Tool {
+            tool: "file_article",
+            text: problem,
+        });
+    }
+    if let Err(problem) = handover::prose(&output.join("writing.md"), "writing.md") {
+        problems.push(STORY.broke(Rule::Prose, problem));
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
 }
 
 /// `article.json` in `directory` parses and renders into `preview/` beside it.
@@ -227,28 +259,7 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
             kind: ShiftKind::WriteBriefs,
             story: None,
         }),
-        |output| {
-            let problems: Vec<String> = accepted
-                .iter()
-                .filter_map(|slug| {
-                    let label = format!("briefs/{slug}/article.json");
-                    check_brief(
-                        &store,
-                        &output.join(&label),
-                        &label,
-                        &StoryId::of(&date, slug),
-                        &base_url,
-                        "file_brief",
-                    )
-                    .err()
-                })
-                .collect();
-            if problems.is_empty() {
-                Ok(())
-            } else {
-                Err(problems.into_iter().map(Problem::other).collect())
-            }
-        },
+        |output| accept_briefs(&store, output, &accepted, &date, &base_url),
     )?;
     let output = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -263,4 +274,163 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
         articles.insert(slug.clone(), day.reference(&path)?);
     }
     complete(day, &work, Done::WriteBriefs { articles })
+}
+
+fn accept_briefs(
+    store: &Store,
+    output: &Path,
+    briefs: &[Slug],
+    date: &EditionDate,
+    base_url: &str,
+) -> std::result::Result<(), Vec<Problem>> {
+    let problems: Vec<Problem> = briefs
+        .iter()
+        .filter_map(|slug| {
+            let label = format!("briefs/{slug}/article.json");
+            check_brief(
+                store,
+                &output.join(&label),
+                &label,
+                &StoryId::of(date, slug),
+                base_url,
+                "file_brief",
+            )
+            .err()
+            .map(|text| Problem::Tool {
+                tool: "file_brief",
+                text,
+            })
+        })
+        .collect();
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ARTICLE: &str = r#"{"title":"The guide","standfirst":"A hypothetical guide.","body":[{"type":"paragraph","text":"The guide describes the service."}]}"#;
+
+    #[test]
+    fn a_blank_writers_note_breaks_the_prose_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("newsroom"));
+        fs::write(dir.path().join("article.json"), ARTICLE).unwrap();
+        fs::write(dir.path().join("writing.md"), " \n").unwrap();
+        let problems = accept_story(
+            &store,
+            dir.path(),
+            &"2026-10-28-client-arrives".parse().unwrap(),
+            "https://gazette.example",
+        )
+        .unwrap_err();
+        assert!(matches!(
+            problems.as_slice(),
+            [Problem::Rule {
+                rule: crate::filing::Rule::Prose,
+                ..
+            }]
+        ));
+        assert_eq!(problems[0].text(), "writing.md is empty");
+    }
+
+    #[test]
+    fn every_writer_problem_names_its_rule_or_filing_tool() {
+        const MISSING_SOURCE: &[u8] = br#"{"title":"Guide","standfirst":"A hypothetical guide.","body":[{"type":"paragraph","text":"A claim.","citations":["evidence/sources/missing.json"]}]}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("newsroom"));
+        let story = "2026-10-28-client-arrives".parse().unwrap();
+        for bytes in [None, Some(&b"bad json"[..]), Some(MISSING_SOURCE)] {
+            if let Some(bytes) = bytes {
+                fs::write(dir.path().join("article.json"), bytes).unwrap();
+            }
+            let problems =
+                accept_story(&store, dir.path(), &story, "https://gazette.example").unwrap_err();
+            assert!(matches!(
+                problems.as_slice(),
+                [
+                    Problem::Tool {
+                        tool: "file_article",
+                        ..
+                    },
+                    Problem::Rule {
+                        rule: crate::filing::Rule::Prose,
+                        ..
+                    }
+                ]
+            ));
+            for problem in problems {
+                match problem {
+                    Problem::Rule { rule, .. } => assert!(STORY.states(rule)),
+                    Problem::Tool { tool, .. } => assert!(STORY.tools.contains(&tool)),
+                    Problem::Other(_) => panic!("{problem:?}"),
+                }
+            }
+            let brief = dir.path().join("briefs/cache-rules");
+            fs::create_dir_all(&brief).unwrap();
+            if let Some(bytes) = bytes {
+                fs::write(brief.join("article.json"), bytes).unwrap();
+            }
+            let problems = accept_briefs(
+                &store,
+                dir.path(),
+                &[Slug::new("cache-rules").unwrap()],
+                &"2026-10-28".parse().unwrap(),
+                "https://gazette.example",
+            )
+            .unwrap_err();
+            assert!(matches!(
+                problems.as_slice(),
+                [Problem::Tool {
+                    tool: "file_brief",
+                    ..
+                }]
+            ));
+            assert!(BRIEFS.tools.contains(&"file_brief"));
+        }
+    }
+
+    #[test]
+    fn the_writer_states_the_files_it_accepts() {
+        assert_eq!(STORY.shapes.len(), 2);
+        assert_eq!(BRIEFS.shapes.len(), 1);
+        assert!(STORY.states(crate::filing::Rule::Prose));
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("newsroom"));
+        let story = "2026-10-28-client-arrives".parse().unwrap();
+        let section = STORY.section();
+        let prose = section
+            .split("## writing.md\n\n")
+            .nth(1)
+            .unwrap()
+            .split("\n\nRules:")
+            .next()
+            .unwrap();
+        fs::write(dir.path().join("writing.md"), prose).unwrap();
+        fs::write(dir.path().join("article.json"), ARTICLE).unwrap();
+        assert!(accept_story(&store, dir.path(), &story, "https://gazette.example").is_ok());
+        assert!(
+            dir.path()
+                .join("preview")
+                .join(render::page_path(&story))
+                .is_file()
+        );
+        let brief = dir.path().join("briefs/cache-rules");
+        fs::create_dir_all(&brief).unwrap();
+        fs::write(brief.join("article.json"), ARTICLE).unwrap();
+        assert!(
+            accept_briefs(
+                &store,
+                dir.path(),
+                &[Slug::new("cache-rules").unwrap()],
+                &"2026-10-28".parse().unwrap(),
+                "https://gazette.example"
+            )
+            .is_ok()
+        );
+    }
 }

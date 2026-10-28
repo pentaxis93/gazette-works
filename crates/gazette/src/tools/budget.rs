@@ -14,7 +14,10 @@ pub fn file_budget(context: &ToolContext, budget: Budget) -> Result<String, Prob
     let descriptors = budget::descriptors(&context.output);
     let problems = budget.check(&published, &descriptors, &context.hosts, context.material);
     if !problems.is_empty() {
-        return Err(problems);
+        return Err(problems
+            .into_iter()
+            .map(|problem| problem.text().to_string())
+            .collect());
     }
     let page = context.output.join("budget.md");
     let previous = match fs::read(&page) {

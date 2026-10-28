@@ -6,7 +6,7 @@ use super::{
 };
 use crate::bindings::Binding;
 use crate::error::Result;
-use crate::filing::Problem;
+use crate::filing::{Problem, Rule, Shape, Skeleton};
 use crate::handover::{self, SourceDescriptor};
 use crate::ids::{EditionDate, Slug};
 use crate::json;
@@ -24,7 +24,23 @@ use std::path::Path;
 const FILING: Filing = Filing {
     write: "reporting.md",
     tools: &["record_source"],
-    shapes: &[],
+    shapes: &[
+        Shape {
+            file: "reporting.md",
+            holds: "the reporter's hand-over to the desk: what the story is, what the record establishes and what it does not",
+            skeleton: Skeleton::Prose,
+            rules: &[Rule::Prose],
+        },
+        Shape {
+            file: "sources/<name>.json",
+            holds: "the recorded source descriptors",
+            skeleton: Skeleton::Prose,
+            rules: &[Rule::ToolFiled {
+                tool: "record_source",
+                file: "sources/<name>.json",
+            }],
+        },
+    ],
 };
 
 pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
@@ -87,23 +103,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             kind: ShiftKind::Report,
             story: None,
         }),
-        |output| {
-            let mut problems = Vec::new();
-            if let Err(problem) = handover::prose(&output.join("reporting.md"), "reporting.md") {
-                problems.push(problem);
-            }
-            if let Err(more) = accept_interviews(output, &interviewing) {
-                problems.extend(more);
-            }
-            match accept_sources(output) {
-                Ok(sources) if problems.is_empty() => Ok(sources),
-                Ok(_) => Err(problems.into_iter().map(Problem::other).collect()),
-                Err(more) => {
-                    problems.extend(more);
-                    Err(problems.into_iter().map(Problem::other).collect())
-                }
-            }
-        },
+        |output| accept(output, &interviewing),
     )?;
     let (output, sources) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -113,6 +113,27 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
     let sources = retain_sources(&store, sources, held)?;
     let reporting = day.reference(&output.join("reporting.md"))?;
     complete(day, &work, Done::Report { reporting, sources })
+}
+
+fn accept(
+    output: &Path,
+    interviewing: &Interviewing,
+) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>, Vec<Problem>> {
+    let mut problems = Vec::new();
+    if let Err(problem) = handover::prose(&output.join("reporting.md"), "reporting.md") {
+        problems.push(FILING.broke(Rule::Prose, problem));
+    }
+    if let Err(more) = accept_interviews(output, interviewing) {
+        problems.extend(more);
+    }
+    match accept_sources(output) {
+        Ok(sources) if problems.is_empty() => Ok(sources),
+        Ok(_) => Err(problems),
+        Err(more) => {
+            problems.extend(more);
+            Err(problems)
+        }
+    }
 }
 
 /// Keeps each accepted source's capture under `evidence/` and a durable
@@ -155,17 +176,32 @@ pub(crate) fn is_png(file: &str) -> bool {
 /// An absent `sources/` is an empty list. Every problem is reported.
 pub fn accept_sources(
     output: &Path,
-) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>, Vec<String>> {
+) -> std::result::Result<Vec<(SourceDescriptor, Vec<u8>)>, Vec<Problem>> {
     let directory = output.join("sources");
     let mut names = match fs::read_dir(&directory) {
-        Ok(entries) => source_names(entries).map_err(|problem| vec![problem])?,
+        Ok(entries) => source_names(entries).map_err(|text| {
+            vec![Problem::Tool {
+                tool: "record_source",
+                text,
+            }]
+        })?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             match fs::symlink_metadata(&directory) {
                 Err(absent) if absent.kind() == io::ErrorKind::NotFound => Vec::new(),
-                _ => return Err(vec![format!("cannot read sources/: {error}")]),
+                _ => {
+                    return Err(vec![Problem::Tool {
+                        tool: "record_source",
+                        text: format!("cannot read sources/: {error}"),
+                    }]);
+                }
             }
         }
-        Err(error) => return Err(vec![format!("cannot read sources/: {error}")]),
+        Err(error) => {
+            return Err(vec![Problem::Tool {
+                tool: "record_source",
+                text: format!("cannot read sources/: {error}"),
+            }]);
+        }
     };
     names.sort();
     let mut sources = Vec::new();
@@ -173,7 +209,10 @@ pub fn accept_sources(
     for name in names {
         match accept_source(output, &directory, &name) {
             Ok(source) => sources.push(source),
-            Err(problem) => problems.push(problem),
+            Err(text) => problems.push(Problem::Tool {
+                tool: "record_source",
+                text,
+            }),
         }
     }
     if problems.is_empty() {
@@ -198,17 +237,23 @@ pub struct Interviewing<'a> {
 pub fn accept_interviews(
     output: &Path,
     interviewing: &Interviewing,
-) -> std::result::Result<(), Vec<String>> {
+) -> std::result::Result<(), Vec<Problem>> {
     let directory = output.join("interviews");
     let entries = match fs::read_dir(&directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return match fs::symlink_metadata(&directory) {
                 Err(absent) if absent.kind() == io::ErrorKind::NotFound => Ok(()),
-                _ => Err(vec![format!("cannot read interviews/: {error}")]),
+                _ => Err(vec![Problem::other(format!(
+                    "cannot read interviews/: {error}"
+                ))]),
             };
         }
-        Err(error) => return Err(vec![format!("cannot read interviews/: {error}")]),
+        Err(error) => {
+            return Err(vec![Problem::other(format!(
+                "cannot read interviews/: {error}"
+            ))]);
+        }
     };
     let mut problems = Vec::new();
     for entry in entries {
@@ -252,7 +297,7 @@ pub fn accept_interviews(
     if problems.is_empty() {
         Ok(())
     } else {
-        Err(problems)
+        Err(problems.into_iter().map(Problem::other).collect())
     }
 }
 
@@ -386,6 +431,92 @@ fn source_names(
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_reporter_states_the_files_it_accepts() {
+        assert_eq!(FILING.shapes.len(), 2);
+        assert!(FILING.states(crate::filing::Rule::Prose));
+        let dir = tempfile::tempdir().unwrap();
+        let section = FILING.section();
+        let prose = section
+            .split("## reporting.md\n\n")
+            .nth(1)
+            .unwrap()
+            .split("\n\nRules:")
+            .next()
+            .unwrap();
+        fs::write(dir.path().join("reporting.md"), prose).unwrap();
+        let binding = binding();
+        let interviewing = Interviewing {
+            newsroom: dir.path(),
+            binding: &binding,
+            date: "2026-10-25".parse().unwrap(),
+        };
+        assert!(accept(dir.path(), &interviewing).unwrap().is_empty());
+    }
+
+    #[test]
+    fn every_reporting_problem_names_its_rule_or_filing_tool() {
+        let dir = tempfile::tempdir().unwrap();
+        let binding = binding();
+        let interviewing = Interviewing {
+            newsroom: dir.path(),
+            binding: &binding,
+            date: "2026-10-25".parse().unwrap(),
+        };
+        fs::create_dir(dir.path().join("sources")).unwrap();
+        fs::write(dir.path().join("sources/a.json"), "{}").unwrap();
+        for bytes in [None, Some(&b" "[..]), Some(&b"\xff"[..])] {
+            if let Some(bytes) = bytes {
+                fs::write(dir.path().join("reporting.md"), bytes).unwrap();
+            }
+            let problems = accept(dir.path(), &interviewing).unwrap_err();
+            assert!(matches!(
+                problems.as_slice(),
+                [
+                    Problem::Rule {
+                        rule: crate::filing::Rule::Prose,
+                        ..
+                    },
+                    Problem::Tool {
+                        tool: "record_source",
+                        ..
+                    }
+                ]
+            ));
+            for problem in problems {
+                match problem {
+                    Problem::Rule { rule, .. } => assert!(FILING.states(rule)),
+                    Problem::Tool { tool, .. } => assert!(FILING.tools.contains(&tool)),
+                    Problem::Other(_) => panic!("{problem:?}"),
+                }
+            }
+        }
+    }
+
+    fn interview_texts(problems: Vec<Problem>) -> Vec<String> {
+        problems
+            .into_iter()
+            .map(|problem| {
+                assert!(matches!(problem, Problem::Other(_)), "{problem:?}");
+                problem.text().to_string()
+            })
+            .collect()
+    }
+
+    fn source_texts(problems: Vec<Problem>) -> Vec<String> {
+        problems
+            .into_iter()
+            .map(|problem| {
+                let Problem::Tool { tool, .. } = &problem else {
+                    panic!("{problem:?}")
+                };
+                assert!(FILING.tools.contains(tool), "{problem:?}");
+                assert_eq!(*tool, "record_source");
+                problem.text().to_string()
+            })
+            .collect()
+    }
+
     fn binding() -> Binding {
         Binding {
             harness: crate::bindings::Harness::Codex,
@@ -425,14 +556,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            accept_interviews(dir.path(), &interviewing).unwrap_err(),
+            accept_interviews(dir.path(), &interviewing)
+                .map_err(interview_texts)
+                .unwrap_err(),
             [
                 "interviews/notes has no label, so the story cannot rely on it: only an interview of a repository from the newsroom's mirrors at a revision is labelled; keep research interviews outside interviews/"
             ]
         );
         fs::write(interview.join("interview.json"), "{}").unwrap();
         assert!(
-            accept_interviews(dir.path(), &interviewing).unwrap_err()[0]
+            accept_interviews(dir.path(), &interviewing)
+                .map_err(interview_texts)
+                .unwrap_err()[0]
                 .starts_with("interviews/notes/interview.json: ")
         );
         fs::write(
@@ -441,7 +576,10 @@ mod tests {
         )
         .unwrap();
         fs::write(interview.join("interview.json"), label(&commit).to_string()).unwrap();
-        assert_eq!(accept_interviews(dir.path(), &interviewing), Ok(()));
+        assert_eq!(
+            accept_interviews(dir.path(), &interviewing).map_err(interview_texts),
+            Ok(())
+        );
     }
 
     #[test]
@@ -463,7 +601,9 @@ mod tests {
         forged["model"] = "another-model".into();
         forged["date"] = "2026-10-24".into();
         fs::write(interview.join("interview.json"), forged.to_string()).unwrap();
-        let problems = accept_interviews(dir.path(), &interviewing).unwrap_err();
+        let problems = accept_interviews(dir.path(), &interviewing)
+            .map_err(interview_texts)
+            .unwrap_err();
         let today = EditionDate::from(time::OffsetDateTime::now_utc().date());
         assert_eq!(
             problems,
@@ -479,7 +619,9 @@ mod tests {
         elsewhere["questions"] = 1.into();
         fs::write(interview.join("interview.json"), elsewhere.to_string()).unwrap();
         assert_eq!(
-            accept_interviews(dir.path(), &interviewing).unwrap_err(),
+            accept_interviews(dir.path(), &interviewing)
+                .map_err(interview_texts)
+                .unwrap_err(),
             [
                 "interviews/notes/interview.json: revision 0000000 is no commit in the newsroom's mirror sources/rad:zMirror"
             ]
@@ -487,7 +629,10 @@ mod tests {
         let mut honest = label(&commit);
         honest["questions"] = 1.into();
         fs::write(interview.join("interview.json"), honest.to_string()).unwrap();
-        assert_eq!(accept_interviews(dir.path(), &interviewing), Ok(()));
+        assert_eq!(
+            accept_interviews(dir.path(), &interviewing).map_err(interview_texts),
+            Ok(())
+        );
     }
 
     #[test]
@@ -504,7 +649,9 @@ mod tests {
             fs::create_dir_all(&interview).unwrap();
             fs::write(interview.join("interview.json"), "{}").unwrap();
         }
-        let problems = accept_interviews(dir.path(), &interviewing).unwrap_err();
+        let problems = accept_interviews(dir.path(), &interviewing)
+            .map_err(interview_texts)
+            .unwrap_err();
         assert_eq!(problems.len(), 2);
         assert!(problems[0].starts_with("interviews/a/interview.json: "));
         assert!(problems[1].starts_with("interviews/b/interview.json: "));
@@ -526,7 +673,11 @@ mod tests {
             "gazette.interview/1\n",
         )
         .unwrap();
-        assert!(accept_interviews(dir.path(), &interviewing).is_ok());
+        assert!(
+            accept_interviews(dir.path(), &interviewing)
+                .map_err(interview_texts)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -544,7 +695,7 @@ mod tests {
         fs::write(output.join("sources/chart.PNG"), b"not a png").unwrap();
         let descriptor = r#"{"public_url":"https://example.org/c","captured_at":"t","description":"d","file":"sources/chart.PNG"}"#;
         fs::write(output.join("sources/chart.json"), descriptor).unwrap();
-        assert!(accept_sources(output).unwrap_err()[0].contains("not a PNG"));
+        assert!(accept_sources(output).map_err(source_texts).unwrap_err()[0].contains("not a PNG"));
     }
 
     #[test]
@@ -558,7 +709,7 @@ mod tests {
             r#"{"public_url":"https://example.org/b","captured_at":"t","description":"d","file":"sources/missing.txt"}"#,
         )
         .unwrap();
-        let problems = accept_sources(output).unwrap_err();
+        let problems = accept_sources(output).map_err(source_texts).unwrap_err();
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert!(problems[0].starts_with("sources/a.json: "), "{problems:?}");
         assert!(
@@ -584,7 +735,9 @@ mod tests {
     fn a_dangling_sources_directory_is_not_an_empty_source_list() {
         let dir = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink("missing", dir.path().join("sources")).unwrap();
-        let problems = accept_sources(dir.path()).unwrap_err();
+        let problems = accept_sources(dir.path())
+            .map_err(source_texts)
+            .unwrap_err();
         assert!(problems[0].contains("sources/"), "{problems:?}");
     }
 

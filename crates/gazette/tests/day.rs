@@ -447,7 +447,10 @@ fn a_return_to_the_reporter_reruns_reporting_writing_and_standards_before_a_seco
         note.ends_with("tasks/writer-client-arrives-2/attempt-1/output/writing.md"),
         "{note}"
     );
-    assert_eq!(fs::read_to_string(note).unwrap(), "");
+    assert_eq!(
+        fs::read_to_string(note).unwrap(),
+        "The piece follows its commission.\n"
+    );
     let other_note = value(&finish, "writer's note (registration-delay)").unwrap();
     assert!(
         other_note.ends_with("tasks/writer-registration-delay-1/attempt-1/output/writing.md"),

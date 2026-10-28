@@ -781,7 +781,14 @@ fn writer(
     mode: &str,
     tools: &mut Tools,
 ) -> Result<(), String> {
-    out.write("writing.md", if mode == "departs" { DEPARTURE } else { "" })?;
+    out.write(
+        "writing.md",
+        if mode == "departs" {
+            DEPARTURE
+        } else {
+            "The piece follows its commission.\n"
+        },
+    )?;
     let slug = task
         .strip_prefix("writer-")
         .and_then(|rest| rest.rsplit_once('-'))

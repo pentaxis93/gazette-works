@@ -1,5 +1,6 @@
 //! The observer's budget filing and the prose the desk reads.
 
+use crate::filing::Problem;
 use crate::handover::SourceDescriptor;
 use crate::ids::{Slug, StoryId};
 use crate::json;
@@ -147,7 +148,7 @@ impl Budget {
         descriptors: &BTreeMap<String, SourceDescriptor>,
         hosts: &[String],
         material: Material,
-    ) -> Vec<String> {
+    ) -> Vec<Problem> {
         let mut problems = Vec::new();
         if self.entries.is_empty() {
             problems.push("the budget has no entries".into());
@@ -249,6 +250,12 @@ impl Budget {
             }
         }
         problems
+            .into_iter()
+            .map(|text| Problem::Tool {
+                tool: "file_budget",
+                text,
+            })
+            .collect()
     }
 
     /// The desk's budget, with each candidate's line first and the world's reporting after it.
@@ -437,13 +444,49 @@ mod tests {
         ])
     }
 
+    fn texts(problems: Vec<Problem>) -> Vec<String> {
+        problems
+            .into_iter()
+            .map(|problem| {
+                assert!(
+                    matches!(
+                        problem,
+                        Problem::Tool {
+                            tool: "file_budget",
+                            ..
+                        }
+                    ),
+                    "{problem:?}"
+                );
+                problem.text().to_string()
+            })
+            .collect()
+    }
+
     fn problems(budget: &Budget, published: &[StoryId]) -> Vec<String> {
-        budget.check(
+        texts(budget.check(
             published,
             &source_map(),
             &["gazette.example".into()],
             Material::Live,
-        )
+        ))
+    }
+
+    #[test]
+    fn every_budget_problem_names_the_filing_tool() {
+        let budget = Budget {
+            entries: vec![],
+            world: vec![],
+        };
+        let problems = Budget::check(&budget, &[], &source_map(), &[], Material::Live);
+        assert_eq!(problems.len(), 2);
+        assert!(problems.iter().all(|problem| matches!(
+            problem,
+            crate::filing::Problem::Tool {
+                tool: "file_budget",
+                ..
+            }
+        )));
     }
 
     #[test]
@@ -547,7 +590,7 @@ mod tests {
         budget.entries[0].sources = vec!["sources/a.json".into()];
         for host in ["gazette.example", "GAZETTE.EXAMPLE"] {
             assert_eq!(
-                budget.check(&[], &source_map(), &[host.into()], Material::Live),
+                texts(budget.check(&[], &source_map(), &[host.into()], Material::Live)),
                 [refused(host)]
             );
         }
@@ -567,14 +610,13 @@ mod tests {
         );
         budget.entries[0].sources = vec!["sources/docs.json".into()];
         assert!(
-            budget
-                .check(
-                    &[],
-                    &descriptors,
-                    &["gazette.example".into()],
-                    Material::Live
-                )
-                .is_empty()
+            texts(budget.check(
+                &[],
+                &descriptors,
+                &["gazette.example".into()],
+                Material::Live
+            ))
+            .is_empty()
         );
     }
 
@@ -583,23 +625,22 @@ mod tests {
         let mut budget = sound_budget();
         budget.entries[0].sources = vec!["sources/a.json".into()];
         assert!(
-            budget
-                .check(
-                    &[],
-                    &source_map(),
-                    &["gazette.example".into()],
-                    Material::Captured
-                )
-                .is_empty()
-        );
-        budget.world[0].sources = vec!["sources/inside.json".into()];
-        assert_eq!(
-            budget.check(
+            texts(budget.check(
                 &[],
                 &source_map(),
                 &["gazette.example".into()],
                 Material::Captured
-            ),
+            ))
+            .is_empty()
+        );
+        budget.world[0].sources = vec!["sources/inside.json".into()];
+        assert_eq!(
+            texts(budget.check(
+                &[],
+                &source_map(),
+                &["gazette.example".into()],
+                Material::Captured
+            )),
             [
                 "world item 1 has no source outside Gazette's own hosts (gazette.example); record the outside report it rests on"
             ]
@@ -612,7 +653,7 @@ mod tests {
         budget.world[0].sources = vec!["sources/inside.json".into()];
         for host in ["gazette.example", "GAZETTE.EXAMPLE"] {
             assert_eq!(
-                budget.check(&[], &source_map(), &[host.into()], Material::Live),
+                texts(budget.check(&[], &source_map(), &[host.into()], Material::Live)),
                 [format!(
                     "world item 1 has no source outside Gazette's own hosts ({host}); record the outside report it rests on"
                 ),]
@@ -646,12 +687,12 @@ mod tests {
                 },
             );
             assert_eq!(
-                budget.check(
+                texts(budget.check(
                     &[],
                     &descriptors,
                     &["gazette.example".into()],
                     Material::Live
-                ),
+                )),
                 expected,
                 "{host}"
             );

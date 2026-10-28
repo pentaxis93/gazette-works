@@ -353,11 +353,9 @@ fn a_repair_carries_its_problem() {
         "{}",
         prompts[1]
     );
-    assert!(
-        prompts[1]
-            .trim_end()
-            .ends_with("evidence/sources/missing.json is missing")
-    );
+    assert!(prompts[1].trim_end().ends_with(
+        "evidence/sources/missing.json is missing\nFiled through the file_article tool."
+    ));
     assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
