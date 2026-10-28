@@ -195,3 +195,13 @@ GAZETTE_COLORS=https://weforge.build/colors.css cargo test -p gazette --test pal
 Judge craft changes by the front page and the reporting behind it. The
 [newsroom's assessment](docs/gazette-newsroom-design.md#judging-the-journalism)
 starts before observation and follows what a stranger discovers in the edition.
+
+## Contributing
+
+The decisions that bind more than one WeForge repository, this one included,
+are recorded in WeForge Commons, a public Radicle repository
+(`rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY`): clone it with `rad clone
+rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY` or read it at
+<https://weforge.build/nodes/seed.weforge.build/rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY>.
+Anyone may propose a decision, or a change to one, there by opening an issue or
+a patch.
