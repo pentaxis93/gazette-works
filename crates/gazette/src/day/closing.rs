@@ -7,7 +7,8 @@ use super::standards::{Expected, FINDINGS, accept_findings, entering_findings, p
 use super::{Step, Work, complete, need, output_of};
 use crate::article::Article;
 use crate::error::{Context, Error, Result};
-use crate::filing::Problem;
+use crate::filing::{self, Problem, Rule, Shape, Skeleton};
+use crate::findings;
 use crate::handover;
 use crate::ids::{Slug, StoryId};
 use crate::record::Done;
@@ -28,10 +29,42 @@ pub(super) const REVISIONS: &str = "revisions";
 /// The directory the closing check holds a story or brief in.
 const HELD: &str = "held";
 
+const FINDINGS_RULES: [Rule; findings::RULES.len() + 5] = filing::joined(
+    findings::RULES,
+    &[
+        Rule::SourcesCounted,
+        Rule::MaterialCounted,
+        Rule::NamesOneOf {
+            what: "a story or brief the closing check reads",
+        },
+        Rule::FindingsOrHeld,
+        Rule::Prose,
+    ],
+);
+
 const FILING: Filing = Filing {
     write: "findings/<slug>.md, held/<slug>.md",
     tools: &[],
-    shapes: &[],
+    shapes: &[
+        Shape {
+            file: "findings/<slug>.md",
+            holds: "standards' findings on one story or brief of the day, read as the text stands",
+            skeleton: Skeleton::Findings,
+            rules: &FINDINGS_RULES,
+        },
+        Shape {
+            file: "held/<slug>.md",
+            holds: "what the reader would still be told wrongly and the evidence that shows it",
+            skeleton: Skeleton::Prose,
+            rules: &[
+                Rule::Prose,
+                Rule::NamesOneOf {
+                    what: "a story or brief the closing check reads",
+                },
+                Rule::FindingsOrHeld,
+            ],
+        },
+    ],
 };
 
 /// What the closing check reads: each revised story or brief and the number
@@ -148,13 +181,16 @@ fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Ve
                         .find(|slug| slug.as_str() == stem)
                         .cloned()
                 }) else {
-                    problems.push(Problem::other(format!(
-                        "{label} names no story or brief the closing check reads"
-                    )));
+                    problems.push(FILING.broke(
+                        Rule::NamesOneOf {
+                            what: "a story or brief the closing check reads",
+                        },
+                        format!("{label} names no story or brief the closing check reads"),
+                    ));
                     continue;
                 };
                 if let Err(problem) = handover::prose(&output.join(&label), &label) {
-                    problems.push(Problem::other(problem));
+                    problems.push(FILING.broke(Rule::Prose, problem));
                 }
                 held.insert(slug);
             }
@@ -165,11 +201,12 @@ fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Ve
     for slug in reading.cited.keys() {
         let filed = output.join(FINDINGS).join(format!("{slug}.md")).exists();
         if filed && held.contains(slug) {
-            problems.push(Problem::other(format!(
-                "{slug} has both {FINDINGS}/{slug}.md and {HELD}/{slug}.md; file one"
-            )));
+            problems.push(FILING.broke(
+                Rule::FindingsOrHeld,
+                format!("{slug} has both {FINDINGS}/{slug}.md and {HELD}/{slug}.md; file one"),
+            ));
         } else if !filed && !held.contains(slug) {
-            problems.push(Problem::other(format!(
+            problems.push(FILING.broke(Rule::FindingsOrHeld, format!(
                 "{FINDINGS}/{slug}.md is missing; file the findings, or hold the story or brief as {HELD}/{slug}.md"
             )));
         }
@@ -182,7 +219,7 @@ fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Ve
             .collect(),
         required: BTreeSet::new(),
     };
-    if let Err(more) = accept_findings(output, &expected) {
+    if let Err(more) = accept_findings(output, &expected, &FILING) {
         problems.extend(more);
     }
     if problems.is_empty() {
@@ -210,6 +247,108 @@ mod tests {
                 (Slug::new("client-arrives").unwrap(), 3),
                 (Slug::new("cache-rules").unwrap(), 3),
             ]),
+        }
+    }
+
+    #[test]
+    fn closing_accepts_the_rendered_skeleton_filled_in() {
+        let section = FILING.section();
+        let rendered = section
+            .split("```\n")
+            .nth(1)
+            .unwrap()
+            .split("\n```")
+            .next()
+            .unwrap();
+        let filled = rendered
+            .replace("M material findings, repaired. Or: Standards, against N sources, before publication; no material findings.", "1 material finding, repaired.")
+            .replace("N sources", "3 sources")
+            .replace(
+                "\n\nOr, with no material findings, this section is one unbulleted line:\n\nNone.",
+                "",
+            );
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "findings/cache-rules.md", &filled);
+        write(
+            dir.path(),
+            "held/client-arrives.md",
+            "The headline still says every user; the record names free accounts.",
+        );
+        assert_eq!(
+            accept(dir.path(), &reading()).unwrap(),
+            [Slug::new("client-arrives").unwrap()]
+        );
+    }
+
+    #[test]
+    fn every_closing_problem_is_a_rule_the_filing_states() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        let section = FILING.section();
+        let check = |problems: Vec<Problem>, expected: Rule| {
+            assert!(
+                problems
+                    .iter()
+                    .any(|p| matches!(p, Problem::Rule { rule, .. } if *rule == expected)),
+                "{problems:?}"
+            );
+            for problem in problems {
+                let Problem::Rule { rule, .. } = &problem else {
+                    panic!("{problem:?}");
+                };
+                assert!(FILING.states(*rule), "{problem:?}");
+                assert!(section.contains(&rule.statement()), "{problem:?}");
+                assert!(
+                    problem
+                        .restated()
+                        .ends_with(&format!("Rule: {}", rule.statement()))
+                );
+            }
+        };
+        check(
+            accept(output, &reading()).unwrap_err(),
+            Rule::FindingsOrHeld,
+        );
+        write(output, "findings/cache-rules.md", SHAPED);
+        write(output, "findings/client-arrives.md", SHAPED);
+        write(output, "held/client-arrives.md", "It stands.\n");
+        check(
+            accept(output, &reading()).unwrap_err(),
+            Rule::FindingsOrHeld,
+        );
+        fs::remove_file(output.join("held/client-arrives.md")).unwrap();
+        write(output, "held/stray.md", "It stands.\n");
+        let names = Rule::NamesOneOf {
+            what: "a story or brief the closing check reads",
+        };
+        check(accept(output, &reading()).unwrap_err(), names);
+        fs::remove_file(output.join("held/stray.md")).unwrap();
+        write(output, "findings/stray.md", SHAPED);
+        check(accept(output, &reading()).unwrap_err(), names);
+        fs::remove_file(output.join("findings/stray.md")).unwrap();
+        fs::remove_file(output.join("findings/client-arrives.md")).unwrap();
+        write(output, "held/client-arrives.md", "");
+        check(accept(output, &reading()).unwrap_err(), Rule::Prose);
+        fs::remove_file(output.join("held/client-arrives.md")).unwrap();
+        for (text, rule) in [
+            (
+                SHAPED.replace("against 3 sources", "against 2 sources"),
+                Rule::SourcesCounted,
+            ),
+            (
+                SHAPED.replace("1 material finding", "2 material findings"),
+                Rule::MaterialCounted,
+            ),
+            (
+                SHAPED.replace("**What they do not.**", "Unestablished."),
+                Rule::OpensWith {
+                    ordinal: "second",
+                    label: "**What they do not.**",
+                },
+            ),
+        ] {
+            write(output, "findings/client-arrives.md", &text);
+            check(accept(output, &reading()).unwrap_err(), rule);
         }
     }
 

@@ -48,6 +48,26 @@ pub enum Rule {
     },
 }
 
+/// The rules of two slices in order, in an array of their combined length.
+pub const fn joined<const N: usize>(first: &[Rule], then: &[Rule]) -> [Rule; N] {
+    assert!(
+        N == first.len() + then.len(),
+        "joined rules must match the array length"
+    );
+    let mut rules = [Rule::Prose; N];
+    let mut index = 0;
+    while index < first.len() {
+        rules[index] = first[index];
+        index += 1;
+    }
+    index = 0;
+    while index < then.len() {
+        rules[first.len() + index] = then[index];
+        index += 1;
+    }
+    rules
+}
+
 impl Rule {
     pub fn statement(&self) -> String {
         match self {
@@ -203,6 +223,45 @@ None.
 #[cfg(test)]
 mod tests {
     use super::{Filing, Problem, Rule, Shape, Skeleton};
+
+    #[test]
+    fn joining_rule_slices_preserves_their_order_and_parameters() {
+        const JOINED: [Rule; 4] = super::joined(
+            &[
+                Rule::Prose,
+                Rule::NamesOneOf {
+                    what: "a story or brief",
+                },
+            ],
+            &[Rule::SourcesCounted, Rule::MaterialCounted],
+        );
+        assert_eq!(
+            JOINED,
+            [
+                Rule::Prose,
+                Rule::NamesOneOf {
+                    what: "a story or brief",
+                },
+                Rule::SourcesCounted,
+                Rule::MaterialCounted,
+            ]
+        );
+        assert_eq!(super::joined::<0>(&[], &[]), []);
+        assert_eq!(super::joined::<1>(&[], &[Rule::Prose]), [Rule::Prose]);
+        assert_eq!(super::joined::<1>(&[Rule::Prose], &[]), [Rule::Prose]);
+    }
+
+    #[test]
+    #[should_panic(expected = "joined rules must match the array length")]
+    fn joining_rules_refuses_an_array_that_is_too_short() {
+        super::joined::<0>(&[Rule::Prose], &[]);
+    }
+
+    #[test]
+    #[should_panic(expected = "joined rules must match the array length")]
+    fn joining_rules_refuses_an_array_that_is_too_long() {
+        super::joined::<2>(&[], &[Rule::Prose]);
+    }
 
     #[test]
     fn every_rule_has_a_statement_that_names_what_it_checks() {

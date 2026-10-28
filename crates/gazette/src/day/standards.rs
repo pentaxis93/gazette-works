@@ -9,7 +9,7 @@ use crate::article::Article;
 use crate::corrections;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
-use crate::filing::Problem;
+use crate::filing::{self, Problem, Rule, Shape, Skeleton};
 use crate::findings::{self, Findings};
 use crate::handover;
 use crate::ids::Slug;
@@ -60,10 +60,41 @@ fn register_findings(
     Ok(())
 }
 
+const FINDINGS_RULES: [Rule; findings::RULES.len() + 4] = filing::joined(
+    findings::RULES,
+    &[
+        Rule::SourcesCounted,
+        Rule::MaterialCounted,
+        Rule::NamesOneOf {
+            what: "a story, a brief, a corrected page or the edition",
+        },
+        Rule::Prose,
+    ],
+);
+
 const FILING: Filing = Filing {
     write: "findings/<slug>.md, findings/<story-id>.md, findings/edition.md",
     tools: &[],
-    shapes: &[],
+    shapes: &[
+        Shape {
+            file: "findings/<slug>.md",
+            holds: "standards' findings on one story or brief of the day, read as the text stands",
+            skeleton: Skeleton::Findings,
+            rules: &FINDINGS_RULES,
+        },
+        Shape {
+            file: "findings/<story-id>.md",
+            holds: "the findings on a corrected page",
+            skeleton: Skeleton::Findings,
+            rules: &FINDINGS_RULES,
+        },
+        Shape {
+            file: "findings/edition.md",
+            holds: "the findings on the snapshot line",
+            skeleton: Skeleton::Findings,
+            rules: &FINDINGS_RULES,
+        },
+    ],
 };
 
 pub fn run(day: &mut Day, round: Round) -> Result<Step> {
@@ -86,7 +117,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         &FILING,
         None,
         |day| write_index(day, &task, &prepared),
-        |output| accept_findings(output, &prepared.expected),
+        |output| accept_findings(output, &prepared.expected, &FILING),
     )?;
     match handed {
         Handed::Failed(_) => Ok(Step::Completed),
@@ -100,7 +131,9 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
 pub(crate) fn accept_findings(
     output: &Path,
     expected: &Expected,
-) -> std::result::Result<(), Vec<Problem>> {
+    filing: &Filing,
+) -> std::result::Result<BTreeMap<String, Findings>, Vec<Problem>> {
+    let mut accepted = BTreeMap::new();
     let mut files: BTreeSet<_> = expected
         .required
         .iter()
@@ -129,15 +162,31 @@ pub(crate) fn accept_findings(
             .strip_suffix(".md")
             .and_then(|name| expected.cited.get(name))
         else {
-            problems.push(Problem::other(format!(
-                "{label} names neither a story, a brief, a corrected page nor the edition"
-            )));
+            let rule = filing
+                .shapes
+                .iter()
+                .flat_map(|shape| shape.rules)
+                .find(|rule| matches!(rule, Rule::NamesOneOf { .. }))
+                .expect("findings shapes state what their filenames name");
+            let Rule::NamesOneOf { what } = rule else {
+                unreachable!()
+            };
+            let text = match *what {
+                "a story, a brief, a corrected page or the edition" => format!(
+                    "{label} names neither a story, a brief, a corrected page nor the edition"
+                ),
+                what => format!(
+                    "{label} names no {}",
+                    what.strip_prefix("a ").unwrap_or(what)
+                ),
+            };
+            problems.push(filing.broke(*rule, text));
             continue;
         };
         let text = match handover::prose(&output.join(&label), &label) {
             Ok(text) => text,
             Err(problem) => {
-                problems.push(Problem::other(problem));
+                problems.push(filing.broke(Rule::Prose, problem));
                 continue;
             }
         };
@@ -146,13 +195,15 @@ pub(crate) fn accept_findings(
                 if let Some(cited) = cited {
                     match findings.sources_checked() {
                         Some(checked) if checked == *cited => {}
-                        Some(checked) => problems.push(Problem::other(format!("{label}: Checked by says against {checked} sources; the story cites {cited}"))),
-                        None => problems.push(Problem::other(format!("{label}: Checked by must say against N sources; the story cites {cited}"))),
+                        Some(checked) => problems.push(filing.broke(Rule::SourcesCounted, format!("{label}: Checked by says against {checked} sources; the story cites {cited}"))),
+                        None => problems.push(filing.broke(Rule::SourcesCounted, format!("{label}: Checked by must say against N sources; the story cites {cited}"))),
                     }
                 }
                 if let Some(problem) = material_count_problem(&findings) {
-                    problems.push(Problem::other(format!("{label}: {problem}")));
+                    problems
+                        .push(filing.broke(Rule::MaterialCounted, format!("{label}: {problem}")));
                 }
+                accepted.insert(file.strip_suffix(".md").unwrap().to_string(), findings);
             }
             Err(more) => problems.extend(more.into_iter().map(|mut problem| {
                 let text = match &mut problem {
@@ -166,7 +217,7 @@ pub(crate) fn accept_findings(
         }
     }
     if problems.is_empty() {
-        Ok(())
+        Ok(accepted)
     } else {
         Err(problems)
     }
@@ -432,6 +483,105 @@ mod tests {
     }
 
     #[test]
+    fn standards_accepts_the_rendered_skeleton_filled_in() {
+        let section = FILING.section();
+        let rendered = section
+            .split("```\n")
+            .nth(1)
+            .unwrap()
+            .split("\n```")
+            .next()
+            .unwrap();
+        let filled = rendered
+            .replace("M material findings, repaired. Or: Standards, against N sources, before publication; no material findings.", "1 material finding, repaired.")
+            .replace("N sources", "3 sources")
+            .replace(
+                "\n\nOr, with no material findings, this section is one unbulleted line:\n\nNone.",
+                "",
+            );
+        let expected = Expected {
+            cited: BTreeMap::from([("lead".into(), Some(3))]),
+            required: BTreeSet::from(["lead".into()]),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "findings/lead.md", &filled);
+        let accepted = accept_findings(dir.path(), &expected, &FILING).unwrap();
+        assert_eq!(accepted.len(), 1);
+        assert_eq!(accepted["lead"].sources_checked(), Some(3));
+        assert_eq!(accepted["lead"].material_stated(), Some(1));
+        assert_eq!(accepted["lead"].material.len(), 1);
+    }
+
+    #[test]
+    fn every_standards_problem_is_a_rule_the_filing_states() {
+        let expected = Expected {
+            cited: BTreeMap::from([("lead".into(), Some(3))]),
+            required: BTreeSet::from(["lead".into()]),
+        };
+        let malformed = [
+            "".to_string(),
+            SHAPED.replace("**What the records establish.**", "Established."),
+            SHAPED.replace("**What they do not.**", "Unestablished."),
+            SHAPED.replace("**Checked by.**", "Checked."),
+            SHAPED.replace(
+                "\n\n## Material findings",
+                "\n\nAn aside.\n\n## Material findings",
+            ),
+            SHAPED.replace("## Material findings", "## Findings"),
+            SHAPED.replace("## Checks that held", "## Checks"),
+            SHAPED.replace(
+                "- The headline said every user. The record names free accounts.",
+                "",
+            ),
+            SHAPED.replace(
+                "- The headline said every user. The record names free accounts.",
+                "- ",
+            ),
+            SHAPED.replace("- The date.", "The date."),
+            SHAPED.replace("- The date.\n- The count,\n  as wrapped.\n", ""),
+            format!("{SHAPED}\n## Another section\n"),
+            SHAPED.replace("against 3 sources", "against 2 sources"),
+            SHAPED.replace("against 3 sources", "against the sources"),
+            SHAPED.replace("1 material finding", "2 material findings"),
+            SHAPED.replace("1 material finding, repaired", "no material findings"),
+            gazette_fakes::harness::CLEAN_FINDINGS
+                .replace("no material findings", "1 material finding, repaired"),
+            SHAPED.replace("; 1 material finding, repaired", ""),
+        ];
+        let section = FILING.section();
+        let mut reported = Vec::new();
+        let mut check = |problems: Vec<Problem>| {
+            for problem in problems {
+                let Problem::Rule { rule, .. } = &problem else {
+                    panic!("{problem:?}");
+                };
+                assert!(FILING.states(*rule), "{problem:?}");
+                assert!(section.contains(&rule.statement()), "{problem:?}");
+                assert!(
+                    problem
+                        .restated()
+                        .ends_with(&format!("Rule: {}", rule.statement()))
+                );
+                reported.push(*rule);
+            }
+        };
+        let dir = tempfile::tempdir().unwrap();
+        check(accept_findings(dir.path(), &expected, &FILING).unwrap_err());
+        for text in malformed {
+            write(dir.path(), "findings/lead.md", &text);
+            check(accept_findings(dir.path(), &expected, &FILING).unwrap_err());
+        }
+        write(dir.path(), "findings/lead.md", SHAPED);
+        write(dir.path(), "findings/stray.md", SHAPED);
+        check(accept_findings(dir.path(), &expected, &FILING).unwrap_err());
+        for shape in FILING.shapes {
+            for rule in shape.rules {
+                assert!(reported.contains(rule), "{rule:?} was not reported");
+            }
+        }
+    }
+
+    #[test]
     fn a_snapshot_cannot_overwrite_a_story_or_briefs_findings() {
         for entry in ["story \"edition\"", "brief \"edition\""] {
             let mut expected = Expected {
@@ -513,7 +663,7 @@ mod tests {
             required: BTreeSet::from(["lead".into(), "edition".into()]),
         };
         assert_eq!(
-            accept_findings(dir.path(), &expected)
+            accept_findings(dir.path(), &expected, &FILING)
                 .unwrap_err()
                 .iter()
                 .map(Problem::text)
@@ -531,7 +681,7 @@ mod tests {
         write(dir.path(), "findings/edition.md", SHAPED);
         write(dir.path(), "findings/stray.md", SHAPED);
         assert_eq!(
-            accept_findings(dir.path(), &expected)
+            accept_findings(dir.path(), &expected, &FILING)
                 .unwrap_err()
                 .iter()
                 .map(Problem::text)
@@ -555,21 +705,21 @@ mod tests {
             required: BTreeSet::from(["lead".into()]),
         };
         write(dir.path(), "findings/lead.md", SHAPED);
-        assert!(accept_findings(dir.path(), &expected).is_ok());
+        assert!(accept_findings(dir.path(), &expected, &FILING).is_ok());
         write(
             dir.path(),
             "findings/brief.md",
             &SHAPED.replace("against 3 sources", "against 0 sources"),
         );
         write(dir.path(), "findings/edition.md", SHAPED);
-        assert!(accept_findings(dir.path(), &expected).is_ok());
+        assert!(accept_findings(dir.path(), &expected, &FILING).is_ok());
         write(
             dir.path(),
             "findings/brief.md",
             &SHAPED.replace("**What they do not.**", "**Not established.**"),
         );
         assert_eq!(
-            accept_findings(dir.path(), &expected).unwrap_err(),
+            accept_findings(dir.path(), &expected, &FILING).unwrap_err(),
             [Problem::Rule {
                 rule: Rule::OpensWith {
                     ordinal: "second",
@@ -615,7 +765,7 @@ mod tests {
             write(dir.path(), "findings/lead.md", &text);
             match problem {
                 Some(problem) => assert_eq!(
-                    accept_findings(dir.path(), &expected)
+                    accept_findings(dir.path(), &expected, &FILING)
                         .unwrap_err()
                         .iter()
                         .map(Problem::text)
@@ -623,7 +773,10 @@ mod tests {
                     [format!("findings/lead.md: {problem}")],
                     "{text}"
                 ),
-                None => assert!(accept_findings(dir.path(), &expected).is_ok(), "{text}"),
+                None => assert!(
+                    accept_findings(dir.path(), &expected, &FILING).is_ok(),
+                    "{text}"
+                ),
             }
         }
     }
@@ -640,6 +793,6 @@ mod tests {
             "findings/lead.md",
             &SHAPED.replace("against 3 sources", "against the sources"),
         );
-        assert!(accept_findings(dir.path(), &expected).is_err());
+        assert!(accept_findings(dir.path(), &expected, &FILING).is_err());
     }
 }
