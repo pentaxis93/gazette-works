@@ -91,9 +91,14 @@ pub enum Command {
         /// interview hides; required outside a shift.
         #[arg(long)]
         config: Option<PathBuf>,
+        /// The interview brief a shift hands in from its craft.
+        #[arg(long)]
+        brief: Option<PathBuf>,
     },
     /// Run the news conference on a prepared budget.
     Exercise {
+        /// A prepared budget's directory or, with a configured checkout of
+        /// the craft, the name of one of its desk exercises.
         #[arg(long)]
         exercise: PathBuf,
         #[arg(long)]
@@ -156,6 +161,7 @@ pub fn run(cli: Cli) -> Result<u8> {
                         record: temporary.path().join("record"),
                         agent: temporary.path().join("agent"),
                         trial: false,
+                        craft: None,
                     };
                     let store = Store::new(temporary.path());
                     let client = crate::http::client()?;
@@ -212,6 +218,7 @@ pub fn run(cli: Cli) -> Result<u8> {
             questions,
             output,
             config,
+            brief,
         } => crate::interview::run(
             &crate::interview::Request {
                 asked_by,
@@ -221,6 +228,7 @@ pub fn run(cli: Cli) -> Result<u8> {
                 questions,
                 output,
                 config: config.as_deref().map(config::load).transpose()?,
+                brief,
             },
             &crate::bindings::Bindings::compiled()?,
             &std::env::current_exe()

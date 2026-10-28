@@ -2,8 +2,7 @@
 
 use crate::bindings::{Binding, Bindings, CLAUDE_TOOLS_CONFIG, Harness, ToolServer};
 use crate::config::Config;
-use crate::craft;
-use crate::doctrine;
+use crate::craft::{self, Craft};
 use crate::error::{Context, Error, Result};
 use crate::filing::Problem;
 use crate::http;
@@ -595,13 +594,16 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
     }
     let output = dir.join("output");
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
-    let reader = craft::reader(store.root())?;
-    let skills = craft::skills(store.root(), role)?;
-    let memo = craft::memo_before(store.root(), &day.date)?;
+    let craft = Craft::open(&day.config, store.root())?;
+    let craft = craft.at(None);
+    let charter = craft.charter()?;
+    let reader = craft.reader()?;
+    let skills = craft.skills(role)?;
+    let memo = craft.memo_before(&day.date)?;
     fs::write(
         dir.join("prompt.txt"),
         prompt(
-            doctrine::CHARTER,
+            &charter,
             &reader,
             &skills,
             memo.as_deref(),
@@ -783,6 +785,7 @@ mod tests {
             record: "/record".into(),
             agent: "/agent.sock".into(),
             trial: true,
+            craft: None,
         };
         assert_eq!(
             super::own_hosts(&config),

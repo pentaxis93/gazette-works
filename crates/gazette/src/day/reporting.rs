@@ -72,7 +72,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         .path("capture", &day.at(&collected.baseline))
         .path("changes", &day.at(&collected.changes))
         .path("held evidence", &day.root().join("evidence"))
-        .text("interview command", interview_command(day, Role::Reporter));
+        .text("interview command", interview_command(day, Role::Reporter)?);
     // A story held from an earlier day keeps the sources it was held with.
     let mut held = held_story_sources(day)?
         .remove(slug.as_str())

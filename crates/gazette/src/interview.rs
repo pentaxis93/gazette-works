@@ -1,6 +1,7 @@
 //! Questions put to a copy of a subject, with the answer kept as a transcript.
 
 use crate::bindings::Bindings;
+use crate::craft::Craft;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
 use crate::paper::records::{InterviewKind, InterviewLabel};
@@ -35,6 +36,8 @@ pub struct Request {
     /// The configuration whose identity, record and agent a confinement
     /// started outside a shift hides.
     pub config: Option<crate::config::Config>,
+    /// The interview brief a shift hands in from its craft.
+    pub brief: Option<PathBuf>,
 }
 
 pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8> {
@@ -130,9 +133,19 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
             .context(|| "cannot format the copy time".to_string())?;
         format!("{} copied at {copied_at}", repository.display())
     };
+    // A shift hands in its craft's brief; one started by hand with a
+    // configuration reads the configured craft's.
+    let brief = match (&request.brief, &request.config) {
+        (Some(brief), _) => fs::read_to_string(brief)
+            .context(|| format!("cannot read the interview brief {}", brief.display()))?,
+        (None, Some(config)) => Craft::open(config, &request.newsroom)?
+            .at(None)
+            .interview_brief()?,
+        (None, None) => doctrine::INTERVIEW_BRIEF.to_string(),
+    };
     let prompt = format!(
         "# Interview brief\n\n{}\n\n# Questions\n\n{}\n\n# Concrete paths\n\n- checkout: {}\n- questions: {}\n- examined: {}\n- output directory: {}\n",
-        doctrine::INTERVIEW_BRIEF.trim(),
+        brief.trim(),
         questions.trim(),
         checkout.display(),
         retained_questions.display(),

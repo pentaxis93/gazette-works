@@ -3,9 +3,10 @@
 //! harness a view of the system in which Gazette's Radicle home, the record
 //! clone and the signing agent's directory are empty, the newsroom is
 //! read-only except for the shift's own invocation directory, the launcher's
-//! records in that directory are read-only, and `/tmp` and `/proc` are its
-//! own. A role can read and write what its shift needs and cannot sign as
-//! Gazette, push to the record, or plant a file the works later acts on.
+//! records in that directory and a configured checkout of the craft are
+//! read-only, and `/tmp` and `/proc` are its own. A role can read and write
+//! what its shift needs and cannot sign as Gazette, push to the record, or
+//! plant a file the works later acts on.
 
 use crate::config::Config;
 use crate::error::{Context, Error, Result};
@@ -25,6 +26,8 @@ pub struct Sandbox {
     /// The newsroom, read-only but for `writable`.
     newsroom: PathBuf,
     writable: PathBuf,
+    /// The configured checkout of the craft, read-only.
+    craft: Option<PathBuf>,
     /// The launcher's records, which the works reads back.
     protected: Vec<PathBuf>,
     hidden: Vec<PathBuf>,
@@ -76,6 +79,7 @@ impl Sandbox {
         Ok(Self {
             newsroom: config.newsroom.clone(),
             writable: writable.to_path_buf(),
+            craft: config.craft.clone(),
             protected: [agent_launch::LAUNCH, agent_launch::PROCESS]
                 .into_iter()
                 .map(|name| invocation.join(name))
@@ -123,6 +127,9 @@ impl Sandbox {
         // A newsroom not yet founded has nothing to protect.
         words.extend(arguments("--ro-bind-try", &self.newsroom, true));
         words.extend(arguments("--bind", &self.writable, true));
+        if let Some(craft) = &self.craft {
+            words.extend(arguments("--ro-bind-try", craft, true));
+        }
         for path in &self.protected {
             words.extend(arguments("--ro-bind", path, true));
         }
@@ -207,6 +214,7 @@ pub fn probe(scratch: &Path) -> Result<()> {
         record: root.join("record"),
         agent: agent.join("sock"),
         trial: false,
+        craft: None,
     };
     let sandbox = Sandbox::new(&config, &shift, &shift)?;
     // Shell builtins only, so the probe needs nothing on `PATH` but bwrap.

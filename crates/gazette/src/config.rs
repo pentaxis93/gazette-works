@@ -1,6 +1,6 @@
 //! The operator's configuration: the seed, the Gazette identity, the newsroom,
-//! the site's origin and the record clone. Unknown tables and keys are
-//! refused.
+//! the site's origin, the record clone and, when one is named, the checkout of
+//! the craft. Unknown tables and keys are refused.
 
 use crate::error::{Context, Error, Result};
 use serde::Deserialize;
@@ -19,6 +19,9 @@ pub struct Config {
     pub record: PathBuf,
     pub agent: PathBuf,
     pub trial: bool,
+    /// A checkout of gazette-craft the newsroom reads its craft from, in
+    /// place of a private repository of its own.
+    pub craft: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +32,7 @@ struct Raw {
     newsroom: RawNewsroom,
     publication: RawPublication,
     record: RawRecord,
+    craft: Option<RawCraft>,
 }
 
 #[derive(Deserialize)]
@@ -67,6 +71,12 @@ struct RawRecord {
     agent: PathBuf,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCraft {
+    path: PathBuf,
+}
+
 pub fn load(path: &Path) -> Result<Config> {
     let text = std::fs::read_to_string(path)
         .context(|| format!("configuration {} cannot be read", path.display()))?;
@@ -90,6 +100,10 @@ pub fn parse(text: &str) -> Result<Config> {
         )?,
         record: absolute(raw.record.path, "record.path")?,
         agent: absolute(raw.record.agent, "record.agent")?,
+        craft: raw
+            .craft
+            .map(|craft| absolute(craft.path, "craft.path"))
+            .transpose()?,
     })
 }
 
@@ -201,6 +215,27 @@ agent = "/run/gazette/agent.sock"
                 .to_string()
                 .contains("ssh_destination")
         );
+    }
+
+    #[test]
+    fn the_craft_table_is_optional_and_its_path_absolute() {
+        let example = parse(include_str!("../../../config/gazette.example.toml")).unwrap();
+        assert_eq!(example.craft, None);
+        let named = format!("{VALID}\n[craft]\npath = \"/srv/gazette/craft\"\n");
+        assert_eq!(
+            parse(&named).unwrap().craft,
+            Some(PathBuf::from("/srv/gazette/craft"))
+        );
+        let relative = format!("{VALID}\n[craft]\npath = \"relative\"\n");
+        assert!(
+            parse(&relative)
+                .unwrap_err()
+                .to_string()
+                .contains("craft.path")
+        );
+        let unknown =
+            format!("{VALID}\n[craft]\npath = \"/srv/gazette/craft\"\nbranch = \"main\"\n");
+        assert!(parse(&unknown).unwrap_err().to_string().contains("branch"));
     }
 
     #[test]

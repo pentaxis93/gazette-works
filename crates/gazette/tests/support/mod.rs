@@ -3,7 +3,10 @@
 
 #![allow(dead_code)]
 
+pub mod craft;
 pub mod edition;
+
+pub use craft::FixtureCraft;
 
 use gazette_fakes::seed::{NODE_ID, Seed};
 use gazette_fakes::site::Site;
@@ -275,6 +278,15 @@ impl World {
         );
     }
 
+    /// Names `craft` as the configured checkout of the craft.
+    pub fn with_craft(&self, craft: &FixtureCraft) {
+        let text = fs::read_to_string(&self.config).expect("the configuration is readable");
+        self.write_config(&format!(
+            "{text}\n[craft]\npath = \"{}\"\n",
+            craft.path.display()
+        ));
+    }
+
     pub fn write_config(&self, text: &str) {
         fs::write(&self.config, text).expect("the configuration is written");
     }
@@ -303,9 +315,16 @@ impl World {
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(GAZETTE);
+        let mut command = self.program(GAZETTE);
+        command.args(args);
         command
-            .args(args)
+    }
+
+    /// `program` with the world's private `PATH`, home and fakes, and
+    /// nothing else of this process's environment.
+    pub fn program(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
+        let mut command = Command::new(program);
+        command
             .env_clear()
             .env("PATH", &self.bin)
             .env("HOME", self.root().join("home"))

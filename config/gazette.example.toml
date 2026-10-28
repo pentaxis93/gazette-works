@@ -19,3 +19,8 @@ trial = false
 [record]
 path = "/srv/gazette/record"
 agent = "/run/gazette/agent.sock"
+
+# A checkout of gazette-craft to read the craft from. Without it the newsroom
+# keeps a private craft repository of its own.
+# [craft]
+# path = "/srv/gazette/craft"

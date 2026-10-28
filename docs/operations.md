@@ -40,7 +40,9 @@ empty, the newsroom read-only except for its own invocation directory, in
 which the launcher's `launch.json` and `process.json` are read-only, and a
 `/tmp` and `/proc` of its own; it starts without `SSH_AUTH_SOCK` or the
 unit's systemd credentials. An interview a role starts runs inside that
-role's confinement. Started by hand, `gazette interview` and
+role's confinement; with a configured checkout of the craft, its command
+hands in the checkout's interview brief, which the works writes to
+`days/<date>/interview-brief.md`. Started by hand, `gazette interview` and
 `gazette exercise` take `--config` and confine their agent the same way,
 writing only its own output. The works' own git and `rad` read neither the
 system's nor the user's git configuration and run no hooks, so nothing a
@@ -72,10 +74,14 @@ these values:
 | `publication` | `trial` | Boolean permitting days from captures; defaults to `false`. |
 | `record` | `path` | Absolute path to Gazette's clone of the `gazette` repository, which `gazette import` creates. |
 | `record` | `agent` | Absolute path to the socket of the SSH agent holding Gazette's key unlocked, in a directory that holds nothing else. |
+| `craft` | `path` | Optional absolute path to a checkout of gazette-craft under Gazette's identity; when set, the works reads the craft from it and the newsroom holds no `craft/` of its own. |
 
 The Radicle home, the record clone and the agent's directory must lie
-outside the newsroom: the roles' confinement hides each of them. The
-newsroom must lie outside `/tmp`, which the confinement replaces.
+outside the newsroom: the roles' confinement hides each of them. The roles
+read a configured checkout of the craft and cannot write it, so the checkout
+keeps its Git metadata in its own `.git` directory: a linked worktree or a
+separate Git directory is refused. The newsroom must lie outside `/tmp`, which
+the confinement replaces.
 
 TOML paths do not expand `~`. Unknown tables and keys are refused. Before
 claiming a day, Gazette checks the identity with `rad self --did` and
@@ -198,6 +204,9 @@ date and capture path. Keep the capture available until the day finishes. The
 [prepared days](../gazette/exercises/days/README.md) provide hypothetical
 incident and quiet-day material. The
 [desk exercise](../gazette/exercises/desk/README.md) runs just the news conference.
+With a configured checkout of the craft, `--exercise` names one of the
+checkout's desk exercises, such as `contenders`, and the conference reads the
+checkout's charter, reader page and desk skills.
 
 ## Newsroom layout
 
@@ -212,9 +221,9 @@ refused.
 | `newsroom.json` | Format marker. |
 | `.gazette.lock` | Lock held by the day and abandonment commands. |
 | `record.json` | Active day and publication state, saved by atomic replacement. |
-| `craft/reader.md` | The newsroom's committed reader page. |
-| `craft/skills/<role>/<name>/SKILL.md` | Each role's committed skills. |
-| `craft/memos/<date>.md` | Accepted reader's-editor memos. |
+| `craft/reader.md` | The newsroom's committed reader page, when no checkout of the craft is configured. |
+| `craft/skills/<role>/<name>/SKILL.md` | Each role's committed skills, when no checkout is configured. |
+| `craft/memos/<date>.md` | Accepted reader's-editor memos, when no checkout is configured. |
 | `notebook.md` | The observer's current notebook, created on its first filing. |
 | `statistics/` | The statistics record: `codebook.md`, `collections.jsonl`, monthly `ledger/` and `state/` tables, and the collector's `cursor.json`. Append-only; copy the directory to analyse it. Every edition commit carries it to the record without `cursor.json`. |
 | `baselines/` | Seed observation manifests. |
@@ -227,14 +236,24 @@ refused.
 | `publications/<action>/` | One delivery: the release's files under `release/` for an edition, the delivery intent `intent.json` and, once delivered, `receipt.json`. The folder of the release the import committed to `pages` also holds the `import-intent.json` and `import-receipt.json` that `gazette import` writes. |
 | `publications/import/intent.json` | The import's intent, recording each step `gazette import` has completed. |
 
-`craft/` is a Git repository. Prompts read its committed `HEAD`. The memo
-shift records the commit `main` names when it starts, in
-`days/<date>/memo-outcome.json`. Each attempt of the reader’s editor is
-launched from that commit with `main` checked out and a clean worktree, once
-no earlier attempt is running, so stray commits, uncommitted changes and
-untracked files are discarded and never charged to the next attempt. An
-attempt that moves `craft/` away from that commit, by an edit or a commit,
-gets one repair and must file in its output directory. Standards' edition
+The craft is a Git repository: the newsroom's own `craft/`, or the checkout
+`craft.path` names. A checkout is laid out as a plugin: `charter.md`,
+`reader.md`, `interview.md`, each role's shift skill at
+`skills/<role>/SKILL.md` and each of its techniques at
+`skills/<role>-<technique>/SKILL.md`, every skill opening with frontmatter that
+names and describes it, the desk's exercises under `exercises/desk/`, and
+`memos/<date>.md`. A skill whose frontmatter has no description stops the
+shift that reads it, naming the file. Prompts read the newsroom's `craft/` at
+its committed `HEAD` and a checkout at the commit `main` names, and a skill
+enters a prompt without its frontmatter. The memo shift records the commit
+`main` names when it starts, in `days/<date>/memo-outcome.json`. Each attempt
+of the reader’s editor is launched from that commit with `main` checked out
+and a clean worktree, once no earlier attempt is running, so stray commits,
+uncommitted changes and untracked files are discarded and never charged to
+the next attempt. An attempt that moves the craft away from that commit, by an
+edit or a commit, gets one repair and must file in its output directory. A
+skill the reader's editor files at `skills/<role>/<name>/SKILL.md` is
+committed at the craft's own path for it. Standards' edition
 index is likewise written just before each launch of its shift.
 A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
 filing in `output/`. The day retains `held/<slug>/` for work the desk carries
@@ -518,8 +537,9 @@ that copy's day: the next collection replays the days after it, and they too
 have no `site.*` rows.
 
 Finish or abandon active work before changing the installed binary. The
-charter, tools, bindings and renderer come from that binary, so a day run by
-two binaries would mix two versions of the works in one edition.
+tools, bindings and renderer come from that binary, and so does the charter
+when no checkout of the craft is configured, so a day run by two binaries
+would mix two versions of the works in one edition.
 `gazette day` for a date whose active day records another works revision
 refuses with exit 2 and names both revisions: finish the day with the binary
 that claimed it, or end it with `gazette abandon` under any binary that

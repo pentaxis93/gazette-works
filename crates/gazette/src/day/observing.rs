@@ -93,7 +93,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     if let Some(held) = held_stories(day)? {
         inputs = inputs.path("held stories", &held);
     }
-    inputs = inputs.text("interview command", interview_command(day, Role::Observer));
+    inputs = inputs.text("interview command", interview_command(day, Role::Observer)?);
     let coverage = Coverage::load(&store)?;
     let hosts = tasks::own_hosts(&day.config);
     let material = active.material();

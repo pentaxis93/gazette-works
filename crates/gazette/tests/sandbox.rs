@@ -46,6 +46,7 @@ fn place() -> Place {
         record,
         agent,
         trial: false,
+        craft: None,
     };
     Place {
         _dir: dir,
@@ -136,6 +137,37 @@ fn a_shift_cannot_reach_the_key_through_another_process_or_lift_what_hides_it() 
     );
 
     assert_ran(&output);
+}
+
+#[test]
+fn a_configured_craft_checkout_is_read_only_to_a_shift() {
+    let place = place();
+    let checkout = place.root.join("gazette-craft");
+    fs::create_dir_all(checkout.join(".git")).unwrap();
+    fs::write(checkout.join("charter.md"), b"# Charter\n").unwrap();
+    let config = Config {
+        craft: Some(checkout.clone()),
+        ..place.config.clone()
+    };
+    let sandbox = Sandbox::new(&config, &place.shift, &place.shift).unwrap();
+
+    let output = confined(
+        &sandbox,
+        &place.shift,
+        &format!(
+            "test -r {charter} && ! touch {git}/config 2>/dev/null \
+             && ! sh -c 'echo planted >> {charter}' 2>/dev/null",
+            charter = quote(&checkout.join("charter.md")),
+            git = quote(&checkout.join(".git")),
+        ),
+    );
+
+    assert_ran(&output);
+    assert!(!checkout.join(".git/config").exists());
+    assert_eq!(
+        fs::read(checkout.join("charter.md")).unwrap(),
+        b"# Charter\n"
+    );
 }
 
 #[test]

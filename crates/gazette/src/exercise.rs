@@ -1,10 +1,12 @@
-//! The news conference run on a prepared budget with the desk's compiled skills.
+//! The news conference run on a prepared budget with the desk's skills: those
+//! of the configured checkout of the craft, else the founding skills the
+//! binary carries.
 
 use crate::bindings::Bindings;
 use crate::collect::Changes;
 use crate::config::Config;
 use crate::coverage::Coverage;
-use crate::craft::Skill;
+use crate::craft::{Craft, Skill};
 use crate::day::conference;
 use crate::doctrine;
 use crate::error::{Context, Error, Result};
@@ -18,6 +20,8 @@ use crate::tasks::{self, Inputs};
 use std::fs;
 use std::path::Path;
 
+/// Runs the conference on `exercise`: a prepared budget's directory, or with
+/// a configured checkout of the craft, the name of one of its desk exercises.
 pub fn run(
     exercise: &Path,
     output: &Path,
@@ -25,7 +29,25 @@ pub fn run(
     gazette: &Path,
     config: Option<&Config>,
 ) -> Result<u8> {
-    let exercise = fs::canonicalize(exercise)
+    let craft = config
+        .map(|config| Craft::open(config, &config.newsroom))
+        .transpose()?
+        .filter(Craft::is_checkout);
+    let craft = craft.as_ref().map(|craft| craft.at(None));
+    // The checkout's exercise is written into the output, where the
+    // confined desk can read it.
+    let prepared = match &craft {
+        Some(craft) => {
+            let into = output.join("exercise");
+            if fs::symlink_metadata(&into).is_ok() {
+                fs::remove_dir_all(&into).context(|| format!("cannot clear {}", into.display()))?;
+            }
+            craft.exercise(exercise.to_str().unwrap_or_default(), &into)?
+        }
+        None => None,
+    };
+    let exercise = prepared.unwrap_or_else(|| exercise.to_path_buf());
+    let exercise = fs::canonicalize(&exercise)
         .context(|| format!("cannot read exercise {}", exercise.display()))?;
     let budget = exercise.join("budget.md");
     let snapshot = exercise.join("snapshot.md");
@@ -68,24 +90,31 @@ pub fn run(
         published::render(&Store::new(&output), &Coverage::default())?,
     )
     .context(|| "cannot write exercise published stories".to_string())?;
-    let skills: Vec<Skill> = doctrine::SKILLS
-        .iter()
-        .filter(|(role, _, _)| *role == Role::Desk)
-        .map(|(_, name, text)| Skill {
-            name: name.to_string(),
-            description: doctrine::skill_description(text).to_string(),
-            path: Path::new("skills/desk").join(name).join("SKILL.md"),
-            text: text.to_string(),
-        })
-        .collect();
+    let (charter, reader, skills) = match &craft {
+        Some(craft) => (craft.charter()?, craft.reader()?, craft.skills(Role::Desk)?),
+        None => (
+            doctrine::CHARTER.to_string(),
+            doctrine::READER.to_string(),
+            doctrine::SKILLS
+                .iter()
+                .filter(|(role, _, _)| *role == Role::Desk)
+                .map(|(_, name, text)| Skill {
+                    name: name.to_string(),
+                    description: doctrine::skill_description(text).to_string(),
+                    path: Path::new("skills/desk").join(name).join("SKILL.md"),
+                    text: text.to_string(),
+                })
+                .collect(),
+        ),
+    };
     let inputs = Inputs::default()
         .path("budget", &budget)
         .path("snapshot", &snapshot)
         .path("changes", &changes)
         .path("published stories", &published);
     let prompt = tasks::prompt(
-        doctrine::CHARTER,
-        doctrine::READER,
+        &charter,
+        &reader,
         &skills,
         None,
         &inputs,

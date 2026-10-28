@@ -1,7 +1,7 @@
 //! Founding, the format marker, the lock and the one handle that writes the record.
 
 use crate::config::Config;
-use crate::craft;
+use crate::craft::{self, Craft};
 use crate::error::{Context, Error, Result};
 use crate::http;
 use crate::json;
@@ -13,9 +13,9 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 pub const FORMAT: &str = "gazette-newsroom/2";
-/// The directories a new newsroom starts with. The craft repository is
-/// founded beside them; `notebook.md` and `statistics/` appear when first
-/// written.
+/// The directories a new newsroom starts with. Unless the configuration
+/// names a checkout of the craft, the craft repository is founded beside
+/// them; `notebook.md` and `statistics/` appear when first written.
 pub const LAYOUT: [&str; 6] = [
     "baselines",
     "sources",
@@ -40,11 +40,13 @@ pub struct Newsroom {
 
 impl Newsroom {
     /// Opens the configured newsroom, founding it first at a missing path or
-    /// an empty directory.
+    /// an empty directory. A newsroom founded with a configured checkout of
+    /// the craft requires that checkout and writes no craft of its own.
     pub fn open_or_found(config: &Config) -> Result<Self> {
         if vacant(&config.newsroom)? {
             check_seed(config)?;
-            found(&config.newsroom)?;
+            let checkout = Craft::open(config, &config.newsroom)?.is_checkout();
+            found(&config.newsroom, !checkout)?;
         }
         Self::open(&config.newsroom)
     }
@@ -187,7 +189,7 @@ fn require_marker(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn found(target: &Path) -> Result<()> {
+fn found(target: &Path, seed: bool) -> Result<()> {
     let parent = target
         .parent()
         .ok_or_else(|| Error::new("the newsroom path has no parent directory"))?;
@@ -211,7 +213,7 @@ fn found(target: &Path) -> Result<()> {
         fs::remove_dir_all(&staging).context(|| format!("cannot clear {}", staging.display()))?;
     }
     fs::create_dir(&staging).context(|| format!("cannot create {}", staging.display()))?;
-    if let Err(error) = build(&staging) {
+    if let Err(error) = build(&staging, seed) {
         let _ = fs::remove_dir_all(&staging);
         return Err(error);
     }
@@ -220,12 +222,16 @@ fn found(target: &Path) -> Result<()> {
     sync_directory(parent)
 }
 
-fn build(staging: &Path) -> Result<()> {
+/// Lays out a new newsroom in `staging`, seeding its own craft repository
+/// when `seed` is set.
+fn build(staging: &Path, seed: bool) -> Result<()> {
     for directory in LAYOUT {
         fs::create_dir(staging.join(directory)).context(|| format!("cannot create {directory}"))?;
     }
-    fs::create_dir(staging.join("craft")).context(|| "cannot create craft".to_string())?;
-    craft::seed(&staging.join("craft"))?;
+    if seed {
+        fs::create_dir(staging.join("craft")).context(|| "cannot create craft".to_string())?;
+        craft::seed(&staging.join("craft"))?;
+    }
     let store = Store::new(staging);
     store.replace_json(
         &Ref::new("coverage.json")?,

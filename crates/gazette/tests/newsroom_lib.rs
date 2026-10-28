@@ -6,10 +6,37 @@ use gazette::record::{ActiveDay, Record};
 use gazette::roles::Role;
 use serde_json::{Value, json};
 use std::fs;
-use support::World;
+use support::{FixtureCraft, World};
 
 fn json_at(path: &std::path::Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn founding_with_a_configured_checkout_requires_it_and_writes_no_craft() {
+    let world = World::new();
+    let checkout = FixtureCraft {
+        path: world.root().join("gazette-craft"),
+    };
+    world.with_craft(&checkout);
+    let error = Newsroom::open_or_found(&world.config())
+        .err()
+        .expect("founding needs the checkout")
+        .to_string();
+    assert_eq!(
+        error,
+        format!(
+            "the craft checkout {} is not a Git repository with a main branch",
+            checkout.path.display()
+        )
+    );
+    assert!(!world.newsroom.exists());
+
+    let checkout = FixtureCraft::new(world.root(), &[]);
+    drop(Newsroom::open_or_found(&world.config()).unwrap());
+    assert!(world.newsroom.join("newsroom.json").exists());
+    assert!(!world.newsroom.join("craft").exists());
+    assert_eq!(checkout.log(), ["Founding craft"]);
 }
 
 #[test]
@@ -197,12 +224,11 @@ fn a_record_that_does_not_parse_is_refused_as_a_whole() {
 fn the_craft_repository_gives_each_role_its_skills_and_the_reader_page() {
     let world = World::new();
     drop(Newsroom::open_or_found(&world.config()).unwrap());
-    assert_eq!(
-        gazette::craft::reader(&world.newsroom).unwrap(),
-        doctrine::READER
-    );
+    let craft = gazette::craft::Craft::open(&world.config(), &world.newsroom).unwrap();
+    let craft = craft.at(None);
+    assert_eq!(craft.reader().unwrap(), doctrine::READER);
     for role in Role::ALL {
-        let skills = gazette::craft::skills(&world.newsroom, role).unwrap();
+        let skills = craft.skills(role).unwrap();
         assert_eq!(skills[0].name, "shift", "{}", role.name());
     }
 }

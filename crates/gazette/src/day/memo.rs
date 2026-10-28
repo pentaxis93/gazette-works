@@ -5,7 +5,7 @@ use super::launched::launched;
 use super::{Step, Work, complete, conclude, day_dir, need};
 use crate::corrections;
 use crate::coverage::Coverage;
-use crate::craft::{self, Layout};
+use crate::craft::{self, Craft, Layout};
 use crate::doctrine;
 use crate::error::{Error, Result};
 use crate::filing::{Problem, Rule, Shape, Skeleton, form_stated};
@@ -141,6 +141,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let conference = need(active.conference(), &work, "the conference")?;
     let (_, makeup) = need(active.made_up(), &work, "the makeup")?;
     let receipt = need(active.pressed().cloned(), &work, "the published edition")?;
+    let craft = Craft::open(&day.config, store.root())?;
     let directory = day_dir(&day.date)?;
     let outcome_ref = directory.join("memo-outcome.json")?;
     let saved = if store.exists(&outcome_ref)? {
@@ -153,7 +154,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         let fresh = MemoOutcome {
             date: day.date,
             started_at: OffsetDateTime::now_utc(),
-            craft: Some(craft::head(store.root())?),
+            craft: Some(craft::head(&craft)?),
         };
         store.replace_json(&outcome_ref, &fresh)?;
         fresh
@@ -175,7 +176,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         .path("makeup", &day.at(makeup))
         .path("capture", &day.at(&collected.baseline))
         .path("changes", &day.at(&collected.changes))
-        .path("craft repository", &day.root().join("craft"))
+        .path("craft repository", craft.path())
         .path(
             "published stories",
             &day.at(&directory.join(published::PAGE)?),
@@ -187,13 +188,13 @@ pub fn run(day: &mut Day) -> Result<Step> {
     }
     let base = match &saved.craft {
         Some(base) => base.clone(),
-        None => craft::head(store.root())?,
+        None => craft::head(&craft)?,
     };
     let already_accepted = matches!(
         active.tasks.get(MEMO_TASK),
         Some(TaskResult::Accepted { .. })
     );
-    let layout = Layout::Nested;
+    let layout = craft.layout();
     let filing = filing(layout);
     let handed = run_task_prepared(
         day,
@@ -205,7 +206,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         |day| {
             // Each attempt starts from the base commit with a clean worktree,
             // so an attempt is never charged with its predecessor's edits.
-            craft::restore(&day.root(), &base)?;
+            craft::restore(&craft, &base)?;
             if let Some((path, listed)) = &failed {
                 let reference = day.reference(path)?;
                 day.newsroom.store().replace_json(&reference, listed)?;
@@ -216,7 +217,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
             // An attempt that moved the craft away from its base is repaired
             // from the restored base.
             if !already_accepted
-                && craft::restore(store.root(), &base)
+                && craft::restore(&craft, &base)
                     .map_err(|error| vec![Problem::other(error.to_string())])?
             {
                 return Err(vec![Problem::other(DIRTY)]);
@@ -237,7 +238,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
                 reader: value.reader,
                 skills: value.skills,
             };
-            craft::apply(&day.root(), &proposals)?;
+            craft::apply(&craft, &proposals)?;
             for (position, (story, notice)) in value.corrections.iter().enumerate() {
                 corrections::queue(&store, &day.date, story, notice, saved.started_at, position)?;
             }

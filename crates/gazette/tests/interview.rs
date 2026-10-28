@@ -1,9 +1,10 @@
 mod support;
 
+use gazette::sandbox::Sandbox;
 use gazette_fakes::harness::value;
 use std::fs;
 use std::os::unix::fs::symlink;
-use support::{GAZETTE, World, stderr, succeeded};
+use support::{FixtureCraft, GAZETTE, World, stderr, succeeded};
 
 fn interview(world: &World, repository: &str, name: &str, extra: &[&str]) -> std::process::Output {
     interview_with(world, repository, name, "1. What is this?\n", extra)
@@ -76,6 +77,72 @@ fn an_interview_clones_the_subject_and_keeps_the_transcript() {
     assert!(out.join(".gazette-interview").is_file());
     assert!(out.join("agent").join(agent_launch::EXIT).is_file());
     assert!(out.join("agent").join(agent_launch::STDOUT).is_file());
+}
+
+#[test]
+fn an_interview_configured_with_a_craft_checkout_reads_its_brief_from_it() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &[]);
+    world.with_craft(&checkout);
+    let bare = world.bare_repository("subject", &[("README.md", "A backup tool.\n")]);
+    succeeded(&interview(&world, &bare, "interview", &[]));
+    let prompt = world.prompt("interview");
+    assert!(
+        prompt.starts_with(&format!(
+            "# Interview brief\n\n{}\n\n# Questions",
+            checkout.file("interview.md").trim()
+        )),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn an_interview_started_in_a_configured_shift_reads_the_checkouts_brief() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &[]);
+    let revised = "Answer as the revised fixture brief asks: name each file you opened.\n";
+    checkout.commit("interview.md", revised, "Revise the interview brief");
+    world.with_craft(&checkout);
+    succeeded(&world.day("2026-10-15"));
+    let command = value(&world.prompt("observer-1"), "interview command")
+        .unwrap()
+        .to_string();
+    assert!(!command.contains("--config"), "{command}");
+
+    // The observer runs the command it was handed inside its shift's
+    // confinement, as a role does.
+    let shift = world.root().join("shift");
+    fs::create_dir(&shift).unwrap();
+    for name in [agent_launch::LAUNCH, agent_launch::PROCESS] {
+        fs::write(shift.join(name), b"{}").unwrap();
+    }
+    let subject = world.root().join("artifact");
+    fs::create_dir(&subject).unwrap();
+    fs::write(subject.join("notes.txt"), "captured\n").unwrap();
+    fs::write(shift.join("q.md"), "1. What is this?\n").unwrap();
+    let script = format!(
+        "{command} --repository '{}' --questions '{}' --output '{}'",
+        subject.display(),
+        shift.join("q.md").display(),
+        shift.join("interview").display(),
+    );
+    let sandbox = Sandbox::new(&world.config(), &shift, &shift).unwrap();
+    let argv = sandbox.wrap(vec!["/bin/sh".into(), "-c".into(), script.into()], &shift);
+    succeeded(
+        &world
+            .program(&argv[0])
+            .args(&argv[1..])
+            .output()
+            .expect("the confinement runs"),
+    );
+    let prompt = world.prompt("interview");
+    assert!(
+        prompt.starts_with(&format!(
+            "# Interview brief\n\n{}\n\n# Questions",
+            revised.trim()
+        )),
+        "{prompt}"
+    );
 }
 
 #[test]
@@ -165,6 +232,7 @@ fn the_observer_and_the_reporter_receive_the_interview_command() {
     let command = value(&prompt, "interview command").unwrap();
     assert!(command.starts_with(&format!("{GAZETTE} interview --newsroom ")));
     assert!(command.ends_with("--asked-by observer"));
+    assert!(!command.contains("--brief"), "{command}");
     let reporter = world.prompt("reporter-client-arrives-1");
     assert!(
         value(&reporter, "interview command")

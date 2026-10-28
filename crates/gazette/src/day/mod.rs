@@ -357,13 +357,29 @@ fn announce(result: &DayResult) {
     }
 }
 
-pub fn interview_command(day: &Day, role: Role) -> String {
-    format!(
+/// The command a role runs to interview a subject. With a configured
+/// checkout of the craft, the works writes the checkout's interview brief to
+/// the day folder, which the role's confinement can read, and the command
+/// hands it in.
+pub fn interview_command(day: &Day, role: Role) -> Result<String> {
+    let mut command = format!(
         "{} interview --newsroom {} --asked-by {}",
         quote(&day.edges.gazette.display().to_string()),
         quote(&day.root().display().to_string()),
         role.name(),
-    )
+    );
+    let craft = crate::craft::Craft::open(&day.config, &day.root())?;
+    if craft.is_checkout() {
+        let brief = day_dir(&day.date)?.join("interview-brief.md")?;
+        day.newsroom
+            .store()
+            .replace(&brief, craft.at(None).interview_brief()?.as_bytes())?;
+        command.push_str(&format!(
+            " --brief {}",
+            quote(&day.at(&brief).display().to_string())
+        ));
+    }
+    Ok(command)
 }
 
 /// A word as a POSIX shell reads it back.

@@ -5,7 +5,7 @@ use gazette::observe::compare::Mode;
 use gazette_fakes::harness::value;
 use std::fs;
 use std::path::Path;
-use support::{World, stderr, succeeded};
+use support::{FixtureCraft, World, stderr, succeeded};
 
 #[test]
 fn the_desk_exercise_runs_the_conference_on_the_prepared_budget() {
@@ -211,4 +211,56 @@ fn outside_a_shift_the_exercise_needs_the_configuration_its_confinement_hides() 
         stderr(&output)
     );
     assert!(world.launches().is_empty());
+}
+
+#[test]
+fn with_a_craft_checkout_the_exercise_runs_a_desk_exercise_it_names() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &[]);
+    world.with_craft(&checkout);
+    let out = world.root().join("contenders");
+    succeeded(&world.gazette(&[
+        "exercise",
+        "--exercise",
+        "contenders",
+        "--output",
+        out.to_str().unwrap(),
+        "--config",
+        world.config_arg(),
+    ]));
+    let prompt = world.prompt("desk-conference-exercise");
+    assert!(
+        prompt.starts_with(&format!(
+            "# Charter\n\n{}\n\n# The reader\n\n{}\n\n# Skills\n\n# The desk's fixture shift",
+            checkout.file("charter.md").trim(),
+            checkout.file("reader.md").trim()
+        )),
+        "{prompt}"
+    );
+    for file in ["budget", "snapshot"] {
+        let path = Path::new(value(&prompt, file).unwrap());
+        assert_eq!(path, out.join(format!("exercise/{file}.md")));
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            checkout.file(&format!("exercises/desk/contenders/{file}.md"))
+        );
+    }
+    assert!(out.join("front-page.md").exists());
+
+    let missing = world.gazette(&[
+        "exercise",
+        "--exercise",
+        "absent",
+        "--output",
+        world.root().join("absent").to_str().unwrap(),
+        "--config",
+        world.config_arg(),
+    ]);
+    assert!(!missing.status.success());
+    assert!(
+        stderr(&missing).contains("the craft has no desk exercise absent"),
+        "{}",
+        stderr(&missing)
+    );
+    assert_eq!(world.launches().len(), 1);
 }
