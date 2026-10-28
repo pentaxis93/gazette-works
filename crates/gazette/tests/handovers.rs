@@ -633,18 +633,28 @@ fn skills_of(prompt: &str) -> &str {
     prompt.split("# Yesterday's memo").next().unwrap_or("")
 }
 
+/// The filing part of a prompt, which the works states after the paths.
+fn filing_of(prompt: &str) -> &str {
+    prompt
+        .split_once("\n# Filing\n")
+        .map_or("", |(_, filing)| filing)
+}
+
 #[test]
-fn the_craft_teaches_each_role_to_file_what_the_notebook_quotes() {
+fn the_filing_section_tells_each_role_the_shape_the_works_checks() {
     let world = World::new();
     succeeded(&world.day(DATE));
     let standards = world.prompt("standards-1");
-    assert!(
-        skills_of(&standards).contains("`findings/<slug>.md`"),
-        "{standards}"
-    );
+    for shape in [
+        "## findings/<slug>.md",
+        "**Checked by.** Standards, against N sources",
+    ] {
+        assert!(filing_of(&standards).contains(shape), "{standards}");
+        assert!(!skills_of(&standards).contains(shape), "{standards}");
+    }
     let readers_editor = world.prompt("readers-editor");
     assert!(
-        skills_of(&readers_editor).contains("`singled-out/<story-id>.md`"),
+        filing_of(&readers_editor).contains("The passage appears in memo.md word for word"),
         "{readers_editor}"
     );
     let reporter = world.prompt("reporter-client-arrives-1");

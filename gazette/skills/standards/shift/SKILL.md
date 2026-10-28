@@ -14,50 +14,21 @@ story and brief, `findings/<story-id>.md` for each corrected page and
 `findings/edition.md` for the snapshot line. The edition index names the file
 for each. The desk reads the directory and answers each file. The file that
 read the text as published enters the paper’s record beside the story, and the
-story’s notebook opens with its first three paragraphs: the first thing a
-reader learns there about how far the story stands. Every file takes the same
-shape, which the works checks before it accepts the round:
+story’s notebook opens with its box: the first thing a reader learns there
+about how far the story stands. Read the box aloud as the reader meets it,
+above everything else in the notebook: does it say what to believe, and where
+belief should stop?
 
-```
-**What the records establish.** …
-
-**What they do not.** …
-
-**Checked by.** …
-
-## Material findings
-
-- …
-
-## Checks that held
-
-- …
-```
-
-**What the records establish.** gives the claims the sources bear out, in
-one or two sentences a stranger can carry away. **What they do not.** gives
-where the record stops: the build nobody ran, the count nobody took, the
-claim you could not examine, each told as a fact about the subject and its
-evidence. **Checked by.** reads “Standards, against N sources, before
-publication; M material findings, repaired”, or “Standards, against N sources,
-before publication; no material findings”. N is the number of distinct
-sources the page cites and M the number of material findings the file lists;
-one reads “1 material finding, repaired”. The works counts both and refuses a
-file whose figures differ from the page or the list. Read the three
-paragraphs aloud as the reader meets them, above everything else in the
-notebook: do they say what to believe, and where belief should stop?
-
-Under `## Material findings`, give each finding its own list item, or the
-single line `None.`. Open each item with one sentence saying what the reader
-would have believed differently, since the notebook quotes that sentence;
-then locate the passage, give its evidence and the smallest repair the
-evidence supports. Under `## Checks that held`, give one list item for each
-claim you checked and found standing. The desk answers these findings; read
-changed work against the evidence when it returns. In the second round the
-index lists under `changed` each story and brief written again or revised by
-the desk since your first read. File again for each of them, because only a
-file that read the text as it now stands can go out beside it. Everything
-else keeps the file you gave it in the first round.
+Open each material finding with one sentence saying what the reader would
+have believed differently, since the notebook quotes that sentence; then
+locate the passage, give its evidence and the smallest repair the evidence
+supports. A check that held is one claim you examined and found standing. The
+desk answers these findings; read changed work against the evidence when it
+returns. In the second round the index lists under `changed` each story and
+brief written again or revised by the desk since your first read. File again
+for each of them, because only a file that read the text as it now stands can
+go out beside it. Everything else keeps the file you gave it in the first
+round.
 
 A material finding keeps a page from the press until the repair has been
 read. The desk places a story or brief whose file lists one only by
@@ -72,14 +43,13 @@ check reads it once more before it goes to press. Its `revisions` input lists
 only what the finish revised, each with the findings you filed on it before.
 Read the revision against those findings and the evidence. Where the repair
 holds, file `findings/<slug>.md` again, its box written for the text as it
-will be published, listing under `## Material findings` each finding the
+will be published, listing among its material findings each finding the
 revision repaired. That file goes out beside the story, and its list is what
 the notebook prints as repaired before publication. Where a material finding
 still stands, file `held/<slug>.md` instead, saying what the reader would
-still be told wrongly and the evidence that shows it. Each revised story or
-brief gets exactly one of the two. A held story leaves the edition, and the
-desk makes up the page without it. Standards has the last word on what the
-paper publishes.
+still be told wrongly and the evidence that shows it. A held story leaves the
+edition, and the desk makes up the page without it. Standards has the last
+word on what the paper publishes.
 
 Suppose a build service’s headline announces revised queue rules. The
 reporting and service announcement establish that free accounts can no

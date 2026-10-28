@@ -14,11 +14,9 @@ The memo is published beside the edition, and each story it singles out
 carries its verdict into that story’s notebook. Beside `memo.md`, file a
 directory `singled-out/` holding one file for each story or brief the memo
 singles out, `singled-out/<story-id>.md`, named by the id the page of what
-Gazette has published gives it. Each file holds the memo’s passage about that
-story word for word; only its line wrapping may differ. Any published story or
-brief may be named, an earlier edition’s included, as when the memo judges a
-follow-up beside the story it follows. A memo that singles out no story files
-none.
+Gazette has published gives it. Any published story or brief may be named,
+an earlier edition’s included, as when the memo judges a follow-up beside the
+story it follows. A memo that singles out no story files none.
 
 When a fault recurs, revise the skill that should have helped the role make
 a better choice. File complete replacements at

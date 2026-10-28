@@ -26,7 +26,9 @@ sets out its work and a small set of techniques it calls on.
 
 The reader's editor's directory is `readers-editor`. Each skill puts the
 questions of its craft, shows how to do the work, says what to file and gives
-a worked example. The role supplies the judgment.
+a worked example. The role supplies the judgment. The shape of a file the
+works reads, its labels, sections, order and counts, is the works' to state,
+so no skill states it.
 
 Every invocation receives `# Charter`, `# The reader`, `# Skills`,
 `# Yesterday's memo`, `# Concrete paths` and `# Filing`, in that order. Skills

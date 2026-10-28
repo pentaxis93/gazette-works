@@ -352,6 +352,18 @@ mod tests {
     }
 
     #[test]
+    fn no_founding_skill_states_a_filing_label_or_heading() {
+        for (role, name, text) in SKILLS {
+            assert_eq!(
+                crate::filing::form_stated(text),
+                None,
+                "{}/{name} states the form of a filing",
+                role.name()
+            );
+        }
+    }
+
+    #[test]
     fn skill_descriptions_skip_headings_and_blank_lines() {
         assert_eq!(
             skill_description(

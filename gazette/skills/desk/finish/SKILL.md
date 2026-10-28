@@ -99,12 +99,13 @@ patch’s third revision. It covers changes made from the command line.” The
 rule, the signatures, the count, the revision and the reach are all still on
 the page, one idea to a sentence.
 
-The claims standards could not examine, which each findings file gives under
-**What they do not.**, and the newsroom’s own procedure, what it ran and what
-it only read, are the desk’s reasons: they decide how far a claim reaches and
-which fact the page needs. Where the reporting holds a fact that answers the
-doubt, the page prints that fact. Where nothing in the record answers a doubt
-the claim depends on, set the claim at the size the record supports.
+The claims standards could not examine, which each findings file gives where
+it says what the records do not establish, and the newsroom’s own procedure,
+what it ran and what it only read, are the desk’s reasons: they decide how far
+a claim reaches and which fact the page needs. Where the reporting holds a
+fact that answers the doubt, the page prints that fact. Where nothing in the
+record answers a doubt the claim depends on, set the claim at the size the
+record supports.
 
 A story or brief can carry the answer to another story’s first question, and
 then its news belongs inside that story. To fold it through a return, the

@@ -114,9 +114,10 @@ smallest correction that preserves the discovery, or restores it where the
 page announced less. Where the premise fails, give the decisive evidence
 plainly. Each claim that held goes among the checks that held, so the
 notebook shows the reader the work standing behind the page. Name each
-material claim you could not examine in **What they do not.**, stated as
-what the record establishes about the subject and where it stops: the
-project’s announcement describes the feature, and the record holds no run of
-it. The desk weighs that line in deciding how far the claim reaches, and the
-page carries the facts about the subject. Withdraw an objection when the
-reporting answers it. Leave the desk with a clear factual decision to make.
+material claim you could not examine where the box says what the records do
+not establish, stated as what the record establishes about the subject and
+where it stops: the project’s announcement describes the feature, and the
+record holds no run of it. The desk weighs that line in deciding how far the
+claim reaches, and the page carries the facts about the subject. Withdraw an
+objection when the reporting answers it. Leave the desk with a clear factual
+decision to make.
