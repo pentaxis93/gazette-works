@@ -5,7 +5,8 @@ use super::{edition_date, head, instant, long_date, markdown};
 use crate::article::Article;
 use crate::bindings::Harness;
 use crate::doctrine;
-use crate::findings::{Findings, first_sentence};
+use crate::filing::Problem;
+use crate::findings::{self, Findings, first_sentence};
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::json;
 use crate::paper::Tree;
@@ -572,9 +573,18 @@ fn read_findings(files: &Tree, path: &str) -> Result<Option<Findings>, String> {
     if !files.contains_key(path) {
         return Ok(None);
     }
-    Findings::parse(read_text(files, path)?)
+    findings::parse(read_text(files, path)?)
         .map(Some)
-        .map_err(|problems| format!("{path}: {}", problems.join("; ")))
+        .map_err(|problems| {
+            format!(
+                "{path}: {}",
+                problems
+                    .iter()
+                    .map(Problem::text)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )
+        })
 }
 
 fn read_article(files: &Tree, path: &str) -> Result<Article, String> {

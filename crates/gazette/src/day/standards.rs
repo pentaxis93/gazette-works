@@ -10,7 +10,7 @@ use crate::corrections;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
 use crate::filing::Problem;
-use crate::findings::Findings;
+use crate::findings::{self, Findings};
 use crate::handover;
 use crate::ids::Slug;
 use crate::record::{ActiveDay, Done};
@@ -86,10 +86,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         &FILING,
         None,
         |day| write_index(day, &task, &prepared),
-        |output| {
-            accept_findings(output, &prepared.expected)
-                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
-        },
+        |output| accept_findings(output, &prepared.expected),
     )?;
     match handed {
         Handed::Failed(_) => Ok(Step::Completed),
@@ -103,7 +100,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
 pub(crate) fn accept_findings(
     output: &Path,
     expected: &Expected,
-) -> std::result::Result<(), Vec<String>> {
+) -> std::result::Result<(), Vec<Problem>> {
     let mut files: BTreeSet<_> = expected
         .required
         .iter()
@@ -117,12 +114,14 @@ pub(crate) fn accept_findings(
                     Ok(entry) => {
                         files.insert(entry.file_name().to_string_lossy().into_owned());
                     }
-                    Err(error) => problems.push(format!("findings cannot be read: {error}")),
+                    Err(error) => {
+                        problems.push(Problem::other(format!("findings cannot be read: {error}")))
+                    }
                 }
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => problems.push(format!("findings cannot be read: {error}")),
+        Err(error) => problems.push(Problem::other(format!("findings cannot be read: {error}"))),
     }
     for file in files {
         let label = format!("{FINDINGS}/{file}");
@@ -130,35 +129,40 @@ pub(crate) fn accept_findings(
             .strip_suffix(".md")
             .and_then(|name| expected.cited.get(name))
         else {
-            problems.push(format!(
+            problems.push(Problem::other(format!(
                 "{label} names neither a story, a brief, a corrected page nor the edition"
-            ));
+            )));
             continue;
         };
         let text = match handover::prose(&output.join(&label), &label) {
             Ok(text) => text,
             Err(problem) => {
-                problems.push(problem);
+                problems.push(Problem::other(problem));
                 continue;
             }
         };
-        match Findings::parse(&text) {
+        match findings::parse(&text) {
             Ok(findings) => {
                 if let Some(cited) = cited {
                     match findings.sources_checked() {
                         Some(checked) if checked == *cited => {}
-                        Some(checked) => problems.push(format!("{label}: Checked by says against {checked} sources; the story cites {cited}")),
-                        None => problems.push(format!("{label}: Checked by must say against N sources; the story cites {cited}")),
+                        Some(checked) => problems.push(Problem::other(format!("{label}: Checked by says against {checked} sources; the story cites {cited}"))),
+                        None => problems.push(Problem::other(format!("{label}: Checked by must say against N sources; the story cites {cited}"))),
                     }
                 }
                 if let Some(problem) = material_count_problem(&findings) {
-                    problems.push(format!("{label}: {problem}"));
+                    problems.push(Problem::other(format!("{label}: {problem}")));
                 }
             }
-            Err(more) => problems.extend(
-                more.into_iter()
-                    .map(|problem| format!("{label}: {problem}")),
-            ),
+            Err(more) => problems.extend(more.into_iter().map(|mut problem| {
+                let text = match &mut problem {
+                    Problem::Rule { text, .. }
+                    | Problem::Tool { text, .. }
+                    | Problem::Other(text) => text,
+                };
+                *text = format!("{label}: {text}");
+                problem
+            })),
         }
     }
     if problems.is_empty() {
@@ -208,8 +212,17 @@ pub(crate) fn lists_material(day: &Day, active: &ActiveDay, name: &str) -> Resul
         return Ok(false);
     };
     let text = fs::read_to_string(&file).context(|| format!("cannot read {}", file.display()))?;
-    let findings = Findings::parse(&text)
-        .map_err(|problems| Error::new(format!("{}: {}", file.display(), problems.join("; "))))?;
+    let findings = findings::parse(&text).map_err(|problems| {
+        Error::new(format!(
+            "{}: {}",
+            file.display(),
+            problems
+                .iter()
+                .map(Problem::text)
+                .collect::<Vec<_>>()
+                .join("; ")
+        ))
+    })?;
     Ok(!findings.material.is_empty())
 }
 
@@ -408,6 +421,7 @@ fn write_index(day: &Day, task: &str, index: &Index) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::filing::Rule;
     use gazette_fakes::harness::SHAPED_FINDINGS as SHAPED;
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -499,7 +513,11 @@ mod tests {
             required: BTreeSet::from(["lead".into(), "edition".into()]),
         };
         assert_eq!(
-            accept_findings(dir.path(), &expected).unwrap_err(),
+            accept_findings(dir.path(), &expected)
+                .unwrap_err()
+                .iter()
+                .map(Problem::text)
+                .collect::<Vec<_>>(),
             [
                 "findings/edition.md is missing",
                 "findings/lead.md is missing",
@@ -513,7 +531,11 @@ mod tests {
         write(dir.path(), "findings/edition.md", SHAPED);
         write(dir.path(), "findings/stray.md", SHAPED);
         assert_eq!(
-            accept_findings(dir.path(), &expected).unwrap_err(),
+            accept_findings(dir.path(), &expected)
+                .unwrap_err()
+                .iter()
+                .map(Problem::text)
+                .collect::<Vec<_>>(),
             [
                 "findings/lead.md: Checked by says against 2 sources; the story cites 3",
                 "findings/stray.md names neither a story, a brief, a corrected page nor the edition",
@@ -541,9 +563,23 @@ mod tests {
         );
         write(dir.path(), "findings/edition.md", SHAPED);
         assert!(accept_findings(dir.path(), &expected).is_ok());
-        write(dir.path(), "findings/brief.md", "Unshaped findings.\n");
-        let problems = accept_findings(dir.path(), &expected).unwrap_err();
-        assert!(problems.iter().any(|problem| problem == "findings/brief.md: the first paragraph must open with **What the records establish.**"), "{problems:?}");
+        write(
+            dir.path(),
+            "findings/brief.md",
+            &SHAPED.replace("**What they do not.**", "**Not established.**"),
+        );
+        assert_eq!(
+            accept_findings(dir.path(), &expected).unwrap_err(),
+            [Problem::Rule {
+                rule: Rule::OpensWith {
+                    ordinal: "second",
+                    label: "**What they do not.**",
+                },
+                text:
+                    "findings/brief.md: the second paragraph must open with **What they do not.**"
+                        .into(),
+            }]
+        );
     }
 
     #[test]
@@ -579,7 +615,11 @@ mod tests {
             write(dir.path(), "findings/lead.md", &text);
             match problem {
                 Some(problem) => assert_eq!(
-                    accept_findings(dir.path(), &expected).unwrap_err(),
+                    accept_findings(dir.path(), &expected)
+                        .unwrap_err()
+                        .iter()
+                        .map(Problem::text)
+                        .collect::<Vec<_>>(),
                     [format!("findings/lead.md: {problem}")],
                     "{text}"
                 ),

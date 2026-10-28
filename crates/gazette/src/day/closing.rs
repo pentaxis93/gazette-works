@@ -109,10 +109,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         &FILING,
         None,
         |day| day.newsroom.store().replace_json(&index_ref, &index),
-        |output| {
-            accept(output, &reading)
-                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
-        },
+        |output| accept(output, &reading),
     )?;
     match handed {
         Handed::Failed(_) => Ok(Step::Completed),
@@ -129,7 +126,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
 /// The stories and briefs held, once every revised one has exactly one file:
 /// its findings, shaped and counting the sources its article cites, or a
 /// prose `held/<slug>.md`.
-fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Vec<String>> {
+fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Vec<Problem>> {
     let mut problems = Vec::new();
     let mut held = BTreeSet::new();
     match fs::read_dir(output.join(HELD)) {
@@ -138,7 +135,7 @@ fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Ve
                 let entry = match entry {
                     Ok(entry) => entry,
                     Err(error) => {
-                        problems.push(format!("{HELD} cannot be read: {error}"));
+                        problems.push(Problem::other(format!("{HELD} cannot be read: {error}")));
                         continue;
                     }
                 };
@@ -151,30 +148,30 @@ fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Ve
                         .find(|slug| slug.as_str() == stem)
                         .cloned()
                 }) else {
-                    problems.push(format!(
+                    problems.push(Problem::other(format!(
                         "{label} names no story or brief the closing check reads"
-                    ));
+                    )));
                     continue;
                 };
                 if let Err(problem) = handover::prose(&output.join(&label), &label) {
-                    problems.push(problem);
+                    problems.push(Problem::other(problem));
                 }
                 held.insert(slug);
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => problems.push(format!("{HELD} cannot be read: {error}")),
+        Err(error) => problems.push(Problem::other(format!("{HELD} cannot be read: {error}"))),
     }
     for slug in reading.cited.keys() {
         let filed = output.join(FINDINGS).join(format!("{slug}.md")).exists();
         if filed && held.contains(slug) {
-            problems.push(format!(
+            problems.push(Problem::other(format!(
                 "{slug} has both {FINDINGS}/{slug}.md and {HELD}/{slug}.md; file one"
-            ));
+            )));
         } else if !filed && !held.contains(slug) {
-            problems.push(format!(
+            problems.push(Problem::other(format!(
                 "{FINDINGS}/{slug}.md is missing; file the findings, or hold the story or brief as {HELD}/{slug}.md"
-            ));
+            )));
         }
     }
     let expected = Expected {
@@ -198,6 +195,7 @@ fn accept(output: &Path, reading: &Reading) -> std::result::Result<Vec<Slug>, Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::filing::Rule;
     use gazette_fakes::harness::SHAPED_FINDINGS as SHAPED;
 
     fn write(output: &Path, name: &str, text: &str) {
@@ -220,7 +218,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let output = dir.path();
         assert_eq!(
-            accept(output, &reading()).unwrap_err(),
+            accept(output, &reading())
+                .unwrap_err()
+                .iter()
+                .map(Problem::text)
+                .collect::<Vec<_>>(),
             [
                 "findings/cache-rules.md is missing; file the findings, or hold the story or brief as held/cache-rules.md",
                 "findings/client-arrives.md is missing; file the findings, or hold the story or brief as held/client-arrives.md",
@@ -247,10 +249,41 @@ mod tests {
         write(output, "held/client-arrives.md", "It stands.\n");
         write(output, "held/registration-delay.md", "It stands.\n");
         assert_eq!(
-            accept(output, &reading()).unwrap_err(),
+            accept(output, &reading())
+                .unwrap_err()
+                .iter()
+                .map(Problem::text)
+                .collect::<Vec<_>>(),
             [
                 "held/registration-delay.md names no story or brief the closing check reads",
                 "client-arrives has both findings/client-arrives.md and held/client-arrives.md; file one",
+            ]
+        );
+    }
+
+    #[test]
+    fn closing_names_each_findings_file_and_preserves_its_broken_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        let malformed = SHAPED.replace("**What they do not.**", "**Not established.**");
+        write(dir.path(), "findings/cache-rules.md", &malformed);
+        write(dir.path(), "findings/client-arrives.md", &malformed);
+        assert_eq!(
+            accept(dir.path(), &reading()).unwrap_err(),
+            [
+                Problem::Rule {
+                    rule: Rule::OpensWith {
+                        ordinal: "second",
+                        label: "**What they do not.**",
+                    },
+                    text: "findings/cache-rules.md: the second paragraph must open with **What they do not.**".into(),
+                },
+                Problem::Rule {
+                    rule: Rule::OpensWith {
+                        ordinal: "second",
+                        label: "**What they do not.**",
+                    },
+                    text: "findings/client-arrives.md: the second paragraph must open with **What they do not.**".into(),
+                },
             ]
         );
     }
@@ -266,7 +299,11 @@ mod tests {
             &SHAPED.replace("against 3 sources", "against 2 sources"),
         );
         assert_eq!(
-            accept(output, &reading()).unwrap_err(),
+            accept(output, &reading())
+                .unwrap_err()
+                .iter()
+                .map(Problem::text)
+                .collect::<Vec<_>>(),
             ["findings/client-arrives.md: Checked by says against 2 sources; the story cites 3"]
         );
     }

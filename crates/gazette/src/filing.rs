@@ -179,17 +179,30 @@ impl Filing {
 
 pub fn skeleton(kind: Skeleton) -> &'static str {
     match kind {
-        Skeleton::Prose
-        | Skeleton::Findings
-        | Skeleton::Skill
-        | Skeleton::Passage
-        | Skeleton::Notice => "",
+        Skeleton::Findings => "**What the records establish.** The claims the sources bear out, in one or two sentences a stranger can carry away.
+
+**What they do not.** Where the record stops: the build nobody ran, the count nobody took, the claim you could not examine, each as a fact about the subject and its evidence.
+
+**Checked by.** Standards, against N sources, before publication; M material findings, repaired. Or: Standards, against N sources, before publication; no material findings.
+
+## Material findings
+
+- One sentence saying what the reader would have believed differently, then the passage, its evidence and the smallest repair the evidence supports.
+
+Or, with no material findings, this section is one unbulleted line:
+
+None.
+
+## Checks that held
+
+- One claim you checked and found standing.",
+        Skeleton::Prose | Skeleton::Skill | Skeleton::Passage | Skeleton::Notice => "",
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Filing, Problem, Rule, Shape, Skeleton, skeleton};
+    use super::{Filing, Problem, Rule, Shape, Skeleton};
 
     #[test]
     fn every_rule_has_a_statement_that_names_what_it_checks() {
@@ -385,9 +398,8 @@ mod tests {
         };
         assert_eq!(
             filing.section(),
-            "# Filing\n\n## memo.md\n\nthe judgment\n\nRules:\n- The file is nonblank prose.\n\n## findings/edition.md\n\nthe findings\n\n```\n\n```\n\nRules:\n- The opening box has exactly three paragraphs.\n- **Checked by.** says against N sources, where N is the number of distinct sources the page cites.\n"
+            "# Filing\n\n## memo.md\n\nthe judgment\n\nRules:\n- The file is nonblank prose.\n\n## findings/edition.md\n\nthe findings\n\n```\n**What the records establish.** The claims the sources bear out, in one or two sentences a stranger can carry away.\n\n**What they do not.** Where the record stops: the build nobody ran, the count nobody took, the claim you could not examine, each as a fact about the subject and its evidence.\n\n**Checked by.** Standards, against N sources, before publication; M material findings, repaired. Or: Standards, against N sources, before publication; no material findings.\n\n## Material findings\n\n- One sentence saying what the reader would have believed differently, then the passage, its evidence and the smallest repair the evidence supports.\n\nOr, with no material findings, this section is one unbulleted line:\n\nNone.\n\n## Checks that held\n\n- One claim you checked and found standing.\n```\n\nRules:\n- The opening box has exactly three paragraphs.\n- **Checked by.** says against N sources, where N is the number of distinct sources the page cites.\n"
         );
-        assert_eq!(skeleton(Skeleton::Findings), "");
     }
 
     #[test]
