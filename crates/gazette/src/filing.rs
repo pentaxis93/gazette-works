@@ -216,7 +216,8 @@ None.
 ## Checks that held
 
 - One claim you checked and found standing.",
-        Skeleton::Prose | Skeleton::Skill | Skeleton::Passage | Skeleton::Notice => "",
+        Skeleton::Notice => "A Gazette story on <date> said <what it said>. <What is right>. Gazette has corrected the story.",
+        Skeleton::Prose | Skeleton::Skill | Skeleton::Passage => "",
     }
 }
 

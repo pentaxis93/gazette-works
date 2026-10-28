@@ -2,7 +2,7 @@
 
 use super::{Step, Work, complete, day_dir, held_stories, last_edition, need};
 use crate::error::Result;
-use crate::filing::Problem;
+use crate::filing::{Problem, Rule, Shape, Skeleton};
 use crate::handover;
 use crate::ids::Slug;
 use crate::published;
@@ -14,10 +14,42 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-const FILING: Filing = Filing {
+pub(crate) const COMMISSION_RULES: &[Rule] = &[
+    Rule::Prose,
+    Rule::Slug,
+    Rule::CommissionedOnce,
+    Rule::LeadsTheEdition,
+];
+
+pub(crate) const FILING: Filing = Filing {
     write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
     tools: &[],
-    shapes: &[],
+    shapes: &[
+        Shape {
+            file: "front-page.md",
+            holds: "the desk's answers for each contender and the page it proposes",
+            skeleton: Skeleton::Prose,
+            rules: &[Rule::Prose],
+        },
+        Shape {
+            file: "assignments/<slug>.md",
+            holds: "a commission: what the story is, what it rests on and what the role must establish",
+            skeleton: Skeleton::Prose,
+            rules: COMMISSION_RULES,
+        },
+        Shape {
+            file: "budget-stories/<slug>.md",
+            holds: "a commission: what the story is, what it rests on and what the role must establish",
+            skeleton: Skeleton::Prose,
+            rules: COMMISSION_RULES,
+        },
+        Shape {
+            file: "briefs/<slug>.md",
+            holds: "a commission: what the story is, what it rests on and what the role must establish",
+            skeleton: Skeleton::Prose,
+            rules: COMMISSION_RULES,
+        },
+    ],
 };
 
 /// The slugs the conference commissioned, each sorted.
@@ -55,9 +87,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         &inputs,
         &FILING,
         None,
-        |output| {
-            accept(output).map_err(|problems| problems.into_iter().map(Problem::other).collect())
-        },
+        accept,
     )?;
     let (output, slugs) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -80,25 +110,26 @@ pub fn run(day: &mut Day) -> Result<Step> {
 /// `budget-stories/` and `briefs/` is prose named for a slug used once; the
 /// edition has at least one assignment or budget story to lead. Every problem
 /// is named.
-pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<String>> {
+pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<Problem>> {
     let mut problems = Vec::new();
     if let Err(problem) = handover::prose(&output.join("front-page.md"), "front-page.md") {
-        problems.push(problem);
+        problems.push(FILING.broke(Rule::Prose, problem));
     }
     let mut places: BTreeMap<Slug, &str> = BTreeMap::new();
     let mut found = Vec::new();
     for directory in ["assignments", "budget-stories", "briefs"] {
-        let slugs = match commissions(output, directory) {
+        let slugs = match commissions(output, directory, &FILING) {
             Ok(slugs) => slugs,
-            Err(problem) => {
-                problems.push(problem);
+            Err(more) => {
+                problems.extend(more);
                 Vec::new()
             }
         };
         for slug in &slugs {
             if let Some(first) = places.insert(slug.clone(), directory) {
-                problems.push(format!(
-                    "\"{slug}\" is commissioned in both {first}/ and {directory}/"
+                problems.push(FILING.broke(
+                    Rule::CommissionedOnce,
+                    format!("\"{slug}\" is commissioned in both {first}/ and {directory}/"),
                 ));
             }
         }
@@ -108,7 +139,7 @@ pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<String>> {
     let budget_stories = found.pop().unwrap_or_default();
     let assignments = found.pop().unwrap_or_default();
     if problems.is_empty() && assignments.is_empty() && budget_stories.is_empty() {
-        problems.push("the edition needs a story to lead".into());
+        problems.push(FILING.broke(Rule::LeadsTheEdition, "the edition needs a story to lead"));
     }
     if !problems.is_empty() {
         return Err(problems);
@@ -124,31 +155,43 @@ pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<String>> {
 pub(crate) fn commissions(
     output: &Path,
     directory: &str,
-) -> std::result::Result<Vec<Slug>, String> {
+    filing: &Filing,
+) -> std::result::Result<Vec<Slug>, Vec<Problem>> {
     let path = output.join(directory);
     let entries = match fs::read_dir(&path) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return match fs::symlink_metadata(&path) {
                 Err(absent) if absent.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-                _ => Err(format!("cannot read {directory}/: {error}")),
+                _ => Err(vec![Problem::other(format!(
+                    "cannot read {directory}/: {error}"
+                ))]),
             };
         }
-        Err(error) => return Err(format!("cannot read {directory}/: {error}")),
+        Err(error) => {
+            return Err(vec![Problem::other(format!(
+                "cannot read {directory}/: {error}"
+            ))]);
+        }
     };
     let mut slugs = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|error| format!("cannot read {directory}/: {error}"))?;
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|_| format!("a file name in {directory}/ is not UTF-8"))?;
+        let entry = entry
+            .map_err(|error| vec![Problem::other(format!("cannot read {directory}/: {error}"))])?;
+        let name = entry.file_name().into_string().map_err(|_| {
+            vec![filing.broke(
+                Rule::Slug,
+                format!("a file name in {directory}/ is not UTF-8"),
+            )]
+        })?;
         let Some(stem) = name.strip_suffix(".md") else {
             continue;
         };
         let label = format!("{directory}/{name}");
-        let slug = Slug::new(stem).map_err(|problem| format!("{label}: {problem}"))?;
-        handover::prose(&entry.path(), &label)?;
+        let slug = Slug::new(stem)
+            .map_err(|problem| vec![filing.broke(Rule::Slug, format!("{label}: {problem}"))])?;
+        handover::prose(&entry.path(), &label)
+            .map_err(|problem| vec![filing.broke(Rule::Prose, problem)])?;
         slugs.push(slug);
     }
     slugs.sort();
@@ -165,6 +208,97 @@ mod tests {
         fs::write(path, "Commissioned.\n").unwrap();
     }
 
+    fn texts(problems: Vec<Problem>) -> Vec<String> {
+        problems
+            .into_iter()
+            .map(|problem| {
+                let Problem::Rule { rule, .. } = &problem else {
+                    panic!("{problem:?}");
+                };
+                assert!(FILING.states(*rule), "{problem:?}");
+                problem.text().to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_conference_problem_states_its_rule_or_an_io_failure() {
+        use std::os::unix::ffi::OsStrExt;
+        for (name, bytes, rule) in [
+            ("front-page.md", &b" "[..], Rule::Prose),
+            ("assignments/Bad Slug.md", &b"A commission."[..], Rule::Slug),
+            ("briefs/cache-rules.md", &b" "[..], Rule::Prose),
+            ("briefs/cache-rules.md", &b"\xff"[..], Rule::Prose),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            write(dir.path(), "front-page.md");
+            write(dir.path(), "assignments/client-arrives.md");
+            write(dir.path(), name);
+            fs::write(dir.path().join(name), bytes).unwrap();
+            let problems = accept(dir.path()).unwrap_err();
+            assert!(
+                matches!(problems.as_slice(), [Problem::Rule { rule: found, .. }] if *found == rule),
+                "{problems:?}"
+            );
+            texts(problems);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "front-page.md");
+        write(dir.path(), "assignments/client-arrives.md");
+        fs::write(
+            dir.path()
+                .join("assignments")
+                .join(std::ffi::OsStr::from_bytes(b"\xff.md")),
+            "Commission.",
+        )
+        .unwrap();
+        assert!(matches!(
+            accept(dir.path()).unwrap_err().as_slice(),
+            [Problem::Rule {
+                rule: Rule::Slug,
+                ..
+            }]
+        ));
+        fs::remove_dir_all(dir.path().join("assignments")).unwrap();
+        fs::write(dir.path().join("assignments"), "Not a directory.").unwrap();
+        assert!(matches!(
+            accept(dir.path()).unwrap_err().as_slice(),
+            [Problem::Other(_)]
+        ));
+    }
+
+    #[test]
+    fn the_conference_states_the_files_it_accepts() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(FILING.shapes.len(), 4);
+        let section = FILING.section();
+        for shape in FILING.shapes {
+            let heading = format!("## {}\n\n", shape.file);
+            let prose = section
+                .split(&heading)
+                .nth(1)
+                .unwrap()
+                .split("\n\nRules:")
+                .next()
+                .unwrap();
+            let name = shape.file.replace("<slug>", "client-arrives");
+            write(dir.path(), &name);
+            fs::write(dir.path().join(name), prose).unwrap();
+        }
+        // Each commission uses a different slug in an edition.
+        fs::rename(
+            dir.path().join("budget-stories/client-arrives.md"),
+            dir.path().join("budget-stories/registration-delay.md"),
+        )
+        .unwrap();
+        fs::rename(
+            dir.path().join("briefs/client-arrives.md"),
+            dir.path().join("briefs/cache-rules.md"),
+        )
+        .unwrap();
+        assert!(accept(dir.path()).is_ok());
+    }
+
     #[test]
     fn a_conference_names_every_problem_at_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -172,7 +306,28 @@ mod tests {
         write(output, "assignments/Bad Slug.md");
         write(output, "briefs/cache-rules.md");
         write(output, "budget-stories/cache-rules.md");
-        let problems = accept(output).unwrap_err();
+        let typed = accept(output).unwrap_err();
+        assert!(
+            matches!(
+                typed.as_slice(),
+                [
+                    Problem::Rule {
+                        rule: Rule::Prose,
+                        ..
+                    },
+                    Problem::Rule {
+                        rule: Rule::Slug,
+                        ..
+                    },
+                    Problem::Rule {
+                        rule: Rule::CommissionedOnce,
+                        ..
+                    }
+                ]
+            ),
+            "{typed:?}"
+        );
+        let problems = texts(typed);
         assert_eq!(problems.len(), 3, "{problems:?}");
         assert_eq!(problems[0], "front-page.md is missing");
         assert!(
@@ -189,11 +344,17 @@ mod tests {
     fn a_conference_files_a_front_page_and_commissions_by_slug() {
         let dir = tempfile::tempdir().unwrap();
         let output = dir.path();
-        assert_eq!(accept(output).unwrap_err(), ["front-page.md is missing"]);
+        assert_eq!(
+            texts(accept(output).unwrap_err()),
+            ["front-page.md is missing"]
+        );
         write(output, "front-page.md");
         assert_eq!(
             accept(output).unwrap_err(),
-            ["the edition needs a story to lead"]
+            [Problem::Rule {
+                rule: Rule::LeadsTheEdition,
+                text: "the edition needs a story to lead".into()
+            }]
         );
         write(output, "briefs/cache-rules.md");
         write(output, "assignments/late-release.md");
@@ -212,17 +373,20 @@ mod tests {
         assert_eq!(slugs.briefs, [Slug::new("cache-rules").unwrap()]);
         write(output, "briefs/client-arrives.md");
         assert_eq!(
-            accept(output).unwrap_err(),
+            texts(accept(output).unwrap_err()),
             ["\"client-arrives\" is commissioned in both assignments/ and briefs/"]
         );
         fs::remove_file(output.join("briefs/client-arrives.md")).unwrap();
         write(output, "assignments/Bad Slug.md");
         assert!(
-            accept(output).unwrap_err()[0]
+            texts(accept(output).unwrap_err())[0]
                 .starts_with("assignments/Bad Slug.md: slug \"Bad Slug\"")
         );
         fs::remove_file(output.join("assignments/Bad Slug.md")).unwrap();
         fs::write(output.join("briefs/empty.md"), " \n").unwrap();
-        assert_eq!(accept(output).unwrap_err(), ["briefs/empty.md is empty"]);
+        assert_eq!(
+            texts(accept(output).unwrap_err()),
+            ["briefs/empty.md is empty"]
+        );
     }
 }

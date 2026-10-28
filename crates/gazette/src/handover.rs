@@ -2,6 +2,7 @@
 //! makeup and the returns. Each type refuses unknown fields, so parsing and
 //! checking are one step.
 
+use crate::filing::Problem;
 use crate::ids::Slug;
 use crate::json;
 use crate::store::Ref;
@@ -44,14 +45,14 @@ impl Makeup {
     pub fn parse(bytes: &[u8], articles: &[Slug]) -> Result<Makeup, String> {
         let makeup: Self = json::parse(bytes, "makeup.json")?;
         match makeup.check(articles).into_iter().next() {
-            Some(problem) => Err(problem),
+            Some(problem) => Err(problem.text().to_string()),
             None => Ok(makeup),
         }
     }
 
     /// Every problem with the placement: a slug that is not an article of the
     /// day, a slug placed twice, an article left unplaced.
-    pub fn check(&self, articles: &[Slug]) -> Vec<String> {
+    pub fn check(&self, articles: &[Slug]) -> Vec<Problem> {
         let mut problems = Vec::new();
         let mut placed = BTreeSet::new();
         let everywhere = std::iter::once(&self.lead)
@@ -76,6 +77,12 @@ impl Makeup {
             }
         }
         problems
+            .into_iter()
+            .map(|text| Problem::Tool {
+                tool: "make_up",
+                text,
+            })
+            .collect()
     }
 }
 
@@ -128,7 +135,7 @@ impl Returns {
             return Err("returns.json must name at least one return".into());
         }
         match returns.check(returnable).into_iter().next() {
-            Some(problem) => Err(problem),
+            Some(problem) => Err(problem.text().to_string()),
             None => Ok(returns),
         }
     }
@@ -137,7 +144,7 @@ impl Returns {
     /// send back, or a pair of shift and story named twice. An empty list
     /// has no problem here; whether the finish returned anything is judged
     /// with the new commissions.
-    pub fn check(&self, returnable: &Returnable) -> Vec<String> {
+    pub fn check(&self, returnable: &Returnable) -> Vec<Problem> {
         let mut problems = Vec::new();
         let mut seen = BTreeSet::new();
         for item in &self.returns {
@@ -146,11 +153,12 @@ impl Returns {
                 Shift::Report => "report",
                 Shift::Write => "write",
             };
-            if let Err(problem) = check_return(item.shift, story, returnable) {
-                problems.push(problem);
-            }
+            problems.extend(check_return(item.shift, story, returnable));
             if !seen.insert((item.shift, story)) {
-                problems.push(format!("returns.json returns {shift} on {story:?} twice"));
+                problems.push(Problem::Tool {
+                    tool: "return_work",
+                    text: format!("returns.json returns {shift} on {story:?} twice"),
+                });
             }
         }
         problems
@@ -158,38 +166,47 @@ impl Returns {
 }
 
 /// Whether one return names work the first finish can send back.
-fn check_return(shift: Shift, story: &str, returnable: &Returnable) -> Result<(), String> {
+fn check_return(shift: Shift, story: &str, returnable: &Returnable) -> Vec<Problem> {
+    let problem = |text: String| {
+        vec![Problem::Tool {
+            tool: "return_work",
+            text,
+        }]
+    };
     let briefs = r#"{"shift":"write","story":"briefs"}"#;
     if story == "briefs" {
         return match shift {
             Shift::Write if returnable.briefs.is_empty() => {
-                Err("returns.json returns the briefs, but the day has no briefs".into())
+                problem("returns.json returns the briefs, but the day has no briefs".into())
             }
-            Shift::Write => Ok(()),
-            Shift::Report => Err(format!(
+            Shift::Write => Vec::new(),
+            Shift::Report => problem(format!(
                 "returns.json sends the briefs to report; the briefs return to writing as {briefs}"
             )),
         };
     }
-    let slug = Slug::new(story).map_err(|error| format!("returns.json: {error}"))?;
+    let slug = match Slug::new(story) {
+        Ok(slug) => slug,
+        Err(error) => return problem(format!("returns.json: {error}")),
+    };
     if returnable.briefs.contains(&slug) {
-        return Err(format!(
+        return problem(format!(
             "returns.json names the brief \"{slug}\"; the briefs return to writing together as {briefs}"
         ));
     }
     if !returnable.stories.contains(&slug) && !returnable.assignments.contains(&slug) {
-        return Err(format!(
+        return problem(format!(
             "returns.json names \"{slug}\", which is not a story of the day"
         ));
     }
     match shift {
-        Shift::Report if !returnable.assignments.contains(&slug) => Err(format!(
+        Shift::Report if !returnable.assignments.contains(&slug) => problem(format!(
             "returns.json sends \"{slug}\" to report, but it is a budget story; only an assignment returns to reporting"
         )),
-        Shift::Write if !returnable.stories.contains(&slug) => Err(format!(
+        Shift::Write if !returnable.stories.contains(&slug) => problem(format!(
             "returns.json sends \"{slug}\" to write; send it to report, and its writer follows"
         )),
-        _ => Ok(()),
+        _ => Vec::new(),
     }
 }
 
@@ -395,6 +412,95 @@ pub fn check_public_url(public_url: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::ids::Slug;
+
+    #[test]
+    fn placement_problems_name_the_tool_that_files_them() {
+        let makeup: Makeup = serde_json::from_str(
+            r#"{"lead":"unknown","stories":["unknown"],"briefs":[],"held":[]}"#,
+        )
+        .unwrap();
+        let problems = makeup.check(&[Slug::new("client-arrives").unwrap()]);
+        assert_eq!(problems.len(), 4);
+        for problem in problems {
+            assert!(
+                matches!(
+                    problem,
+                    Problem::Tool {
+                        tool: "make_up",
+                        ..
+                    }
+                ),
+                "{problem:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_return_problem_names_return_work() {
+        let assignments = [
+            Slug::new("client-arrives").unwrap(),
+            Slug::new("late-release").unwrap(),
+        ];
+        let stories = [
+            Slug::new("client-arrives").unwrap(),
+            Slug::new("registration-delay").unwrap(),
+        ];
+        let briefs = [Slug::new("cache-rules").unwrap()];
+        for (shift, story, has_briefs) in [
+            (Shift::Write, "briefs", false),
+            (Shift::Report, "briefs", true),
+            (Shift::Write, "../bad", true),
+            (Shift::Write, "cache-rules", true),
+            (Shift::Write, "unknown", true),
+            (Shift::Report, "registration-delay", true),
+            (Shift::Write, "late-release", true),
+        ] {
+            let problems = Returns {
+                returns: vec![Return {
+                    shift,
+                    story: story.into(),
+                }],
+            }
+            .check(&Returnable {
+                assignments: &assignments,
+                stories: &stories,
+                briefs: if has_briefs { &briefs } else { &[] },
+            });
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert!(
+                matches!(
+                    problems[0],
+                    Problem::Tool {
+                        tool: "return_work",
+                        ..
+                    }
+                ),
+                "{problems:?}"
+            );
+        }
+        let item = Return {
+            shift: Shift::Report,
+            story: "client-arrives".into(),
+        };
+        let problems = Returns {
+            returns: vec![item.clone(), item],
+        }
+        .check(&Returnable {
+            assignments: &assignments,
+            stories: &stories,
+            briefs: &briefs,
+        });
+        assert!(
+            matches!(
+                problems.as_slice(),
+                [Problem::Tool {
+                    tool: "return_work",
+                    ..
+                }]
+            ),
+            "{problems:?}"
+        );
+    }
 
     #[test]
     fn a_makeup_places_every_story_and_brief_once_anywhere() {

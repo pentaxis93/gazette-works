@@ -22,7 +22,10 @@ pub fn make_up(context: &ToolContext, makeup: Makeup) -> std::result::Result<Str
         context.tools.iter().any(|tool| tool == "return_work"),
     ));
     if !problems.is_empty() {
-        return Err(problems);
+        return Err(problems
+            .into_iter()
+            .map(|problem| problem.text().to_string())
+            .collect());
     }
     write_output(context, "makeup.json", &json::to_bytes(&makeup))?;
     let mut text = "filed makeup.json".to_string();
@@ -51,7 +54,10 @@ pub fn return_work(
         },
     );
     if !problems.is_empty() {
-        return Err(problems);
+        return Err(problems
+            .into_iter()
+            .map(|problem| problem.text().to_string())
+            .collect());
     }
     write_output(context, "returns.json", &json::to_bytes(&returns))?;
     let mut text = "filed returns.json".to_string();

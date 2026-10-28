@@ -54,6 +54,18 @@ fn the_desk_exercise_runs_the_conference_on_the_prepared_budget() {
             .2;
         assert!(prompt.contains(&format!("# Skills\n\n{}", desk_shift.trim())));
         assert!(prompt.contains("# Yesterday's memo\n\nNone.\n\n# Concrete paths"));
+        // The exercise's filing states every rule the conference's acceptance
+        // checks.
+        for shape in ["front-page.md", "assignments/<slug>.md", "briefs/<slug>.md"] {
+            assert!(prompt.contains(&format!("\n## {shape}\n")), "{prompt}");
+        }
+        for rule in [
+            "The filename is a valid slug.",
+            "Each slug is commissioned only once today.",
+            "The edition has a story to lead.",
+        ] {
+            assert!(prompt.contains(&format!("\n- {rule}\n")), "{prompt}");
+        }
         for file in ["budget", "snapshot"] {
             assert_eq!(
                 Path::new(value(prompt, file).unwrap()),

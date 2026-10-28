@@ -3,7 +3,7 @@
 //! When the closing check holds what the finish revised, the desk makes up
 //! the edition once more, revising nothing.
 
-use super::conference::commissions;
+use super::conference::{COMMISSION_RULES, commissions};
 use super::launched::story_roles;
 use super::standards::{SNAPSHOT_FINDINGS, entering_findings, lists_material};
 use super::writing::{check_brief, render_article};
@@ -13,7 +13,7 @@ use super::{
 use crate::article::Article;
 use crate::corrections;
 use crate::error::{Context, Error, Result};
-use crate::filing::Problem;
+use crate::filing::{Problem, Rule, Shape, Skeleton};
 use crate::handover::{self, Makeup, Return, Returnable, Returns, Shift};
 use crate::ids::{Slug, StoryId};
 use crate::publish::candidate::{self, Corrected, Edition, Placed, Snapshot};
@@ -28,16 +28,74 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const FINISH: Shape = Shape {
+    file: "finish.md",
+    holds: "the desk's account of what the reporting changed and why the page stands as it does",
+    skeleton: Skeleton::Prose,
+    rules: &[Rule::Prose],
+};
+
+const MAKEUP: Shape = Shape {
+    file: "makeup.json",
+    holds: "the place of every story and brief in the edition",
+    skeleton: Skeleton::Prose,
+    rules: &[Rule::ToolFiled {
+        tool: "make_up",
+        file: "makeup.json",
+    }],
+};
+
+const REVISION: Shape = Shape {
+    file: "articles/<slug>/article.json",
+    holds: "the revised article",
+    skeleton: Skeleton::Prose,
+    rules: &[Rule::ToolFiled {
+        tool: "revise_article",
+        file: "articles/<slug>/article.json",
+    }],
+};
+
 const FIRST: Filing = Filing {
     write: "finish.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
     tools: &["revise_article", "make_up", "return_work"],
-    shapes: &[],
+    shapes: &[
+        FINISH,
+        Shape {
+            file: "assignments/<slug>.md",
+            holds: "a commission: what the story is, what it rests on and what the role must establish",
+            skeleton: Skeleton::Prose,
+            rules: COMMISSION_RULES,
+        },
+        Shape {
+            file: "budget-stories/<slug>.md",
+            holds: "a commission: what the story is, what it rests on and what the role must establish",
+            skeleton: Skeleton::Prose,
+            rules: COMMISSION_RULES,
+        },
+        Shape {
+            file: "briefs/<slug>.md",
+            holds: "a commission: what the story is, what it rests on and what the role must establish",
+            skeleton: Skeleton::Prose,
+            rules: COMMISSION_RULES,
+        },
+        MAKEUP,
+        Shape {
+            file: "returns.json",
+            holds: "the work returned for another round",
+            skeleton: Skeleton::Prose,
+            rules: &[Rule::ToolFiled {
+                tool: "return_work",
+                file: "returns.json",
+            }],
+        },
+        REVISION,
+    ],
 };
 
 const SECOND: Filing = Filing {
     write: "finish.md",
     tools: &["revise_article", "make_up"],
-    shapes: &[],
+    shapes: &[FINISH, MAKEUP, REVISION],
 };
 
 /// What a finish filed.
@@ -131,10 +189,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             kind: ShiftKind::Finish,
             story: None,
         }),
-        |output| {
-            accept(output, &judging)
-                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
-        },
+        |output| accept(output, &judging),
     )?;
     let (output, finished) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -184,7 +239,12 @@ fn on_the_page(makeup: &Makeup) -> impl Iterator<Item = &Slug> {
 
 /// Problems with permanent records cited by an article, checked against the
 /// newsroom's mirrors before the article can be published.
-pub(crate) fn pointer_problems(store: &Store, label: &str, article: &Article) -> Vec<String> {
+pub(crate) fn pointer_problems(
+    store: &Store,
+    label: &str,
+    article: &Article,
+    tool: &'static str,
+) -> Vec<Problem> {
     let mut problems = Vec::new();
     for citation in article.citations() {
         let descriptor = Ref::new(citation)
@@ -201,14 +261,17 @@ pub(crate) fn pointer_problems(store: &Store, label: &str, article: &Article) ->
                             crate::pointers::resolve_copy(store.root(), pointer, &copy)
                         })
                 {
-                    problems.push(format!(
+                    problems.push(Problem::Tool { tool, text: format!(
                         "{label} cites {}, whose {} does not resolve: {problem}; hold the story or return it to reporting",
                         descriptor.description,
                         pointer.token(),
-                    ));
+                    ) });
                 }
             }
-            Err(problem) => problems.push(format!("{label}: {citation}: {problem}")),
+            Err(problem) => problems.push(Problem::Tool {
+                tool,
+                text: format!("{label}: {citation}: {problem}"),
+            }),
         }
     }
     problems
@@ -233,7 +296,7 @@ fn material(
 /// The problem with each story or brief a finish's makeup places whose
 /// findings list a material finding and which that finish did not revise:
 /// only a revision sends it to the closing check, which reads the repair.
-fn unrepaired_problems(makeup: &Makeup, material: &BTreeSet<Slug>, finish: &Path) -> Vec<String> {
+fn unrepaired_problems(makeup: &Makeup, material: &BTreeSet<Slug>, finish: &Path) -> Vec<Problem> {
     on_the_page(makeup)
         .filter(|slug| material.contains(*slug))
         .filter(|slug| {
@@ -244,9 +307,9 @@ fn unrepaired_problems(makeup: &Makeup, material: &BTreeSet<Slug>, finish: &Path
                 .is_file()
         })
         .map(|slug| {
-            format!(
+            Problem::Tool { tool: "make_up", text: format!(
                 "makeup.json places \"{slug}\", whose findings list a material finding, without revising it; revise it so the closing check reads the repair, or hold it"
-            )
+            ) }
         })
         .collect()
 }
@@ -258,7 +321,8 @@ fn placed_pointer_problems(
     current: &BTreeMap<Slug, PathBuf>,
     makeup: &Makeup,
     finish: Option<&Path>,
-) -> Vec<String> {
+) -> Vec<Problem> {
+    let tool = "revise_article";
     let mut problems = Vec::new();
     for slug in on_the_page(makeup) {
         let revision = finish
@@ -270,15 +334,21 @@ fn placed_pointer_problems(
             })
             .filter(|path| path.is_file());
         let Some(path) = revision.as_ref().or_else(|| current.get(slug)) else {
-            problems.push(format!("the article for {slug} is missing"));
+            problems.push(Problem::Tool {
+                tool,
+                text: format!("the article for {slug} is missing"),
+            });
             continue;
         };
         let article = fs::read(path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))
             .and_then(|bytes| Article::parse(&bytes));
         match article {
-            Ok(article) => problems.extend(pointer_problems(store, slug.as_str(), &article)),
-            Err(problem) => problems.push(format!("{slug}: {problem}")),
+            Ok(article) => problems.extend(pointer_problems(store, slug.as_str(), &article, tool)),
+            Err(problem) => problems.push(Problem::Tool {
+                tool,
+                text: format!("{slug}: {problem}"),
+            }),
         }
     }
     problems
@@ -342,7 +412,7 @@ fn corrections_to_press<'a>(day: &Day, active: &'a ActiveDay) -> Result<Vec<Corr
 const MAKE_UP: Filing = Filing {
     write: "finish.md",
     tools: &["make_up"],
-    shapes: &[],
+    shapes: &[FINISH, MAKEUP],
 };
 
 /// The make-up's task.
@@ -445,10 +515,7 @@ pub fn run_make_up(day: &mut Day) -> Result<Step> {
             kind: ShiftKind::Finish,
             story: None,
         }),
-        |output| {
-            accept_make_up(output, &judging)
-                .map_err(|problems| problems.into_iter().map(Problem::other).collect())
-        },
+        |output| accept_make_up(output, &judging),
     )?;
     let (output, makeup) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -470,17 +537,23 @@ pub fn run_make_up(day: &mut Day) -> Result<Step> {
 /// Every problem with a make-up: the note, any revision, the makeup's
 /// placement, what the closing check held, what the earlier makeup did not
 /// place or hold, and commission files.
-fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Makeup, Vec<String>> {
+fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Makeup, Vec<Problem>> {
     let mut problems = Vec::new();
     if let Err(problem) = handover::prose(&output.join("finish.md"), "finish.md") {
-        problems.push(problem);
+        problems.push(MAKE_UP.broke(Rule::Prose, problem));
     }
     if fs::read_dir(output.join("articles")).is_ok_and(|mut entries| entries.next().is_some()) {
-        problems.push(NO_REVISION.to_string());
+        problems.push(Problem::Tool {
+            tool: "revise_article",
+            text: NO_REVISION.to_string(),
+        });
     }
     let path = output.join("makeup.json");
     if !path.exists() {
-        problems.push("makeup.json is missing; file it with the make_up tool".into());
+        problems.push(Problem::Tool {
+            tool: "make_up",
+            text: "makeup.json is missing; file it with the make_up tool".into(),
+        });
         return Err(problems);
     }
     let makeup: Makeup = match fs::read(&path)
@@ -489,7 +562,10 @@ fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Make
     {
         Ok(makeup) => makeup,
         Err(problem) => {
-            problems.push(problem);
+            problems.push(Problem::Tool {
+                tool: "make_up",
+                text: problem,
+            });
             return Err(problems);
         }
     };
@@ -502,27 +578,30 @@ fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Make
     ));
     for slug in &judging.held {
         if !makeup.held.contains(slug) {
-            problems.push(format!(
-                "makeup.json places \"{slug}\", which the closing check held; hold it"
-            ));
+            problems.push(Problem::Tool {
+                tool: "make_up",
+                text: format!(
+                    "makeup.json places \"{slug}\", which the closing check held; hold it"
+                ),
+            });
         }
     }
     let earlier = &judging.earlier;
     for slug in on_the_page(&makeup).filter(|slug| !judging.held.contains(slug)) {
         if earlier.held.contains(slug) {
             if judging.revisions.contains(slug) {
-                problems.push(format!(
+                problems.push(Problem::Tool { tool: "make_up", text: format!(
                     "makeup.json places \"{slug}\", which the finish revised and held, so standards never read the revision; hold it"
-                ));
+                ) });
             } else if judging.unrepaired.contains(slug) {
-                problems.push(format!(
+                problems.push(Problem::Tool { tool: "make_up", text: format!(
                     "makeup.json places \"{slug}\", whose findings list a material finding no revision has repaired; hold it"
-                ));
+                ) });
             }
         } else if !on_the_page(earlier).any(|placed| placed == slug) {
-            problems.push(format!(
+            problems.push(Problem::Tool { tool: "make_up", text: format!(
                 "makeup.json places \"{slug}\", which the earlier makeup neither placed nor held"
-            ));
+            ) });
         }
     }
     problems.extend(commissions_beside_makeup(output, false));
@@ -568,10 +647,15 @@ fn release_from(held: &Path, earlier: &Makeup, makeup: &Makeup) -> Result<()> {
 
 /// Every problem with a finish: the note, each revised article, and the
 /// makeup or the returns, judged together.
-fn accept(output: &Path, judging: &Judging) -> std::result::Result<Finished, Vec<String>> {
+fn accept(output: &Path, judging: &Judging) -> std::result::Result<Finished, Vec<Problem>> {
+    let filing = if judging.round == Round::First {
+        &FIRST
+    } else {
+        &SECOND
+    };
     let mut problems = Vec::new();
     if let Err(problem) = handover::prose(&output.join("finish.md"), "finish.md") {
-        problems.push(problem);
+        problems.push(filing.broke(Rule::Prose, problem));
     }
     match revised(output) {
         Ok(slugs) => {
@@ -581,7 +665,10 @@ fn accept(output: &Path, judging: &Judging) -> std::result::Result<Finished, Vec
                 }
             }
         }
-        Err(problem) => problems.push(problem),
+        Err(problem) => problems.push(Problem::Tool {
+            tool: "revise_article",
+            text: problem,
+        }),
     }
     let finished = match decision(output, judging) {
         Ok(finished) => Some(finished),
@@ -600,10 +687,10 @@ fn check_revision(
     output: &Path,
     judging: &Judging,
     slug: &Slug,
-) -> std::result::Result<(), String> {
+) -> std::result::Result<(), Problem> {
     let story = StoryId::of(&judging.date, slug);
     let directory = output.join("articles").join(slug.as_str());
-    if judging.stories.contains(slug) {
+    let result = if judging.stories.contains(slug) {
         render_article(
             &judging.store,
             &directory,
@@ -626,23 +713,27 @@ fn check_revision(
         Err(format!(
             "articles/{slug}/ names neither a story nor a brief of the day"
         ))
-    }
+    };
+    result.map_err(|text| Problem::Tool {
+        tool: "revise_article",
+        text,
+    })
 }
 
 /// The makeup or the returns, with every problem of the one filed.
-fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, Vec<String>> {
+fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, Vec<Problem>> {
     let makeup = output.join("makeup.json");
     let returns = output.join("returns.json");
     match (makeup.exists(), returns.exists()) {
-        (true, true) => Err(vec!["file makeup.json or returns.json, not both".into()]),
+        (true, true) => Err(vec![Problem::Tool { tool: "make_up", text: "file makeup.json or returns.json, not both".into() }]),
         (false, true) if judging.round == Round::Second => {
-            Err(vec!["the second finish makes up the edition".into()])
+            Err(vec![Problem::Tool { tool: "return_work", text: "the second finish makes up the edition".into() }])
         }
         (false, true) => accept_returns(output, judging, &returns),
         (true, false) => {
             let bytes = fs::read(&makeup)
-                .map_err(|error| vec![format!("makeup.json cannot be read: {error}")])?;
-            let parsed: Makeup = crate::json::parse(&bytes, "makeup.json").map_err(|p| vec![p])?;
+                .map_err(|error| vec![Problem::Tool { tool: "make_up", text: format!("makeup.json cannot be read: {error}") }])?;
+            let parsed: Makeup = crate::json::parse(&bytes, "makeup.json").map_err(|text| vec![Problem::Tool { tool: "make_up", text }])?;
             let articles: Vec<Slug> = judging
                 .stories
                 .iter()
@@ -668,10 +759,10 @@ fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, V
             }
         }
         (false, false) if judging.round == Round::First => Err(vec![
-            "the finish files neither makeup.json nor returns.json; make up the edition with the make_up tool, or return work with the return_work tool".into(),
+            Problem::Tool { tool: "make_up", text: "the finish files neither makeup.json nor returns.json; make up the edition with the make_up tool, or return work with the return_work tool".into() },
         ]),
         (false, false) => Err(vec![
-            "makeup.json is missing; file it with the make_up tool".into(),
+            Problem::Tool { tool: "make_up", text: "makeup.json is missing; file it with the make_up tool".into() },
         ]),
     }
 }
@@ -682,7 +773,7 @@ const COMMISSIONS: [&str; 3] = ["assignments", "budget-stories", "briefs"];
 /// The problem with commission files beside a makeup, which publishes the
 /// edition and commissions nothing, when there are any. `can_return` says
 /// whether the finish may return work instead.
-pub(crate) fn commissions_beside_makeup(output: &Path, can_return: bool) -> Vec<String> {
+pub(crate) fn commissions_beside_makeup(output: &Path, can_return: bool) -> Vec<Problem> {
     let mut files = Vec::new();
     for directory in COMMISSIONS {
         let Ok(entries) = fs::read_dir(output.join(directory)) else {
@@ -709,7 +800,10 @@ pub(crate) fn commissions_beside_makeup(output: &Path, can_return: bool) -> Vec<
             ", or return work with the return_work tool to commission {them}"
         ));
     }
-    vec![problem]
+    vec![Problem::Tool {
+        tool: "make_up",
+        text: problem,
+    }]
 }
 
 /// What returns are judged against: the day's stories, briefs and
@@ -736,25 +830,29 @@ pub(crate) fn judge_returns(
     output: &Path,
     returns: &Returns,
     day: &Commissioned,
-) -> (NewCommissions, Vec<String>) {
+) -> (NewCommissions, Vec<Problem>) {
     let mut problems = Vec::new();
     let mut new: BTreeMap<Slug, &str> = BTreeMap::new();
     let mut found = Vec::new();
     for directory in COMMISSIONS {
-        let slugs = match commissions(output, directory) {
+        let slugs = match commissions(output, directory, &FIRST) {
             Ok(slugs) => slugs,
-            Err(problem) => {
-                problems.push(problem);
+            Err(more) => {
+                problems.extend(more);
                 Vec::new()
             }
         };
         for slug in &slugs {
             if day.stories.contains(slug) || day.briefs.contains(slug) {
-                problems.push(format!("\"{slug}\" is already commissioned today"));
+                problems.push(FIRST.broke(
+                    Rule::CommissionedOnce,
+                    format!("\"{slug}\" is already commissioned today"),
+                ));
             }
             if let Some(first) = new.insert(slug.clone(), directory) {
-                problems.push(format!(
-                    "\"{slug}\" is commissioned in both {first}/ and {directory}/"
+                problems.push(FIRST.broke(
+                    Rule::CommissionedOnce,
+                    format!("\"{slug}\" is commissioned in both {first}/ and {directory}/"),
                 ));
             }
         }
@@ -792,10 +890,19 @@ fn accept_returns(
     output: &Path,
     judging: &Judging,
     returns: &Path,
-) -> std::result::Result<Finished, Vec<String>> {
-    let bytes =
-        fs::read(returns).map_err(|error| vec![format!("returns.json cannot be read: {error}")])?;
-    let parsed: Returns = crate::json::parse(&bytes, "returns.json").map_err(|p| vec![p])?;
+) -> std::result::Result<Finished, Vec<Problem>> {
+    let bytes = fs::read(returns).map_err(|error| {
+        vec![Problem::Tool {
+            tool: "return_work",
+            text: format!("returns.json cannot be read: {error}"),
+        }]
+    })?;
+    let parsed: Returns = crate::json::parse(&bytes, "returns.json").map_err(|text| {
+        vec![Problem::Tool {
+            tool: "return_work",
+            text,
+        }]
+    })?;
     let (
         NewCommissions {
             assignments: added,
@@ -831,7 +938,10 @@ fn accept_returns(
         }
     }
     if combined.is_empty() {
-        problems.push("returns.json returns nothing and the finish commissions nothing".into());
+        problems.push(Problem::Tool {
+            tool: "return_work",
+            text: "returns.json returns nothing and the finish commissions nothing".into(),
+        });
     }
     if !problems.is_empty() {
         return Err(problems);
@@ -1106,6 +1216,233 @@ mod tests {
         .unwrap()
     }
 
+    fn texts(problems: Vec<Problem>) -> Vec<String> {
+        problems
+            .into_iter()
+            .map(|problem| {
+                match &problem {
+                    Problem::Rule { rule, .. } => assert!(FIRST.states(*rule), "{problem:?}"),
+                    Problem::Tool { tool, .. } => assert!(
+                        ["make_up", "return_work", "revise_article"].contains(tool),
+                        "{problem:?}"
+                    ),
+                    Problem::Other(_) => panic!("{problem:?}"),
+                }
+                problem.text().to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_finish_problem_names_its_rule_or_filing_tool() {
+        for round in [Round::First, Round::Second] {
+            for (makeup, returns, tool) in [
+                (None, None, "make_up"),
+                (Some("{}"), Some("{}"), "make_up"),
+                (Some("bad json"), None, "make_up"),
+                (
+                    Some(r#"{"lead":"unknown","stories":[],"briefs":[],"held":[]}"#),
+                    None,
+                    "make_up",
+                ),
+                (None, Some("bad json"), "return_work"),
+                (None, Some(r#"{"returns":[]}"#), "return_work"),
+                (
+                    None,
+                    Some(r#"{"returns":[{"shift":"write","story":"unknown"}]}"#),
+                    "return_work",
+                ),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let judging = judging(dir.path(), round);
+                let output = dir.path().join("finish");
+                write(&output, "finish.md", "The finish.");
+                if let Some(text) = makeup {
+                    write(&output, "makeup.json", text);
+                }
+                if let Some(text) = returns {
+                    write(&output, "returns.json", text);
+                }
+                let problems = accept(&output, &judging).err().unwrap();
+                assert!(!problems.is_empty());
+                assert!(problems.iter().any(|problem| matches!(problem, Problem::Tool { tool: found, .. } if *found == tool)), "{problems:?}");
+                texts(problems);
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let judging = judging(dir.path(), Round::First);
+        let output = dir.path().join("finish");
+        write(&output, "returns.json", r#"{"returns":[]}"#);
+        for (file, text, rule) in [
+            (
+                "assignments/client-arrives.md",
+                "Already here.",
+                Rule::CommissionedOnce,
+            ),
+            ("assignments/Bad Slug.md", "A commission.", Rule::Slug),
+            ("assignments/late-release.md", " ", Rule::Prose),
+        ] {
+            write(&output, "finish.md", "The finish.");
+            write(&output, file, text);
+            let problems = accept(&output, &judging).err().unwrap();
+            assert!(
+                problems.iter().any(
+                    |problem| matches!(problem, Problem::Rule { rule: found, .. } if *found == rule)
+                ),
+                "{problems:?}"
+            );
+            texts(problems);
+            fs::remove_dir_all(output.join("assignments")).unwrap();
+        }
+        write(&output, "finish.md", " ");
+        let problems = accept(&output, &judging).err().unwrap();
+        assert!(problems.iter().any(|problem| matches!(
+            problem,
+            Problem::Rule {
+                rule: Rule::Prose,
+                ..
+            }
+        )));
+        texts(problems);
+        for name in ["unknown", "client-arrives", "cache-rules"] {
+            fs::create_dir_all(output.join("articles").join(name)).unwrap();
+            let problem = check_revision(&output, &judging, &slug(name)).unwrap_err();
+            assert!(
+                matches!(
+                    problem,
+                    Problem::Tool {
+                        tool: "revise_article",
+                        ..
+                    }
+                ),
+                "{problem:?}"
+            );
+        }
+        write(&output, "articles/Bad Slug/article.json", "{}");
+        let problems = accept(&output, &judging).err().unwrap();
+        assert!(problems.iter().any(|problem| matches!(
+            problem,
+            Problem::Tool {
+                tool: "revise_article",
+                ..
+            }
+        )));
+        texts(problems);
+    }
+
+    #[test]
+    fn each_finish_accepts_the_filing_it_describes() {
+        for (round, filing) in [(Round::First, &FIRST), (Round::Second, &SECOND)] {
+            let dir = tempfile::tempdir().unwrap();
+            let judging = judging(dir.path(), round);
+            let section = filing.section();
+            assert!(section.contains("## makeup.json"));
+            let note = section
+                .split("## finish.md\n\n")
+                .nth(1)
+                .unwrap()
+                .split("\n\nRules:")
+                .next()
+                .unwrap();
+            let output = dir.path().join("finish");
+            write(&output, "finish.md", note);
+            write(
+                &output,
+                "makeup.json",
+                r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":[]}"#,
+            );
+            assert!(accept(&output, &judging).is_ok());
+            if round == Round::First {
+                fs::remove_file(output.join("makeup.json")).unwrap();
+                write(&output, "returns.json", r#"{"returns":[]}"#);
+                for (index, shape) in filing
+                    .shapes
+                    .iter()
+                    .filter(|shape| shape.file.ends_with("<slug>.md"))
+                    .enumerate()
+                {
+                    write(
+                        &output,
+                        &shape.file.replace("<slug>", &format!("new-story-{index}")),
+                        shape.holds,
+                    );
+                }
+                assert!(accept(&output, &judging).is_ok());
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let judging = making_up(dir.path());
+        let output = dir.path().join("finish");
+        write(&output, "finish.md", MAKE_UP.shapes[0].holds);
+        write(
+            &output,
+            "makeup.json",
+            r#"{"lead":"cache-rules","stories":[],"briefs":[],"held":["client-arrives","registration-delay"],"folded":["late-release"]}"#,
+        );
+        assert!(accept_make_up(&output, &judging).is_ok());
+    }
+
+    #[test]
+    fn unreadable_decisions_name_the_tool_that_files_them() {
+        for (file, tool) in [("makeup.json", "make_up"), ("returns.json", "return_work")] {
+            let dir = tempfile::tempdir().unwrap();
+            let judging = judging(dir.path(), Round::First);
+            let output = dir.path().join("finish");
+            write(&output, "finish.md", "The finish.");
+            fs::create_dir(output.join(file)).unwrap();
+            let problems = accept(&output, &judging).err().unwrap();
+            assert!(
+                matches!(problems.as_slice(), [Problem::Tool { tool: found, .. }] if *found == tool),
+                "{problems:?}"
+            );
+        }
+        for makeup in [None, Some("bad json"), Some("{}")] {
+            let dir = tempfile::tempdir().unwrap();
+            let judging = making_up(dir.path());
+            let output = dir.path().join("finish");
+            write(&output, "finish.md", "The finish.");
+            if let Some(text) = makeup {
+                write(&output, "makeup.json", text);
+            }
+            let problems = accept_make_up(&output, &judging).unwrap_err();
+            assert!(!problems.is_empty());
+            for problem in problems {
+                assert!(
+                    matches!(
+                        problem,
+                        Problem::Tool {
+                            tool: "make_up",
+                            ..
+                        }
+                    ),
+                    "{problem:?}"
+                );
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let judging = making_up(dir.path());
+        let output = dir.path().join("finish");
+        write(&output, "finish.md", " ");
+        fs::create_dir(output.join("makeup.json")).unwrap();
+        let problems = accept_make_up(&output, &judging).unwrap_err();
+        assert!(
+            matches!(
+                problems.as_slice(),
+                [
+                    Problem::Rule {
+                        rule: Rule::Prose,
+                        ..
+                    },
+                    Problem::Tool {
+                        tool: "make_up",
+                        ..
+                    }
+                ]
+            ),
+            "{problems:?}"
+        );
+    }
+
     #[test]
     fn a_cited_file_pointer_must_resolve_in_the_mirror() {
         let (dir, commit) = mirror_with_file("README.md");
@@ -1113,7 +1450,12 @@ mod tests {
         let article = pointed_article(&store, &commit, "docs/guide.md");
         let short = &commit[..7];
         assert_eq!(
-            pointer_problems(&store, "client-arrives", &article),
+            texts(pointer_problems(
+                &store,
+                "client-arrives",
+                &article,
+                "revise_article"
+            )),
             [format!(
                 "client-arrives cites The guide, whose commit {short} does not resolve: commit {short} in sources/rad:zMirror holds no docs/guide.md; hold the story or return it to reporting"
             )]
@@ -1167,7 +1509,12 @@ mod tests {
                     "makeup.json",
                     r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":[]}"#,
                 );
-                let expected = pointer_problems(&judging.store, name, &article);
+                let expected = texts(pointer_problems(
+                    &judging.store,
+                    name,
+                    &article,
+                    "revise_article",
+                ));
                 assert_eq!(problems(&output, &judging), expected);
 
                 for disposition in ["held", "folded"] {
@@ -1213,9 +1560,17 @@ mod tests {
             );
             let problems = match accept(&output, &judging) {
                 Ok(_) => Vec::new(),
-                Err(problems) => problems,
+                Err(problems) => texts(problems),
             };
-            assert_eq!(problems, pointer_problems(&judging.store, name, &article));
+            assert_eq!(
+                problems,
+                texts(pointer_problems(
+                    &judging.store,
+                    name,
+                    &article,
+                    "revise_article"
+                ))
+            );
 
             fs::write(
                 judging.current.get(&slug(name)).unwrap(),
@@ -1232,13 +1587,13 @@ mod tests {
         let (dir, commit) = mirror_with_file("docs/guide.md");
         let store = Store::new(dir.path());
         let article = pointed_article(&store, &commit, "docs/guide.md");
-        assert!(pointer_problems(&store, "client-arrives", &article).is_empty());
+        assert!(pointer_problems(&store, "client-arrives", &article, "revise_article").is_empty());
         let reference = Ref::new("evidence/sources/x.json").unwrap();
         let mut descriptor: SourceDescriptor = store.read_json(&reference).unwrap();
         descriptor.pointer = None;
         store.replace_json(&reference, &descriptor).unwrap();
         fs::remove_dir_all(dir.path().join("sources")).unwrap();
-        assert!(pointer_problems(&store, "client-arrives", &article).is_empty());
+        assert!(pointer_problems(&store, "client-arrives", &article, "revise_article").is_empty());
     }
 
     fn write(output: &Path, name: &str, text: &str) {
@@ -1250,7 +1605,7 @@ mod tests {
     fn problems(output: &Path, judging: &Judging) -> Vec<String> {
         match decision(output, judging) {
             Ok(_) => Vec::new(),
-            Err(problems) => problems,
+            Err(problems) => texts(problems),
         }
     }
 
@@ -1325,7 +1680,7 @@ mod tests {
         write(output, "makeup.json", makeup);
         match accept_make_up(output, &making_up(output)) {
             Ok(_) => Vec::new(),
-            Err(problems) => problems,
+            Err(problems) => texts(problems),
         }
     }
 
@@ -1350,7 +1705,7 @@ mod tests {
             );
             assert_eq!(
                 accept_make_up(&output, &judging).unwrap_err(),
-                pointer_problems(&judging.store, name, &article)
+                pointer_problems(&judging.store, name, &article, "revise_article")
             );
             for disposition in ["held", "folded"] {
                 let lead = if name == "registration-delay" {
@@ -1447,7 +1802,7 @@ mod tests {
         let placed = r#"{"lead":"registration-delay","talker":null,"stories":[],"briefs":["cache-rules"],"held":["client-arrives"],"folded":["late-release"]}"#;
         write(output, "makeup.json", placed);
         assert_eq!(
-            accept_make_up(output, &judging).unwrap_err(),
+            texts(accept_make_up(output, &judging).unwrap_err()),
             [
                 "makeup.json places \"registration-delay\", whose findings list a material finding no revision has repaired; hold it"
             ]
@@ -1486,6 +1841,23 @@ mod tests {
         let problems = make_up_problems(
             output,
             r#"{"lead":"cache-rules","talker":null,"stories":[],"briefs":[],"held":["client-arrives","registration-delay"],"folded":["late-release"]}"#,
+        );
+        let typed = accept_make_up(output, &making_up(output)).unwrap_err();
+        assert!(
+            matches!(
+                typed.as_slice(),
+                [
+                    Problem::Tool {
+                        tool: "revise_article",
+                        ..
+                    },
+                    Problem::Tool {
+                        tool: "make_up",
+                        ..
+                    }
+                ]
+            ),
+            "{typed:?}"
         );
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert_eq!(problems[0], NO_REVISION);

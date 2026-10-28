@@ -14,7 +14,7 @@ use crate::published;
 use crate::roles::Role;
 use crate::sandbox::Sandbox;
 use crate::store::{Ref, Store};
-use crate::tasks::{self, Filing, Inputs};
+use crate::tasks::{self, Inputs};
 use std::fs;
 use std::path::Path;
 
@@ -90,11 +90,7 @@ pub fn run(
         None,
         &inputs,
         &handover,
-        &Filing {
-            write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
-            tools: &[],
-            shapes: &[],
-        },
+        &conference::FILING,
         None,
     );
     let binding = bindings.for_role(Role::Desk);
@@ -121,8 +117,15 @@ pub fn run(
         }
         (None, None) => return Err(Error::new("the exercise desk's exit status is unknown")),
     }
-    let slugs =
-        conference::accept(&handover).map_err(|problems| Error::new(problems.join("\n")))?;
+    let slugs = conference::accept(&handover).map_err(|problems| {
+        Error::new(
+            problems
+                .iter()
+                .map(|problem| problem.text())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+    })?;
     fs::copy(handover.join("front-page.md"), output.join("front-page.md"))
         .context(|| "cannot keep exercise front-page.md".to_string())?;
     for (directory, slugs) in [
