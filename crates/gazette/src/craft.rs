@@ -9,8 +9,9 @@ use crate::error::{Context, Error, Result};
 use crate::git::{git, git_output, git_with};
 use crate::handover;
 use crate::ids::EditionDate;
-use crate::paper::Paper;
+use crate::paper::{Paper, Push};
 use crate::roles::Role;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -510,9 +511,26 @@ fn fetch(path: &Path, config: &Config, problems: &mut Vec<String>) -> bool {
 }
 
 /// Moves `main` to the developer head that descends from it and from every
-/// other such head. Gazette's own remote, `rad`, is no developer's.
+/// other such head.
 fn fast_forward(path: &Path) -> Result<()> {
     let main = line(git(path, &["rev-parse", "--verify", "refs/heads/main"])?);
+    let mut heads = Vec::new();
+    for found in developer_heads(path)? {
+        if found != main && descends(path, &main, &found)? {
+            heads.push(found);
+        }
+    }
+    let Some(newest) = newest(path, &heads)? else {
+        return Ok(());
+    };
+    git(path, &["update-ref", "refs/heads/main", &newest, &main])?;
+    git(path, &["reset", "--hard", "--quiet", "refs/heads/main"])?;
+    Ok(())
+}
+
+/// The distinct fetched `main` heads of the developers: every remote but
+/// Gazette's own, `rad`.
+fn developer_heads(path: &Path) -> Result<Vec<String>> {
     let remotes = String::from_utf8_lossy(&git(path, &["remote"])?).into_owned();
     let mut heads = Vec::new();
     for remote in remotes.lines().filter(|remote| *remote != "rad") {
@@ -521,26 +539,308 @@ fn fast_forward(path: &Path) -> Result<()> {
             continue;
         };
         let found = line(found);
-        if found != main && !heads.contains(&found) && descends(path, &main, &found)? {
+        if !heads.contains(&found) {
             heads.push(found);
         }
     }
-    let mut newest = None;
-    for candidate in &heads {
+    Ok(heads)
+}
+
+/// The head that descends from every other head, when one does.
+fn newest(path: &Path, heads: &[String]) -> Result<Option<String>> {
+    for candidate in heads {
         let mut above_all = true;
-        for other in &heads {
+        for other in heads {
             above_all &= descends(path, other, candidate)?;
         }
         if above_all {
-            newest = Some(candidate);
-            break;
+            return Ok(Some(candidate.clone()));
         }
     }
-    let Some(newest) = newest else {
-        return Ok(());
-    };
-    git(path, &["update-ref", "refs/heads/main", newest, &main])?;
+    Ok(None)
+}
+
+/// What the memo shift's push did with Gazette's `main`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum CraftPush {
+    /// main pushed at this commit.
+    Pushed { revision: String },
+    /// Gazette's commits conflicted with the developers' tip: main pushed at
+    /// `revision`, the merge the developers' side won, and Gazette's head
+    /// from before it kept at `branch`.
+    Unmerged { branch: String, revision: String },
+    /// The developers' heads descend from none of each other; pushed on
+    /// Gazette's line.
+    Diverged { revision: String },
+    /// The network refused the push; the commit stays on main.
+    Refused { revision: String, reason: String },
+}
+
+/// The branch that keeps the revision of `date` the developers' side won
+/// over in a conflict.
+fn unmerged_branch(date: &EditionDate) -> String {
+    format!("unmerged/{date}")
+}
+
+/// The subject of the signed merge of the developers' tip into Gazette's
+/// `main`.
+const MERGE: &str = "Merge the developers' craft";
+
+/// Fetches every delegate's head, merges the developers' tip into `main`
+/// when the developers moved, pushes `main` and announces it. `revision` is
+/// Gazette's `main` as the memo shift left it; `main` only ever moves
+/// forward from it, so every push fast-forwards Gazette's namespace. The
+/// developers' tip is chosen among the heads `main` does not already hold.
+/// A `main` with nothing the developers lack moves forward to their tip. A
+/// merge that conflicts is made again with the developers' side winning
+/// each conflicting hunk, and Gazette's head from before it is kept on
+/// `unmerged/<date>`, pushed. A failed fetch, or a merge that fails for
+/// another reason, such as histories with no common commit, leaves the
+/// merge to a later memo shift: `main` stays at Gazette's own head, a
+/// branch made for the merge is removed, and `main` is pushed as it stands.
+/// What the push could not do is added to `problems`.
+pub fn reconcile_and_push(
+    craft: &Craft,
+    paper: &Paper,
+    config: &Config,
+    date: &EditionDate,
+    revision: &str,
+    problems: &mut Vec<String>,
+) -> Result<CraftPush> {
+    let path = &craft.path;
+    // A merge an interrupted push left in progress is ended first.
     git(path, &["reset", "--hard", "--quiet", "refs/heads/main"])?;
+    let gazette = head(craft)?;
+    if !descends(path, revision, &gazette)? {
+        return Err(Error::new(format!(
+            "main is at {gazette}, which does not descend from the memo shift's {revision}"
+        )));
+    }
+    let push = |revision: String, landed: fn(String) -> CraftPush| match refused(paper.push("main"))
+    {
+        None => landed(revision),
+        Some(reason) => CraftPush::Refused { revision, reason },
+    };
+    let pushed = |revision| CraftPush::Pushed { revision };
+    let branch = unmerged_branch(date);
+    let mut fetching = Vec::new();
+    let tip = if fetch(path, config, &mut fetching) {
+        // A head main already holds, such as one the day's start adopted,
+        // has nothing to merge.
+        let mut heads = Vec::new();
+        for found in developer_heads(path)? {
+            if !descends(path, &found, &gazette)? {
+                heads.push(found);
+            }
+        }
+        if heads.is_empty() {
+            None
+        } else {
+            match newest(path, &heads)? {
+                Some(tip) => Some(tip),
+                None => {
+                    let outcome = push(gazette, |revision| CraftPush::Diverged { revision });
+                    announce(path, config, problems);
+                    return Ok(outcome);
+                }
+            }
+        }
+    } else {
+        problems.push(format!(
+            "fetching failed, so the developers' craft is merged at a later memo shift: {}",
+            fetching.join("; ")
+        ));
+        None
+    };
+    let merged = match tip {
+        Some(tip) => match take(paper, path, &gazette, &tip, &branch) {
+            Ok(()) => head(craft)?,
+            Err(error) => {
+                problems.push(format!(
+                    "merging the developers' craft at {tip} failed, so it is merged at a later memo shift: {error}"
+                ));
+                git(path, &["reset", "--hard", "--quiet", &gazette])?;
+                gazette
+            }
+        },
+        None => gazette,
+    };
+    // A branch for this date holds a revision this day's merge did not keep,
+    // also when an interrupted push made the merge.
+    let outcome = if branch_exists(path, &branch)? {
+        if let Some(reason) = refused(paper.push(&branch)) {
+            problems.push(format!("pushing {branch} failed: {reason}"));
+        }
+        if let CraftPush::Refused { reason, .. } = push(merged.clone(), pushed) {
+            problems.push(format!("pushing main at {merged} failed: {reason}"));
+        }
+        CraftPush::Unmerged {
+            branch,
+            revision: merged,
+        }
+    } else {
+        push(merged, pushed)
+    };
+    announce(path, config, problems);
+    Ok(outcome)
+}
+
+/// Takes the developers' `tip` into `main` at `gazette`: a fast-forward
+/// when `main` holds nothing they lack, else a signed merge. A merge that
+/// conflicts keeps `gazette` on `branch` and is made again with the
+/// developers' side winning. A merge that fails removes the branch.
+fn take(paper: &Paper, path: &Path, gazette: &str, tip: &str, branch: &str) -> Result<()> {
+    if descends(path, gazette, tip)? {
+        git(path, &["merge", "--quiet", "--ff-only", tip])?;
+    } else if !merge(paper, path, tip, &[])? {
+        // The branch exists before main moves, so a push interrupted after
+        // the merge still finds it.
+        git(path, &["branch", "--force", branch, gazette])?;
+        if let Err(error) = merge_theirs(paper, path, gazette, tip) {
+            let _ = git(path, &["branch", "--quiet", "-D", branch]);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// Merges `tip` into `main` at `gazette` with the developers' side winning
+/// each conflicting hunk. A conflict no hunk resolves, such as a file one
+/// side deleted, takes the developers' tree whole in a merge commit with
+/// both parents.
+fn merge_theirs(paper: &Paper, path: &Path, gazette: &str, tip: &str) -> Result<()> {
+    if merge(paper, path, tip, &["-X", "theirs"])? {
+        return Ok(());
+    }
+    let tree = line(git(path, &["rev-parse", &format!("{tip}^{{tree}}")])?);
+    let commit = paper.commit_tree(&tree, &[gazette, tip], &format!("{MERGE}\n"))?;
+    git(path, &["update-ref", "refs/heads/main", &commit, gazette])?;
+    git(path, &["reset", "--hard", "--quiet", "refs/heads/main"])?;
+    Ok(())
+}
+
+/// Merges `tip` into `main` with `options`, in a commit signed with
+/// Gazette's key. Returns whether it merged; one that conflicts is ended,
+/// leaving `main` where it was.
+fn merge(paper: &Paper, path: &Path, tip: &str, options: &[&str]) -> Result<bool> {
+    let mut args = vec!["merge", "--quiet", "--no-ff", "--no-edit", "--gpg-sign"];
+    args.extend_from_slice(options);
+    args.extend(["-m", MERGE, tip]);
+    let merged = paper.git_signed(&args)?;
+    if merged.status.success() {
+        return Ok(true);
+    }
+    let conflicted = git(path, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).is_ok();
+    if !conflicted {
+        return Err(Error::new(format!(
+            "git merge {tip} in {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&merged.stderr).trim()
+        )));
+    }
+    git(path, &["merge", "--abort"])?;
+    Ok(false)
+}
+
+fn branch_exists(path: &Path, branch: &str) -> Result<bool> {
+    let reference = format!("refs/heads/{branch}");
+    Ok(!git(path, &["for-each-ref", &reference])?.is_empty())
+}
+
+/// Why a push did not land, when it did not.
+fn refused(push: Result<Push>) -> Option<String> {
+    match push {
+        Ok(Push::Pushed) => None,
+        Ok(Push::Rejected(reason)) => Some(reason),
+        Err(error) => Some(error.to_string()),
+    }
+}
+
+/// Announces the checkout's refs to the network.
+fn announce(path: &Path, config: &Config, problems: &mut Vec<String>) {
+    let sync = crate::git::rad()
+        .args(["sync", "--announce", "--timeout", "60"])
+        .current_dir(path)
+        .env("RAD_HOME", &config.rad_home)
+        .env("SSH_AUTH_SOCK", &config.agent)
+        .output();
+    match sync {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => problems.push(format!(
+            "rad sync --announce failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )),
+        Err(error) => problems.push(format!("rad cannot be started: {error}")),
+    }
+}
+
+/// The newest revision of the craft a merge did not keep: its branch and
+/// the diff from `main` to it in the files Gazette's own commits on it
+/// changed, those the developers' heads do not hold.
+pub fn unmerged_revision(craft: &Craft) -> Result<Option<(String, String)>> {
+    if craft.layout == Layout::Nested {
+        return Ok(None);
+    }
+    let path = &craft.path;
+    // Ref names hold no newline, and the dates in them sort as they fall.
+    let branches = line(git(
+        path,
+        &[
+            "for-each-ref",
+            "--format=%(refname:lstrip=2)",
+            "--sort=-refname",
+            "refs/heads/unmerged/",
+        ],
+    )?);
+    let Some(branch) = branches.lines().next().map(String::from) else {
+        return Ok(None);
+    };
+    let reference = format!("refs/heads/{branch}");
+    let mut log = vec![
+        "log",
+        "--no-merges",
+        "--format=",
+        "--name-only",
+        "-z",
+        reference.as_str(),
+        "--not",
+    ];
+    let heads = developer_heads(path)?;
+    log.extend(heads.iter().map(String::as_str));
+    let changed: BTreeSet<String> = names(path, &log)?
+        .into_iter()
+        .map(|name| name.trim_start_matches('\n').to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
+    if changed.is_empty() {
+        return Ok(Some((branch, String::new())));
+    }
+    let mut diff = vec![
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "refs/heads/main",
+        reference.as_str(),
+        "--",
+    ];
+    let pathspecs: Vec<String> = changed
+        .iter()
+        .map(|file| format!(":(literal){file}"))
+        .collect();
+    diff.extend(pathspecs.iter().map(String::as_str));
+    let diff = git(path, &diff)?;
+    Ok(Some((branch, String::from_utf8_lossy(&diff).into_owned())))
+}
+
+/// Deletes an unmerged revision's branch on the node, where the node holds
+/// it, then in the checkout, so a deletion the node refused is tried again
+/// after the next shift.
+pub fn drop_unmerged(craft: &Craft, paper: &Paper, branch: &str) -> Result<()> {
+    paper.delete(branch)?;
+    if branch_exists(&craft.path, branch)? {
+        git(&craft.path, &["branch", "--quiet", "-D", branch])?;
+    }
     Ok(())
 }
 
@@ -598,9 +898,35 @@ pub(crate) fn require_clean(craft: &Craft) -> Result<()> {
 /// Commits the memo, the reader page and the skill files at `HEAD` as one
 /// commit, or rematerializes them when `HEAD` already holds every proposal.
 /// A skill filed as `skills/<role>/<name>/SKILL.md` is committed at the
-/// craft layout's path for it. Git's ref update is the authority: the commit
-/// lands only if `main` still names the parent it was built on.
-pub fn apply(craft: &Craft, proposals: &Proposals) -> Result<bool> {
+/// craft layout's path for it. A checkout's commit is signed through
+/// Gazette's agent by `paper`, its clone; the newsroom's own craft commits
+/// unsigned. Git's ref update is the authority: the commit lands only if
+/// `main` still names the parent it was built on.
+pub fn apply(craft: &Craft, paper: Option<&Paper>, proposals: &Proposals) -> Result<bool> {
+    match (craft.layout, paper) {
+        (Layout::Nested, _) => commit_proposals(craft, proposals, |tree, parent, message| {
+            Ok(line(git(
+                &craft.path,
+                &["commit-tree", tree, "-p", parent, "-m", message],
+            )?))
+        }),
+        (Layout::Plugin, Some(paper)) => {
+            commit_proposals(craft, proposals, |tree, parent, message| {
+                paper.commit_tree(tree, &[parent], &format!("{message}\n"))
+            })
+        }
+        (Layout::Plugin, None) => Err(Error::new(
+            "a revision of the craft checkout is signed through Gazette's clone of it, and none is open",
+        )),
+    }
+}
+
+/// `apply` with the commit of a tree on a parent made by `commit_tree`.
+fn commit_proposals(
+    craft: &Craft,
+    proposals: &Proposals,
+    commit_tree: impl FnOnce(&str, &str, &str) -> Result<String>,
+) -> Result<bool> {
     let repository = &craft.path;
     let mut contents = BTreeMap::new();
     if let Some((date, path)) = &proposals.memo {
@@ -652,17 +978,7 @@ pub fn apply(craft: &Craft, proposals: &Proposals) -> Result<bool> {
         )?;
     }
     let tree = line(git_with(repository, &["write-tree"], &env, None)?);
-    let commit = line(git(
-        repository,
-        &[
-            "commit-tree",
-            &tree,
-            "-p",
-            &parent,
-            "-m",
-            &message(craft, proposals, &files),
-        ],
-    )?);
+    let commit = commit_tree(&tree, &parent, &message(craft, proposals, &files))?;
     git(
         repository,
         &["update-ref", "refs/heads/main", &commit, &parent],
@@ -751,7 +1067,18 @@ mod tests {
     }
 
     fn apply(root: &Path, proposals: &Proposals) -> Result<bool> {
-        super::apply(&nested(root), proposals)
+        super::apply(&nested(root), None, proposals)
+    }
+
+    /// Commits a checkout's proposals unsigned, as a test without Gazette's
+    /// agent can.
+    fn apply_unsigned(craft: &Craft, proposals: &Proposals) -> Result<bool> {
+        commit_proposals(craft, proposals, |tree, parent, message| {
+            Ok(line(git(
+                craft.path(),
+                &["commit-tree", tree, "-p", parent, "-m", message],
+            )?))
+        })
     }
 
     fn configured(craft: Option<PathBuf>) -> Config {
@@ -1115,7 +1442,13 @@ mod tests {
                 skills: one_skill(dir.path(), Role::Observer, name, &text),
                 ..Proposals::default()
             };
-            assert!(super::apply(&craft, &proposals).unwrap());
+            assert!(apply_unsigned(&craft, &proposals).unwrap());
+            assert!(
+                super::apply(&craft, None, &proposals)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("signed through Gazette's clone")
+            );
             assert_eq!(fs::read_to_string(craft.path().join(file)).unwrap(), text);
             assert!(
                 !craft

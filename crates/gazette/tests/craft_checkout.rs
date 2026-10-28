@@ -6,7 +6,7 @@ mod support;
 use gazette::craft::Craft;
 use gazette::paper::{Paper, Tree};
 use gazette::roles::Role;
-use gazette_fakes::harness::MEMO;
+use gazette_fakes::harness::{LEARNED_PLUGIN_SKILL, MEMO};
 use serde_json::json;
 use std::fs;
 use std::process::Command;
@@ -538,13 +538,11 @@ fn a_developer_head_that_diverges_from_gazettes_main_waits_for_the_memo_shift() 
         REVISED_DESK,
         "Revise the desk's shift skill",
     );
+    let developer = checkout.git(&["ls-remote", "babbie", "refs/heads/main"]);
+    let developer = developer.split_whitespace().next().unwrap().to_string();
 
     succeeded(&world.day(DATE));
 
-    assert_eq!(
-        checkout.log(),
-        ["Revise the writer's shift skill", "Founding craft"]
-    );
     assert_eq!(notebook_craft(&world, DATE), gazette.as_str());
     assert!(
         !world
@@ -552,6 +550,19 @@ fn a_developer_head_that_diverges_from_gazettes_main_waits_for_the_memo_shift() 
             .contains(body(REVISED_DESK))
     );
     assert!(world.result(DATE).get("craft_note").is_none());
+    // The memo shift merged the developer's head into Gazette's main, so
+    // the commit the notebook names stays on it, on the node too.
+    let head = checkout.head();
+    assert_eq!(checkout.log()[0], "Merge the developers' craft");
+    assert_eq!(checkout.parents(&head), [gazette.clone(), developer]);
+    assert!(world.verify_commit_in(&checkout.path, &head));
+    assert_eq!(checkout.node_head(), head);
+    assert!(checkout.node_reaches(&gazette));
+    assert_eq!(checkout.file("skills/desk/SKILL.md"), REVISED_DESK);
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"pushed": {"revision": head}})
+    );
 }
 
 /// Runs git in the checkout as a person would, where it stops on a
@@ -688,4 +699,565 @@ fn a_sync_that_fails_runs_the_day_on_the_current_main_and_says_so() {
     assert!(!note.contains("fetching the delegates failed"), "{note}");
     assert_eq!(notebook_craft(&world, DATE), head.as_str());
     assert_eq!(checkout.head(), head);
+}
+
+const NOTICE_REVISION: &str = "Revise the observer's notice skill";
+
+/// Each `rad` command the works ran, as its words.
+fn rad_calls(world: &World) -> Vec<Vec<String>> {
+    fs::read_to_string(world.state.join("rad.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| {
+            let call: serde_json::Value = serde_json::from_str(line).unwrap();
+            call["words"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|word| word.as_str().unwrap().to_string())
+                .collect()
+        })
+        .collect()
+}
+
+/// Runs a day whose reader's editor waits until `meanwhile` has run.
+fn day_with_a_developer_merge_meanwhile(world: &World, date: &str, meanwhile: impl FnOnce()) {
+    let coordinator = world.spawn_day(date);
+    world.wait_for_state("readers-editor.started");
+    meanwhile();
+    world.release_agents();
+    let finished = coordinator.wait_with_output().unwrap();
+    assert!(finished.status.success(), "{}", stderr(&finished));
+}
+
+#[test]
+fn a_skill_revision_on_a_checkout_is_signed_pushed_and_announced() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "revise-plugin-skill"}));
+
+    succeeded(&world.day(DATE));
+
+    assert_eq!(checkout.log(), [NOTICE_REVISION, "Founding craft"]);
+    assert_eq!(
+        checkout.file("skills/observer-notice/SKILL.md"),
+        LEARNED_PLUGIN_SKILL
+    );
+    let head = checkout.head();
+    assert!(world.verify_commit_in(&checkout.path, &head));
+    assert_eq!(
+        checkout
+            .git(&["log", "-1", "--format=%an <%ae>", &head])
+            .trim(),
+        "Gazette <gazette@weforge.build>"
+    );
+    assert_eq!(
+        checkout.node_log("main"),
+        [NOTICE_REVISION, "Founding craft"]
+    );
+    assert_eq!(checkout.node_head(), head);
+    let calls = rad_calls(&world);
+    let announced = calls
+        .iter()
+        .position(|words| words == &["sync", "--announce", "--timeout", "60"])
+        .expect("the push is announced");
+    assert!(
+        calls[..announced]
+            .iter()
+            .filter(|words| words[0] == "sync")
+            .count()
+            >= 2,
+        "the memo shift fetches before it pushes: {calls:?}"
+    );
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"pushed": {"revision": head}})
+    );
+}
+
+#[test]
+fn a_developer_merge_during_the_day_is_merged_into_gazettes_main_before_the_push() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "wait-revise-plugin-skill"}));
+    let charter = "# A revised fixture charter\n\nGazette reports the fixture forge.\n";
+
+    day_with_a_developer_merge_meanwhile(&world, DATE, || {
+        checkout.developer_commit("babbie", "charter.md", charter, "Revise the charter")
+    });
+
+    let head = checkout.head();
+    let parents = checkout.parents(&head);
+    assert_eq!(checkout.log()[0], "Merge the developers' craft");
+    assert_eq!(
+        checkout
+            .git(&["log", "-1", "--format=%s", &parents[0]])
+            .trim(),
+        NOTICE_REVISION
+    );
+    assert_eq!(
+        checkout
+            .git(&["log", "-1", "--format=%s", &parents[1]])
+            .trim(),
+        "Revise the charter"
+    );
+    assert!(world.verify_commit_in(&checkout.path, &parents[0]));
+    assert!(world.verify_commit_in(&checkout.path, &head));
+    assert_eq!(checkout.node_head(), head);
+    assert_eq!(checkout.file("charter.md"), charter);
+    assert_eq!(
+        checkout.file("skills/observer-notice/SKILL.md"),
+        LEARNED_PLUGIN_SKILL
+    );
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"pushed": {"revision": head}})
+    );
+}
+
+#[test]
+fn a_developer_merge_onto_gazettes_pushed_tip_and_a_revision_push_as_a_fast_forward() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "revise-plugin-skill"}));
+    succeeded(&world.day(DATE));
+    let first = checkout.node_head();
+    // The developer's merge also becomes the network's canonical head, which
+    // is what the `rad` remote fetches.
+    checkout.developer_merge(
+        "babbie",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+
+    world.plan(json!({"readers-editor": "revise-reader"}));
+    succeeded(&world.day("2026-10-16"));
+
+    let head = checkout.head();
+    assert_eq!(
+        checkout.log(),
+        [
+            "Revise the reader page",
+            "Revise the desk's shift skill",
+            NOTICE_REVISION,
+            "Founding craft"
+        ]
+    );
+    assert_eq!(checkout.node_head(), head);
+    assert!(checkout.node_reaches(&first));
+    assert_eq!(
+        world.result("2026-10-16")["craft"],
+        json!({"pushed": {"revision": head}})
+    );
+    assert!(world.result("2026-10-16").get("craft_note").is_none());
+}
+
+#[test]
+fn a_revision_that_conflicts_with_the_developers_waits_on_a_branch_for_the_next_memo_shift() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "wait-revise-plugin-skill"}));
+    let developers = "---\nname: observer-notice\ndescription: Read when something on the fixture forge looks new.\n---\n\n# Notice\n\nThe observer notices what a developer moved.\n";
+
+    day_with_a_developer_merge_meanwhile(&world, DATE, || {
+        checkout.developer_commit(
+            "babbie",
+            "skills/observer-notice/SKILL.md",
+            developers,
+            "Revise the observer's notice skill by hand",
+        )
+    });
+
+    let tip = checkout.git(&["rev-parse", "refs/remotes/babbie/main"]);
+    let tip = tip.trim().to_string();
+    let branch = format!("unmerged/{DATE}");
+    let kept = checkout.git(&["rev-parse", &format!("refs/heads/{branch}")]);
+    let kept = kept.trim().to_string();
+    let head = checkout.head();
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"unmerged": {"branch": branch, "revision": head}})
+    );
+    // The developers' side won the conflicting hunk and Gazette's revised
+    // description stands, in a merge that keeps Gazette's revision in
+    // main's history.
+    assert_eq!(checkout.log()[0], "Merge the developers' craft");
+    assert_eq!(checkout.parents(&head), [kept.clone(), tip]);
+    assert!(world.verify_commit_in(&checkout.path, &head));
+    assert!(world.verify_commit_in(&checkout.path, &kept));
+    assert_eq!(
+        checkout.file("skills/observer-notice/SKILL.md"),
+        developers.replace("fixture forge", "forge")
+    );
+    assert_eq!(checkout.node_head(), head);
+    assert_eq!(
+        checkout.node_log(&branch),
+        [NOTICE_REVISION, "Founding craft"]
+    );
+
+    world.plan(json!({}));
+    succeeded(&world.day("2026-10-16"));
+
+    let diff = world
+        .newsroom
+        .join("days/2026-10-16/unmerged-revision.diff");
+    let prompt = world.prompt("readers-editor");
+    assert!(
+        prompt.contains(&format!("- unmerged revision: {}\n", diff.display())),
+        "{prompt}"
+    );
+    let diff = fs::read_to_string(diff).unwrap();
+    assert!(diff.contains("+A learned noticing lesson."), "{diff}");
+    assert!(
+        diff.contains("-The observer notices what a developer moved."),
+        "{diff}"
+    );
+    assert!(!diff.contains("charter.md"), "{diff}");
+    assert!(
+        checkout
+            .git(&["for-each-ref", "refs/heads/unmerged/"])
+            .is_empty()
+    );
+    assert!(checkout.node_log(&branch).is_empty());
+    assert_eq!(checkout.head(), head);
+    assert_eq!(
+        world.result("2026-10-16")["craft"],
+        json!({"pushed": {"revision": head}})
+    );
+}
+
+#[test]
+fn a_skill_the_developers_removed_while_gazette_revised_it_takes_the_developers_tree() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "wait-revise-plugin-skill"}));
+
+    day_with_a_developer_merge_meanwhile(&world, DATE, || {
+        checkout.developer_remove(
+            "babbie",
+            "skills/observer-notice/SKILL.md",
+            "Remove the observer's notice skill",
+        )
+    });
+
+    let tip = checkout.git(&["rev-parse", "refs/remotes/babbie/main"]);
+    let tip = tip.trim().to_string();
+    let branch = format!("unmerged/{DATE}");
+    let kept = checkout.git(&["rev-parse", &format!("refs/heads/{branch}")]);
+    let kept = kept.trim().to_string();
+    let head = checkout.head();
+    // A skill one side removed and the other revised has no hunk for either
+    // side to win, so the merge takes the developers' tree whole and keeps
+    // Gazette's revision in main's history and on the branch.
+    assert_eq!(checkout.log()[0], "Merge the developers' craft");
+    assert_eq!(checkout.parents(&head), [kept, tip.clone()]);
+    assert_eq!(
+        checkout.git(&["rev-parse", &format!("{head}^{{tree}}")]),
+        checkout.git(&["rev-parse", &format!("{tip}^{{tree}}")])
+    );
+    assert!(world.verify_commit_in(&checkout.path, &head));
+    assert_eq!(checkout.node_head(), head);
+    assert_eq!(
+        checkout.node_log(&branch),
+        [NOTICE_REVISION, "Founding craft"]
+    );
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"unmerged": {"branch": branch, "revision": head}})
+    );
+}
+
+#[test]
+fn a_push_interrupted_after_its_merge_resumes_without_applying_the_revision_again() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "wait-revise-plugin-skill"}));
+    let developers = "---\nname: observer-notice\ndescription: Read when something on the fixture forge looks new.\n---\n\n# Notice\n\nThe observer notices what a developer moved.\n";
+    let mut coordinator = world.spawn_day(DATE);
+    world.wait_for_state("readers-editor.started");
+    checkout.developer_commit(
+        "babbie",
+        "skills/observer-notice/SKILL.md",
+        developers,
+        "Revise the observer's notice skill by hand",
+    );
+    gazette_fakes::rad::set_announce_held(&world.rad_home, true);
+    world.release_agents();
+    // The day dies once main holds the merge the conflict made.
+    world.wait_for_state("announce.started");
+    coordinator.kill().unwrap();
+    coordinator.wait().unwrap();
+    gazette_fakes::rad::set_announce_held(&world.rad_home, false);
+    let merged = checkout.head();
+
+    succeeded(&world.day(DATE));
+
+    assert_eq!(checkout.head(), merged);
+    assert_eq!(checkout.log()[0], "Merge the developers' craft");
+    assert_eq!(
+        checkout.file("skills/observer-notice/SKILL.md"),
+        developers.replace("fixture forge", "forge")
+    );
+    assert_eq!(world.prompts("readers-editor").len(), 1);
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"unmerged": {"branch": format!("unmerged/{DATE}"), "revision": merged}})
+    );
+}
+
+#[test]
+fn a_refused_push_keeps_the_commit_on_main_and_the_next_memo_push_carries_both() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "revise-plugin-skill"}));
+    checkout.refuse_push(true);
+
+    succeeded(&world.day(DATE));
+
+    let first = checkout.head();
+    let refused = world.result(DATE)["craft"]["refused"].clone();
+    assert_eq!(refused["revision"], first.as_str());
+    assert!(
+        refused["reason"]
+            .as_str()
+            .unwrap()
+            .contains("pre-receive hook declined"),
+        "{refused}"
+    );
+    assert_eq!(checkout.log(), [NOTICE_REVISION, "Founding craft"]);
+    assert_eq!(checkout.node_log("main"), ["Founding craft"]);
+
+    checkout.refuse_push(false);
+    world.plan(json!({"readers-editor": "revise-reader"}));
+    succeeded(&world.day("2026-10-16"));
+
+    let second = checkout.head();
+    assert_eq!(
+        checkout.node_log("main"),
+        ["Revise the reader page", NOTICE_REVISION, "Founding craft"]
+    );
+    assert_eq!(checkout.node_head(), second);
+    assert!(world.verify_commit_in(&checkout.path, &first));
+    assert!(world.verify_commit_in(&checkout.path, &second));
+    assert_eq!(
+        world.result("2026-10-16")["craft"],
+        json!({"pushed": {"revision": second}})
+    );
+}
+
+#[test]
+fn a_day_without_a_checkout_records_no_craft_push() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": "revise-skill"}));
+
+    succeeded(&world.day(DATE));
+
+    assert!(world.result(DATE).get("craft").is_none());
+    assert!(
+        !rad_calls(&world)
+            .iter()
+            .any(|words| words.first().is_some_and(|word| word == "sync"))
+    );
+}
+
+#[test]
+fn developers_who_diverged_among_themselves_leave_the_push_on_gazettes_line() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie", "ana"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "revise-plugin-skill"}));
+    checkout.developer_commit(
+        "babbie",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+    checkout.developer_commit(
+        "ana",
+        "charter.md",
+        "# A revised fixture charter\n\nGazette reports the fixture forge.\n",
+        "Revise the charter",
+    );
+
+    succeeded(&world.day(DATE));
+
+    let head = checkout.head();
+    assert_eq!(checkout.log(), [NOTICE_REVISION, "Founding craft"]);
+    assert_eq!(checkout.node_head(), head);
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"diverged": {"revision": head}})
+    );
+}
+
+#[test]
+fn a_developer_on_a_commit_gazette_holds_leaves_another_developers_work_to_be_merged() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie", "ana"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "wait-revise-plugin-skill"}));
+    // The day's start adopts babbie's merge onto Gazette's main.
+    checkout.developer_merge(
+        "babbie",
+        "skills/desk/SKILL.md",
+        REVISED_DESK,
+        "Revise the desk's shift skill",
+    );
+    let charter = "# A revised fixture charter\n\nGazette reports the fixture forge.\n";
+
+    // Ana's patch is based on the founding commit, older than the day's main.
+    day_with_a_developer_merge_meanwhile(&world, DATE, || {
+        checkout.developer_commit("ana", "charter.md", charter, "Revise the charter")
+    });
+
+    let ana = checkout.git(&["rev-parse", "refs/remotes/ana/main"]);
+    let head = checkout.head();
+    let parents = checkout.parents(&head);
+    assert_eq!(checkout.log()[0], "Merge the developers' craft");
+    assert_eq!(parents[1], ana.trim());
+    assert_eq!(
+        checkout
+            .git(&["log", "-1", "--format=%s", &parents[0]])
+            .trim(),
+        NOTICE_REVISION
+    );
+    assert_eq!(checkout.file("charter.md"), charter);
+    assert_eq!(checkout.file("skills/desk/SKILL.md"), REVISED_DESK);
+    assert_eq!(checkout.node_head(), head);
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"pushed": {"revision": head}})
+    );
+}
+
+#[test]
+fn a_memo_shift_whose_fetch_fails_pushes_gazettes_main_and_leaves_the_merge_to_the_next() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "wait-revise-plugin-skill"}));
+    let nowhere = world.root().join("nowhere");
+
+    day_with_a_developer_merge_meanwhile(&world, DATE, || {
+        checkout.developer_commit(
+            "babbie",
+            "charter.md",
+            "# A revised fixture charter\n",
+            "Revise the charter",
+        );
+        checkout.git(&["remote", "set-url", "babbie", nowhere.to_str().unwrap()]);
+    });
+
+    let head = checkout.head();
+    assert_eq!(checkout.log(), [NOTICE_REVISION, "Founding craft"]);
+    assert_eq!(checkout.node_head(), head);
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"pushed": {"revision": head}})
+    );
+    let note = world.result(DATE)["craft_note"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        note.starts_with(
+            "the memo shift's push of the craft checkout: fetching failed, so the developers' craft is merged at a later memo shift: fetching the delegates failed"
+        ),
+        "{note}"
+    );
+}
+
+#[test]
+fn a_developer_head_git_cannot_merge_leaves_main_on_gazettes_line_and_pushes_it() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    world.plan(json!({"readers-editor": "revise-plugin-skill"}));
+    // A developer head that shares no commit with Gazette's main.
+    let unrelated = checkout.git(&[
+        "commit-tree",
+        "refs/heads/main^{tree}",
+        "-m",
+        "Start the craft again",
+    ]);
+    let babbie = checkout.git(&["remote", "get-url", "babbie"]);
+    checkout.git(&[
+        "push",
+        "--quiet",
+        "--force",
+        babbie.trim(),
+        &format!("{}:refs/heads/main", unrelated.trim()),
+    ]);
+
+    succeeded(&world.day(DATE));
+
+    let head = checkout.head();
+    assert_eq!(checkout.log(), [NOTICE_REVISION, "Founding craft"]);
+    assert_eq!(checkout.node_head(), head);
+    assert!(
+        checkout
+            .git(&["for-each-ref", "refs/heads/unmerged/"])
+            .is_empty()
+    );
+    assert_eq!(
+        world.result(DATE)["craft"],
+        json!({"pushed": {"revision": head}})
+    );
+    let note = world.result(DATE)["craft_note"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        note.contains("merging the developers' craft at")
+            && note.contains("refusing to merge unrelated histories"),
+        "{note}"
+    );
+}
+
+#[test]
+fn an_unmerged_branch_the_node_never_received_is_dropped_after_the_next_memo_shift() {
+    let world = World::new();
+    let checkout = FixtureCraft::new(world.root(), &["babbie"]);
+    world.with_craft(&checkout);
+    // A revision kept from a conflict whose push of the branch did not land.
+    let branch = "unmerged/2026-10-14";
+    checkout.git(&["branch", branch, "refs/heads/main"]);
+    checkout.git(&["switch", "--quiet", branch]);
+    checkout.commit(
+        "skills/observer-notice/SKILL.md",
+        "---\nname: observer-notice\ndescription: Read when something on the fixture forge looks new.\n---\n\n# Notice\n\nThe observer notices what the forge kept.\n",
+        "Revise the observer's notice skill",
+    );
+    checkout.git(&["switch", "--quiet", "main"]);
+    assert!(checkout.node_log(branch).is_empty());
+
+    succeeded(&world.day(DATE));
+
+    assert!(
+        world
+            .prompt("readers-editor")
+            .contains("- unmerged revision: ")
+    );
+    assert!(
+        checkout
+            .git(&["for-each-ref", "refs/heads/unmerged/"])
+            .is_empty()
+    );
+    assert!(world.result(DATE).get("craft_note").is_none());
+
+    succeeded(&world.day("2026-10-16"));
+
+    assert!(
+        !world
+            .prompt("readers-editor")
+            .contains("- unmerged revision: ")
+    );
 }

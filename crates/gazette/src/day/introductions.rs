@@ -105,6 +105,10 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
         "last edition",
         "The front page Gazette published last, as a reader saw it.",
     ),
+    (
+        "unmerged revision",
+        "How the newsroom's own revision of the craft differs from the craft as it now stands, where the developers' changes won a conflict with it; fold what it learned into the skill as it now stands, or let it go.",
+    ),
 ];
 
 #[cfg(test)]
@@ -137,6 +141,7 @@ mod tests {
             "day folder",
             "edition page",
             "last edition",
+            "unmerged revision",
         ] {
             let sentence = introduce(label).unwrap_or_else(|| panic!("{label} has none"));
             assert!(

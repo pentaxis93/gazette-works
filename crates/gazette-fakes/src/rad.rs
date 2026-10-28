@@ -98,7 +98,10 @@ pub fn main(args: &[String]) -> i32 {
             }
             return 0;
         }
-        ["sync", "--fetch", "--timeout", _] => {
+        ["sync", "--fetch" | "--announce", "--timeout", _] => {
+            if words[1] == "--announce" {
+                hold_announce(home);
+            }
             if home.join("fake-sync-fails").exists() {
                 eprintln!("rad: the sync timed out with no seed reachable");
                 return 1;
@@ -120,6 +123,34 @@ pub fn main(args: &[String]) -> i32 {
             eprintln!("rad: no profile in {}", home.display());
             1
         }
+    }
+}
+
+/// Holds an announce while the test keeps it held, after saying so in the
+/// fake's state as `announce.started`.
+fn hold_announce(home: &Path) {
+    let marker = home.join("fake-announce-held");
+    if !marker.exists() {
+        return;
+    }
+    if let Some(state) = state_dir() {
+        let _ = std::fs::write(state.join("announce.started"), "");
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while marker.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// Makes every `rad sync --announce` wait until it is released, or
+/// releases it.
+pub fn set_announce_held(rad_home: &Path, held: bool) {
+    let marker = rad_home.join("fake-announce-held");
+    if held {
+        std::fs::create_dir_all(rad_home).expect("RAD_HOME is created");
+        std::fs::write(marker, "").expect("the announce is held");
+    } else if marker.exists() {
+        std::fs::remove_file(marker).expect("the announce is released");
     }
 }
 

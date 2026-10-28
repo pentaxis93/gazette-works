@@ -12,6 +12,11 @@ const INTERVIEW: &str =
     "Answer each question from the checkout in front of you, and say where you looked.\n";
 const MARKETPLACE: &str = "{\n  \"name\": \"gazette\",\n  \"owner\": {\"name\": \"Gazette\"},\n  \"plugins\": [\n    {\"name\": \"gazette\", \"source\": \"./\"}\n  ]\n}\n";
 const PLUGIN: &str = "{\n  \"name\": \"gazette\",\n  \"description\": \"The fixture newsroom's craft.\",\n  \"skills\": [\"./skills\"]\n}\n";
+/// The node's hook: like git-remote-rad, it refuses to delete a branch it
+/// does not hold.
+const NODE: &str = "#!/bin/sh\nzero=0000000000000000000000000000000000000000\nwhile read -r old new ref; do\n  if [ \"$old\" = \"$zero\" ] && [ \"$new\" = \"$zero\" ]; then\n    echo \"reference $ref not found\" >&2\n    exit 1\n  fi\ndone\n";
+/// The node's hook while it refuses every push.
+const REFUSING: &str = "#!/bin/sh\necho 'the fake node refused the push' >&2\nexit 1\n";
 /// A desk exercise prepared for the fixture: what the conference reads.
 const EXERCISE: [(&str, &str); 2] = [
     (
@@ -32,8 +37,11 @@ impl FixtureCraft {
     /// A plugin-layout checkout under `dir` with charter.md, reader.md,
     /// interview.md, the marketplace and plugin manifests, one shift skill
     /// per role and one technique each, each with frontmatter, committed on
-    /// main as "Founding craft" with a `rad` remote pointing at a bare
-    /// repository beside it, and `developer` remotes as given.
+    /// main as "Founding craft", with `developer` remotes as given. As in a
+    /// Radicle clone, the `rad` remote fetches the network's canonical head
+    /// and pushes to Gazette's own namespace: two bare repositories beside
+    /// the checkout. The namespace refuses to delete a branch it does not
+    /// hold, as git-remote-rad does.
     pub fn new(dir: &Path, developers: &[&str]) -> FixtureCraft {
         let craft = FixtureCraft {
             path: dir.join("gazette-craft"),
@@ -70,8 +78,8 @@ impl FixtureCraft {
         }
         git(&craft.path, &["add", "--all"]);
         git(&craft.path, &["commit", "--quiet", "-m", "Founding craft"]);
-        for remote in std::iter::once("rad").chain(developers.iter().copied()) {
-            let bare = dir.join(format!("gazette-craft-{remote}.git"));
+        let bare = |name: &str| {
+            let bare = dir.join(format!("gazette-craft-{name}.git"));
             git(
                 dir,
                 &[
@@ -82,10 +90,18 @@ impl FixtureCraft {
                     bare.to_str().unwrap(),
                 ],
             );
-            git(
-                &craft.path,
-                &["remote", "add", remote, bare.to_str().unwrap()],
-            );
+            bare.to_str().unwrap().to_string()
+        };
+        let (canonical, namespace) = (bare("canonical"), bare("gazette"));
+        git(&craft.path, &["remote", "add", "rad", &canonical]);
+        git(
+            &craft.path,
+            &["remote", "set-url", "--push", "rad", &namespace],
+        );
+        craft.hook(NODE);
+        for remote in developers {
+            let bare = bare(remote);
+            git(&craft.path, &["remote", "add", remote, &bare]);
         }
         craft
     }
@@ -124,8 +140,118 @@ impl FixtureCraft {
         git(&self.path, &["commit", "--quiet", "-m", message]);
     }
 
-    /// Commits on that developer's bare repository's `main`.
+    /// The subjects on a branch of Gazette's namespace on the node, where the
+    /// `rad` remote pushes, newest first; empty when the namespace holds no
+    /// such branch.
+    pub fn node_log(&self, branch: &str) -> Vec<String> {
+        let node = self.node();
+        let reference = format!("refs/heads/{branch}");
+        if !Command::new("git")
+            .arg("-C")
+            .arg(&node)
+            .args(["rev-parse", "--verify", "--quiet", &reference])
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+        {
+            return Vec::new();
+        }
+        git(&node, &["log", "--format=%s", &reference])
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    /// Whether `commit` is reachable from `main` in Gazette's namespace on
+    /// the node.
+    pub fn node_reaches(&self, commit: &str) -> bool {
+        Command::new("git")
+            .arg("-C")
+            .arg(self.node())
+            .args(["merge-base", "--is-ancestor", commit, "refs/heads/main"])
+            .output()
+            .expect("git runs")
+            .status
+            .success()
+    }
+
+    /// A commit's parents, first parent first.
+    pub fn parents(&self, commit: &str) -> Vec<String> {
+        git(&self.path, &["log", "-1", "--format=%P", commit])
+            .split_whitespace()
+            .map(String::from)
+            .collect()
+    }
+
+    /// The commit `main` names in Gazette's namespace on the node.
+    pub fn node_head(&self) -> String {
+        git(&self.node(), &["rev-parse", "refs/heads/main"])
+            .trim()
+            .to_string()
+    }
+
+    /// Makes the node refuse every push to Gazette's namespace, as a node
+    /// that is down or denies the update would, or accept them again.
+    pub fn refuse_push(&self, refuse: bool) {
+        self.hook(if refuse { REFUSING } else { NODE });
+    }
+
+    /// Installs `script` as the pre-receive hook of Gazette's namespace on
+    /// the node.
+    fn hook(&self, script: &str) {
+        let hook = self.node().join("hooks/pre-receive");
+        fs::write(&hook, script).unwrap();
+        fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+
+    fn node(&self) -> PathBuf {
+        PathBuf::from(git(&self.path, &["remote", "get-url", "--push", "rad"]).trim())
+    }
+
+    /// A developer's patch based on Gazette's `main` in its namespace,
+    /// merged as that developer's `main` and, at threshold one, as the
+    /// network's canonical head.
+    pub fn developer_merge(&self, remote: &str, file: &str, text: &str, message: &str) {
+        let bare = git(&self.path, &["remote", "get-url", remote]);
+        let canonical = git(&self.path, &["remote", "get-url", "rad"]);
+        let work = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let clone = work.path().join("clone");
+        git(
+            work.path(),
+            &["clone", "--quiet", bare.trim(), clone.to_str().unwrap()],
+        );
+        let namespace = self.node();
+        git(
+            &clone,
+            &["fetch", "--quiet", namespace.to_str().unwrap(), "main"],
+        );
+        git(&clone, &["reset", "--quiet", "--hard", "FETCH_HEAD"]);
+        let path = clone.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+        git(&clone, &["add", "--", file]);
+        git(&clone, &["commit", "--quiet", "-m", message]);
+        git(&clone, &["push", "--quiet", "--force", "origin", "main"]);
+        git(
+            &clone,
+            &["push", "--quiet", "--force", canonical.trim(), "main"],
+        );
+    }
+
+    /// Commits `text` as `file` on that developer's bare repository's
+    /// `main`.
     pub fn developer_commit(&self, remote: &str, file: &str, text: &str, message: &str) {
+        self.developer_change(remote, file, Some(text), message);
+    }
+
+    /// Commits the removal of `file` on that developer's bare repository's
+    /// `main`.
+    pub fn developer_remove(&self, remote: &str, file: &str, message: &str) {
+        self.developer_change(remote, file, None, message);
+    }
+
+    fn developer_change(&self, remote: &str, file: &str, text: Option<&str>, message: &str) {
         let bare = git(&self.path, &["remote", "get-url", remote]);
         let work = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
         let clone = work.path().join("clone");
@@ -133,10 +259,17 @@ impl FixtureCraft {
             work.path(),
             &["clone", "--quiet", bare.trim(), clone.to_str().unwrap()],
         );
-        let path = clone.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-        git(&clone, &["add", "--", file]);
+        match text {
+            Some(text) => {
+                let path = clone.join(file);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, text).unwrap();
+                git(&clone, &["add", "--", file]);
+            }
+            None => {
+                git(&clone, &["rm", "--quiet", "--", file]);
+            }
+        }
         git(&clone, &["commit", "--quiet", "-m", message]);
         git(&clone, &["push", "--quiet", "origin", "main"]);
     }

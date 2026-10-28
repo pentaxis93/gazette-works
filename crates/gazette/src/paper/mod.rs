@@ -1,5 +1,6 @@
 //! The paper's clone: signed whole-tree commits, their verification against
-//! Gazette's key, and pushes.
+//! Gazette's key, and pushes. The same signing and pushes serve any of
+//! Gazette's clones, the craft checkout among them.
 
 pub mod export;
 pub mod import;
@@ -49,15 +50,29 @@ impl Paper {
     }
 
     pub fn open_with(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
-        let paper = Self::open_clone_with(config, env)?;
+        Self::open_at_with(&config.record, config, env)
+    }
+
+    /// Gazette's clone at `path`, signing and pushing under Gazette's
+    /// identity as the record does.
+    pub fn open_at(path: &Path, config: &Config) -> Result<Self> {
+        Self::open_at_with(path, config, Vec::new())
+    }
+
+    fn open_at_with(path: &Path, config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
+        let paper = Self::open_clone_with(path, config, env)?;
         paper
             .git(&["remote", "get-url", "rad"])
             .context(|| format!("the paper {} needs a rad remote", paper.path.display()))?;
         Ok(paper)
     }
 
-    fn open_clone_with(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
-        let paper = Self::identity(config, env)?;
+    fn open_clone_with(
+        path: &Path,
+        config: &Config,
+        env: Vec<(OsString, OsString)>,
+    ) -> Result<Self> {
+        let paper = Self::identity(path, config, env)?;
         let root = paper.text(&["rev-parse", "--show-toplevel"])?;
         let root = fs::canonicalize(root).context(|| "the paper's root cannot be read".into())?;
         let path = fs::canonicalize(&paper.path)
@@ -76,7 +91,7 @@ impl Paper {
     }
 
     pub fn create_with(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
-        let paper = Self::identity(config, env)?;
+        let paper = Self::identity(&config.record, config, env)?;
         if paper.path.exists() {
             let mut entries = fs::read_dir(&paper.path)
                 .context(|| format!("the paper {} must be vacant", paper.path.display()))?;
@@ -301,16 +316,7 @@ impl Paper {
         if tip.as_deref() != parent {
             return self.adopt(tip, parent, tree_id, message);
         }
-        let mut args = vec!["commit-tree", "-S", tree_id];
-        if let Some(parent) = parent {
-            args.extend(["-p", parent]);
-        }
-        let sha = self
-            .git_env(&args, &env, Some(message.as_bytes()))
-            .context(|| format!("signing the paper with agent {}", self.agent.display()))?;
-        let sha = String::from_utf8(sha)
-            .context(|| "git commit-tree returned an unreadable object id".into())?;
-        let sha = sha.trim().to_string();
+        let sha = self.commit_tree(tree_id, parent.as_slice(), message)?;
         let expected = parent.unwrap_or("0000000000000000000000000000000000000000");
         if let Err(error) = self.git(&["update-ref", &reference, &sha, expected]) {
             let tip = self.tip(branch)?;
@@ -320,6 +326,26 @@ impl Paper {
             return self.adopt(tip, parent, tree_id, message);
         }
         Ok(Committed::At(sha))
+    }
+
+    /// A commit of `tree` on `parents`, signed with Gazette's key; no branch
+    /// moves.
+    pub(crate) fn commit_tree(
+        &self,
+        tree: &str,
+        parents: &[&str],
+        message: &str,
+    ) -> Result<String> {
+        let mut args = vec!["commit-tree", "-S", tree];
+        for parent in parents {
+            args.extend(["-p", parent]);
+        }
+        let sha = self
+            .git_env(&args, &[], Some(message.as_bytes()))
+            .context(|| format!("signing the paper with agent {}", self.agent.display()))?;
+        let sha = String::from_utf8(sha)
+            .context(|| "git commit-tree returned an unreadable object id".into())?;
+        Ok(sha.trim().to_string())
     }
 
     /// Pushes the branch to the node. A push git rejects because the node's
@@ -359,6 +385,42 @@ impl Paper {
         )))
     }
 
+    /// Deletes the branch on the node. A branch the node does not hold is
+    /// already deleted.
+    pub fn delete(&self, branch: &str) -> Result<()> {
+        let reference = self.reference(branch)?;
+        if !self.holds(&reference)? {
+            return Ok(());
+        }
+        self.git(&["push", "--quiet", "rad", &format!(":{reference}")])?;
+        Ok(())
+    }
+
+    /// Whether the node holds `reference` in Gazette's namespace, which the
+    /// `rad` remote's push URL names.
+    fn holds(&self, reference: &str) -> Result<bool> {
+        let url = String::from_utf8(self.git(&["remote", "get-url", "--push", "rad"])?)
+            .context(|| "the rad remote's push URL is not UTF-8".into())?;
+        let args = ["ls-remote", "--exit-code", url.trim(), reference];
+        let output = self.run(&args, &[], None, git_output)?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(2) => Ok(false),
+            _ => Err(Error::new(format!(
+                "git {} in {}: {}",
+                args.join(" "),
+                self.path.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ))),
+        }
+    }
+
+    /// Runs git in the clone with Gazette's signing key and agent, and
+    /// returns its output whatever its exit status.
+    pub(crate) fn git_signed(&self, args: &[&str]) -> Result<std::process::Output> {
+        self.run(args, &[], None, git_output)
+    }
+
     /// Verifies the commit's signature against Gazette's key.
     pub fn verify(&self, sha: &str) -> Result<()> {
         let temporary = tempfile::tempdir().context(|| "the paper's allowed signers".into())?;
@@ -370,7 +432,7 @@ impl Paper {
         Ok(())
     }
 
-    fn identity(config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
+    fn identity(path: &Path, config: &Config, env: Vec<(OsString, OsString)>) -> Result<Self> {
         let output = crate::git::rad()
             .args(["self", "--ssh-key"])
             .envs(env.iter().map(|(key, value)| (key, value)))
@@ -391,7 +453,7 @@ impl Paper {
             return Err(Error::new("rad self --ssh-key returned an empty key"));
         }
         Ok(Self {
-            path: config.record.clone(),
+            path: path.to_path_buf(),
             rad_home: config.rad_home.clone(),
             agent: config.agent.clone(),
             key,

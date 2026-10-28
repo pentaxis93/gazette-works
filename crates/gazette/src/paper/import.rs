@@ -143,7 +143,7 @@ pub fn run(config: &Config) -> Result<u8> {
     step("record intent", || intent.save(&store))?;
     let paper = step("create clone", || {
         let paper = if intent.steps.clone_created || config.record.join(".git").exists() {
-            Paper::open_clone_with(config, Vec::new())?
+            Paper::open_clone_with(&config.record, config, Vec::new())?
         } else {
             Paper::create(config)?
         };

@@ -4,6 +4,7 @@
 
 use crate::budget::Material;
 use crate::collect::Statistics;
+use crate::craft::CraftPush;
 use crate::handover::{Return, Shift};
 use crate::ids::{EditionDate, Slug};
 use crate::roles::Round;
@@ -59,8 +60,8 @@ pub struct ActiveDay {
     /// A day on the newsroom's own craft names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft: Option<String>,
-    /// What the day's start could not do to the craft checkout, carried to
-    /// the day's result.
+    /// What the day could not do to the craft checkout, at its start or in
+    /// the memo shift's push, carried to the day's result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft_note: Option<String>,
     pub invocation: Option<Invocation>,
@@ -391,7 +392,15 @@ impl ActiveDay {
     /// The reader's editor's accepted memo, once the shift has settled.
     pub fn memo(&self) -> Option<Option<&Ref>> {
         match self.get("memo")? {
-            Done::Memo { memo } => Some(memo.as_ref()),
+            Done::Memo { memo, .. } => Some(memo.as_ref()),
+            _ => None,
+        }
+    }
+
+    /// What the memo shift's push did with the craft checkout's `main`.
+    pub fn craft_push(&self) -> Option<&CraftPush> {
+        match self.get("memo")? {
+            Done::Memo { craft, .. } => craft.as_ref(),
             _ => None,
         }
     }
@@ -477,8 +486,13 @@ pub enum Done {
     ClosingCheck { findings: Ref, held: Vec<Slug> },
     /// `press`: the receipt of the published edition.
     Press { receipt: Ref },
-    /// `memo`: the reader's editor's memo, absent when the hand-over failed.
-    Memo { memo: Option<Ref> },
+    /// `memo`: the reader's editor's memo, absent when the hand-over failed,
+    /// and what the push of the craft checkout did with its revision.
+    Memo {
+        memo: Option<Ref>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        craft: Option<CraftPush>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -633,10 +647,14 @@ pub struct DayResult {
     pub correction_failures: BTreeMap<String, String>,
     /// Why the day was abandoned.
     pub reason: Option<String>,
-    /// What the day's start could not do to the craft checkout: the day ran
-    /// on its `main` as it stood.
+    /// What the day could not do to the craft checkout: at its start the
+    /// day ran on its `main` as it stood; in the memo shift the revision
+    /// waits on `main` for the next push.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft_note: Option<String>,
+    /// What the memo shift's push did with the craft checkout's `main`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub craft: Option<CraftPush>,
 }
 
 #[cfg(test)]

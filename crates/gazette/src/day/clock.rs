@@ -249,7 +249,10 @@ mod tests {
             Work::Press => Done::Press {
                 receipt: r("publications/a/receipt.json"),
             },
-            Work::Memo => Done::Memo { memo: None },
+            Work::Memo => Done::Memo {
+                memo: None,
+                craft: None,
+            },
         }
     }
 

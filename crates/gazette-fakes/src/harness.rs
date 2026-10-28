@@ -34,6 +34,9 @@ pub const CLEAN_FINDINGS: &str = "**What the records establish.** The seed serve
 pub const FINISH_NOTE: &str = "The finished page answers the front page.";
 pub const MEMO: &str = "The lead earned the front page; the briefs told whole stories.\n";
 pub const LEARNED_SKILL: &str = "# Walk the beat\n\nA learned walking lesson.\n";
+/// A revision of the observer's notice technique as a checkout of the craft
+/// holds it, opening with frontmatter.
+pub const LEARNED_PLUGIN_SKILL: &str = "---\nname: observer-notice\ndescription: Read when something on the forge looks new.\n---\n\n# Notice\n\nA learned noticing lesson.\n";
 pub const LEARNED_READER: &str = "# The reader\n\nA learned finding about readers.\n";
 pub const CORRECTION_NOTICE: &str = "A material statement needs correction.\n";
 pub const PUBLIC_NOTICE: &str = "Gazette corrected the material statement.\n";
@@ -244,9 +247,14 @@ fn run(
     output: &Path,
     tools: &mut Tools,
 ) -> Result<i32, String> {
+    // `wait` holds the agent until the test releases it, then files as
+    // `default`; `wait-<mode>` files as `<mode>`.
     let mode = if mode == "wait" {
         wait_for_release(state, task)?;
         "default"
+    } else if let Some(after) = mode.strip_prefix("wait-") {
+        wait_for_release(state, task)?;
+        after
     } else {
         mode
     };
@@ -1200,6 +1208,7 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
             out.write(&format!("singled-out/{date}-{lead}.md"), passage)?;
         }
         "revise-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", LEARNED_SKILL)?,
+        "revise-plugin-skill" => out.write("skills/observer/notice/SKILL.md", LEARNED_PLUGIN_SKILL)?,
         "add-skill" => out.write(
             "skills/desk/newsrack/SKILL.md",
             "# Newsrack\n\nA learned newsrack lesson.\n",

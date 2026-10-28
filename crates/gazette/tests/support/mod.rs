@@ -529,6 +529,11 @@ impl World {
     }
 
     pub fn verify_commit(&self, sha: &str) -> bool {
+        self.verify_commit_in(&self.record, sha)
+    }
+
+    /// Whether a commit in `repository` carries Gazette's signature.
+    pub fn verify_commit_in(&self, repository: &Path, sha: &str) -> bool {
         let signers = self.root().join("allowed-signers");
         fs::write(
             &signers,
@@ -536,7 +541,7 @@ impl World {
         )
         .expect("the allowed signer is written");
         Command::new(self.bin.join("git"))
-            .current_dir(&self.record)
+            .current_dir(repository)
             .args(["-c", "gpg.format=ssh", "-c"])
             .arg(format!("gpg.ssh.allowedSignersFile={}", signers.display()))
             .args(["verify-commit", sha])

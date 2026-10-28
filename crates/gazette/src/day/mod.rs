@@ -368,6 +368,7 @@ fn conclude(day: &mut Day) -> Result<Outcome> {
         correction_failures: active.correction_failures(),
         reason: None,
         craft_note: active.craft_note.clone(),
+        craft: active.craft_push().cloned(),
     };
     close(&mut day.newsroom, &result)?;
     announce(&result);
@@ -375,7 +376,7 @@ fn conclude(day: &mut Day) -> Result<Outcome> {
 }
 
 /// Says on standard error what a closed day left undone without failing:
-/// what its start could not do to the craft checkout, and each correction
+/// what it could not do to the craft checkout, and each correction
 /// that failed, whose notice waits for the next day.
 fn announce(result: &DayResult) {
     if let Some(note) = &result.craft_note {
