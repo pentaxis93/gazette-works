@@ -4,8 +4,9 @@
 site, launches the six newsroom roles in order and delivers the edition as
 signed commits to [the record](#the-record), the `gazette` repository, whose
 `pages` branch is the site. The newsroom keeps its sources and notebook
-between days, and the roles' craft lives in Git, in the newsroom or in a
-checkout of [gazette-craft](#the-craft).
+between days. The roles' craft, the charter, reader page, skills and
+exercises they judge by, lives in a checkout of
+[gazette-craft](#the-craft) beside the newsroom.
 
 ## Install
 
@@ -41,11 +42,11 @@ empty, the newsroom read-only except for its own invocation directory, in
 which the launcher's `launch.json` and `process.json` are read-only, and a
 `/tmp` and `/proc` of its own; it starts without `SSH_AUTH_SOCK` or the
 unit's systemd credentials. An interview a role starts runs inside that
-role's confinement; with a configured checkout of the craft, its command
-hands in the checkout's interview brief, which the works writes to
-`days/<date>/interview-brief.md`. Started by hand, `gazette interview` and
-`gazette exercise` take `--config` and confine their agent the same way,
-writing only its own output. The works' own git and `rad` read neither the
+role's confinement, and its command hands in the checkout's interview
+brief, which the works writes to `days/<date>/interview-brief.md`. Started
+by hand, `gazette interview` takes `--config`, or a `--brief` inside a
+shift, and `gazette exercise` requires `--config`; each confines its agent
+the same way, writing only its own output. The works' own git and `rad` read neither the
 system's nor the user's git configuration and run no hooks, so nothing a
 role writes in the home decides what the works runs. Before claiming a day
 or importing, the works proves that `bwrap` can build the confinement here,
@@ -75,11 +76,11 @@ these values:
 | `publication` | `trial` | Boolean permitting days from captures; defaults to `false`. |
 | `record` | `path` | Absolute path to Gazette's clone of the `gazette` repository, which `gazette import` creates. |
 | `record` | `agent` | Absolute path to the socket of the SSH agent holding Gazette's key unlocked, in a directory that holds nothing else. |
-| `craft` | `path` | Optional absolute path to a checkout of gazette-craft under Gazette's identity; when set, the works reads the craft from it and the newsroom holds no `craft/` of its own. |
+| `craft` | `path` | Required absolute path to a checkout of gazette-craft under Gazette's identity, which the works reads the craft from. |
 
 The Radicle home, the record clone and the agent's directory must lie
 outside the newsroom: the roles' confinement hides each of them. The roles
-read a configured checkout of the craft and cannot write it, so the checkout
+read the checkout of the craft and cannot write it, so the checkout
 keeps its Git metadata in its own `.git` directory: a linked worktree or a
 separate Git directory is refused. The newsroom must lie outside `/tmp`, which
 the confinement replaces.
@@ -149,9 +150,9 @@ and founds nothing, so a step that asks whether a day is active gets its
 answer before the first `gazette day` founds the newsroom. With `--date` on
 such a path it refuses, since no day has a result there. The dated result
 records the outcome, receipt, memo status, any failure and each correction
-that failed. A day run from a checkout of the craft names its craft
-revision, `craft`, in the active day, and its result says what the memo
-shift's push did, as [The craft](#the-craft) describes.
+that failed. Each day names its craft revision, `craft`, in the active
+day, and its result says what the memo shift's push did, as
+[The craft](#the-craft) describes.
 
 ## Captures and trial sites
 
@@ -182,8 +183,10 @@ names, under `[identity]`, a Radicle identity of the trial's own with the
 alias `Gazette`, never Gazette's key, so every commit the trial signs is that
 identity's. `record.agent` is an agent holding that identity's key,
 `record.path` a vacant path for the trial's record clone, and
-`public_base_url` the trial's site. Set `trial = true` under
-`[publication]`, found the trial's record, then run its days:
+`public_base_url` the trial's site. The required `[craft] path` names a
+Radicle clone of gazette-craft made with `rad clone` under the trial
+identity's Radicle home. Set `trial = true` under `[publication]`, found the
+trial's record, then run its days:
 
 ```sh
 gazette import --config /absolute/path/trial.toml
@@ -193,8 +196,23 @@ gazette day --config /absolute/path/trial.toml --date 2026-10-15 \
 
 On a fresh newsroom the import founds the newsroom and an empty record, as
 [The record](#the-record) describes, and registers the record with
-`rad init --private`: the trial's repository stays on the trial identity's
+`rad init --private`: the trial's record stays on the trial identity's
 node, visible to it alone, and is never announced.
+
+Each new trial day fetches the craft checkout with `rad sync --fetch` and
+`git fetch --all --prune`. The memo shift signs its craft revisions with the
+trial identity's key, pushes `main` and any `unmerged/<date>` branch through
+the checkout's `rad` remote into that identity's namespace, and announces
+the refs to the network with `rad sync --announce`. This updates the trial's
+namespace in gazette-craft, not Gazette's, and makes the revisions available
+to peers fetching that namespace.
+
+A trial signature does not prevent Gazette from adopting a revision.
+Gazette's day start considers the fetched `main` heads of every remote
+except `rad`, without filtering by signing identity. If a remote exposes a
+trial-signed head, all fetches succeed, and that head descends from Gazette's
+current `main` and every other fetched head that descends from it, the day
+start can fast-forward to it.
 
 A day with `--capture` is refused unless `publication.trial = true`. The flag
 permits the input; delivery still commits to the configured clone, pushes to
@@ -205,11 +223,11 @@ Founding a fresh newsroom checks the configured seed's node ID, so that seed
 must be reachable when the import runs. Resume a captured day with the same
 date and capture path. Keep the capture available until the day finishes. The
 [prepared days](../gazette/exercises/days/README.md) provide hypothetical
-incident and quiet-day material. The
-[desk exercise](../gazette/exercises/desk/README.md) runs just the news conference.
-With a configured checkout of the craft, `--exercise` names one of the
-checkout's desk exercises, such as `contenders`, and the conference reads the
-checkout's charter, reader page and desk skills.
+incident and quiet-day material. A desk exercise runs just the news
+conference: `gazette exercise` requires `--config`, and `--exercise` names
+one of the checkout's desk exercises under `exercises/desk/`, such as
+`contenders`. The conference reads the checkout's charter, reader page and
+desk skills.
 
 ## Newsroom layout
 
@@ -224,9 +242,6 @@ refused.
 | `newsroom.json` | Format marker. |
 | `.gazette.lock` | Lock held by the day and abandonment commands. |
 | `record.json` | Active day and publication state, saved by atomic replacement. |
-| `craft/reader.md` | The newsroom's committed reader page, when no checkout of the craft is configured. |
-| `craft/skills/<role>/<name>/SKILL.md` | Each role's committed skills, when no checkout is configured. |
-| `craft/memos/<date>.md` | Accepted reader's-editor memos, when no checkout is configured. |
 | `notebook.md` | The observer's current notebook, created on its first filing. |
 | `statistics/` | The statistics record: `codebook.md`, `collections.jsonl`, monthly `ledger/` and `state/` tables, and the collector's `cursor.json`. Append-only; copy the directory to analyse it. Every edition commit carries it to the record without `cursor.json`. |
 | `baselines/` | Seed observation manifests. |
@@ -239,8 +254,8 @@ refused.
 | `publications/<action>/` | One delivery: the release's files under `release/` for an edition, the delivery intent `intent.json` and, once delivered, `receipt.json`. The folder of the release the import committed to `pages` also holds the `import-intent.json` and `import-receipt.json` that `gazette import` writes. |
 | `publications/import/intent.json` | The import's intent, recording each step `gazette import` has completed. |
 
-The craft is a Git repository, the newsroom's own `craft/` or the checkout
-`craft.path` names, as [The craft](#the-craft) describes. Standards' edition
+The craft is the checkout `craft.path` names, outside the newsroom, as
+[The craft](#the-craft) describes. Standards' edition
 index is written just before each launch of its shift.
 A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
 filing in `output/`. The day retains `held/<slug>/` for work the desk carries
@@ -261,25 +276,25 @@ writes, its labels and lists in order, and the rules the works checks across
 it, rendered from the same definition the works' acceptance parses with. A
 skill states judgment and technique and never the form of a filing.
 
-The craft lives in one of two places, and `[craft] path` chooses.
+The works reads the craft from a clone of gazette-craft, the public
+repository of Gazette's craft, held under Gazette's identity at the path
+`[craft] path` names. Make one with `rad clone` under Gazette's Radicle
+home, before the first day:
 
-Without the key, the newsroom keeps a private Git repository, `craft/`.
-Founding writes the founding reader page and every role's founding skills
-into it in one commit, `Founding craft`, each skill at
-`skills/<role>/<name>/SKILL.md` as a title, a description line and its text.
-The charter, the interview brief and the desk's exercises come from the
-binary. Prompts read `craft/` at its committed `HEAD`, and each accepted memo
-is committed there at `memos/<date>.md`, from which the next day reads it.
-Nothing fetches or pushes this repository.
+```sh
+RAD_HOME=/srv/gazette/radicle rad clone rad:zHJVYL5q3WW7umfLXAab65pLEB5a /srv/gazette/craft
+```
 
-With the key, the works reads the craft from a clone of gazette-craft, the
-public repository of Gazette's craft, held under Gazette's identity. Founding
-a newsroom writes no craft and requires the checkout: a Git repository with a
-`main` branch whose metadata lies in its own `.git` directory, and with the
-`rad` remote a `rad clone` gives it, through which the press reads the
-checkout's repository ID and the memo shift pushes. The checkout
-is laid out as a plugin named `gazette`, so a harness can load it, though
-prompts carry every skill's text and never depend on one doing so:
+Founding a newsroom requires the checkout and writes no craft. The checkout
+must be a Git repository with a committed `main` branch, its metadata in
+its own `.git` directory, and the `rad` remote a `rad clone` gives it,
+through which the press reads the checkout's repository ID and the memo
+shift pushes. The newsroom holds no craft of its own, and a day neither
+reads nor writes a `craft/` directory left in it.
+
+The checkout is laid out as a plugin named `gazette`, so a harness can load
+it, though prompts carry every skill's text and never depend on one doing
+so:
 
 | Path | Contents |
 | --- | --- |
@@ -345,16 +360,15 @@ gets one repair and must file in its output directory.
 
 The reader's editor files a revised skill whole, at
 `skills/<role>/<name>/SKILL.md` in its output, `shift` naming the shift
-skill, and a revised reader page at `reader.md`. With a checkout, a skill
-opens with its frontmatter, named as the plugin names it, `<role>` for the
-shift skill and `<role>-<name>` for a technique, and holds text after it.
+skill, and a revised reader page at `reader.md`. A skill opens with its
+frontmatter, named as the plugin names it, `<role>` for the shift skill and
+`<role>-<name>` for a technique, and holds text after it.
 The acceptance refuses a skill that states, anywhere in a line, a label or
 heading the works checks: a findings file's three box labels, its two
 section titles, or `# Filing`. Once the filing is accepted, the works
 commits the revision on `main` as one commit with a plain message, such as
-`Revise the reporter's interview skill`, at the craft's own path for each
-skill. The newsroom's own craft commits it unsigned, with the memo. A
-checkout's commit is signed with Gazette's key through the agent, and the
+`Revise the reporter's interview skill`, at the plugin's path for each
+skill. The commit is signed with Gazette's key through the agent, and the
 memo goes to the record alone.
 
 After the memo's delivery, the works saves the commit `main` names in
@@ -409,8 +423,8 @@ Nothing in the push fails the day.
 
 ### What the day's result says
 
-A day run from a checkout writes two fields to `days/<date>/result.json`
-when they apply. `craft_note` says what the day could not do to the checkout,
+A day writes two fields about the craft to `days/<date>/result.json` when
+they apply. `craft_note` says what the day could not do to the checkout,
 at its start or in the memo shift's push, and `gazette day` prints it as a
 `gazette:` line on standard error. `craft` says how the memo shift left
 `main`. Read the two together: `craft` names the outcome of the
@@ -433,12 +447,8 @@ reconciliation, and a failure in the memo shift's push appears in one place:
 | `{"diverged": {"revision": "<commit>"}}` | The developers' heads descend from none of each other; `main` reached Gazette's node at that commit, on Gazette's line. |
 | `{"refused": {"revision": "<commit>", "reason": "<text>"}}` | The push of `main` to Gazette's node did not land, for the reason given; the commit stays on `main` for the next push. |
 
-`craft` is absent for a day on the newsroom's own craft, for a day whose
-memo shift failed or did not reach its push, and for one whose push an error
-stopped.
-
-[Switching to a checkout](craft-switch.md) is the recipe that moves a running
-newsroom from its own `craft/` onto a checkout of gazette-craft.
+`craft` is absent for a day whose memo shift failed or did not reach its
+push, and for one whose push an error stopped.
 
 ## The record
 
@@ -677,9 +687,9 @@ again leaves that result in place.
 
 ## Retention and upgrades
 
-Retain the complete newsroom, including its craft Git history, day folders,
-evidence, source repositories and publication records, and a configured
-checkout of the craft beside it: an edition's notebook can name a commit of
+Retain the complete newsroom, including its day folders, evidence, source
+repositories and publication records, and the checkout of the craft beside
+it, with its Git history: an edition's notebook can name a commit of
 the checkout that the network has not yet received. `record.json` and the
 receipts refer to those files. The `gazette` repository retains every
 edition, correction, memo and release in its history, on Gazette's node and
@@ -715,9 +725,8 @@ that copy's day: the next collection replays the days after it, and they too
 have no `site.*` rows.
 
 Finish or abandon active work before changing the installed binary. The
-tools, bindings and renderer come from that binary, and so does the charter
-when no checkout of the craft is configured, so a day run by two binaries
-would mix two versions of the works in one edition.
+tools, bindings and renderer come from that binary, so a day run by two
+binaries would mix two versions of the works in one edition.
 `gazette day` for a date whose active day records another works revision
 refuses with exit 2 and names both revisions: finish the day with the binary
 that claimed it, or end it with `gazette abandon` under any binary that

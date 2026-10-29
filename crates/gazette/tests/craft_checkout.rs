@@ -1,5 +1,5 @@
-//! A newsroom run from a configured checkout of the craft, laid out as a
-//! plugin, and a newsroom with its own private craft left alone beside it.
+//! A newsroom run from its configured checkout of gazette-craft, laid out as
+//! a plugin, with a private craft left in the newsroom never touched.
 
 mod support;
 
@@ -21,19 +21,8 @@ fn body(text: &str) -> &str {
         .trim()
 }
 
-fn private_craft(world: &World, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(world.newsroom.join("craft"))
-        .args(args)
-        .output()
-        .expect("git runs");
-    assert!(output.status.success(), "{}", stderr(&output));
-    String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
 #[test]
-fn a_configured_checkout_supplies_charter_reader_and_skills_in_the_plugin_layout() {
+fn the_checkout_supplies_charter_reader_and_skills_in_the_plugin_layout() {
     let world = World::new();
     let checkout = FixtureCraft::new(world.root(), &[]);
     world.with_craft(&checkout);
@@ -108,35 +97,48 @@ fn a_checkout_skill_without_a_description_fails_the_shift_naming_the_file() {
 }
 
 #[test]
-fn a_newsroom_with_a_private_craft_leaves_it_untouched_once_a_checkout_is_configured() {
+fn a_private_craft_left_in_the_newsroom_is_never_read_or_written() {
     let world = World::new();
-    world.without_craft();
     drop(gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap());
-    assert_eq!(world.craft_log(), ["Founding craft"]);
-    let head = private_craft(&world, &["rev-parse", "refs/heads/main"]);
-    let checkout = FixtureCraft::new(world.root(), &[]);
-    world.with_craft(&checkout);
+    let reader = "# A private reader\n\nA reader page the newsroom kept in a craft of its own.\n";
+    let memo = "A private memo on the edition of 2026-10-14.\n";
+    let private = FixtureCraft {
+        path: world.newsroom.join("craft"),
+    };
+    fs::create_dir(&private.path).unwrap();
+    private.git(&["init", "--quiet", "-b", "main"]);
+    fs::write(private.path.join("reader.md"), reader).unwrap();
+    fs::create_dir(private.path.join("memos")).unwrap();
+    fs::write(private.path.join("memos/2026-10-14.md"), memo).unwrap();
+    private.git(&["add", "--all"]);
+    private.git(&["commit", "--quiet", "-m", "Keep a private craft"]);
+    let tree = private.git(&["ls-tree", "-r", "refs/heads/main"]);
 
     succeeded(&world.day(DATE));
+    succeeded(&world.day("2026-10-16"));
 
-    assert!(world.prompt("observer-1").starts_with(&format!(
-        "# Charter\n\n{}",
-        checkout.file("charter.md").trim()
-    )));
-    assert_eq!(world.craft_log(), ["Founding craft"]);
+    assert_eq!(private.log(), ["Keep a private craft"]);
+    assert_eq!(private.git(&["ls-tree", "-r", "refs/heads/main"]), tree);
+    assert_eq!(private.git(&["status", "--porcelain", "--ignored"]), "");
     assert_eq!(
-        private_craft(&world, &["rev-parse", "refs/heads/main"]),
-        head
+        fs::read_to_string(private.path.join("reader.md")).unwrap(),
+        reader
     );
     assert_eq!(
-        private_craft(&world, &["status", "--porcelain", "--ignored"]),
-        ""
+        fs::read_to_string(private.path.join("memos/2026-10-14.md")).unwrap(),
+        memo
     );
-    assert_eq!(checkout.log(), ["Founding craft"]);
+    let launches = world.launches();
+    assert!(!launches.is_empty());
+    for launch in &launches {
+        let prompt = launch["prompt"].as_str().unwrap();
+        assert!(!prompt.contains(reader.trim()), "{}", launch["task"]);
+        assert!(!prompt.contains(memo.trim()), "{}", launch["task"]);
+    }
 }
 
 #[test]
-fn with_a_checkout_the_memo_is_published_to_the_record_and_never_committed_to_the_craft() {
+fn the_memo_is_published_to_the_record_and_never_committed_to_the_craft() {
     let world = World::new();
     let checkout = FixtureCraft::new(world.root(), &[]);
     world.with_craft(&checkout);
@@ -342,7 +344,7 @@ fn a_checkout_reads_the_latest_record_memo_strictly_before_the_date() {
             "Release a hypothetical memo",
         )
         .unwrap();
-    let craft = Craft::open(&world.config(), &world.newsroom).unwrap();
+    let craft = Craft::open(&world.config()).unwrap();
     for (date, expected) in [
         ("2026-10-12", None),
         ("2026-10-14", Some("An earlier hypothetical memo.\n")),
@@ -1051,22 +1053,6 @@ fn a_refused_push_keeps_the_commit_on_main_and_the_next_memo_push_carries_both()
     assert_eq!(
         world.result("2026-10-16")["craft"],
         json!({"pushed": {"revision": second}})
-    );
-}
-
-#[test]
-fn a_day_without_a_checkout_records_no_craft_push() {
-    let world = World::new();
-    world.without_craft();
-    world.plan(json!({"readers-editor": "revise-skill"}));
-
-    succeeded(&world.day(DATE));
-
-    assert!(world.result(DATE).get("craft").is_none());
-    assert!(
-        !rad_calls(&world)
-            .iter()
-            .any(|words| words.first().is_some_and(|word| word == "sync"))
     );
 }
 

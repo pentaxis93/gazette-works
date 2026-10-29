@@ -529,7 +529,7 @@ pub fn deliver_memo(
         files: &after,
         commit: &commit,
         links: &links,
-        craft: craft.as_ref(),
+        craft: Some(&craft),
     };
     let singled_out: Vec<StoryId> = material.singled_out.keys().cloned().collect();
     let release = built_once(&store, &intent.action, || {
@@ -662,16 +662,11 @@ fn prepare(
     })
 }
 
-/// Where gazette-craft's commits open, when the configuration names a
-/// checkout of it.
-fn craft_links(config: &Config, paper: &Paper) -> Result<Option<Links>> {
-    if config.craft.is_none() {
-        return Ok(None);
-    }
-    let rid = crate::craft::Craft::open(config, &config.newsroom)?.rid(config, paper.env())?;
-    Links::new(&config.site_url, &config.seed_url, &rid)
-        .map(Some)
-        .map_err(Error::new)
+/// Where the commits of the configured checkout of gazette-craft open. Its
+/// repository ID is read with the paper's command environment.
+fn craft_links(config: &Config, paper: &Paper) -> Result<Links> {
+    let rid = crate::craft::Craft::open(config)?.rid(config, paper.env())?;
+    Links::new(&config.site_url, &config.seed_url, &rid).map_err(Error::new)
 }
 
 /// Builds the delivery's release from the record at the edition commit, on
@@ -829,7 +824,7 @@ fn run(
             files: &after,
             commit: &edition_commit,
             links: &links,
-            craft: craft.as_ref(),
+            craft: Some(&craft),
         },
     )?;
     let message = release_message(prepared, &release, &intent.steps, &edition_commit);

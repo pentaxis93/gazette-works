@@ -1,9 +1,7 @@
 mod support;
 
-use gazette::doctrine;
 use gazette::newsroom::Newsroom;
 use gazette::record::{ActiveDay, Record};
-use gazette::roles::Role;
 use serde_json::{Value, json};
 use std::fs;
 use support::{FixtureCraft, World};
@@ -13,7 +11,7 @@ fn json_at(path: &std::path::Path) -> Value {
 }
 
 #[test]
-fn founding_with_a_configured_checkout_requires_it_and_writes_no_craft() {
+fn founding_requires_the_checkout_and_writes_no_craft() {
     let world = World::new();
     let checkout = FixtureCraft {
         path: world.root().join("gazette-craft"),
@@ -40,9 +38,8 @@ fn founding_with_a_configured_checkout_requires_it_and_writes_no_craft() {
 }
 
 #[test]
-fn founding_builds_a_marked_newsroom_with_one_craft_commit() {
+fn founding_builds_a_marked_newsroom_with_its_layout() {
     let world = World::new();
-    world.without_craft();
     let newsroom = Newsroom::open_or_found(&world.config()).unwrap();
     assert_eq!(
         json_at(&world.newsroom.join("newsroom.json")),
@@ -53,33 +50,6 @@ fn founding_builds_a_marked_newsroom_with_one_craft_commit() {
         json_at(&world.newsroom.join("coverage.json")),
         json!({"stories": []})
     );
-    assert_eq!(world.craft_log(), ["Founding craft"]);
-    assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/reader.md")).unwrap(),
-        doctrine::READER
-    );
-    assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/skills/observer/shift/SKILL.md")).unwrap(),
-        doctrine::SKILLS[0].2
-    );
-    let committed = std::process::Command::new("git")
-        .arg("-C")
-        .arg(world.newsroom.join("craft"))
-        .args(["show", "--name-only", "--format=", "HEAD"])
-        .output()
-        .unwrap();
-    let committed = String::from_utf8(committed.stdout).unwrap();
-    assert!(
-        committed.lines().any(|file| file == "reader.md"),
-        "{committed}"
-    );
-    assert!(
-        committed
-            .lines()
-            .any(|file| file == "skills/observer/shift/SKILL.md"),
-        "{committed}"
-    );
-    assert_eq!(committed.lines().count(), doctrine::SKILLS.len() + 1);
     let mut layout: Vec<String> = fs::read_dir(&world.newsroom)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -92,7 +62,6 @@ fn founding_builds_a_marked_newsroom_with_one_craft_commit() {
             "baselines",
             "corrections",
             "coverage.json",
-            "craft",
             "days",
             "evidence",
             "newsroom.json",
@@ -219,18 +188,4 @@ fn a_record_that_does_not_parse_is_refused_as_a_whole() {
     .unwrap();
     let error = Newsroom::open(&world.newsroom).err().unwrap().to_string();
     assert!(error.contains("extra"), "{error}");
-}
-
-#[test]
-fn the_craft_repository_gives_each_role_its_skills_and_the_reader_page() {
-    let world = World::new();
-    world.without_craft();
-    drop(Newsroom::open_or_found(&world.config()).unwrap());
-    let craft = gazette::craft::Craft::open(&world.config(), &world.newsroom).unwrap();
-    let craft = craft.at(None);
-    assert_eq!(craft.reader().unwrap(), doctrine::READER);
-    for role in Role::ALL {
-        let skills = craft.skills(role).unwrap();
-        assert_eq!(skills[0].name, "shift", "{}", role.name());
-    }
 }

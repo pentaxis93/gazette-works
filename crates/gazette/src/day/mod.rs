@@ -85,13 +85,9 @@ pub fn run_day(config: Config, date: EditionDate, capture: Option<PathBuf>) -> R
     };
     // A new day starts from the checkout healed, fetched and moved forward;
     // a resumed day keeps the revision it recorded.
-    let craft = Craft::open(&config, newsroom.root())?;
+    let craft = Craft::open(&config)?;
     claim(&mut newsroom, &date, capture, || {
-        if craft.is_checkout() {
-            prepare_day(&craft, &config).map(Some)
-        } else {
-            Ok(None)
-        }
+        prepare_day(&craft, &config)
     })?;
     let interrupt = Interrupt::register()
         .map_err(|error| Error::new(format!("cannot watch for SIGTERM and SIGINT: {error}")))?;
@@ -206,7 +202,7 @@ fn claim(
     newsroom: &mut Newsroom,
     date: &EditionDate,
     capture: Option<PathBuf>,
-    start: impl FnOnce() -> Result<Option<DayStart>>,
+    start: impl FnOnce() -> Result<DayStart>,
 ) -> Result<()> {
     match &newsroom.record().day {
         Some(active) if active.date == *date => {
@@ -250,12 +246,8 @@ fn claim(
             }
             let start = start()?;
             newsroom.update(|record| {
-                let (craft, note) = match start {
-                    Some(start) => (Some(start.revision), start.note),
-                    None => (None, None),
-                };
-                let mut day = ActiveDay::new(*date, capture, craft);
-                day.craft_note = note;
+                let mut day = ActiveDay::new(*date, capture, Some(start.revision));
+                day.craft_note = start.note;
                 record.day = Some(day);
             })
         }
@@ -389,31 +381,24 @@ fn announce(result: &DayResult) {
     }
 }
 
-/// The command a role runs to interview a subject. With a configured
-/// checkout of the craft, the works writes the checkout's interview brief to
-/// the day folder, which the role's confinement can read, and the command
-/// hands it in.
+/// The command a role runs to interview a subject. The works writes the
+/// checkout's interview brief to the day folder, which the role's
+/// confinement can read, and the command hands it in.
 pub fn interview_command(day: &Day, role: Role) -> Result<String> {
-    let mut command = format!(
-        "{} interview --newsroom {} --asked-by {}",
+    let craft = Craft::open(&day.config)?;
+    let brief = day_dir(&day.date)?.join("interview-brief.md")?;
+    let revision = day.newsroom.active()?.craft.clone();
+    day.newsroom.store().replace(
+        &brief,
+        craft.at(revision.as_deref()).interview_brief()?.as_bytes(),
+    )?;
+    Ok(format!(
+        "{} interview --newsroom {} --asked-by {} --brief {}",
         quote(&day.edges.gazette.display().to_string()),
         quote(&day.root().display().to_string()),
         role.name(),
-    );
-    let craft = Craft::open(&day.config, &day.root())?;
-    if craft.is_checkout() {
-        let brief = day_dir(&day.date)?.join("interview-brief.md")?;
-        let revision = day.newsroom.active()?.craft.clone();
-        day.newsroom.store().replace(
-            &brief,
-            craft.at(revision.as_deref()).interview_brief()?.as_bytes(),
-        )?;
-        command.push_str(&format!(
-            " --brief {}",
-            quote(&day.at(&brief).display().to_string())
-        ));
-    }
-    Ok(command)
+        quote(&day.at(&brief).display().to_string()),
+    ))
 }
 
 /// A word as a POSIX shell reads it back.

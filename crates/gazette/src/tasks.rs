@@ -594,7 +594,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
     }
     let output = dir.join("output");
     fs::create_dir_all(&output).context(|| format!("cannot create {}", output.display()))?;
-    let craft = Craft::open(&day.config, store.root())?;
+    let craft = Craft::open(&day.config)?;
     let revision = day.newsroom.active()?.craft.clone();
     let craft = craft.at(revision.as_deref());
     let charter = craft.charter()?;
@@ -786,7 +786,7 @@ mod tests {
             record: "/record".into(),
             agent: "/agent.sock".into(),
             trial: true,
-            craft: None,
+            craft: "/craft".into(),
         };
         assert_eq!(
             super::own_hosts(&config),

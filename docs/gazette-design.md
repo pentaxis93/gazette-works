@@ -34,8 +34,9 @@ WeForge's and Radicle's names for the parts of the forge, such as a seed, a
 delegate or a signing identity, are new to them, and each reaches them by what
 it does. They read each sentence once, and stop at the word they do not have.
 
-Every role reads this page before judging the news. The newsroom keeps its
-copy in the craft repository beside the skills. The reader's editor can revise
+Every role reads this page before judging the news. It lives in
+gazette-craft at `reader.md`, beside the skills, and the newsroom reads it
+from its checkout. The reader's editor can revise
 it on evidence about readers. The published edition is judged against that
 understanding of the reader.
 

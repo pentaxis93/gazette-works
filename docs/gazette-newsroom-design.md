@@ -8,14 +8,16 @@ public and gives the next day's newsroom a memo it can use.
 The [newspaper design](gazette-design.md) describes the edition and its reader.
 The fixed [charter](../gazette/charter.md) governs every role's judgment.
 
-## Roles and founding skills
+## Roles and their skills
 
-Skills live at `skills/<role>/<name>/SKILL.md` in the newsroom's craft
-repository. The founding files are compiled from
-[`gazette/skills/`](../gazette/skills/). Each role has a `shift` skill that
-sets out its work and a small set of techniques it calls on.
+Skills live in gazette-craft, the craft's public repository, which the
+newsroom runs from a checkout of: a role's `shift` skill at
+`skills/<role>/SKILL.md` and each of its techniques at
+`skills/<role>-<technique>/SKILL.md`, each opening with frontmatter that
+names and describes it. The `shift` skill sets out the role's work, and the
+techniques are the small set it calls on.
 
-| Role | Work | Founding skill directories |
+| Role | Work | Skills |
 | --- | --- | --- |
 | Observer | Walk the beat, read the world's news, weigh the numbers, file a budget and keep the notebook. | `shift`, `walk-the-beat`, `read-the-world`, `read-the-numbers`, `interview`, `file-the-budget`, `keep-the-notebook` |
 | Desk | Choose and write the front page, assign reporting, commission the writing, finish stories, make up the edition and correct published stories. | `shift`, `news-conference`, `write-the-front-page`, `assign`, `commission-the-writing`, `finish`, `make-up`, `correct` |
@@ -33,10 +35,9 @@ so no skill states it.
 Every invocation receives `# Charter`, `# The reader`, `# Skills`,
 `# Yesterday's memo`, `# Concrete paths` and `# Filing`, in that order. Skills
 arrive in full, with `shift` first and the others sorted by name, from the
-craft the day runs on: a checkout of gazette-craft at the revision the day
-recorded when it began, or else the newsroom's own `craft/` at its `HEAD`. The
-memo is the latest one dated before the day, read from the record with a
-checkout and from `craft/memos/` without one. Concrete paths name inputs, each
+checkout of gazette-craft at the revision the day recorded when it began. The
+memo is the latest one dated before the day, read from the record. Concrete
+paths name inputs, each
 structured file or address introduced in a sentence beneath it, and the output
 directory. Filing names the files to write and the tools the shift files its
 structured hand-overs through, and gives each file the works reads as a
@@ -148,8 +149,9 @@ to that output unless a newsroom path is given.
     JSON, and each notice names a story or brief that record holds. When a
     correction failed today, the shift receives `failed corrections`,
     `days/<date>/failed-corrections.json`; a new notice for that story
-    replaces its pending one. The runtime commits the memo and revisions to
-    the craft repository and retains `days/<date>/result.json`.
+    replaces its pending one. The runtime commits accepted revisions to the
+    checkout of gazette-craft, delivers the memo to the record and retains
+    `days/<date>/result.json`.
 
 The budget, the article, the makeup and the returns are filed through the
 shift's tools, whose signatures are generated from the types the runtime
@@ -196,15 +198,15 @@ without holding anything ends the carry.
 
 ## Craft and learning
 
-Founding creates a Git repository at `craft/` with `reader.md` and the role
-skills. The charter stays compiled into the binary and outside every role's
-authority. The reader's editor files its proposed revisions in its output;
-the runtime commits accepted files. Memos live at `craft/memos/<date>.md`.
-A newsroom configured with a checkout of gazette-craft, the craft's public
-repository, reads the charter, reader page and skills from it at the day's
-recorded revision and yesterday's memo from the record; the runtime signs the
-reader's editor's revision with Gazette's key, merges the developers' changes
-and pushes it, as [The craft](operations.md#the-craft) describes.
+The newsroom reads its charter, reader page and skills from a checkout of
+gazette-craft, the craft's public repository, at the day's recorded revision.
+Founding a newsroom requires that checkout and writes no craft. The charter
+lies outside every role's authority. The reader's editor files its proposed
+revisions to the reader page and skills in its output; the runtime commits
+accepted files to the checkout, signs the revision with Gazette's key, merges
+the developers' changes and pushes it, as
+[The craft](operations.md#the-craft) describes. Memos live in the record, at
+`editions/<date>/memo.md`, and each day reads yesterday's from there.
 
 The reader's editor records its first impression of the published edition
 before opening the budget, reporting and beat, with each word where the reader
@@ -261,9 +263,10 @@ verifies public bytes before recording delivery. A resumed delivery reuses
 the commits and pushes its intent records. A reader's-editor failure cannot
 publish the edition a second time.
 
-The **newsroom** keeps the craft repository, notebook, statistics, sources,
-day folders, candidates, releases and receipts. It preserves the material
-needed to explain both a published choice and an unfinished day.
+The **newsroom** keeps the notebook, statistics, sources, day folders,
+candidates, releases and receipts, beside the checkout of the craft. It
+preserves the material needed to explain both a published choice and an
+unfinished day.
 [Operations](operations.md) gives the recovery and retention rules.
 
 ## Judging the journalism

@@ -39,7 +39,6 @@ pub enum Rule {
     QuotedFromMemo,
     RoleDirectory,
     SkillName,
-    SkillDescription,
     SkillFrontmatter,
     PluginName,
     NoFilingForm,
@@ -93,7 +92,6 @@ impl Rule {
             Self::QuotedFromMemo => "The passage appears in memo.md word for word; only its line wrapping may differ.".into(),
             Self::RoleDirectory => "The skill's directory names a newsroom role.".into(),
             Self::SkillName => "The skill's name starts with a lowercase letter and contains only lowercase letters, digits and hyphens.".into(),
-            Self::SkillDescription => "The skill has a description line: its first line of text that is not a heading.".into(),
             Self::SkillFrontmatter => "The skill opens with frontmatter giving its name and its description.".into(),
             Self::PluginName => "The frontmatter's name is the plugin's name for the skill: <role> for skills/<role>/shift/SKILL.md, <role>-<name> for any other.".into(),
             Self::NoFilingForm => "A skill states no label or section title the works checks; the works states the form of a filing, a skill states the judgment.".into(),
@@ -134,7 +132,6 @@ pub enum Skeleton {
     Prose,
     Findings,
     Skill,
-    NestedSkill,
     Passage,
     Notice,
 }
@@ -237,11 +234,6 @@ description: <one sentence saying when the role reaches for this skill>
 ---
 
 # <Title>
-
-<The judgment and the technique, with an example from real journalism or plainly hypothetical.>",
-        Skeleton::NestedSkill => "# <Title>
-
-<One sentence saying when the role reaches for this skill.>
 
 <The judgment and the technique, with an example from real journalism or plainly hypothetical.>",
         Skeleton::Passage => "<The memo's sentences about this story, word for word.>",
@@ -388,10 +380,6 @@ mod tests {
         assert_eq!(
             Rule::SkillName.statement(),
             "The skill's name starts with a lowercase letter and contains only lowercase letters, digits and hyphens."
-        );
-        assert_eq!(
-            Rule::SkillDescription.statement(),
-            "The skill has a description line: its first line of text that is not a heading."
         );
         assert_eq!(
             Rule::SkillFrontmatter.statement(),

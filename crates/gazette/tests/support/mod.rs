@@ -296,14 +296,6 @@ impl World {
         self.write_config(&toml::to_string(&config).expect("the configuration serializes"));
     }
 
-    /// Removes the configured checkout so the newsroom uses its private craft.
-    pub fn without_craft(&self) {
-        let text = fs::read_to_string(&self.config).expect("the configuration is readable");
-        let mut config: toml::Value = toml::from_str(&text).expect("the configuration parses");
-        config.as_table_mut().unwrap().remove("craft");
-        self.write_config(&toml::to_string(&config).expect("the configuration serializes"));
-    }
-
     pub fn write_config(&self, text: &str) {
         fs::write(&self.config, text).expect("the configuration is written");
     }
@@ -689,14 +681,11 @@ impl World {
         (status, response.bytes().expect("a body").to_vec())
     }
 
+    /// The subjects on the configured checkout's `main`, newest first.
     pub fn craft_log(&self) -> Vec<String> {
         let output = Command::new("git")
             .arg("-C")
-            .arg(
-                self.config()
-                    .craft
-                    .unwrap_or_else(|| self.newsroom.join("craft")),
-            )
+            .arg(self.config().craft)
             .args(["log", "--format=%s", "refs/heads/main"])
             .output()
             .expect("git runs");

@@ -95,18 +95,18 @@ pub enum Command {
         #[arg(long)]
         brief: Option<PathBuf>,
     },
-    /// Run the news conference on a prepared budget.
+    /// Run the news conference on one of the craft's desk exercises.
     Exercise {
-        /// A prepared budget's directory or, with a configured checkout of
-        /// the craft, the name of one of its desk exercises.
+        /// The name of one of the desk exercises under exercises/desk/ in
+        /// the configured checkout of gazette-craft.
         #[arg(long)]
-        exercise: PathBuf,
+        exercise: String,
         #[arg(long)]
         output: PathBuf,
-        /// The configuration whose identity, record and signing agent the
-        /// exercise hides; required outside a shift.
+        /// The configuration naming the checkout, and the identity, record
+        /// and signing agent the exercise's confinement hides.
         #[arg(long)]
-        config: Option<PathBuf>,
+        config: PathBuf,
     },
     /// Serve one shift's hand-over tools to its harness over standard input
     /// and output.
@@ -161,7 +161,7 @@ pub fn run(cli: Cli) -> Result<u8> {
                         record: temporary.path().join("record"),
                         agent: temporary.path().join("agent"),
                         trial: false,
-                        craft: None,
+                        craft: temporary.path().join("craft"),
                     };
                     let store = Store::new(temporary.path());
                     let client = crate::http::client()?;
@@ -244,7 +244,7 @@ pub fn run(cli: Cli) -> Result<u8> {
             &crate::bindings::Bindings::compiled()?,
             &std::env::current_exe()
                 .context(|| "cannot find the running gazette binary".to_string())?,
-            config.as_deref().map(config::load).transpose()?.as_ref(),
+            &config::load(&config)?,
         ),
         Command::Tools {
             newsroom,

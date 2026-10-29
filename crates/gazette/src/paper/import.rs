@@ -363,11 +363,7 @@ fn prepare(store: &Store, intent: &Imported, config: &Config) -> Result<(Tree, P
         .filter(|(path, _)| path.as_str() != "release.json")
         .map(|(_, bytes)| bytes.len() as u64)
         .sum();
-    let memos = config
-        .craft
-        .as_ref()
-        .map(|_| delivered_memos(store))
-        .transpose()?;
+    let memos = delivered_memos(store)?;
     let coverage = Coverage::load(store)?;
     let dates: BTreeSet<_> = coverage
         .stories
@@ -387,7 +383,7 @@ fn prepare(store: &Store, intent: &Imported, config: &Config) -> Result<(Tree, P
             "publications/candidates/edition-{date}/edition.json"
         ))?;
         let (edition, sha256) = candidate::load_edition(store, &reference)?;
-        tree.extend(edition_tree(store, &coverage, &edition, memos.as_ref())?);
+        tree.extend(edition_tree(store, &coverage, &edition, &memos)?);
         selected = Some((edition, Pair { reference, sha256 }));
     }
     let (edition, selection) = selected.expect("the delivered dates include the last edition");
@@ -527,7 +523,7 @@ fn edition_tree(
     store: &Store,
     coverage: &Coverage,
     edition: &Edition,
-    memos: Option<&BTreeMap<EditionDate, Vec<u8>>>,
+    memos: &BTreeMap<EditionDate, Vec<u8>>,
 ) -> Result<Tree> {
     let tasks = store.root().join(format!("days/{}/tasks", edition.date));
     let mut interviews = BTreeMap::new();
@@ -559,12 +555,8 @@ fn edition_tree(
             None,
         )?);
     }
-    let memo = match memos {
-        Some(memos) => memos.get(&edition.date).cloned(),
-        None => store.read_if_present(&Ref::new(format!("craft/memos/{}.md", edition.date))?)?,
-    };
-    if let Some(bytes) = memo {
-        let text = std::str::from_utf8(&bytes)
+    if let Some(bytes) = memos.get(&edition.date) {
+        let text = std::str::from_utf8(bytes)
             .context(|| format!("the memo on {} must be UTF-8", edition.date))?;
         let (path, bytes) = export::memo_file(&edition.date, text);
         tree.insert(path, bytes);

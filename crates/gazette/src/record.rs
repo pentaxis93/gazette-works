@@ -57,7 +57,8 @@ pub struct ActiveDay {
     /// The retained capture the day collects from instead of the live seed.
     pub capture: Option<PathBuf>,
     /// The commit of the craft checkout every craft read of the day uses.
-    /// A day on the newsroom's own craft names none.
+    /// A record that names none still reads, and its day reads the
+    /// checkout's `main`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft: Option<String>,
     /// What the day could not do to the craft checkout, at its start or in
@@ -683,7 +684,7 @@ mod tests {
     }
 
     #[test]
-    fn a_day_on_the_newsrooms_own_craft_writes_no_craft_fields() {
+    fn a_record_without_craft_fields_reads_and_writes_none_back() {
         let earlier =
             r#"{"date":"2026-10-15","capture":null,"invocation":null,"tasks":{},"done":{}}"#;
         let day: ActiveDay = serde_json::from_str(earlier).unwrap();

@@ -50,12 +50,11 @@ lets the desk ask for more reporting or writing before it makes up the page.
 
 Every newsroom role invocation receives six sections in this order:
 
-1. `# Charter`: the charter compiled into the binary, or the craft
-   checkout's.
-2. `# The reader`: the reader page at the craft's committed revision.
+1. `# Charter`: the charter at the day's revision of the craft checkout.
+2. `# The reader`: the reader page at that revision.
 3. `# Skills`: the role's skills in full, with `shift` first.
 4. `# Yesterday's memo`: the latest memo dated before the day, from the
-   newsroom's craft or, with a checkout, from the record, or `None.`.
+   record, or `None.`.
 5. `# Concrete paths`: the shift's inputs, each structured one introduced in a
    sentence under its path, and the output directory.
 6. `# Filing`: the files to write and the tools to file through, and for each
@@ -129,12 +128,14 @@ Keep its output outside the subject and inside the role's output directory:
 
 ```sh
 gazette interview \
+  --config /path/to/gazette.toml \
   --newsroom /srv/gazette/newsroom \
   --repository /path/to/subject \
   --questions /path/to/role-output/questions.md \
   --output /path/to/role-output/interviews/subject
 ```
 
+A shift's own interview command hands in the craft's brief with `--brief` itself.
 The newsroom must be founded. Relative repository paths start at its root.
 A bare repository is cloned at `--revision`, or `HEAD` when omitted. A working
 repository or other directory is copied as it stands and accepts no revision.

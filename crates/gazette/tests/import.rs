@@ -159,6 +159,37 @@ fn an_import_of_one_edition_names_the_edition_in_both_subjects() {
     );
 }
 
+#[test]
+fn memos_kept_only_in_a_private_craft_are_not_imported() {
+    let world = World::new();
+    world.plan(json!({"readers-editor": ["missing-memo", "missing-memo"]}));
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["memo"], false);
+    let memos = world.newsroom.join("craft/memos");
+    fs::create_dir_all(&memos).unwrap();
+    fs::write(
+        memos.join(format!("{DATE}.md")),
+        "A hypothetical memo kept only in a private craft.\n",
+    )
+    .unwrap();
+    cutover(&world);
+    succeeded(&import(&world));
+    assert_eq!(
+        world.main_log(),
+        ["Import the edition of 2026-10-15 as published"]
+    );
+    let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
+    let record = paper.files("main").unwrap();
+    assert!(
+        record
+            .keys()
+            .any(|path| path.starts_with(&format!("editions/{DATE}/"))),
+        "{:?}",
+        record.keys().collect::<Vec<_>>()
+    );
+    assert!(!record.contains_key(&format!("editions/{DATE}/memo.md")));
+}
+
 const FOUNDING: &str = "Found the record of the paper";
 const IMPORTED_PARAGRAPH: &str = "were published before this record existed";
 

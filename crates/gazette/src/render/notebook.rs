@@ -70,8 +70,8 @@ pub struct RecordAt<'a> {
     /// The commit on `main` the release publishes.
     pub commit: &'a str,
     pub links: &'a Links,
-    /// Where gazette-craft's commits open, when the newsroom runs from a
-    /// checkout of it.
+    /// Where gazette-craft's commits open. Every new day carries a craft
+    /// revision; older editions can lack one.
     pub craft: Option<&'a Links>,
 }
 

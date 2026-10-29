@@ -30,6 +30,24 @@ fn unknown_configuration_keys_and_tables_are_refused() {
 }
 
 #[test]
+fn a_configuration_without_the_craft_is_refused_before_a_day_is_claimed() {
+    let world = World::new();
+    let text = world.config_text();
+    let table = text
+        .find("\n[craft]\n")
+        .expect("the configuration names a craft");
+    world.write_config(&text[..table + 1]);
+    let output = world.day("2026-10-15");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("craft.path"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!world.newsroom.exists());
+}
+
+#[test]
 fn a_missing_harness_fails_before_the_day_is_claimed() {
     let world = World::new();
     fs::remove_file(world.bin.join("claude")).unwrap();

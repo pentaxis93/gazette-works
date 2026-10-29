@@ -1,14 +1,13 @@
-//! The news conference run on a prepared budget with the desk's skills: those
-//! of the configured checkout of the craft, else the founding skills the
-//! binary carries.
+//! The news conference run on one of the desk exercises in the configured
+//! checkout of gazette-craft, with the checkout's charter, reader page and
+//! desk skills.
 
 use crate::bindings::Bindings;
 use crate::collect::Changes;
 use crate::config::Config;
 use crate::coverage::Coverage;
-use crate::craft::{Craft, Skill};
+use crate::craft::Craft;
 use crate::day::conference;
-use crate::doctrine;
 use crate::error::{Context, Error, Result};
 use crate::handover;
 use crate::observe::compare::{Comparison, Gaps, LIMITS, Mode};
@@ -20,33 +19,24 @@ use crate::tasks::{self, Inputs};
 use std::fs;
 use std::path::Path;
 
-/// Runs the conference on `exercise`: a prepared budget's directory, or with
-/// a configured checkout of the craft, the name of one of its desk exercises.
+/// Runs the conference on the checkout's desk exercise `exercise`, writing
+/// it and the desk's filing into `output`.
 pub fn run(
-    exercise: &Path,
+    exercise: &str,
     output: &Path,
     bindings: &Bindings,
     gazette: &Path,
-    config: Option<&Config>,
+    config: &Config,
 ) -> Result<u8> {
-    let craft = config
-        .map(|config| Craft::open(config, &config.newsroom))
-        .transpose()?
-        .filter(Craft::is_checkout);
-    let craft = craft.as_ref().map(|craft| craft.at(None));
-    // The checkout's exercise is written into the output, where the
-    // confined desk can read it.
-    let prepared = match &craft {
-        Some(craft) => {
-            let into = output.join("exercise");
-            if fs::symlink_metadata(&into).is_ok() {
-                fs::remove_dir_all(&into).context(|| format!("cannot clear {}", into.display()))?;
-            }
-            craft.exercise(exercise.to_str().unwrap_or_default(), &into)?
-        }
-        None => None,
-    };
-    let exercise = prepared.unwrap_or_else(|| exercise.to_path_buf());
+    let craft = Craft::open(config)?;
+    let craft = craft.at(None);
+    // The exercise is written into the output, where the confined desk can
+    // read it.
+    let into = output.join("exercise");
+    if fs::symlink_metadata(&into).is_ok() {
+        fs::remove_dir_all(&into).context(|| format!("cannot clear {}", into.display()))?;
+    }
+    let exercise = craft.exercise(exercise, &into)?;
     let exercise = fs::canonicalize(&exercise)
         .context(|| format!("cannot read exercise {}", exercise.display()))?;
     let budget = exercise.join("budget.md");
@@ -90,23 +80,7 @@ pub fn run(
         published::render(&Store::new(&output), &Coverage::default())?,
     )
     .context(|| "cannot write exercise published stories".to_string())?;
-    let (charter, reader, skills) = match &craft {
-        Some(craft) => (craft.charter()?, craft.reader()?, craft.skills(Role::Desk)?),
-        None => (
-            doctrine::CHARTER.to_string(),
-            doctrine::READER.to_string(),
-            doctrine::SKILLS
-                .iter()
-                .filter(|(role, _, _)| *role == Role::Desk)
-                .map(|(_, name, text)| Skill {
-                    name: name.to_string(),
-                    description: doctrine::skill_description(text).to_string(),
-                    path: Path::new("skills/desk").join(name).join("SKILL.md"),
-                    text: text.to_string(),
-                })
-                .collect(),
-        ),
-    };
+    let (charter, reader, skills) = (craft.charter()?, craft.reader()?, craft.skills(Role::Desk)?);
     let inputs = Inputs::default()
         .path("budget", &budget)
         .path("snapshot", &snapshot)
@@ -126,7 +100,7 @@ pub fn run(
     let facts = tasks::launch_standalone(
         gazette,
         binding,
-        Sandbox::for_agent(config, &dir, &dir)?.as_ref(),
+        Some(&Sandbox::new(config, &dir, &dir)?),
         &prompt,
         &dir,
         &output,

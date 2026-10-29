@@ -183,14 +183,6 @@ pub const SKILLS: &[(Role, &str, &str)] = &[
     ),
 ];
 
-/// The first nonblank line beneath a skill's headings.
-pub fn skill_description(text: &str) -> &str {
-    text.lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with('#'))
-        .unwrap_or("")
-}
-
 /// The name, description and body of a skill opening with frontmatter.
 pub fn skill_frontmatter(text: &str) -> Option<(String, String, &str)> {
     let mut lines = text.split_inclusive('\n');
@@ -327,31 +319,6 @@ mod tests {
     }
 
     #[test]
-    fn every_founding_skill_opens_with_a_title_and_a_description() {
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/skills");
-        for role in Role::ALL.map(Role::name) {
-            let directory = skills.join(role);
-            assert!(
-                directory.join("shift/SKILL.md").is_file(),
-                "{role} must have a shift skill"
-            );
-            for entry in std::fs::read_dir(directory).unwrap() {
-                let path = entry.unwrap().path().join("SKILL.md");
-                let text = std::fs::read_to_string(&path).unwrap();
-                let title = text.lines().next().unwrap_or("");
-                assert!(title.starts_with("# "), "{} needs a title", path.display());
-                let description = skill_description(&text);
-                assert!(
-                    !description.is_empty(),
-                    "{} needs a description",
-                    path.display()
-                );
-                assert_ne!(description, title.trim_start_matches("# "));
-            }
-        }
-    }
-
-    #[test]
     fn no_founding_skill_states_a_filing_label_or_heading() {
         for (role, name, text) in SKILLS {
             assert_eq!(
@@ -361,17 +328,5 @@ mod tests {
                 role.name()
             );
         }
-    }
-
-    #[test]
-    fn skill_descriptions_skip_headings_and_blank_lines() {
-        assert_eq!(
-            skill_description(
-                "\n # Interview\n\n## Technique\n\n  Ask the subject.  \nMore prose.\n"
-            ),
-            "Ask the subject."
-        );
-        assert_eq!(skill_description("# Interview\n\n"), "");
-        assert_eq!(skill_description(""), "");
     }
 }

@@ -139,70 +139,66 @@ fn the_desk_exercise_refuses_a_failed_or_invalid_handover() {
 }
 
 #[test]
-fn the_desk_exercise_requires_the_budget_and_snapshot_before_launching() {
+fn an_exercise_name_the_craft_does_not_hold_is_refused_by_its_directory() {
     let world = World::new();
-    world.without_craft();
-    let exercise = world.root().join("prepared");
-    fs::create_dir(&exercise).unwrap();
-    for missing in ["budget.md", "snapshot.md"] {
-        let out = world.root().join(missing);
-        let output = world.gazette(&[
+    let exercise = |name: &str| {
+        world.gazette(&[
             "exercise",
             "--exercise",
-            exercise.to_str().unwrap(),
+            name,
             "--output",
-            out.to_str().unwrap(),
+            world.root().join("refused").to_str().unwrap(),
             "--config",
             world.config_arg(),
-        ]);
-        assert!(!output.status.success());
-        assert!(stderr(&output).contains(&format!("{missing} is missing")));
-        assert!(world.launches().is_empty());
-        fs::write(exercise.join(missing), "Prepared hypothetical material.\n").unwrap();
+        ])
+    };
+    for name in ["absent", "../desk"] {
+        let output = exercise(name);
+        assert!(!output.status.success(), "{name}");
+        assert!(
+            stderr(&output).contains(&format!(
+                "the craft has no desk exercise {name}; name one of exercises/desk/ in {}",
+                world.craft.path.display()
+            )),
+            "{name}: {}",
+            stderr(&output)
+        );
     }
-}
-
-#[test]
-fn the_exercises_parent_directory_is_not_an_exercise() {
-    let world = World::new();
-    world.without_craft();
-    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/exercises/desk");
-    let out = world.root().join("parent");
-    let output = world.gazette(&[
-        "exercise",
-        "--exercise",
-        parent.to_str().unwrap(),
-        "--output",
-        out.to_str().unwrap(),
-        "--config",
-        world.config_arg(),
+    world.craft.git(&[
+        "rm",
+        "--quiet",
+        "--",
+        "exercises/desk/contenders/snapshot.md",
     ]);
+    world.craft.git(&[
+        "commit",
+        "--quiet",
+        "-m",
+        "Keep the contenders exercise without its snapshot",
+    ]);
+    let output = exercise("contenders");
     assert!(!output.status.success());
-    assert!(stderr(&output).contains("budget.md is missing"));
+    assert!(
+        stderr(&output).contains("snapshot.md is missing"),
+        "{}",
+        stderr(&output)
+    );
     assert!(world.launches().is_empty());
 }
 
 #[test]
-fn outside_a_shift_the_exercise_needs_the_configuration_its_confinement_hides() {
+fn the_desk_exercise_needs_a_configuration() {
     let world = World::new();
-    let exercise = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../gazette/exercises/desk/contenders")
-        .canonicalize()
-        .unwrap();
-    let out = world.root().join("unconfined");
+    let out = world.root().join("unconfigured");
     let output = world.gazette(&[
         "exercise",
         "--exercise",
-        exercise.to_str().unwrap(),
+        "contenders",
         "--output",
         out.to_str().unwrap(),
     ]);
-    assert!(!output.status.success());
-    assert!(
-        stderr(&output).contains("give --config"),
-        "{}",
-        stderr(&output)
-    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--config"), "{}", stderr(&output));
     assert!(world.launches().is_empty());
 }
 

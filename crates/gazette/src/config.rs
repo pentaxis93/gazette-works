@@ -1,6 +1,6 @@
 //! The operator's configuration: the seed, the Gazette identity, the newsroom,
-//! the site's origin, the record clone and, when one is named, the checkout of
-//! the craft. Unknown tables and keys are refused.
+//! the site's origin, the record clone and the checkout of gazette-craft the
+//! newsroom reads its craft from. Unknown tables and keys are refused.
 
 use crate::error::{Context, Error, Result};
 use serde::Deserialize;
@@ -19,9 +19,8 @@ pub struct Config {
     pub record: PathBuf,
     pub agent: PathBuf,
     pub trial: bool,
-    /// A checkout of gazette-craft the newsroom reads its craft from, in
-    /// place of a private repository of its own.
-    pub craft: Option<PathBuf>,
+    /// The checkout of gazette-craft the newsroom reads its craft from.
+    pub craft: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -32,6 +31,8 @@ struct Raw {
     newsroom: RawNewsroom,
     publication: RawPublication,
     record: RawRecord,
+    /// Read as optional so that a configuration without the table is
+    /// refused by the key it lacks.
     craft: Option<RawCraft>,
 }
 
@@ -85,6 +86,9 @@ pub fn load(path: &Path) -> Result<Config> {
 
 pub fn parse(text: &str) -> Result<Config> {
     let raw: Raw = toml::from_str(text).map_err(|error| Error::new(error.message().to_string()))?;
+    let craft = raw.craft.ok_or_else(|| {
+        Error::new("craft.path must be the absolute path of a checkout of gazette-craft")
+    })?;
     Ok(Config {
         seed_url: http_url(&raw.seed.base_url, "seed.base_url")?,
         site_url: http_url(&raw.seed.site_url, "seed.site_url")?,
@@ -100,10 +104,7 @@ pub fn parse(text: &str) -> Result<Config> {
         )?,
         record: absolute(raw.record.path, "record.path")?,
         agent: absolute(raw.record.agent, "record.agent")?,
-        craft: raw
-            .craft
-            .map(|craft| absolute(craft.path, "craft.path"))
-            .transpose()?,
+        craft: absolute(craft.path, "craft.path")?,
     })
 }
 
@@ -177,6 +178,9 @@ trial = false
 [record]
 path = "/srv/gazette/record"
 agent = "/run/gazette/agent.sock"
+
+[craft]
+path = "/srv/gazette/craft"
 "#;
 
     fn with(from: &str, to: &str) -> String {
@@ -218,24 +222,30 @@ agent = "/run/gazette/agent.sock"
     }
 
     #[test]
-    fn the_craft_table_is_optional_and_its_path_absolute() {
-        let example = parse(include_str!("../../../config/gazette.example.toml")).unwrap();
-        assert_eq!(example.craft, None);
-        let named = format!("{VALID}\n[craft]\npath = \"/srv/gazette/craft\"\n");
-        assert_eq!(
-            parse(&named).unwrap().craft,
-            Some(PathBuf::from("/srv/gazette/craft"))
+    fn the_craft_table_is_required_and_its_path_absolute() {
+        let missing = with("\n[craft]\npath = \"/srv/gazette/craft\"\n", "\n");
+        assert!(
+            parse(&missing)
+                .unwrap_err()
+                .to_string()
+                .contains("craft.path")
         );
-        let relative = format!("{VALID}\n[craft]\npath = \"relative\"\n");
+        let relative = with("\"/srv/gazette/craft\"", "\"relative\"");
         assert!(
             parse(&relative)
                 .unwrap_err()
                 .to_string()
                 .contains("craft.path")
         );
-        let unknown =
-            format!("{VALID}\n[craft]\npath = \"/srv/gazette/craft\"\nbranch = \"main\"\n");
+        let unknown = with(
+            "path = \"/srv/gazette/craft\"",
+            "path = \"/srv/gazette/craft\"\nbranch = \"main\"",
+        );
         assert!(parse(&unknown).unwrap_err().to_string().contains("branch"));
+        assert_eq!(
+            parse(VALID).unwrap().craft,
+            PathBuf::from("/srv/gazette/craft")
+        );
     }
 
     #[test]

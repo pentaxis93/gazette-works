@@ -80,6 +80,38 @@ fn an_interview_clones_the_subject_and_keeps_the_transcript() {
 }
 
 #[test]
+fn an_interview_without_a_configuration_or_brief_is_refused_before_copying() {
+    let world = World::new();
+    drop(gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap());
+    let bare = world.bare_repository("subject", &[("README.md", "A backup tool.\n")]);
+    let questions = world.root().join("q.md");
+    fs::write(&questions, "1. What is this?\n").unwrap();
+    let out = world.root().join("interview");
+    let output = world.gazette(&[
+        "interview",
+        "--asked-by",
+        "reporter",
+        "--newsroom",
+        &world.newsroom_str(),
+        "--repository",
+        &bare,
+        "--questions",
+        questions.to_str().unwrap(),
+        "--output",
+        out.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output)
+            .contains("the interview reads its brief from the craft; give --config or --brief"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!out.join("checkout").exists());
+    assert!(world.launches().is_empty());
+}
+
+#[test]
 fn an_interview_configured_with_a_craft_checkout_reads_its_brief_from_it() {
     let world = World::new();
     let checkout = FixtureCraft::new(world.root(), &[]);

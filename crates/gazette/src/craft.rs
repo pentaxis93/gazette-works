@@ -1,7 +1,6 @@
-//! The craft in Git: the reader page, each role's skills and the reader's
-//! editor's memos in the newsroom's own repository. A configured checkout
-//! of gazette-craft holds the charter, the interview brief and the desk's
-//! exercises too; its memos live in the paper's record.
+//! The craft in Git: a checkout of gazette-craft holding the charter, the
+//! reader page, the interview brief, each role's skills and the desk's
+//! exercises. The reader's editor's memos live in the paper's record.
 
 use crate::config::Config;
 use crate::doctrine;
@@ -17,17 +16,6 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Layout {
-    /// The newsroom's private repository: skills/<role>/<name>/SKILL.md, a
-    /// description line under the title.
-    Nested,
-    /// A checkout of gazette-craft: skills/<role>/SKILL.md is the shift and
-    /// skills/<role>-<technique>/SKILL.md a technique, each opening with
-    /// frontmatter.
-    Plugin,
-}
-
 /// The plugin's name for a role's skill, which is also its directory under
 /// `skills/`: the role for its shift skill, `<role>-<name>` for a technique.
 pub fn plugin_name(role: Role, name: &str) -> String {
@@ -35,28 +23,6 @@ pub fn plugin_name(role: Role, name: &str) -> String {
         "shift" => role.name().to_string(),
         _ => format!("{}-{name}", role.name()),
     }
-}
-
-/// Creates the repository with one founding commit of the reader page and
-/// every role's founding skills.
-pub fn seed(craft: &Path) -> Result<()> {
-    git(craft, &["init", "--quiet", "-b", "main"])?;
-    fs::write(craft.join("reader.md"), doctrine::READER)
-        .context(|| "cannot write the reader page".to_string())?;
-    let mut files = vec!["reader.md".to_string()];
-    for (role, name, text) in doctrine::SKILLS {
-        let directory = format!("skills/{}/{name}", role.name());
-        fs::create_dir_all(craft.join(&directory))
-            .context(|| format!("cannot create {directory}"))?;
-        let file = format!("{directory}/SKILL.md");
-        fs::write(craft.join(&file), text).context(|| format!("cannot write {file}"))?;
-        files.push(file);
-    }
-    let mut add = vec!["add", "--"];
-    add.extend(files.iter().map(String::as_str));
-    git(craft, &add)?;
-    git(craft, &["commit", "--quiet", "-m", "Founding craft"])?;
-    Ok(())
 }
 
 fn show(craft: &Path, commit: &str, file: &str) -> Result<String> {
@@ -70,29 +36,22 @@ fn names(craft: &Path, args: &[&str]) -> Result<Vec<String>> {
     Ok(listing.split_terminator('\0').map(String::from).collect())
 }
 
-/// The craft a newsroom runs from: a configured checkout of gazette-craft,
-/// or else the newsroom's own `craft/`.
+/// The checkout of gazette-craft a newsroom runs from.
 #[derive(Clone, Debug)]
 pub struct Craft {
     path: PathBuf,
-    layout: Layout,
 }
 
 impl Craft {
-    /// The checkout the configuration names, else the newsroom's craft/. A
-    /// named checkout that is not a Git repository with a `main` branch,
-    /// whose `.git` is not a directory inside it, or that has no `rad`
-    /// remote is an error naming the path: the roles' confinement keeps only
-    /// the checkout's own tree read-only, so metadata elsewhere would be
-    /// theirs to write, and a checkout is a Radicle clone of gazette-craft,
-    /// through whose `rad` remote the works reaches the network.
-    pub fn open(config: &Config, newsroom_root: &Path) -> Result<Craft> {
-        let Some(path) = &config.craft else {
-            return Ok(Craft {
-                path: newsroom_root.join("craft"),
-                layout: Layout::Nested,
-            });
-        };
+    /// The checkout the configuration names. One that is not a Git
+    /// repository with a `main` branch, whose `.git` is not a directory
+    /// inside it, or that has no `rad` remote is an error naming the path:
+    /// the roles' confinement keeps only the checkout's own tree read-only,
+    /// so metadata elsewhere would be theirs to write, and a checkout is a
+    /// Radicle clone of gazette-craft, through whose `rad` remote the works
+    /// reaches the network.
+    pub fn open(config: &Config) -> Result<Craft> {
+        let path = &config.craft;
         let refuse = || {
             Error::new(format!(
                 "the craft checkout {} is not a Git repository with a main branch",
@@ -143,18 +102,11 @@ impl Craft {
                 path.display()
             )));
         }
-        Ok(Craft {
-            path: path.clone(),
-            layout: Layout::Plugin,
-        })
+        Ok(Craft { path: path.clone() })
     }
 
     pub fn path(&self) -> &Path {
         &self.path
-    }
-
-    pub fn layout(&self) -> Layout {
-        self.layout
     }
 
     /// The checkout's repository ID on the network, as `rad inspect`
@@ -170,31 +122,12 @@ impl Craft {
         )
     }
 
-    /// Whether the craft is a configured checkout rather than the
-    /// newsroom's own.
-    pub fn is_checkout(&self) -> bool {
-        self.layout == Layout::Plugin
-    }
-
     /// The commit every read of this day uses: the recorded revision when
-    /// the day has one, else the newsroom's own craft at `HEAD` and a
-    /// checkout at refs/heads/main.
+    /// the day has one, else the checkout's `main`.
     pub fn at(&self, revision: Option<&str>) -> CraftAt<'_> {
-        let default = match self.layout {
-            Layout::Nested => "HEAD",
-            Layout::Plugin => "refs/heads/main",
-        };
         CraftAt {
             craft: self,
-            commit: revision.unwrap_or(default).to_string(),
-        }
-    }
-
-    /// The file holding a role's skill in this layout.
-    fn skill_file(&self, role: Role, name: &str) -> String {
-        match self.layout {
-            Layout::Nested => format!("skills/{}/{name}/SKILL.md", role.name()),
-            Layout::Plugin => format!("skills/{}/SKILL.md", plugin_name(role, name)),
+            commit: revision.unwrap_or("refs/heads/main").to_string(),
         }
     }
 }
@@ -224,12 +157,9 @@ impl CraftAt<'_> {
         names(&self.craft.path, &args)
     }
 
-    /// The charter: the checkout's, or the founding copy the binary carries.
+    /// The charter.
     pub fn charter(&self) -> Result<String> {
-        match self.craft.layout {
-            Layout::Nested => Ok(doctrine::CHARTER.to_string()),
-            Layout::Plugin => self.show("charter.md"),
-        }
+        self.show("charter.md")
     }
 
     /// The reader page.
@@ -237,68 +167,43 @@ impl CraftAt<'_> {
         self.show("reader.md")
     }
 
-    /// The interview brief: the checkout's, or the founding copy the binary
-    /// carries.
+    /// The interview brief.
     pub fn interview_brief(&self) -> Result<String> {
-        match self.craft.layout {
-            Layout::Nested => Ok(doctrine::INTERVIEW_BRIEF.to_string()),
-            Layout::Plugin => self.show("interview.md"),
-        }
+        self.show("interview.md")
     }
 
-    /// A role's skills, the shift first, then the rest by name. A plugin
-    /// skill enters the prompt without its frontmatter, which gives its
+    /// A role's skills, the shift first, then the rest by name. A skill
+    /// enters the prompt without its frontmatter, which gives its
     /// description.
     pub fn skills(&self, role: Role) -> Result<Vec<Skill>> {
         let mut skills = Vec::new();
-        match self.craft.layout {
-            Layout::Nested => {
-                let prefix = format!("skills/{}/", role.name());
-                for directory in self.names(&["ls-tree", "-d", "-z", "--name-only"], &prefix)? {
-                    let name = directory.trim_start_matches(&prefix).to_string();
-                    let file = format!("{directory}/SKILL.md");
-                    let text = self.show(&file)?;
-                    skills.push(Skill {
-                        name,
-                        description: doctrine::skill_description(&text).to_string(),
-                        path: self.craft.path.join(file),
-                        text,
-                    });
-                }
-            }
-            Layout::Plugin => {
-                let technique = format!("skills/{}-", role.name());
-                for directory in self.names(&["ls-tree", "-d", "-z", "--name-only"], "skills/")? {
-                    let name = if directory == format!("skills/{}", role.name()) {
-                        "shift".to_string()
-                    } else if let Some(name) = directory.strip_prefix(&technique) {
-                        name.to_string()
-                    } else {
-                        continue;
-                    };
-                    let file = format!("{directory}/SKILL.md");
-                    let text = self.show(&file)?;
-                    let Some((_, description, body)) = doctrine::skill_frontmatter(&text) else {
-                        return Err(Error::new(format!("{file} {}", frontmatter_problem(&text))));
-                    };
-                    skills.push(Skill {
-                        name,
-                        description,
-                        path: self.craft.path.join(file),
-                        text: body.to_string(),
-                    });
-                }
-            }
+        let technique = format!("skills/{}-", role.name());
+        for directory in self.names(&["ls-tree", "-d", "-z", "--name-only"], "skills/")? {
+            let name = if directory == format!("skills/{}", role.name()) {
+                "shift".to_string()
+            } else if let Some(name) = directory.strip_prefix(&technique) {
+                name.to_string()
+            } else {
+                continue;
+            };
+            let file = format!("{directory}/SKILL.md");
+            let text = self.show(&file)?;
+            let Some((_, description, body)) = doctrine::skill_frontmatter(&text) else {
+                return Err(Error::new(format!("{file} {}", frontmatter_problem(&text))));
+            };
+            skills.push(Skill {
+                name,
+                description,
+                path: self.craft.path.join(file),
+                text: body.to_string(),
+            });
         }
         skills.sort_by(|a, b| (a.name != "shift", &a.name).cmp(&(b.name != "shift", &b.name)));
         Ok(skills)
     }
 
-    /// The latest memo dated before `date`.
+    /// The latest memo the record holds dated before `date`.
     pub fn memo_before(&self, paper: &Paper, date: &EditionDate) -> Result<Option<String>> {
-        if self.craft.layout == Layout::Nested {
-            return self.nested_memo_before(date);
-        }
         let latest = paper
             .paths_at("main", "editions/")?
             .into_iter()
@@ -319,25 +224,9 @@ impl CraftAt<'_> {
             .transpose()
     }
 
-    fn nested_memo_before(&self, date: &EditionDate) -> Result<Option<String>> {
-        let latest = self
-            .names(&["ls-tree", "-z", "--name-only"], "memos/")?
-            .into_iter()
-            .filter_map(|file| {
-                let stem = file.strip_prefix("memos/")?.strip_suffix(".md")?;
-                let dated: EditionDate = stem.parse().ok()?;
-                (dated < *date).then_some((dated, file))
-            })
-            .max();
-        latest.map(|(_, file)| self.show(&file)).transpose()
-    }
-
-    /// Writes the checkout's desk exercise `name` into `into` and returns
-    /// that directory; the newsroom's own craft keeps no exercises.
-    pub fn exercise(&self, name: &str, into: &Path) -> Result<Option<PathBuf>> {
-        if self.craft.layout == Layout::Nested {
-            return Ok(None);
-        }
+    /// Writes the desk exercise `name` into `into` and returns that
+    /// directory.
+    pub fn exercise(&self, name: &str, into: &Path) -> Result<PathBuf> {
         let named = name.starts_with(|c: char| c.is_ascii_lowercase())
             && name
                 .bytes()
@@ -366,11 +255,11 @@ impl CraftAt<'_> {
             }
             fs::write(&path, bytes).context(|| format!("cannot write {}", path.display()))?;
         }
-        Ok(Some(into.to_path_buf()))
+        Ok(into.to_path_buf())
     }
 }
 
-/// What keeps a plugin skill's frontmatter from naming and describing it.
+/// What keeps a skill's frontmatter from naming and describing it.
 fn frontmatter_problem(text: &str) -> &'static str {
     let mut lines = text.lines();
     if lines.next().map(str::trim_end) != Some("---") {
@@ -387,10 +276,9 @@ fn frontmatter_problem(text: &str) -> &'static str {
     }
 }
 
-/// What the reader's editor files for the craft repository.
+/// What the reader's editor files for the craft.
 #[derive(Debug, Default)]
 pub struct Proposals {
-    pub memo: Option<(EditionDate, PathBuf)>,
     pub reader: Option<PathBuf>,
     pub skills: BTreeMap<(Role, String), PathBuf>,
 }
@@ -781,9 +669,6 @@ fn announce(path: &Path, config: &Config, problems: &mut Vec<String>) {
 /// the diff from `main` to it in the files Gazette's own commits on it
 /// changed, those the developers' heads do not hold.
 pub fn unmerged_revision(craft: &Craft) -> Result<Option<(String, String)>> {
-    if craft.layout == Layout::Nested {
-        return Ok(None);
-    }
     let path = &craft.path;
     // Ref names hold no newline, and the dates in them sort as they fall.
     let branches = line(git(
@@ -897,30 +782,16 @@ pub(crate) fn require_clean(craft: &Craft) -> Result<()> {
     Ok(())
 }
 
-/// Commits the memo, the reader page and the skill files at `HEAD` as one
-/// commit, or rematerializes them when `HEAD` already holds every proposal.
-/// A skill filed as `skills/<role>/<name>/SKILL.md` is committed at the
-/// craft layout's path for it. A checkout's commit is signed through
-/// Gazette's agent by `paper`, its clone; the newsroom's own craft commits
-/// unsigned. Git's ref update is the authority: the commit lands only if
-/// `main` still names the parent it was built on.
-pub fn apply(craft: &Craft, paper: Option<&Paper>, proposals: &Proposals) -> Result<bool> {
-    match (craft.layout, paper) {
-        (Layout::Nested, _) => commit_proposals(craft, proposals, |tree, parent, message| {
-            Ok(line(git(
-                &craft.path,
-                &["commit-tree", tree, "-p", parent, "-m", message],
-            )?))
-        }),
-        (Layout::Plugin, Some(paper)) => {
-            commit_proposals(craft, proposals, |tree, parent, message| {
-                paper.commit_tree(tree, &[parent], &format!("{message}\n"))
-            })
-        }
-        (Layout::Plugin, None) => Err(Error::new(
-            "a revision of the craft checkout is signed through Gazette's clone of it, and none is open",
-        )),
-    }
+/// Commits the reader page and the skill files at `HEAD` as one commit, or
+/// rematerializes them when `HEAD` already holds every proposal. A skill
+/// filed as `skills/<role>/<name>/SKILL.md` is committed at the plugin's
+/// path for it. The commit is signed through Gazette's agent by `paper`,
+/// the checkout's clone. Git's ref update is the authority: the commit
+/// lands only if `main` still names the parent it was built on.
+pub fn apply(craft: &Craft, paper: &Paper, proposals: &Proposals) -> Result<bool> {
+    commit_proposals(craft, proposals, |tree, parent, message| {
+        paper.commit_tree(tree, &[parent], &format!("{message}\n"))
+    })
 }
 
 /// `apply` with the commit of a tree on a parent made by `commit_tree`.
@@ -931,16 +802,12 @@ fn commit_proposals(
 ) -> Result<bool> {
     let repository = &craft.path;
     let mut contents = BTreeMap::new();
-    if let Some((date, path)) = &proposals.memo {
-        let text = handover::prose(path, "the memo").map_err(Error::new)?;
-        contents.insert(format!("memos/{date}.md"), text.into_bytes());
-    }
     if let Some(path) = &proposals.reader {
         let text = handover::prose(path, "the reader page").map_err(Error::new)?;
         contents.insert("reader.md".to_string(), text.into_bytes());
     }
     for ((role, name), path) in &proposals.skills {
-        let file = craft.skill_file(*role, name);
+        let file = skill_file(*role, name);
         let text = handover::prose(path, &file).map_err(Error::new)?;
         contents.insert(file, text.into_bytes());
     }
@@ -980,7 +847,7 @@ fn commit_proposals(
         )?;
     }
     let tree = line(git_with(repository, &["write-tree"], &env, None)?);
-    let commit = commit_tree(&tree, &parent, &message(craft, proposals, &files))?;
+    let commit = commit_tree(&tree, &parent, &message(proposals, &files))?;
     git(
         repository,
         &["update-ref", "refs/heads/main", &commit, &parent],
@@ -993,27 +860,29 @@ fn line(bytes: Vec<u8>) -> String {
     String::from_utf8_lossy(&bytes).trim().to_string()
 }
 
-/// One plain line for the commit: the memo alone, one skill with or without
-/// the memo, the reader page alone, or newsroom craft for anything else.
-fn message(craft: &Craft, proposals: &Proposals, files: &BTreeSet<&str>) -> String {
+/// The file holding a role's skill: `skills/<role>/SKILL.md` for the shift,
+/// `skills/<role>-<name>/SKILL.md` for a technique.
+fn skill_file(role: Role, name: &str) -> String {
+    format!("skills/{}/SKILL.md", plugin_name(role, name))
+}
+
+/// One plain line for the commit: one skill, the reader page alone, or
+/// newsroom craft for anything else.
+fn message(proposals: &Proposals, files: &BTreeSet<&str>) -> String {
     let skill = match (proposals.skills.len(), proposals.skills.keys().next()) {
         (1, Some(only)) => Some(only),
         _ => None,
     };
-    match (&proposals.memo, &proposals.reader, skill) {
-        (Some((date, _)), None, None) if proposals.skills.is_empty() => {
-            format!("File the memo for {date}")
-        }
-        (_, None, Some((role, name))) => {
-            let file = craft.skill_file(*role, name);
-            let action = if files.contains(file.as_str()) {
+    match (&proposals.reader, skill) {
+        (None, Some((role, name))) => {
+            let action = if files.contains(skill_file(*role, name).as_str()) {
                 "Revise"
             } else {
                 "Add"
             };
             format!("{action} {} {name} skill", role.possessive())
         }
-        (None, Some(_), None) if proposals.skills.is_empty() => "Revise the reader page".into(),
+        (Some(_), None) if proposals.skills.is_empty() => "Revise the reader page".into(),
         _ => "Revise newsroom craft".into(),
     }
 }
@@ -1033,45 +902,6 @@ fn materialize(craft: &Path, files: impl Iterator<Item = String>) -> Result<()> 
 mod tests {
     use super::*;
 
-    fn newsroom() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("craft")).unwrap();
-        seed(&dir.path().join("craft")).unwrap();
-        dir
-    }
-
-    fn log(root: &Path) -> Vec<String> {
-        let bytes = git(&root.join("craft"), &["log", "--format=%s"]).unwrap();
-        String::from_utf8(bytes)
-            .unwrap()
-            .lines()
-            .map(String::from)
-            .collect()
-    }
-
-    fn nested(root: &Path) -> Craft {
-        Craft {
-            path: root.join("craft"),
-            layout: Layout::Nested,
-        }
-    }
-
-    fn skills(root: &Path, role: Role) -> Result<Vec<Skill>> {
-        nested(root).at(None).skills(role)
-    }
-
-    fn reader(root: &Path) -> Result<String> {
-        nested(root).at(None).reader()
-    }
-
-    fn memo_before(root: &Path, date: &EditionDate) -> Result<Option<String>> {
-        nested(root).at(None).nested_memo_before(date)
-    }
-
-    fn apply(root: &Path, proposals: &Proposals) -> Result<bool> {
-        super::apply(&nested(root), None, proposals)
-    }
-
     /// Commits a checkout's proposals unsigned, as a test without Gazette's
     /// agent can.
     fn apply_unsigned(craft: &Craft, proposals: &Proposals) -> Result<bool> {
@@ -1083,7 +913,7 @@ mod tests {
         })
     }
 
-    fn configured(craft: Option<PathBuf>) -> Config {
+    fn configured(craft: PathBuf) -> Config {
         Config {
             seed_url: "https://seed.example.invalid".into(),
             node_id: "z6Mkseed".into(),
@@ -1137,7 +967,7 @@ mod tests {
         git(&path, &["add", "--all"]).unwrap();
         git(&path, &["commit", "--quiet", "-m", "Founding craft"]).unwrap();
         git(&path, &["remote", "add", "rad", "rad://zFixtureCraft"]).unwrap();
-        let craft = Craft::open(&configured(Some(path)), Path::new("/newsroom")).unwrap();
+        let craft = Craft::open(&configured(path)).unwrap();
         (dir, craft)
     }
 
@@ -1155,20 +985,6 @@ mod tests {
     }
 
     #[test]
-    fn without_a_configured_checkout_the_newsroom_keeps_its_own_craft() {
-        let craft = Craft::open(&configured(None), Path::new("/newsroom")).unwrap();
-        assert_eq!(craft.path(), Path::new("/newsroom/craft"));
-        assert_eq!(craft.layout(), Layout::Nested);
-        assert!(!craft.is_checkout());
-        let root = newsroom();
-        let at = nested(root.path());
-        let at = at.at(None);
-        assert_eq!(at.charter().unwrap(), doctrine::CHARTER);
-        assert_eq!(at.interview_brief().unwrap(), doctrine::INTERVIEW_BRIEF);
-        assert_eq!(at.exercise("quiet", root.path()).unwrap(), None);
-    }
-
-    #[test]
     fn a_configured_checkout_that_is_no_repository_with_main_is_refused_by_its_path() {
         let dir = tempfile::tempdir().unwrap();
         let plain = dir.path().join("plain");
@@ -1179,7 +995,7 @@ mod tests {
         let (_held, craft) = checkout();
         let inner = craft.path().join("skills");
         for path in [dir.path().join("absent"), plain, unborn, inner] {
-            let error = Craft::open(&configured(Some(path.clone())), Path::new("/newsroom"))
+            let error = Craft::open(&configured(path.clone()))
                 .unwrap_err()
                 .to_string();
             assert_eq!(
@@ -1190,8 +1006,6 @@ mod tests {
                 )
             );
         }
-        assert!(craft.is_checkout());
-        assert_eq!(craft.layout(), Layout::Plugin);
     }
 
     #[test]
@@ -1241,21 +1055,43 @@ mod tests {
     }
 
     #[test]
-    fn the_newsrooms_own_craft_is_read_at_head_and_a_checkout_at_main() {
-        let root = newsroom();
-        let craft = root.path().join("craft");
-        git(&craft, &["checkout", "--quiet", "-b", "elsewhere"]).unwrap();
-        fs::write(craft.join("reader.md"), "# The reader\n\nAt HEAD.\n").unwrap();
-        git(&craft, &["commit", "--quiet", "--all", "-m", "Move HEAD"]).unwrap();
-        assert_eq!(reader(root.path()).unwrap(), "# The reader\n\nAt HEAD.\n");
-        assert_eq!(
-            nested(root.path())
-                .at(Some("refs/heads/main"))
-                .reader()
-                .unwrap(),
-            doctrine::READER
-        );
+    fn checkout_skill_names_preserve_characters_git_quotes() {
+        let (_dir, craft) = checkout();
+        git(craft.path(), &["config", "core.quotePath", "true"]).unwrap();
+        for (name, plugin) in [
+            ("résumé", "standards-résumé"),
+            ("line\nbreak", "standards-line-break"),
+        ] {
+            commit(
+                &craft,
+                &format!("skills/standards-{name}/SKILL.md"),
+                &format!(
+                    "---\nname: {plugin}\ndescription: Read the record.\n---\n\n# Technique\n\nRead the record.\n"
+                ),
+            );
+        }
 
+        let found = craft.at(None).skills(Role::Standards).unwrap();
+        assert_eq!(
+            found
+                .iter()
+                .map(|skill| skill.name.as_str())
+                .collect::<Vec<_>>(),
+            ["line\nbreak", "résumé"]
+        );
+        for skill in found {
+            assert_eq!(skill.description, "Read the record.");
+            assert_eq!(
+                skill.path,
+                craft
+                    .path()
+                    .join(format!("skills/standards-{}/SKILL.md", skill.name))
+            );
+        }
+    }
+
+    #[test]
+    fn a_checkout_is_read_at_main_wherever_its_head_is() {
         let (_dir, checkout) = checkout();
         git(checkout.path(), &["checkout", "--quiet", "-b", "elsewhere"]).unwrap();
         commit(&checkout, "reader.md", "# The reader\n\nAt HEAD.\n");
@@ -1299,7 +1135,7 @@ mod tests {
         git(&separate, &["add", "reader.md"]).unwrap();
         git(&separate, &["commit", "--quiet", "-m", "Founding craft"]).unwrap();
         for path in [linked, separate] {
-            let error = Craft::open(&configured(Some(path.clone())), Path::new("/newsroom"))
+            let error = Craft::open(&configured(path.clone()))
                 .unwrap_err()
                 .to_string();
             assert_eq!(
@@ -1326,7 +1162,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let error = Craft::open(&configured(Some(plain.clone())), Path::new("/newsroom"))
+        let error = Craft::open(&configured(plain.clone()))
             .unwrap_err()
             .to_string();
         assert_eq!(
@@ -1392,10 +1228,7 @@ mod tests {
     fn a_checkout_writes_out_a_desk_exercise_it_names() {
         let (dir, craft) = checkout();
         let into = dir.path().join("out/exercise");
-        assert_eq!(
-            craft.at(None).exercise("quiet", &into).unwrap(),
-            Some(into.clone())
-        );
+        assert_eq!(craft.at(None).exercise("quiet", &into).unwrap(), into);
         assert_eq!(
             fs::read_to_string(into.join("budget.md")).unwrap(),
             "A quiet budget.\n"
@@ -1445,12 +1278,6 @@ mod tests {
                 ..Proposals::default()
             };
             assert!(apply_unsigned(&craft, &proposals).unwrap());
-            assert!(
-                super::apply(&craft, None, &proposals)
-                    .unwrap_err()
-                    .to_string()
-                    .contains("signed through Gazette's clone")
-            );
             assert_eq!(fs::read_to_string(craft.path().join(file)).unwrap(), text);
             assert!(
                 !craft
@@ -1476,10 +1303,6 @@ mod tests {
         path
     }
 
-    fn date(value: &str) -> EditionDate {
-        value.parse().unwrap()
-    }
-
     fn one_skill(
         root: &Path,
         role: Role,
@@ -1489,327 +1312,126 @@ mod tests {
         BTreeMap::from([((role, name.to_string()), proposal(root, "skill.md", text))])
     }
 
-    #[test]
-    fn founding_commits_the_reader_page_and_every_roles_skills_with_the_shift_first() {
-        let root = newsroom();
-        let mut count = 0;
-        for role in Role::ALL {
-            let skills = skills(root.path(), role).unwrap();
-            assert_eq!(skills[0].name, "shift", "{}", role.name());
-            for (skill, (owner, name, text)) in skills.iter().zip(
-                doctrine::SKILLS
-                    .iter()
-                    .filter(|(owner, _, _)| *owner == role),
-            ) {
-                assert_eq!(
-                    (role, skill.name.as_str(), skill.text.as_str()),
-                    (*owner, *name, *text)
-                );
-                assert_eq!(skill.description, doctrine::skill_description(text));
-                assert!(
-                    skill
-                        .path
-                        .ends_with(format!("craft/skills/{}/{name}/SKILL.md", role.name()))
-                );
-            }
-            count += skills.len();
-        }
-        assert_eq!(count, doctrine::SKILLS.len());
-        assert_eq!(
-            skills(root.path(), Role::Observer).unwrap()[0].name,
-            "shift"
-        );
-        assert_eq!(reader(root.path()).unwrap(), doctrine::READER);
-        assert_eq!(log(root.path()), ["Founding craft"]);
-        assert!(
-            git(&root.path().join("craft"), &["status", "--porcelain"])
-                .unwrap()
-                .is_empty()
-        );
+    fn log(craft: &Craft) -> Vec<String> {
+        String::from_utf8(git(craft.path(), &["log", "--format=%s"]).unwrap())
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect()
     }
 
     #[test]
-    fn yesterdays_memo_is_the_latest_dated_before_today() {
-        let root = newsroom();
-        assert_eq!(memo_before(root.path(), &date("2026-10-15")).unwrap(), None);
-        for (day, text) in [
-            ("2026-10-13", "Monday's memo.\n"),
-            ("2026-10-14", "Tuesday's memo.\n"),
-            ("2026-10-15", "Wednesday's memo.\n"),
-        ] {
-            let proposals = Proposals {
-                memo: Some((date(day), proposal(root.path(), "memo.md", text))),
-                ..Proposals::default()
-            };
-            assert!(apply(root.path(), &proposals).unwrap());
-        }
-        assert_eq!(
-            memo_before(root.path(), &date("2026-10-15")).unwrap(),
-            Some("Tuesday's memo.\n".to_string())
-        );
-        assert_eq!(
-            memo_before(root.path(), &date("2026-10-20")).unwrap(),
-            Some("Wednesday's memo.\n".to_string())
-        );
-        assert_eq!(memo_before(root.path(), &date("2026-10-13")).unwrap(), None);
-    }
-
-    #[test]
-    fn a_memo_a_reader_page_and_a_skill_make_one_commit_with_a_plain_message() {
+    fn a_reader_page_and_skills_make_one_commit_with_a_plain_message() {
         let cases = [
-            ("File the memo for 2026-10-15", true, false, None),
             (
-                "Revise the observer's walk-the-beat skill",
-                true,
+                "Revise the observer's walk skill",
                 false,
-                Some((Role::Observer, "walk-the-beat")),
+                vec![(Role::Observer, "walk")],
             ),
             (
                 "Add the desk's newsrack skill",
                 false,
-                false,
-                Some((Role::Desk, "newsrack")),
+                vec![(Role::Desk, "newsrack")],
             ),
-            (
-                "Revise the reader's editor's shift skill",
-                false,
-                false,
-                Some((Role::ReadersEditor, "shift")),
-            ),
-            ("Revise the reader page", false, true, None),
+            ("Revise the reader page", true, vec![]),
             (
                 "Revise newsroom craft",
                 true,
-                true,
-                Some((Role::Writer, "write-tight")),
+                vec![(Role::Observer, "walk")],
+            ),
+            (
+                "Revise newsroom craft",
+                false,
+                vec![(Role::Observer, "walk"), (Role::Desk, "newsrack")],
             ),
         ];
-        for (message, memo, reader_page, skill) in cases {
-            let root = newsroom();
-            let dir = root.path();
-            let proposals = Proposals {
-                memo: memo.then(|| (date("2026-10-15"), proposal(dir, "memo.md", "A memo.\n"))),
-                reader: reader_page
-                    .then(|| proposal(dir, "reader.md", "# The reader\n\nA learned reader.\n")),
-                skills: skill
-                    .map(|(role, name)| one_skill(dir, role, name, "# Technique\n\nLearned.\n"))
-                    .unwrap_or_default(),
-            };
-            assert!(apply(dir, &proposals).unwrap(), "{message}");
-            assert_eq!(log(dir), [message, "Founding craft"]);
-            assert!(!apply(dir, &proposals).unwrap(), "{message}");
-            assert_eq!(log(dir).len(), 2, "{message}");
-            if reader_page {
-                assert_eq!(reader(dir).unwrap(), "# The reader\n\nA learned reader.\n");
+        for (message, reader_page, skills) in cases {
+            let (dir, craft) = checkout();
+            let mut filed = BTreeMap::new();
+            for (role, name) in skills {
+                let text = format!(
+                    "---\nname: {}\ndescription: Learned.\n---\n\nA lesson.\n",
+                    plugin_name(role, name)
+                );
+                filed.insert(
+                    (role, name.to_string()),
+                    proposal(dir.path(), &format!("{name}.md"), &text),
+                );
             }
-            if memo {
+            let proposals = Proposals {
+                reader: reader_page.then(|| {
+                    proposal(
+                        dir.path(),
+                        "reader.md",
+                        "# The reader\n\nA learned reader.\n",
+                    )
+                }),
+                skills: filed,
+            };
+            assert!(apply_unsigned(&craft, &proposals).unwrap(), "{message}");
+            assert_eq!(log(&craft), [message, "Founding craft"]);
+            let revision = head(&craft).unwrap();
+            let mut removed = Vec::new();
+            if let Some(reader) = &proposals.reader {
+                removed.push((craft.path().join("reader.md"), fs::read(reader).unwrap()));
+            }
+            for ((role, name), path) in &proposals.skills {
+                removed.push((
+                    craft.path().join(skill_file(*role, name)),
+                    fs::read(path).unwrap(),
+                ));
+            }
+            for (path, _) in &removed {
+                fs::remove_file(path).unwrap();
+            }
+            assert!(!apply_unsigned(&craft, &proposals).unwrap(), "{message}");
+            for (path, expected) in removed {
+                assert_eq!(fs::read(path).unwrap(), expected, "{message}");
+            }
+            assert_eq!(head(&craft).unwrap(), revision, "{message}");
+            assert_eq!(log(&craft).len(), 2, "{message}");
+            if reader_page {
                 assert_eq!(
-                    memo_before(dir, &date("2026-10-16")).unwrap().as_deref(),
-                    Some("A memo.\n")
+                    craft.at(None).reader().unwrap(),
+                    "# The reader\n\nA learned reader.\n"
                 );
             }
         }
-        let root = newsroom();
-        let dir = root.path();
-        let mut skills = one_skill(dir, Role::Writer, "write-tight", "# Tight\n\nLearned.\n");
-        skills.insert(
-            (Role::Desk, "newsrack".into()),
-            proposal(dir, "other.md", "# Newsrack\n\nLearned.\n"),
-        );
-        let two = Proposals {
-            skills,
-            ..Proposals::default()
-        };
-        assert!(apply(dir, &two).unwrap());
-        assert_eq!(log(dir), ["Revise newsroom craft", "Founding craft"]);
     }
 
     #[test]
-    fn skills_are_revised_or_added_and_rematerialized_without_another_commit() {
-        for (name, message) in [
-            ("walk-the-beat", "Revise the observer's walk-the-beat skill"),
-            ("newsrack", "Add the observer's newsrack skill"),
-        ] {
-            let root = newsroom();
-            let replacement = "# Technique\n\nA learned technique.\n";
-            let proposals = Proposals {
-                skills: one_skill(root.path(), Role::Observer, name, replacement),
-                ..Proposals::default()
-            };
-            assert!(apply(root.path(), &proposals).unwrap());
-            assert_eq!(log(root.path()), [message, "Founding craft"]);
-            let file = root
-                .path()
-                .join(format!("craft/skills/observer/{name}/SKILL.md"));
-            assert_eq!(fs::read_to_string(&file).unwrap(), replacement);
-            fs::remove_file(&file).unwrap();
-            assert!(!apply(root.path(), &proposals).unwrap());
-            assert_eq!(fs::read_to_string(file).unwrap(), replacement);
-            assert_eq!(log(root.path()).len(), 2);
-            assert!(
-                git(&root.path().join("craft"), &["status", "--porcelain"])
-                    .unwrap()
-                    .is_empty()
-            );
-            let found = skills(root.path(), Role::Observer).unwrap();
-            assert_eq!(found[0].name, "shift");
-            let learned = found.iter().find(|skill| skill.name == name).unwrap();
-            assert_eq!(learned.description, "A learned technique.");
-        }
-    }
-
-    #[test]
-    fn skills_are_listed_from_committed_head_with_the_shift_first() {
-        let root = newsroom();
-        let craft = root.path().join("craft");
-        fs::create_dir_all(craft.join("skills/writer/archive")).unwrap();
-        fs::write(
-            craft.join("skills/writer/archive/SKILL.md"),
-            "# Archive\n\n  Follow the record.  \n\nRead the history.\n",
-        )
-        .unwrap();
-        git(&craft, &["add", "skills/writer/archive/SKILL.md"]).unwrap();
-        git(
-            &craft,
-            &["commit", "--quiet", "-m", "Keep the archive technique"],
-        )
-        .unwrap();
-        fs::write(
-            craft.join("skills/writer/archive/SKILL.md"),
-            "Uncommitted text.",
-        )
-        .unwrap();
-        fs::create_dir_all(craft.join("skills/writer/uncommitted")).unwrap();
-        fs::write(
-            craft.join("skills/writer/uncommitted/SKILL.md"),
-            "Uncommitted skill.",
-        )
-        .unwrap();
-
-        let found = skills(root.path(), Role::Writer).unwrap();
-        assert_eq!(
-            found
-                .iter()
-                .map(|skill| skill.name.as_str())
-                .collect::<Vec<_>>(),
-            [
-                "shift",
-                "archive",
-                "say-what-it-is",
-                "use-the-page",
-                "write-a-brief",
-                "write-tight"
-            ]
-        );
-        assert_eq!(found[1].description, "Follow the record.");
-        assert_eq!(found[1].path, craft.join("skills/writer/archive/SKILL.md"));
-        assert!(found[1].text.contains("Read the history."));
-    }
-
-    #[test]
-    fn skill_names_preserve_characters_git_quotes() {
-        let root = newsroom();
-        let craft = root.path().join("craft");
-        git(&craft, &["config", "core.quotePath", "true"]).unwrap();
-        for name in ["résumé", "line\nbreak"] {
-            let directory = craft.join("skills/standards").join(name);
-            fs::create_dir_all(&directory).unwrap();
-            fs::write(
-                directory.join("SKILL.md"),
-                "# Technique\n\nRead the record.\n",
-            )
-            .unwrap();
-        }
-        git(&craft, &["add", "skills"]).unwrap();
-        git(
-            &craft,
-            &["commit", "--quiet", "-m", "Keep checking techniques"],
-        )
-        .unwrap();
-
-        let found = skills(root.path(), Role::Standards).unwrap();
-        assert_eq!(
-            found
-                .iter()
-                .map(|skill| skill.name.as_str())
-                .collect::<Vec<_>>(),
-            ["shift", "check-the-facts", "line\nbreak", "résumé"]
-        );
-        for skill in &found[2..] {
-            assert_eq!(skill.description, "Read the record.");
-            assert_eq!(
-                skill.path,
-                craft
-                    .join("skills/standards")
-                    .join(&skill.name)
-                    .join("SKILL.md")
-            );
-        }
-    }
-
-    #[test]
-    fn a_role_without_skills_has_an_empty_listing() {
-        let root = newsroom();
-        let craft = root.path().join("craft");
-        git(&craft, &["rm", "-r", "--quiet", "skills/writer"]).unwrap();
-        git(
-            &craft,
-            &["commit", "--quiet", "-m", "Keep no writer skills"],
-        )
-        .unwrap();
-        assert!(skills(root.path(), Role::Writer).unwrap().is_empty());
-        assert!(!skills(root.path(), Role::Desk).unwrap().is_empty());
-    }
-
-    #[test]
-    fn materialize_restores_skill_files_from_head() {
-        let root = newsroom();
-        let craft = root.path().join("craft");
-        fs::remove_dir_all(craft.join("skills")).unwrap();
-        materialize(
-            &craft,
-            ["skills/observer/shift/SKILL.md".to_string()].into_iter(),
-        )
-        .unwrap();
-        assert_eq!(
-            fs::read_to_string(craft.join("skills/observer/shift/SKILL.md")).unwrap(),
-            doctrine::SKILLS[0].2
-        );
-    }
-
-    #[test]
-    fn a_dirty_worktree_keeps_committed_head_authoritative() {
-        let root = newsroom();
-        fs::write(root.path().join("craft/reader.md"), "edited by hand\n").unwrap();
+    fn a_dirty_checkout_keeps_its_committed_main_authoritative() {
+        let (dir, craft) = checkout();
+        fs::write(craft.path().join("reader.md"), "edited by hand\n").unwrap();
         let proposals = Proposals {
             skills: one_skill(
-                root.path(),
-                Role::Writer,
-                "write-tight",
-                "# W\n\nLearned.\n",
+                dir.path(),
+                Role::Observer,
+                "walk",
+                "---\nname: observer-walk\ndescription: Learned.\n---\n\nA lesson.\n",
             ),
             ..Proposals::default()
         };
-        let error = apply(root.path(), &proposals).unwrap_err().to_string();
+        let error = apply_unsigned(&craft, &proposals).unwrap_err().to_string();
         assert!(error.contains("uncommitted"), "{error}");
-        assert_eq!(log(root.path()).len(), 1);
+        assert_eq!(log(&craft), ["Founding craft"]);
     }
 
     #[test]
     fn a_proposal_that_is_not_prose_is_refused() {
-        let root = newsroom();
-        let path = root.path().join("bad.md");
+        let (dir, craft) = checkout();
+        let path = dir.path().join("bad.md");
         fs::write(&path, [0xff, 0xfe]).unwrap();
         let proposals = Proposals {
             reader: Some(path),
             ..Proposals::default()
         };
         assert!(
-            apply(root.path(), &proposals)
+            apply_unsigned(&craft, &proposals)
                 .unwrap_err()
                 .to_string()
                 .contains("UTF-8")
         );
-        assert!(!apply(root.path(), &Proposals::default()).unwrap());
+        assert!(!apply_unsigned(&craft, &Proposals::default()).unwrap());
     }
 }

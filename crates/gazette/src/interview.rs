@@ -2,7 +2,6 @@
 
 use crate::bindings::Bindings;
 use crate::craft::Craft;
-use crate::doctrine;
 use crate::error::{Context, Error, Result};
 use crate::paper::records::{InterviewKind, InterviewLabel};
 use crate::roles::Role;
@@ -62,6 +61,18 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
             "the questions file numbers no question; begin each at the margin with its number and a full stop, as in 1. What is it?",
         ));
     }
+    // A shift hands in its craft's brief; one started by hand with a
+    // configuration reads the configured checkout's.
+    let brief = match (&request.brief, &request.config) {
+        (Some(brief), _) => fs::read_to_string(brief)
+            .context(|| format!("cannot read the interview brief {}", brief.display()))?,
+        (None, Some(config)) => Craft::open(config)?.at(None).interview_brief()?,
+        (None, None) => {
+            return Err(Error::new(
+                "the interview reads its brief from the craft; give --config or --brief",
+            ));
+        }
+    };
     let bare = git::git(&repository, &["rev-parse", "--is-bare-repository"])
         .is_ok_and(|bytes| bytes == b"true\n");
     let revision = if bare {
@@ -132,16 +143,6 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
             .format(&Rfc3339)
             .context(|| "cannot format the copy time".to_string())?;
         format!("{} copied at {copied_at}", repository.display())
-    };
-    // A shift hands in its craft's brief; one started by hand with a
-    // configuration reads the configured craft's.
-    let brief = match (&request.brief, &request.config) {
-        (Some(brief), _) => fs::read_to_string(brief)
-            .context(|| format!("cannot read the interview brief {}", brief.display()))?,
-        (None, Some(config)) => Craft::open(config, &request.newsroom)?
-            .at(None)
-            .interview_brief()?,
-        (None, None) => doctrine::INTERVIEW_BRIEF.to_string(),
     };
     let prompt = format!(
         "# Interview brief\n\n{}\n\n# Questions\n\n{}\n\n# Concrete paths\n\n- checkout: {}\n- questions: {}\n- examined: {}\n- output directory: {}\n",

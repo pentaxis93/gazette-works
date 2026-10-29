@@ -14,34 +14,6 @@ const DATE: &str = "2026-10-15";
 const NEXT: &str = "2026-10-16";
 
 #[test]
-fn the_memo_is_committed_and_read_by_every_role_the_next_day() {
-    let world = World::new();
-    world.without_craft();
-    succeeded(&world.day(DATE));
-    assert_eq!(
-        world.craft_log(),
-        ["File the memo for 2026-10-15", "Founding craft"]
-    );
-    assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/memos/2026-10-15.md")).unwrap(),
-        MEMO
-    );
-    let launched = world.launches().len();
-    succeeded(&world.day(NEXT));
-    let memo = format!("# Yesterday's memo\n\n{MEMO}");
-    for task in ["observer-1", "desk-finish-1"] {
-        assert!(world.prompt(task).contains(&memo), "{task}");
-    }
-    for launch in &world.launches()[launched..] {
-        assert!(
-            launch["prompt"].as_str().unwrap().contains(&memo),
-            "{}",
-            launch["task"]
-        );
-    }
-}
-
-#[test]
 fn the_reader_s_editor_reads_the_published_edition_at_its_public_address() {
     let world = World::new();
     succeeded(&world.day(DATE));

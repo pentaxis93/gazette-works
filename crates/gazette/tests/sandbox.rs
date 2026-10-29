@@ -15,8 +15,9 @@ struct Place {
     shift: PathBuf,
 }
 
-/// A newsroom with a shift's invocation directory, and Gazette's key, record
-/// and live agent socket beside it, as a guest lays them out.
+/// A newsroom with a shift's invocation directory, and the checkout of
+/// gazette-craft, Gazette's key, record and live agent socket beside it, as
+/// a guest lays them out.
 fn place() -> Place {
     let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let root = dir.path().to_path_buf();
@@ -26,7 +27,9 @@ fn place() -> Place {
     for name in [agent_launch::LAUNCH, agent_launch::PROCESS] {
         fs::write(shift.join(name), b"{\"pid\":1}").unwrap();
     }
-    fs::create_dir_all(newsroom.join("craft/.git")).unwrap();
+    let craft = root.join("gazette-craft");
+    fs::create_dir_all(craft.join(".git")).unwrap();
+    fs::write(craft.join("charter.md"), b"# Charter\n").unwrap();
     let rad_home = root.join("radicle");
     fs::create_dir_all(rad_home.join("keys")).unwrap();
     fs::write(rad_home.join("keys/radicle"), b"secret").unwrap();
@@ -46,7 +49,7 @@ fn place() -> Place {
         record,
         agent,
         trial: false,
-        craft: None,
+        craft,
     };
     Place {
         _dir: dir,
@@ -97,7 +100,7 @@ fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
             agent = quote(&place.config.agent),
             shift = quote(&place.shift),
             newsroom = quote(newsroom),
-            craft = quote(&newsroom.join("craft/.git")),
+            craft = quote(&place.config.craft.join(".git")),
             process = quote(&place.shift.join(agent_launch::PROCESS)),
         ),
     );
@@ -140,16 +143,10 @@ fn a_shift_cannot_reach_the_key_through_another_process_or_lift_what_hides_it() 
 }
 
 #[test]
-fn a_configured_craft_checkout_is_read_only_to_a_shift() {
+fn the_craft_checkout_is_read_only_to_a_shift() {
     let place = place();
-    let checkout = place.root.join("gazette-craft");
-    fs::create_dir_all(checkout.join(".git")).unwrap();
-    fs::write(checkout.join("charter.md"), b"# Charter\n").unwrap();
-    let config = Config {
-        craft: Some(checkout.clone()),
-        ..place.config.clone()
-    };
-    let sandbox = Sandbox::new(&config, &place.shift, &place.shift).unwrap();
+    let checkout = &place.config.craft;
+    let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift).unwrap();
 
     let output = confined(
         &sandbox,
@@ -201,7 +198,6 @@ fn an_agent_started_outside_a_shift_needs_the_configuration() {
     let sandbox = Sandbox::for_agent(Some(&place.config), &output, &agent)
         .unwrap()
         .expect("a configured agent is confined wherever it is started");
-    let newsroom = &place.config.newsroom;
     let ran = confined(
         &sandbox,
         &agent,
@@ -209,13 +205,13 @@ fn an_agent_started_outside_a_shift_needs_the_configuration() {
             "touch {output}/answer && ! sh -c 'echo planted >> {craft}/config' 2>/dev/null \
              && test ! -e {key}",
             output = quote(&output),
-            craft = quote(&newsroom.join("craft/.git")),
+            craft = quote(&place.config.craft.join(".git")),
             key = quote(&place.config.rad_home.join("keys/radicle")),
         ),
     );
     assert_ran(&ran);
     assert!(output.join("answer").exists());
-    assert!(!newsroom.join("craft/.git/config").exists());
+    assert!(!place.config.craft.join(".git/config").exists());
 }
 
 #[test]

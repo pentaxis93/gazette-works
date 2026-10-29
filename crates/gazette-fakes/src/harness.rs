@@ -1209,7 +1209,6 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
             let passage = MEMO.split_inclusive('.').next().ok_or("no memo sentence")?;
             out.write(&format!("singled-out/{date}-{lead}.md"), passage)?;
         }
-        "revise-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", LEARNED_SKILL)?,
         "revise-walk-the-beat" => out.write(
             "skills/observer/walk-the-beat/SKILL.md",
             LEARNED_WALK_THE_BEAT,
