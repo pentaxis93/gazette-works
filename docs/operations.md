@@ -23,11 +23,11 @@ from a checkout:
 cargo install --locked --path crates/gazette
 ```
 
-The binary carries the charter, founding reader page and skills, the
-hand-over tools it serves to each shift, harness bindings, stylesheet and
-fonts. It also carries the works revision it was built from,
-`GAZETTE_REVISION` when that is set at build time and otherwise the
-checkout's `HEAD`, and names it in every release it commits;
+The binary carries the hand-over tools it serves to each shift, harness
+bindings, stylesheet and fonts. All craft comes from the configured
+checkout of gazette-craft. The binary also carries the works revision it
+was built from, `GAZETTE_REVISION` when that is set at build time and
+otherwise the checkout's `HEAD`, and names it in every release it commits;
 `gazette --version` prints it as `gazette <revision>`. An installed newsroom
 needs `git`, `rad`, `git-remote-rad` (every push to the `rad` remote goes
 through it), `ssh-add`, `ssh-keygen`, `bwrap` (bubblewrap) and every bound

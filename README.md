@@ -12,9 +12,10 @@ have a standing place. The homepage carries the current edition; `/editions/`
 lists the dated archive. Full stories have permanent pages and sources pages.
 
 This repository is the works: the newsroom runtime, the renderer and the
-press that builds and delivers the site, with the charter, reader page and
-skills the newsroom works by under `gazette/`, compiled into the binary. The
-paper's record is a repository of its own, `gazette`, which
+press that builds and delivers the site. The newsroom runs from a configured
+checkout of [gazette-craft](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a),
+which holds its charter, reader page and skills. The paper's record is a
+repository of its own, `gazette`, which
 [`gazette import`](docs/operations.md#the-record) creates: every edition,
 story, source, interview and memo, with the statistics record, on `main`,
 the built site on `pages`, every commit signed by Gazette's key. The
@@ -33,14 +34,13 @@ The reporter establishes the story. The writer tells it. Standards checks the
 facts. The desk finishes the edition, and the reader's editor reads the
 published paper and writes a memo for the next day.
 
-The fixed [charter](gazette/charter.md) governs their journalism. The
-[reader page](gazette/reader.md) describes whom they write for. A newsroom's
-Git repository holds that page, `skills/<role>/<name>/SKILL.md`, and dated
-memos. The reader's editor can revise the reader page and skills. A later
-edition shows whether the newsroom learned. A newsroom configured with a
-checkout of gazette-craft, the craft's public repository, reads its charter,
-reader page and skills from that checkout instead, as
-[The craft](docs/operations.md#the-craft) describes.
+The fixed charter governs their journalism, and the reader page describes
+whom they write for. Both live with the skills in
+[gazette-craft](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a),
+which the newsroom reads from its configured checkout. The reader's editor
+revises the reader page and skills in commits signed with Gazette's key, as
+[The craft](docs/operations.md#the-craft) describes. Its dated memos live in
+the paper's record. A later edition shows whether the newsroom learned.
 
 The runtime collects the seed and public site, runs the shifts in a fixed
 order, carries their files and publishes the edition. One round of returns
@@ -108,18 +108,19 @@ edition.
 [Prepared days](gazette/exercises/days/README.md) supply contrasting hypothetical
 sources for assessing a whole newsroom.
 
-Run the desk's news conference alone on a prepared budget:
+Run the desk's news conference alone on one of gazette-craft's desk exercises:
 
 ```sh
-gazette exercise --exercise gazette/exercises/desk/contenders --output /tmp/gazette-desk-exercise
+gazette exercise --exercise contenders --output /tmp/gazette-desk-exercise --config /path/to/gazette.toml
 ```
 
-`gazette/exercises/desk` also holds a second exercise, `silent-forge`, for a
-day with no event on the forge. Use a fresh output directory. The
-[desk exercises](gazette/exercises/desk/README.md) use the compiled desk
-binding, skills and reader page. Read `front-page.md` and the commissions in
-`assignments/`, `budget-stories/` and `briefs/` to judge what the desk found
-worth the reader's attention.
+The second exercise, `silent-forge`, presents a day with no event on the
+forge. Use a fresh output directory. These
+[desk exercises](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
+use the compiled desk binding and the configured checkout's charter, skills
+and reader page. Read `front-page.md` and the commissions in `assignments/`,
+`budget-stories/` and `briefs/` to judge what the desk found worth the
+reader's attention.
 
 ## Interview and preview
 

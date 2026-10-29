@@ -1,9 +1,5 @@
-//! The newsroom's doctrine, compiled into the binary from `gazette/`.
+//! The newsroom's bindings, page assets and skill frontmatter parser.
 
-use crate::roles::Role;
-
-pub const CHARTER: &str = include_str!("../../../gazette/charter.md");
-pub const READER: &str = include_str!("../../../gazette/reader.md");
 pub const BINDINGS: &str = include_str!("../../../gazette/agents.toml");
 pub const STYLESHEET: &[u8] = include_bytes!("../../../gazette/site.css");
 pub const PALETTE: &str = include_str!("../../../gazette/palette.toml");
@@ -21,167 +17,11 @@ pub const FONTS: [(&str, &[u8]); 3] = [
         include_bytes!("../../../gazette/fonts/fira-code/fira-code-latin.woff2"),
     ),
 ];
-pub const INTERVIEW_BRIEF: &str = include_str!("../../../gazette/interview.md");
 
 /// Gazette's standing disclosure of its stake in WeForge, which the press
 /// prints once in the footer of every page.
 pub const DISCLOSURE: &str =
     "Gazette is WeForge’s own newspaper and a project on the forge it covers.";
-
-/// The founding skills as `(role, name, text)`, each role's shift first and
-/// the rest by name.
-pub const SKILLS: &[(Role, &str, &str)] = &[
-    (
-        Role::Observer,
-        "shift",
-        include_str!("../../../gazette/skills/observer/shift/SKILL.md"),
-    ),
-    (
-        Role::Observer,
-        "file-the-budget",
-        include_str!("../../../gazette/skills/observer/file-the-budget/SKILL.md"),
-    ),
-    (
-        Role::Observer,
-        "interview",
-        include_str!("../../../gazette/skills/observer/interview/SKILL.md"),
-    ),
-    (
-        Role::Observer,
-        "keep-the-notebook",
-        include_str!("../../../gazette/skills/observer/keep-the-notebook/SKILL.md"),
-    ),
-    (
-        Role::Observer,
-        "read-the-numbers",
-        include_str!("../../../gazette/skills/observer/read-the-numbers/SKILL.md"),
-    ),
-    (
-        Role::Observer,
-        "read-the-world",
-        include_str!("../../../gazette/skills/observer/read-the-world/SKILL.md"),
-    ),
-    (
-        Role::Observer,
-        "walk-the-beat",
-        include_str!("../../../gazette/skills/observer/walk-the-beat/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "shift",
-        include_str!("../../../gazette/skills/desk/shift/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "assign",
-        include_str!("../../../gazette/skills/desk/assign/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "commission-the-writing",
-        include_str!("../../../gazette/skills/desk/commission-the-writing/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "correct",
-        include_str!("../../../gazette/skills/desk/correct/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "finish",
-        include_str!("../../../gazette/skills/desk/finish/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "make-up",
-        include_str!("../../../gazette/skills/desk/make-up/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "news-conference",
-        include_str!("../../../gazette/skills/desk/news-conference/SKILL.md"),
-    ),
-    (
-        Role::Desk,
-        "write-the-front-page",
-        include_str!("../../../gazette/skills/desk/write-the-front-page/SKILL.md"),
-    ),
-    (
-        Role::Reporter,
-        "shift",
-        include_str!("../../../gazette/skills/reporter/shift/SKILL.md"),
-    ),
-    (
-        Role::Reporter,
-        "establish-the-story",
-        include_str!("../../../gazette/skills/reporter/establish-the-story/SKILL.md"),
-    ),
-    (
-        Role::Reporter,
-        "give-the-desk-the-news",
-        include_str!("../../../gazette/skills/reporter/give-the-desk-the-news/SKILL.md"),
-    ),
-    (
-        Role::Reporter,
-        "interview",
-        include_str!("../../../gazette/skills/reporter/interview/SKILL.md"),
-    ),
-    (
-        Role::Writer,
-        "shift",
-        include_str!("../../../gazette/skills/writer/shift/SKILL.md"),
-    ),
-    (
-        Role::Writer,
-        "say-what-it-is",
-        include_str!("../../../gazette/skills/writer/say-what-it-is/SKILL.md"),
-    ),
-    (
-        Role::Writer,
-        "use-the-page",
-        include_str!("../../../gazette/skills/writer/use-the-page/SKILL.md"),
-    ),
-    (
-        Role::Writer,
-        "write-a-brief",
-        include_str!("../../../gazette/skills/writer/write-a-brief/SKILL.md"),
-    ),
-    (
-        Role::Writer,
-        "write-tight",
-        include_str!("../../../gazette/skills/writer/write-tight/SKILL.md"),
-    ),
-    (
-        Role::Standards,
-        "shift",
-        include_str!("../../../gazette/skills/standards/shift/SKILL.md"),
-    ),
-    (
-        Role::Standards,
-        "check-the-facts",
-        include_str!("../../../gazette/skills/standards/check-the-facts/SKILL.md"),
-    ),
-    (
-        Role::ReadersEditor,
-        "shift",
-        include_str!("../../../gazette/skills/readers-editor/shift/SKILL.md"),
-    ),
-    (
-        Role::ReadersEditor,
-        "read-as-the-reader",
-        include_str!("../../../gazette/skills/readers-editor/read-as-the-reader/SKILL.md"),
-    ),
-    (
-        Role::ReadersEditor,
-        "revise-a-skill",
-        include_str!("../../../gazette/skills/readers-editor/revise-a-skill/SKILL.md"),
-    ),
-    (
-        Role::ReadersEditor,
-        "write-the-memo",
-        include_str!("../../../gazette/skills/readers-editor/write-the-memo/SKILL.md"),
-    ),
-];
 
 /// The name, description and body of a skill opening with frontmatter.
 pub fn skill_frontmatter(text: &str) -> Option<(String, String, &str)> {
@@ -211,7 +51,6 @@ pub fn skill_frontmatter(text: &str) -> Option<(String, String, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::roles::Role;
     use std::path::Path;
 
     fn source(relative: &str) -> String {
@@ -244,19 +83,10 @@ mod tests {
     }
 
     #[test]
-    fn the_binary_carries_the_doctrine_unchanged() {
-        assert_eq!(CHARTER, source("charter.md"));
-        assert_eq!(READER, source("reader.md"));
+    fn the_binary_carries_the_bindings_palette_and_stylesheet_unchanged() {
         assert_eq!(BINDINGS, source("agents.toml"));
-        assert_eq!(INTERVIEW_BRIEF, source("interview.md"));
         assert_eq!(PALETTE, source("palette.toml"));
         assert_eq!(STYLESHEET, source("site.css").as_bytes());
-        for (role, name, text) in SKILLS {
-            assert_eq!(
-                *text,
-                source(&format!("skills/{}/{name}/SKILL.md", role.name()))
-            );
-        }
     }
 
     #[test]
@@ -288,45 +118,5 @@ mod tests {
             assert!(!attribution.contains("Reserved Font Name"), "{name}");
         }
         assert!(total < 512_000, "{total}");
-    }
-
-    #[test]
-    fn every_role_has_its_founding_skills_in_order_with_the_shift_first() {
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gazette/skills");
-        let mut on_disk: Vec<String> = std::fs::read_dir(&skills)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        on_disk.sort();
-        let mut roles: Vec<String> = Role::ALL.iter().map(|role| role.name().into()).collect();
-        roles.sort();
-        assert_eq!(on_disk, roles);
-        for role in Role::ALL {
-            let compiled: Vec<&str> = SKILLS
-                .iter()
-                .filter(|(owner, _, _)| *owner == role)
-                .map(|(_, name, _)| *name)
-                .collect();
-            let mut names: Vec<String> = std::fs::read_dir(skills.join(role.name()))
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                .filter(|name| name != "shift")
-                .collect();
-            names.sort();
-            names.insert(0, "shift".into());
-            assert_eq!(compiled, names, "{}", role.name());
-        }
-    }
-
-    #[test]
-    fn no_founding_skill_states_a_filing_label_or_heading() {
-        for (role, name, text) in SKILLS {
-            assert_eq!(
-                crate::filing::form_stated(text),
-                None,
-                "{}/{name} states the form of a filing",
-                role.name()
-            );
-        }
     }
 }

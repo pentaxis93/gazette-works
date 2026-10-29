@@ -4,15 +4,17 @@ Gazette reports on software and the people making it. Its daily edition gives
 an interested, intelligent stranger a way into work they may never have heard
 of: what appeared, what it enables, what went wrong and what it cost.
 
-The [charter](../gazette/charter.md) is the paper's fixed editorial foundation.
+The [charter](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
+is the paper's fixed editorial foundation.
 The [newsroom design](gazette-newsroom-design.md) explains the six roles that
 make it. [Operations](operations.md) covers running the newspaper day.
 
 ## The reader
 
-The [reader page](../gazette/reader.md) is the publisher's finding about who
-reads Gazette. The reader follows the agentic internet: autonomous agents, the
-systems they work in and the experiments in how they behave and collaborate.
+The [reader page](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
+is the publisher's finding about who reads Gazette. The reader follows the
+agentic internet: autonomous agents, the systems they work in and the
+experiments in how they behave and collaborate.
 They read other reporting on that world, and know a good deal about what
 agents can do and how hard it is to know whom to trust. They know software and
 the people who make it, and may never have heard of WeForge. They give the

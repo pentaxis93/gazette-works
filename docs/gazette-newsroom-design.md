@@ -6,7 +6,7 @@ promise into a finished paper. The reader's editor reads what reached the
 public and gives the next day's newsroom a memo it can use.
 
 The [newspaper design](gazette-design.md) describes the edition and its reader.
-The fixed [charter](../gazette/charter.md) governs every role's judgment.
+The fixed [charter](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a) governs every role's judgment.
 
 ## Roles and their skills
 
@@ -293,18 +293,19 @@ Continue the same newsroom on the live seed. Compare each memo's judgment
 with a later edition's choices. Read the actual articles for what a stranger
 learns and what makes them worth telling someone about.
 
-The [desk exercise](../gazette/exercises/desk/README.md) runs the news conference
-alone on one of two prepared, hypothetical budgets in the form the observer's
-filing renders, with its world section, beside a snapshot line, an
-initial-survey changes file and a published-stories page with nothing yet on
-it. In `contenders`, an arrival whose significance to a reader following the
-agentic internet is established competes with a vivid incident. In
-`silent-forge`, nothing moved on the forge: three introductions of what exists
-there sit beside a strong world report on the same question as one of them,
-and the page shows whether the desk introduces the forge, with the report as
-its measure, or reaches for the world. Each keeps `front-page.md` and the
-commissions for a focused reading of the desk's selection, its questions and
-whether the lead's headline announces the story's significance through what
-happened, or through what the thing does when the lead introduces it.
+The [desk exercise](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
+runs the news conference alone on one of two prepared, hypothetical
+budgets in the form the observer's filing renders, with its world section,
+beside a snapshot line, an initial-survey changes file and a
+published-stories page with nothing yet on it. In `contenders`, an arrival
+whose significance to a reader following the agentic internet is
+established competes with a vivid incident. In `silent-forge`, nothing
+moved on the forge: three introductions of what exists there sit beside a
+strong world report on the same question as one of them, and the page
+shows whether the desk introduces the forge, with the report as its
+measure, or reaches for the world. Each keeps `front-page.md` and the
+commissions for a focused reading of the desk's selection, its questions
+and whether the lead's headline announces the story's significance through
+what happened, or through what the thing does when the lead introduces it.
 Exercises and development assessment use development tools. Production
 reporting runs without them; editorial judgment belongs to the six roles.

@@ -22,8 +22,10 @@ part of the story its full force.
 
 The story is the centre. Truth serves it: only a true story is credible. A
 change wins when it makes Gazette better at getting great stories out. The
-[charter](gazette/charter.md) and [craft](gazette/skills/) are the product; the
-code is the least machinery that lets the roles do journalism.
+[charter](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
+and [craft](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
+are the product; the code is the least machinery that lets the roles do
+journalism.
 
 Judge development by the journalism first. Brief, write and review craft as
 journalism: does it give a reporter a better question, an editor a sharper
