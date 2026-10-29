@@ -483,7 +483,7 @@ fn heal(path: &Path) -> Vec<String> {
 fn fetch(path: &Path, config: &Config, problems: &mut Vec<String>) -> bool {
     let mut fetched = true;
     let sync = crate::git::rad()
-        .args(["sync", "--fetch", "--timeout", "60"])
+        .args(["sync", "--fetch", "--timeout", "60s"])
         .current_dir(path)
         .env("RAD_HOME", &config.rad_home)
         .env("SSH_AUTH_SOCK", &config.agent)
@@ -760,7 +760,7 @@ fn refused(push: Result<Push>) -> Option<String> {
 /// Announces the checkout's refs to the network.
 fn announce(path: &Path, config: &Config, problems: &mut Vec<String>) {
     let sync = crate::git::rad()
-        .args(["sync", "--announce", "--timeout", "60"])
+        .args(["sync", "--announce", "--timeout", "60s"])
         .current_dir(path)
         .env("RAD_HOME", &config.rad_home)
         .env("SSH_AUTH_SOCK", &config.agent)

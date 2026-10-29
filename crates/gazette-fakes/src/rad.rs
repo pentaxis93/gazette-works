@@ -98,7 +98,14 @@ pub fn main(args: &[String]) -> i32 {
             }
             return 0;
         }
-        ["sync", "--fetch" | "--announce", "--timeout", _] => {
+        ["sync", "--fetch" | "--announce", "--timeout", timeout] => {
+            // rad takes a duration with its unit, such as 60s.
+            if !timeout.ends_with(|c: char| c.is_ascii_alphabetic()) {
+                eprintln!(
+                    "rad: invalid value '{timeout}' for '--timeout <TIMEOUT>': time unit needed"
+                );
+                return 2;
+            }
             if words[1] == "--announce" {
                 hold_announce(home);
             }

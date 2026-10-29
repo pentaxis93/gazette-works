@@ -760,7 +760,7 @@ fn a_skill_revision_on_a_checkout_is_signed_pushed_and_announced() {
     let calls = rad_calls(&world);
     let announced = calls
         .iter()
-        .position(|words| words == &["sync", "--announce", "--timeout", "60"])
+        .position(|words| words == &["sync", "--announce", "--timeout", "60s"])
         .expect("the push is announced");
     assert!(
         calls[..announced]

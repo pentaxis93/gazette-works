@@ -14,9 +14,11 @@ checkout. The memos leave it, since the record holds each one beside its
 edition.
 
 The switch runs inside the Gazette guest, between days, with the day's timer
-off. Run every step in one root shell, in order: each step sets the shell
-variables later steps use. Every command that reads or writes Gazette's files
-runs as `gazette`, with Gazette's Radicle home and signing agent:
+off. Run every step in one root shell, in order, from `/`: each step sets the
+shell variables later steps use, and a command run as `gazette` from a
+directory it cannot read, such as root's home, fails where Git looks for a
+repository there. Every command that reads or writes Gazette's files runs as
+`gazette`, with Gazette's Radicle home and signing agent:
 
 ```sh
 as_gazette() {
@@ -29,6 +31,7 @@ STAGE=/var/lib/gazette/craft-staging
 WORKS=/var/lib/gazette/works-staging
 CHECKOUT=/var/lib/gazette/craft
 TRIAL=/var/lib/gazette-craft-trial
+cd /
 ```
 
 | Path | What it is |
