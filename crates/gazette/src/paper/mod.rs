@@ -117,6 +117,11 @@ impl Paper {
         &self.key
     }
 
+    /// The environment applied to the paper's Git and Radicle commands.
+    pub(crate) fn env(&self) -> &[(OsString, OsString)] {
+        &self.env
+    }
+
     /// Where the paper pushes: the URL of its `rad` remote.
     pub fn remote(&self) -> Result<String> {
         self.text(&["remote", "get-url", "rad"])

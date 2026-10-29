@@ -122,6 +122,7 @@ pub struct World {
     pub authority: Authority,
     pub agent: Agent,
     pub record: PathBuf,
+    pub craft: FixtureCraft,
 }
 
 impl World {
@@ -170,6 +171,7 @@ impl World {
                 .output()
                 .expect("Git registers the node"),
         );
+        let craft = FixtureCraft::new(&root.join("default-craft"), &[]);
         let world = Self {
             newsroom: root.join("newsroom"),
             config: root.join("gazette.toml"),
@@ -183,6 +185,7 @@ impl World {
             authority,
             agent,
             record,
+            craft,
         };
         world.write_config(&world.config_text());
         world
@@ -259,7 +262,7 @@ impl World {
 
     pub fn config_text(&self) -> String {
         format!(
-            "[seed]\nbase_url = \"{}\"\nsite_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\ntrial = false\n\n[record]\npath = \"{}\"\nagent = \"{}\"\n",
+            "[seed]\nbase_url = \"{}\"\nsite_url = \"{}\"\nnode_id = \"{NODE_ID}\"\n\n[identity]\nrad_home = \"{}\"\npublic_key = \"{DID}\"\nalias = \"Gazette\"\n\n[newsroom]\npath = \"{}\"\n\n[publication]\npublic_base_url = \"{}\"\ntrial = false\n\n[record]\npath = \"{}\"\nagent = \"{}\"\n\n[craft]\npath = \"{}\"\n",
             self.seed.url(),
             self.site.url(),
             self.rad_home.display(),
@@ -267,6 +270,7 @@ impl World {
             self.target.url(),
             self.record.display(),
             self.agent.socket.display(),
+            self.craft.path.display(),
         )
     }
 
@@ -281,10 +285,23 @@ impl World {
     /// Names `craft` as the configured checkout of the craft.
     pub fn with_craft(&self, craft: &FixtureCraft) {
         let text = fs::read_to_string(&self.config).expect("the configuration is readable");
-        self.write_config(&format!(
-            "{text}\n[craft]\npath = \"{}\"\n",
-            craft.path.display()
-        ));
+        let mut config: toml::Value = toml::from_str(&text).expect("the configuration parses");
+        config.as_table_mut().unwrap().insert(
+            "craft".into(),
+            toml::Value::Table(toml::Table::from_iter([(
+                "path".into(),
+                toml::Value::String(craft.path.to_str().expect("a UTF-8 path").into()),
+            )])),
+        );
+        self.write_config(&toml::to_string(&config).expect("the configuration serializes"));
+    }
+
+    /// Removes the configured checkout so the newsroom uses its private craft.
+    pub fn without_craft(&self) {
+        let text = fs::read_to_string(&self.config).expect("the configuration is readable");
+        let mut config: toml::Value = toml::from_str(&text).expect("the configuration parses");
+        config.as_table_mut().unwrap().remove("craft");
+        self.write_config(&toml::to_string(&config).expect("the configuration serializes"));
     }
 
     pub fn write_config(&self, text: &str) {
@@ -675,8 +692,12 @@ impl World {
     pub fn craft_log(&self) -> Vec<String> {
         let output = Command::new("git")
             .arg("-C")
-            .arg(self.newsroom.join("craft"))
-            .args(["log", "--format=%s"])
+            .arg(
+                self.config()
+                    .craft
+                    .unwrap_or_else(|| self.newsroom.join("craft")),
+            )
+            .args(["log", "--format=%s", "refs/heads/main"])
             .output()
             .expect("git runs");
         String::from_utf8_lossy(&output.stdout)

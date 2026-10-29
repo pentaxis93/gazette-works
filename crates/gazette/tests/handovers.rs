@@ -3,23 +3,15 @@
 
 mod support;
 
-use gazette::doctrine;
 use gazette::roles::Role;
 use gazette_fakes::harness::{TITLE, value};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
+use support::craft::{self, shift_body, technique_body};
 use support::{World, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
-
-fn skill(role: Role, name: &str) -> &'static str {
-    doctrine::SKILLS
-        .iter()
-        .find(|(owner, skill, _)| *owner == role && *skill == name)
-        .map(|(_, _, text)| *text)
-        .unwrap()
-}
 
 fn in_order(prompt: &str, parts: &[&str]) {
     let positions: Vec<usize> = parts
@@ -41,17 +33,17 @@ fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
     let world = World::new();
     succeeded(&world.day(DATE));
     let prompt = world.prompt("observer-1");
-    assert!(prompt.starts_with(&format!("# Charter\n\n{}\n\n", doctrine::CHARTER.trim())));
+    assert!(prompt.starts_with(&format!("# Charter\n\n{}\n\n", craft::CHARTER.trim())));
     in_order(
         &prompt,
         &[
             "# Charter",
-            doctrine::CHARTER.trim(),
+            craft::CHARTER.trim(),
             "# The reader",
-            doctrine::READER.trim(),
+            craft::READER.trim(),
             "# Skills",
-            skill(Role::Observer, "shift").trim(),
-            skill(Role::Observer, "walk-the-beat").trim(),
+            shift_body(Role::Observer).trim(),
+            technique_body(Role::Observer).trim(),
             "# Yesterday's memo",
             "None.",
             "# Concrete paths",
@@ -88,7 +80,7 @@ fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
     );
     assert!(reporter.contains("- held evidence: "));
     assert!(reporter.contains("\n  The newsroom's retained sources"));
-    assert!(!prompt.contains(skill(Role::Desk, "shift").trim()));
+    assert!(!prompt.contains(shift_body(Role::Desk).trim()));
     let output = value(&prompt, "output directory").unwrap();
     assert!(
         output.ends_with(&format!("days/{DATE}/tasks/observer-1/attempt-1/output")),
@@ -97,7 +89,7 @@ fn a_prompt_carries_charter_reader_skills_memo_and_paths_in_order() {
     assert!(
         world
             .prompt("readers-editor")
-            .contains(skill(Role::ReadersEditor, "shift").trim())
+            .contains(shift_body(Role::ReadersEditor).trim())
     );
     let launched: Value = serde_json::from_slice(
         &fs::read(world.newsroom.join(format!(
@@ -659,7 +651,7 @@ fn the_filing_section_tells_each_role_the_shape_the_works_checks() {
     );
     let reporter = world.prompt("reporter-client-arrives-1");
     assert!(
-        skills_of(&reporter).contains("Number each question at the margin"),
+        skills_of(&reporter).contains(technique_body(Role::Reporter).trim()),
         "{reporter}"
     );
 }

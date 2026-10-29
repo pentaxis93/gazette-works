@@ -2,7 +2,9 @@
 
 mod support;
 
-use gazette_fakes::harness::{CORRECTION_NOTICE, LEARNED_SKILL, SOURCE_BYTES};
+use gazette_fakes::harness::{
+    CORRECTION_NOTICE, LEARNED_SKILL, LEARNED_WALK_THE_BEAT, SOURCE_BYTES,
+};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::Read;
@@ -337,6 +339,14 @@ fn a_delivered_edition_waiting_for_the_press_record_keeps_one_version_per_receip
 #[test]
 fn a_memo_revision_commits_once_across_a_restart() {
     let world = World::new();
+    let skill = support::craft::technique(gazette::roles::Role::Observer)
+        .1
+        .replace("observer-notice", "observer-walk-the-beat");
+    world.craft.commit(
+        "skills/observer-walk-the-beat/SKILL.md",
+        &skill,
+        "Give the observer a walking technique",
+    );
     world.plan(json!({"readers-editor": "wait"}));
     let coordinator = world.spawn_day(DATE);
     world.wait_for_state("readers-editor.started");
@@ -345,7 +355,7 @@ fn a_memo_revision_commits_once_across_a_restart() {
         .join(format!("days/{DATE}/tasks/readers-editor/attempt-1/output"));
     let skill = output.join("skills/observer/walk-the-beat/SKILL.md");
     fs::create_dir_all(skill.parent().unwrap()).unwrap();
-    fs::write(skill, LEARNED_SKILL).unwrap();
+    fs::write(skill, LEARNED_WALK_THE_BEAT).unwrap();
     fs::create_dir(output.join("corrections")).unwrap();
     fs::write(
         output.join(format!("corrections/{DATE}-client-arrives.md")),
@@ -370,6 +380,7 @@ fn a_memo_revision_commits_once_across_a_restart() {
         log,
         [
             "Revise the observer's walk-the-beat skill",
+            "Give the observer a walking technique",
             "Founding craft"
         ]
     );
@@ -509,11 +520,11 @@ fn repeated_days_launch_nothing_while_a_role_is_live() {
 /// Edits the craft repository in place the way a stray agent might: a
 /// committed change to the reader page and an untracked skill.
 fn edit_craft_in_place(world: &World) {
-    let craft = world.newsroom.join("craft");
+    let craft = &world.craft.path;
     fs::write(craft.join("reader.md"), "# The reader\n\nA stray edit.\n").unwrap();
     let committed = std::process::Command::new("git")
         .arg("-C")
-        .arg(&craft)
+        .arg(craft)
         .args([
             "-c",
             "user.name=Stray",
@@ -528,24 +539,25 @@ fn edit_craft_in_place(world: &World) {
         .status()
         .unwrap();
     assert!(committed.success());
-    let stray = craft.join("skills/desk/stray/SKILL.md");
+    let stray = craft.join("skills/desk-stray/SKILL.md");
     fs::create_dir_all(stray.parent().unwrap()).unwrap();
     fs::write(stray, LEARNED_SKILL).unwrap();
 }
 
-/// The craft repository holds the founding craft and the day's memo, and
-/// nothing an attempt edited in place.
-fn craft_holds_only_the_memo(world: &World) {
-    assert_eq!(
-        world.craft_log(),
-        [format!("File the memo for {DATE}"), "Founding craft".into()]
-    );
-    let craft = world.newsroom.join("craft");
+/// The checkout holds its fixture craft, and the record holds the day's memo.
+fn the_checkout_and_record_hold_the_accepted_work(world: &World) {
+    assert_eq!(world.craft_log(), ["Founding craft"]);
+    let craft = &world.craft.path;
     assert_eq!(
         fs::read_to_string(craft.join("reader.md")).unwrap(),
-        gazette::doctrine::READER
+        support::craft::READER
     );
-    assert!(!craft.join("skills/desk/stray").exists());
+    assert!(!craft.join("skills/desk-stray").exists());
+    assert!(!craft.join("memos").exists());
+    assert_eq!(
+        world.record_file("main", &format!("editions/{DATE}/memo.md")),
+        gazette_fakes::harness::MEMO.as_bytes()
+    );
 }
 
 #[test]
@@ -560,7 +572,7 @@ fn a_memo_attempt_that_edited_the_craft_and_settled_after_a_crash_is_repaired() 
     // While the attempt is live, a rerun touches neither its craft edits nor
     // anything it reads.
     let refused = world.day(DATE);
-    let stray = world.newsroom.join("craft/skills/desk/stray/SKILL.md");
+    let stray = world.craft.path.join("skills/desk-stray/SKILL.md");
     let still_there = stray.is_file();
     world.release_agents();
     wait_gone(agent);
@@ -596,7 +608,7 @@ fn a_memo_attempt_that_edited_the_craft_and_settled_after_a_crash_is_repaired() 
         "{}",
         prompts[1]
     );
-    craft_holds_only_the_memo(&world);
+    the_checkout_and_record_hold_the_accepted_work(&world);
     assert_eq!(world.result(DATE)["memo"], true);
 }
 
@@ -614,7 +626,7 @@ fn a_memo_relaunch_starts_from_the_craft_its_crashed_attempt_edited() {
     let prompts = world.prompts("readers-editor");
     assert_eq!(prompts.len(), 2);
     assert!(!prompts[1].contains("Problem:"), "{}", prompts[1]);
-    craft_holds_only_the_memo(&world);
+    the_checkout_and_record_hold_the_accepted_work(&world);
     assert_eq!(world.result(DATE)["memo"], true);
 }
 

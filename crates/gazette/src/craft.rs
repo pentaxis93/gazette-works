@@ -13,6 +13,7 @@ use crate::paper::{Paper, Push};
 use crate::roles::Role;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -157,12 +158,13 @@ impl Craft {
     }
 
     /// The checkout's repository ID on the network, as `rad inspect`
-    /// reports it.
-    pub fn rid(&self, config: &Config) -> Result<String> {
+    /// reports it, using the supplied command environment.
+    pub fn rid(&self, config: &Config, env: &[(OsString, OsString)]) -> Result<String> {
         crate::paper::read_rid(
             crate::git::rad()
                 .args(["inspect", "--rid"])
                 .current_dir(&self.path)
+                .envs(env.iter().map(|(key, value)| (key, value)))
                 .env("RAD_HOME", &config.rad_home)
                 .output(),
         )

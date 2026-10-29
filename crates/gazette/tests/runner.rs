@@ -1,7 +1,6 @@
 mod support;
 
 use gazette::bindings::Bindings;
-use gazette::doctrine;
 use gazette::filing::{Problem, Rule, Shape, Skeleton};
 use gazette::newsroom::Newsroom;
 use gazette::record::{ActiveDay, Invocation, TaskResult};
@@ -11,7 +10,7 @@ use gazette::tasks::{Day, Filing, Handed, Inputs, REPAIR, run_task};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
-use support::World;
+use support::{World, craft};
 
 const DATE: &str = "2026-10-15";
 const OBSERVER: &str = "days/2026-10-15/tasks/observer-1";
@@ -135,8 +134,8 @@ fn a_usable_return_is_accepted_on_the_first_attempt() {
         serde_json::from_slice(&fs::read(task_dir.join("inputs.json")).unwrap()).unwrap();
     assert_eq!(saved, inputs(&world));
     let prompt = fs::read_to_string(task_dir.join("attempt-1/prompt.txt")).unwrap();
-    assert!(prompt.starts_with(&format!("# Charter\n\n{}", doctrine::CHARTER.trim())));
-    assert!(prompt.contains(&format!("# The reader\n\n{}", doctrine::READER.trim())));
+    assert!(prompt.starts_with(&format!("# Charter\n\n{}", craft::CHARTER.trim())));
+    assert!(prompt.contains(&format!("# The reader\n\n{}", craft::READER.trim())));
     assert!(prompt.contains("# Yesterday's memo\n\nNone.\n"));
     assert!(
         prompt.contains("Write in the output directory: budget.json, snapshot.md, notebook.md.\n")

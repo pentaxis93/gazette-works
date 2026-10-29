@@ -6,9 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const CHARTER: &str = "# The fixture charter\n\nGazette reports what changed on the fixture forge and why a reader following it should care.\n";
-const READER: &str = "# The fixture reader\n\nA reader who follows the fixture forge closely and owes the paper nothing.\n";
-const INTERVIEW: &str =
+pub const CHARTER: &str = "# The fixture charter\n\nGazette reports what changed on the fixture forge and why a reader following it should care.\n";
+pub const READER: &str = "# The fixture reader\n\nA reader who follows the fixture forge closely and owes the paper nothing.\n";
+pub const INTERVIEW: &str =
     "Answer each question from the checkout in front of you, and say where you looked.\n";
 const MARKETPLACE: &str = "{\n  \"name\": \"gazette\",\n  \"owner\": {\"name\": \"Gazette\"},\n  \"plugins\": [\n    {\"name\": \"gazette\", \"source\": \"./\"}\n  ]\n}\n";
 const PLUGIN: &str = "{\n  \"name\": \"gazette\",\n  \"description\": \"The fixture newsroom's craft.\",\n  \"skills\": [\"./skills\"]\n}\n";
@@ -295,6 +295,24 @@ pub fn technique(role: Role) -> (String, String) {
             "---\nname: {name}-notice\ndescription: Read when something on the fixture forge looks new.\n---\n\n# Notice\n\nThe {name} notices what moved since yesterday.\n"
         ),
     )
+}
+
+/// A role's shift skill body as its prompt carries it.
+pub fn shift_body(role: Role) -> String {
+    gazette::doctrine::skill_frontmatter(&shift(role).1)
+        .expect("a fixture shift opens with frontmatter")
+        .2
+        .trim()
+        .to_string()
+}
+
+/// A role's technique body as its prompt carries it.
+pub fn technique_body(role: Role) -> String {
+    gazette::doctrine::skill_frontmatter(&technique(role).1)
+        .expect("a fixture technique opens with frontmatter")
+        .2
+        .trim()
+        .to_string()
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {

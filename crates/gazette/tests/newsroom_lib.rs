@@ -42,6 +42,7 @@ fn founding_with_a_configured_checkout_requires_it_and_writes_no_craft() {
 #[test]
 fn founding_builds_a_marked_newsroom_with_one_craft_commit() {
     let world = World::new();
+    world.without_craft();
     let newsroom = Newsroom::open_or_found(&world.config()).unwrap();
     assert_eq!(
         json_at(&world.newsroom.join("newsroom.json")),
@@ -223,6 +224,7 @@ fn a_record_that_does_not_parse_is_refused_as_a_whole() {
 #[test]
 fn the_craft_repository_gives_each_role_its_skills_and_the_reader_page() {
     let world = World::new();
+    world.without_craft();
     drop(Newsroom::open_or_found(&world.config()).unwrap());
     let craft = gazette::craft::Craft::open(&world.config(), &world.newsroom).unwrap();
     let craft = craft.at(None);

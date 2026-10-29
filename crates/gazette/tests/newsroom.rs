@@ -5,7 +5,7 @@ mod support;
 
 use serde_json::{Value, json};
 use std::fs;
-use support::{World, stderr, succeeded};
+use support::{World, craft, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
 
@@ -22,10 +22,8 @@ fn the_first_day_founds_a_marked_newsroom_atomically() {
     let marker: Value = serde_json::from_slice(&world.read("newsroom.json")).unwrap();
     assert_eq!(marker, json!({"format": "gazette-newsroom/2"}));
     assert_eq!(world.craft_log(), ["Founding craft"]);
-    assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/reader.md")).unwrap(),
-        gazette::doctrine::READER
-    );
+    assert!(!world.newsroom.join("craft").exists());
+    assert!(world.prompt("observer-1").contains(craft::READER.trim()));
     assert!(!world.root().join(".newsroom.gazette-founding").exists());
     assert_eq!(world.result(DATE)["outcome"], "failed");
 }

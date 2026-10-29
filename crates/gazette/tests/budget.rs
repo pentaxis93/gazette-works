@@ -267,6 +267,11 @@ fn skills(prompt: &str) -> &str {
 #[test]
 fn the_observers_skills_name_both_tools_and_the_world() {
     let world = World::new();
+    world.craft.commit(
+        "skills/observer-notice/SKILL.md",
+        "---\nname: observer-notice\ndescription: Read when a fixture candidate needs reporting.\n---\n\n# Read the world\n\nUse record_source to retain evidence for standing candidates, then file_budget to bring their news to the desk.\n",
+        "Give the observer a reporting technique",
+    );
     succeeded(&world.day(DATE));
     let observer = world.prompt("observer-1");
     for word in [
@@ -288,6 +293,16 @@ fn the_observers_skills_name_both_tools_and_the_world() {
 #[test]
 fn the_writers_skills_name_the_note_and_the_desks_the_hypothesis() {
     let world = World::new();
+    world.craft.commit(
+        "skills/writer-notice/SKILL.md",
+        "---\nname: writer-notice\ndescription: Read when a fixture story needs a writing note.\n---\n\n# The writing note\n\nExplain in writing.md what the evidence lets the story say.\n",
+        "Give the writer a note technique",
+    );
+    world.craft.commit(
+        "skills/desk-notice/SKILL.md",
+        "---\nname: desk-notice\ndescription: Read when the fixture budget needs a hypothesis.\n---\n\n# The desk's hypothesis\n\nRead what Gazette has published before choosing what to pursue. A quiet day’s best true news is on the forge.\n",
+        "Give the desk a conference technique",
+    );
     succeeded(&world.day(DATE));
     let writer = world.prompt("writer-client-arrives-1");
     assert!(
@@ -310,11 +325,16 @@ fn the_writers_skills_name_the_note_and_the_desks_the_hypothesis() {
 #[test]
 fn the_writers_skills_say_what_it_is() {
     let world = World::new();
+    world.craft.commit(
+        "skills/writer-notice/SKILL.md",
+        "---\nname: writer-notice\ndescription: Read when a fixture story needs a concrete explanation.\n---\n\n# Say what it is\n\nName what the hypothetical release does and who can use it.\n",
+        "Give the writer an explanation technique",
+    );
     succeeded(&world.day(DATE));
     let writer = world.prompt("writer-client-arrives-1");
     assert!(
         skills(&writer).contains("# Say what it is"),
-        "the writer's skills lack the new technique"
+        "the writer's skills lack the explanation technique"
     );
     let standards = world.prompt("standards-1");
     assert!(!skills(&standards).contains("# Say what it is"));

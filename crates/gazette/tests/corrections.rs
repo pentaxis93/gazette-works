@@ -372,7 +372,7 @@ fn a_correction_repeated_by_a_restart_writes_the_same_notice_once() {
     let notice: Value = serde_json::from_slice(&queued).unwrap();
     let prose = world.read(notice["notice"].as_str().unwrap());
     let log = world.craft_log();
-    assert_eq!(log, ["File the memo for 2026-10-15", "Founding craft"]);
+    assert_eq!(log, ["Founding craft"]);
     // Resume after queuing and before saving the memo's completion.
     save_record(&world, |record| {
         record["day"]["done"]
@@ -380,15 +380,13 @@ fn a_correction_repeated_by_a_restart_writes_the_same_notice_once() {
             .unwrap()
             .remove("memo");
     });
-    // HEAD holds the memo even if its worktree copy needs rematerializing.
-    let memo = world.newsroom.join("craft/memos/2026-10-15.md");
-    fs::remove_file(&memo).unwrap();
     fs::remove_dir(result_path).unwrap();
     succeeded(&world.day(DATE));
     assert_eq!(
-        fs::read_to_string(memo).unwrap(),
-        gazette_fakes::harness::MEMO
+        world.record_file("main", "editions/2026-10-15/memo.md"),
+        gazette_fakes::harness::MEMO.as_bytes()
     );
+    assert!(!world.craft.path.join("memos").exists());
     assert_eq!(pending(&world), notices);
     assert_eq!(fs::read(&notices[0]).unwrap(), queued);
     assert_eq!(world.read(notice["notice"].as_str().unwrap()), prose);

@@ -110,6 +110,7 @@ fn a_checkout_skill_without_a_description_fails_the_shift_naming_the_file() {
 #[test]
 fn a_newsroom_with_a_private_craft_leaves_it_untouched_once_a_checkout_is_configured() {
     let world = World::new();
+    world.without_craft();
     drop(gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap());
     assert_eq!(world.craft_log(), ["Founding craft"]);
     let head = private_craft(&world, &["rev-parse", "refs/heads/main"]);
@@ -1056,6 +1057,7 @@ fn a_refused_push_keeps_the_commit_on_main_and_the_next_memo_push_carries_both()
 #[test]
 fn a_day_without_a_checkout_records_no_craft_push() {
     let world = World::new();
+    world.without_craft();
     world.plan(json!({"readers-editor": "revise-skill"}));
 
     succeeded(&world.day(DATE));

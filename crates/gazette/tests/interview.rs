@@ -4,7 +4,7 @@ use gazette::sandbox::Sandbox;
 use gazette_fakes::harness::value;
 use std::fs;
 use std::os::unix::fs::symlink;
-use support::{FixtureCraft, GAZETTE, World, stderr, succeeded};
+use support::{FixtureCraft, GAZETTE, World, craft, stderr, succeeded};
 
 fn interview(world: &World, repository: &str, name: &str, extra: &[&str]) -> std::process::Output {
     interview_with(world, repository, name, "1. What is this?\n", extra)
@@ -230,14 +230,18 @@ fn the_observer_and_the_reporter_receive_the_interview_command() {
     succeeded(&world.day("2026-10-15"));
     let prompt = world.prompt("observer-1");
     let command = value(&prompt, "interview command").unwrap();
+    let brief = world.newsroom.join("days/2026-10-15/interview-brief.md");
     assert!(command.starts_with(&format!("{GAZETTE} interview --newsroom ")));
-    assert!(command.ends_with("--asked-by observer"));
-    assert!(!command.contains("--brief"), "{command}");
+    assert!(
+        command.ends_with(&format!("--asked-by observer --brief {}", brief.display())),
+        "{command}"
+    );
+    assert_eq!(fs::read_to_string(&brief).unwrap(), craft::INTERVIEW);
     let reporter = world.prompt("reporter-client-arrives-1");
     assert!(
         value(&reporter, "interview command")
             .unwrap()
-            .ends_with("--asked-by reporter")
+            .ends_with(&format!("--asked-by reporter --brief {}", brief.display()))
     );
 }
 

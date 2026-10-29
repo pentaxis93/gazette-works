@@ -34,6 +34,8 @@ pub const CLEAN_FINDINGS: &str = "**What the records establish.** The seed serve
 pub const FINISH_NOTE: &str = "The finished page answers the front page.";
 pub const MEMO: &str = "The lead earned the front page; the briefs told whole stories.\n";
 pub const LEARNED_SKILL: &str = "# Walk the beat\n\nA learned walking lesson.\n";
+/// A walking lesson named for its plugin skill in the checkout.
+pub const LEARNED_WALK_THE_BEAT: &str = "---\nname: observer-walk-the-beat\ndescription: Read when the fixture beat needs a walking lesson.\n---\n\n# Walk the beat\n\nA learned walking lesson.\n";
 /// A revision of the observer's notice technique as a checkout of the craft
 /// holds it, opening with frontmatter.
 pub const LEARNED_PLUGIN_SKILL: &str = "---\nname: observer-notice\ndescription: Read when something on the forge looks new.\n---\n\n# Notice\n\nA learned noticing lesson.\n";
@@ -1208,23 +1210,30 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
             out.write(&format!("singled-out/{date}-{lead}.md"), passage)?;
         }
         "revise-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", LEARNED_SKILL)?,
+        "revise-walk-the-beat" => out.write(
+            "skills/observer/walk-the-beat/SKILL.md",
+            LEARNED_WALK_THE_BEAT,
+        )?,
         "revise-plugin-skill" => out.write("skills/observer/notice/SKILL.md", LEARNED_PLUGIN_SKILL)?,
         "add-skill" => out.write(
             "skills/desk/newsrack/SKILL.md",
-            "# Newsrack\n\nA learned newsrack lesson.\n",
+            "---\nname: desk-newsrack\ndescription: Read when a story needs a newsrack lesson.\n---\n\n# Newsrack\n\nA learned newsrack lesson.\n",
         )?,
         "revise-reader" => out.write("reader.md", LEARNED_READER)?,
         "form-in-skill" => out.write(
             "skills/standards/check-the-facts/SKILL.md",
-            "# Check the facts\n\nRead when a claim needs evidence.\n\n**Checked by.** reads against the sources.\n",
+            "---\nname: standards-check-the-facts\ndescription: Read when a claim needs evidence.\n---\n\n# Check the facts\n\nRead when a claim needs evidence.\n\n**Checked by.** reads against the sources.\n",
         )?,
-        "bad-role-dir" => out.write("skills/boss/x/SKILL.md", LEARNED_SKILL)?,
-        "bad-skill-name" => out.write("skills/observer/Bad Name/SKILL.md", LEARNED_SKILL)?,
+        "bad-role-dir" => out.write(
+            "skills/boss/x/SKILL.md",
+            "---\nname: boss-x\ndescription: Read when a fixture proposal names an unknown role.\n---\n\n# A proposed skill\n\nA learned lesson for an unknown role.\n",
+        )?,
+        "bad-skill-name" => out.write(
+            "skills/observer/Bad Name/SKILL.md",
+            "---\nname: observer-Bad Name\ndescription: Read when a fixture proposal has an invalid skill name.\n---\n\n# A proposed skill\n\nA learned lesson with an invalid skill name.\n",
+        )?,
         "empty-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", "")?,
-        "heading-only-skill" => out.write(
-            "skills/observer/walk-the-beat/SKILL.md",
-            "# Walk the beat\n",
-        )?,
+        "nested-skill" => out.write("skills/observer/walk-the-beat/SKILL.md", LEARNED_SKILL)?,
         "dirty-craft" => {
             let craft = value(prompt, "craft repository").ok_or("no craft repository")?;
             fs::write(Path::new(craft).join("reader.md"), LEARNED_READER)

@@ -2,9 +2,12 @@
 
 mod support;
 
+use gazette::filing::Rule;
+use gazette::roles::Role;
 use gazette_fakes::harness::{CORRECTION_NOTICE, LEARNED_READER, LEARNED_SKILL, MEMO};
 use serde_json::{Value, json};
 use std::fs;
+use support::craft::shift_body;
 use support::{World, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
@@ -13,6 +16,7 @@ const NEXT: &str = "2026-10-16";
 #[test]
 fn the_memo_is_committed_and_read_by_every_role_the_next_day() {
     let world = World::new();
+    world.without_craft();
     succeeded(&world.day(DATE));
     assert_eq!(
         world.craft_log(),
@@ -63,23 +67,27 @@ fn the_reader_s_editor_reads_the_published_edition_at_its_public_address() {
 #[test]
 fn a_skill_revision_is_committed_and_in_the_next_days_prompt() {
     let world = World::new();
-    world.plan(json!({"readers-editor": ["revise-skill", "default"]}));
+    let skill = support::craft::technique(gazette::roles::Role::Observer)
+        .1
+        .replace("observer-notice", "observer-walk-the-beat");
+    world.craft.commit(
+        "skills/observer-walk-the-beat/SKILL.md",
+        &skill,
+        "Give the observer a walking technique",
+    );
+    world.plan(json!({"readers-editor": ["revise-walk-the-beat", "default"]}));
     succeeded(&world.day(DATE));
     assert_eq!(
         world.craft_log(),
         [
             "Revise the observer's walk-the-beat skill",
+            "Give the observer a walking technique",
             "Founding craft"
         ]
     );
     assert_eq!(
-        fs::read_to_string(
-            world
-                .newsroom
-                .join("craft/skills/observer/walk-the-beat/SKILL.md")
-        )
-        .unwrap(),
-        LEARNED_SKILL
+        world.craft.file("skills/observer-walk-the-beat/SKILL.md"),
+        gazette_fakes::harness::LEARNED_WALK_THE_BEAT
     );
     assert!(!world.prompt("observer-1").contains(LEARNED_SKILL.trim()));
     succeeded(&world.day(NEXT));
@@ -98,19 +106,15 @@ fn a_new_skill_is_added_after_the_shift() {
     );
     let newsrack = "# Newsrack\n\nA learned newsrack lesson.";
     assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/skills/desk/newsrack/SKILL.md"))
-            .unwrap()
-            .trim(),
-        newsrack
+        world.craft.file("skills/desk-newsrack/SKILL.md"),
+        format!(
+            "---\nname: desk-newsrack\ndescription: Read when a story needs a newsrack lesson.\n---\n\n{newsrack}\n"
+        )
     );
     assert!(!world.prompt("desk-finish-1").contains(newsrack));
     succeeded(&world.day(NEXT));
     let desk = world.prompt("desk-finish-1");
-    let shift = gazette::doctrine::SKILLS
-        .iter()
-        .find(|(role, name, _)| *role == gazette::roles::Role::Desk && *name == "shift")
-        .unwrap()
-        .2;
+    let shift = shift_body(Role::Desk);
     assert!(
         desk.find(shift.trim()).unwrap() < desk.find(newsrack).unwrap(),
         "{desk}"
@@ -118,22 +122,20 @@ fn a_new_skill_is_added_after_the_shift() {
 }
 
 #[test]
-fn the_reader_page_is_revised_in_one_commit_with_the_memo() {
+fn the_reader_page_revision_is_one_commit_and_the_memo_goes_to_the_record() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["revise-reader", "default"]}));
     succeeded(&world.day(DATE));
     assert_eq!(
         world.craft_log(),
-        ["Revise newsroom craft", "Founding craft"]
+        ["Revise the reader page", "Founding craft"]
     );
+    assert_eq!(world.craft.file("reader.md"), LEARNED_READER);
     assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/reader.md")).unwrap(),
-        LEARNED_READER
+        world.record_file("main", &format!("editions/{DATE}/memo.md")),
+        MEMO.as_bytes()
     );
-    assert_eq!(
-        fs::read_to_string(world.newsroom.join("craft/memos/2026-10-15.md")).unwrap(),
-        MEMO
-    );
+    assert!(!world.craft.path.join("memos").exists());
     let launched = world.launches().len();
     succeeded(&world.day(NEXT));
     for launch in &world.launches()[launched..] {
@@ -160,23 +162,24 @@ fn a_skill_revision_that_states_a_filing_label_is_repaired_before_anything_is_co
         "{}",
         prompts[1]
     );
-    assert_eq!(
-        world.craft_log(),
-        ["File the memo for 2026-10-15", "Founding craft"]
+    assert_eq!(world.craft_log(), ["Founding craft"]);
+    assert!(
+        !world
+            .craft
+            .file("skills/standards-notice/SKILL.md")
+            .contains("**Checked by.** reads against the sources.")
     );
     assert!(
-        !fs::read_to_string(
-            world
-                .newsroom
-                .join("craft/skills/standards/check-the-facts/SKILL.md")
-        )
-        .unwrap()
-        .contains("**Checked by.** reads against the sources.")
+        !world
+            .craft
+            .path
+            .join("skills/standards-check-the-facts")
+            .exists()
     );
 }
 
 #[test]
-fn a_skill_outside_the_roles_or_without_a_description_is_repaired_before_anything_is_committed() {
+fn a_skill_outside_the_roles_or_without_frontmatter_is_repaired_before_anything_is_committed() {
     for (mode, problem) in [
         ("bad-role-dir", "skills/boss/ names no role"),
         (
@@ -188,11 +191,12 @@ fn a_skill_outside_the_roles_or_without_a_description_is_repaired_before_anythin
             "skills/observer/walk-the-beat/SKILL.md is empty",
         ),
         (
-            "heading-only-skill",
-            "skills/observer/walk-the-beat/SKILL.md has no description line",
+            "nested-skill",
+            "skills/observer/walk-the-beat/SKILL.md needs frontmatter with name and description",
         ),
     ] {
         let world = World::new();
+        let log = world.craft_log();
         world.plan(json!({"readers-editor": [mode, "default"]}));
         succeeded(&world.day(DATE));
         let prompts = world.prompts("readers-editor");
@@ -202,27 +206,23 @@ fn a_skill_outside_the_roles_or_without_a_description_is_repaired_before_anythin
             "{mode}: {}",
             prompts[1]
         );
-        assert_eq!(
-            world.craft_log(),
-            ["File the memo for 2026-10-15", "Founding craft"],
-            "{mode}"
-        );
+        if mode == "nested-skill" {
+            assert!(
+                prompts[1].contains(&format!("Rule: {}", Rule::SkillFrontmatter.statement())),
+                "{}",
+                prompts[1]
+            );
+        }
+        assert_eq!(world.craft_log(), log, "{mode}");
         assert_eq!(world.result(DATE)["memo"], true, "{mode}");
-        assert!(!world.newsroom.join("craft/skills/boss").exists());
+        assert!(!world.craft.path.join("skills/boss-x").exists());
+        assert!(!world.craft.path.join("skills/observer-Bad Name").exists());
         assert!(
             !world
-                .newsroom
-                .join("craft/skills/observer/Bad Name")
+                .craft
+                .path
+                .join("skills/observer-walk-the-beat")
                 .exists()
-        );
-        assert!(
-            !fs::read_to_string(
-                world
-                    .newsroom
-                    .join("craft/skills/observer/walk-the-beat/SKILL.md")
-            )
-            .unwrap()
-            .contains("A learned walking lesson.")
         );
     }
 }
@@ -272,28 +272,18 @@ fn the_craft_is_read_only_to_a_shift_and_a_stray_edit_is_discarded() {
     assert_eq!(prompts.len(), 2);
     assert!(!prompts[1].contains("Problem:"), "{}", prompts[1]);
     assert_eq!(world.result(DATE)["memo"], true);
-    assert_eq!(
-        world.craft_log(),
-        ["File the memo for 2026-10-15", "Founding craft"]
-    );
-    let reader = world.newsroom.join("craft/reader.md");
+    assert_eq!(world.craft_log(), ["Founding craft"]);
+    let reader = world.craft.path.join("reader.md");
     assert_ne!(fs::read_to_string(&reader).unwrap(), LEARNED_READER);
 
     fs::write(&reader, LEARNED_READER).unwrap();
-    let stray = world.newsroom.join("craft/skills/desk/stray/SKILL.md");
+    let stray = world.craft.path.join("skills/desk-stray/SKILL.md");
     fs::create_dir_all(stray.parent().unwrap()).unwrap();
     fs::write(&stray, LEARNED_SKILL).unwrap();
     succeeded(&world.day(NEXT));
     assert_eq!(world.prompts("readers-editor").len(), 3);
     assert_eq!(world.result(NEXT)["memo"], true);
-    assert_eq!(
-        world.craft_log(),
-        [
-            "File the memo for 2026-10-16",
-            "File the memo for 2026-10-15",
-            "Founding craft"
-        ]
-    );
+    assert_eq!(world.craft_log(), ["Founding craft"]);
     assert_ne!(fs::read_to_string(&reader).unwrap(), LEARNED_READER);
     assert!(!stray.exists());
     assert_eq!(world.releases(), 4);
@@ -344,10 +334,7 @@ fn a_correction_for_an_undelivered_story_is_repaired() {
     let prompts = world.prompts("readers-editor");
     assert_eq!(prompts.len(), 2);
     assert!(prompts[1].contains("Problem: corrections/2000-01-01-unknown.md corrects 2000-01-01-unknown, which has not been delivered"), "{}", prompts[1]);
-    assert_eq!(
-        world.craft_log(),
-        ["File the memo for 2026-10-15", "Founding craft"]
-    );
+    assert_eq!(world.craft_log(), ["Founding craft"]);
     assert!(!world.newsroom.join("corrections/notices").exists());
 }
 
@@ -372,7 +359,7 @@ fn an_unrepaired_unknown_role_or_undelivered_correction_commits_nothing_and_the_
         );
         failed_memo(&world, problem);
         assert!(!world.newsroom.join("corrections/notices").exists());
-        assert!(!world.newsroom.join("craft/skills/boss").exists());
+        assert!(!world.craft.path.join("skills/boss-x").exists());
     }
 }
 
@@ -432,7 +419,7 @@ fn a_refused_push_of_the_memo_leaves_the_day_waiting_and_the_next_run_pushes_it(
         ]
     );
     assert_eq!(world.prompts("readers-editor").len(), 1);
-    assert_eq!(world.craft_log().len(), 2);
+    assert_eq!(world.craft_log(), ["Founding craft"]);
     let receipt: Value = serde_json::from_slice(
         &world.read(record["memo_publication"]["receipt"].as_str().unwrap()),
     )

@@ -545,7 +545,13 @@ fn the_import_keeps_corrections_and_the_latest_available_interviews_and_no_findi
     )
     .unwrap();
     fs::remove_dir_all(world.newsroom.join(format!("days/{NEXT}/tasks"))).unwrap();
-    fs::remove_file(world.newsroom.join(format!("craft/memos/{NEXT}.md"))).unwrap();
+    let memo = world.record()["memo_publication"].clone();
+    fs::remove_dir_all(
+        world
+            .newsroom
+            .join(format!("publications/{}", memo["action"].as_str().unwrap())),
+    )
+    .unwrap();
     cutover(&world);
     fs::create_dir(&world.record).unwrap();
     succeeded(&import(&world));

@@ -523,7 +523,7 @@ pub fn deliver_memo(
     let after = paper.files(&commit)?;
     let links =
         Links::new(&config.site_url, &config.seed_url, &paper.rid()?).map_err(Error::new)?;
-    let craft = craft_links(config)?;
+    let craft = craft_links(config, paper)?;
     let record = RecordAt {
         before: &before,
         files: &after,
@@ -664,11 +664,11 @@ fn prepare(
 
 /// Where gazette-craft's commits open, when the configuration names a
 /// checkout of it.
-fn craft_links(config: &Config) -> Result<Option<Links>> {
+fn craft_links(config: &Config, paper: &Paper) -> Result<Option<Links>> {
     if config.craft.is_none() {
         return Ok(None);
     }
-    let rid = crate::craft::Craft::open(config, &config.newsroom)?.rid(config)?;
+    let rid = crate::craft::Craft::open(config, &config.newsroom)?.rid(config, paper.env())?;
     Links::new(&config.site_url, &config.seed_url, &rid)
         .map(Some)
         .map_err(Error::new)
@@ -819,7 +819,7 @@ fn run(
     let after = paper.files(&edition_commit)?;
     let links =
         Links::new(&config.site_url, &config.seed_url, &paper.rid()?).map_err(Error::new)?;
-    let craft = craft_links(config)?;
+    let craft = craft_links(config, paper)?;
     let release = release_for(
         &store,
         config,

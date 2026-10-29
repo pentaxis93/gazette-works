@@ -282,10 +282,7 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     for metric in gazette::statistics::rows::METRICS {
         assert!(state.iter().any(|row| row["metric"] == metric), "{metric}");
     }
-    assert_eq!(
-        world.craft_log(),
-        [format!("File the memo for {DATE}"), "Founding craft".into()]
-    );
+    assert_eq!(world.craft_log(), ["Founding craft"]);
 }
 
 #[test]
