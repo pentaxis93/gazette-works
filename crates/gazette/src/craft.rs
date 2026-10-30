@@ -477,27 +477,39 @@ fn unmerged_branch(date: &EditionDate) -> String {
 /// `main`.
 const MERGE: &str = "Merge the developers' craft";
 
-/// Fetches every delegate's head, merges the developers' tip into `main`
-/// when the developers moved, pushes `main` and announces it. `revision` is
+/// Where the memo shift's reconciliation left Gazette's `main`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reconciled {
+    /// main at this commit, holding every developer head it could take.
+    Main { revision: String },
+    /// A conflict's merge the developers' side won; Gazette's head from
+    /// before it kept at `branch`.
+    Unmerged { branch: String, revision: String },
+    /// The developers' heads descend from none of each other; main on
+    /// Gazette's line.
+    Diverged { revision: String },
+}
+
+/// Fetches every delegate's head and merges the developers' tip into `main`
+/// when the developers moved, in the checkout alone. `revision` is
 /// Gazette's `main` as the memo shift left it; `main` only ever moves
-/// forward from it, so every push fast-forwards Gazette's namespace. The
-/// developers' tip is chosen among the heads `main` does not already hold.
-/// A `main` with nothing the developers lack moves forward to their tip. A
-/// merge that conflicts is made again with the developers' side winning
-/// each conflicting hunk, and Gazette's head from before it is kept on
-/// `unmerged/<date>`, pushed. A failed fetch, or a merge that fails for
-/// another reason, such as histories with no common commit, leaves the
-/// merge to a later memo shift: `main` stays at Gazette's own head, a
-/// branch made for the merge is removed, and `main` is pushed as it stands.
-/// What the push could not do is added to `problems`.
-pub fn reconcile_and_push(
+/// forward from it. The developers' tip is chosen among the heads `main`
+/// does not already hold. A `main` with nothing the developers lack moves
+/// forward to their tip. A merge that conflicts is made again with the
+/// developers' side winning each conflicting hunk, and Gazette's head from
+/// before it is kept on `unmerged/<date>`. A failed fetch, or a merge that
+/// fails for another reason, such as histories with no common commit,
+/// leaves the merge to a later memo shift: `main` stays at Gazette's own
+/// head and a branch made for the merge is removed. What the reconciliation
+/// could not do is added to `problems`.
+pub fn reconcile(
     craft: &Craft,
     paper: &Paper,
     config: &Config,
     date: &EditionDate,
     revision: &str,
     problems: &mut Vec<String>,
-) -> Result<CraftPush> {
+) -> Result<Reconciled> {
     let path = &craft.path;
     // A merge an interrupted push left in progress is ended first.
     git(path, &["reset", "--hard", "--quiet", "refs/heads/main"])?;
@@ -507,12 +519,6 @@ pub fn reconcile_and_push(
             "main is at {gazette}, which does not descend from the memo shift's {revision}"
         )));
     }
-    let push = |revision: String, landed: fn(String) -> CraftPush| match refused(paper.push("main"))
-    {
-        None => landed(revision),
-        Some(reason) => CraftPush::Refused { revision, reason },
-    };
-    let pushed = |revision| CraftPush::Pushed { revision };
     let branch = unmerged_branch(date);
     let mut fetching = Vec::new();
     let tip = if fetch(path, config, &mut fetching) {
@@ -529,11 +535,7 @@ pub fn reconcile_and_push(
         } else {
             match newest(path, &heads)? {
                 Some(tip) => Some(tip),
-                None => {
-                    let outcome = push(gazette, |revision| CraftPush::Diverged { revision });
-                    announce(path, config, problems);
-                    return Ok(outcome);
-                }
+                None => return Ok(Reconciled::Diverged { revision: gazette }),
             }
         }
     } else {
@@ -558,22 +560,49 @@ pub fn reconcile_and_push(
     };
     // A branch for this date holds a revision this day's merge did not keep,
     // also when an interrupted push made the merge.
-    let outcome = if branch_exists(path, &branch)? {
-        if let Some(reason) = refused(paper.push(&branch)) {
-            problems.push(format!("pushing {branch} failed: {reason}"));
-        }
-        if let CraftPush::Refused { reason, .. } = push(merged.clone(), pushed) {
-            problems.push(format!("pushing main at {merged} failed: {reason}"));
-        }
-        CraftPush::Unmerged {
+    Ok(if branch_exists(path, &branch)? {
+        Reconciled::Unmerged {
             branch,
             revision: merged,
         }
     } else {
-        push(merged, pushed)
+        Reconciled::Main { revision: merged }
+    })
+}
+
+/// Pushes `main` as the reconciliation left it, after any `unmerged/<date>`
+/// branch, and announces the checkout to the network. `main` only ever
+/// moves forward, so every push fast-forwards Gazette's namespace. What the
+/// push could not do is added to `problems`.
+pub fn publish(
+    craft: &Craft,
+    paper: &Paper,
+    config: &Config,
+    reconciled: Reconciled,
+    problems: &mut Vec<String>,
+) -> CraftPush {
+    let push = |revision: String, landed: fn(String) -> CraftPush| match refused(paper.push("main"))
+    {
+        None => landed(revision),
+        Some(reason) => CraftPush::Refused { revision, reason },
     };
-    announce(path, config, problems);
-    Ok(outcome)
+    let outcome = match reconciled {
+        Reconciled::Main { revision } => push(revision, |revision| CraftPush::Pushed { revision }),
+        Reconciled::Diverged { revision } => {
+            push(revision, |revision| CraftPush::Diverged { revision })
+        }
+        Reconciled::Unmerged { branch, revision } => {
+            if let Some(reason) = refused(paper.push(&branch)) {
+                problems.push(format!("pushing {branch} failed: {reason}"));
+            }
+            if let Some(reason) = refused(paper.push("main")) {
+                problems.push(format!("pushing main at {revision} failed: {reason}"));
+            }
+            CraftPush::Unmerged { branch, revision }
+        }
+    };
+    announce(&craft.path, config, problems);
+    outcome
 }
 
 /// Takes the developers' `tip` into `main` at `gazette`: a fast-forward
@@ -720,11 +749,8 @@ pub fn unmerged_revision(craft: &Craft) -> Result<Option<(String, String)>> {
     Ok(Some((branch, String::from_utf8_lossy(&diff).into_owned())))
 }
 
-/// Deletes an unmerged revision's branch on the node, where the node holds
-/// it, then in the checkout, so a deletion the node refused is tried again
-/// after the next shift.
-pub fn drop_unmerged(craft: &Craft, paper: &Paper, branch: &str) -> Result<()> {
-    paper.delete(branch)?;
+/// Deletes an unmerged revision's branch in the checkout.
+pub fn drop_unmerged(craft: &Craft, branch: &str) -> Result<()> {
     if branch_exists(&craft.path, branch)? {
         git(&craft.path, &["branch", "--quiet", "-D", branch])?;
     }

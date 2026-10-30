@@ -300,12 +300,16 @@ fn push(
     revision: &str,
 ) -> Result<Option<CraftPush>> {
     let mut problems = Vec::new();
+    // The node's copy goes first, so a deletion the node refused leaves the
+    // checkout's branch to be tried again after the next shift.
     if let Some(branch) = unmerged
-        && let Err(error) = craft::drop_unmerged(craft, paper, branch)
+        && let Err(error) = paper
+            .delete(branch)
+            .and_then(|()| craft::drop_unmerged(craft, branch))
     {
         problems.push(format!("deleting {branch} failed: {error}"));
     }
-    let pushed = match craft::reconcile_and_push(
+    let pushed = match craft::reconcile(
         craft,
         paper,
         &day.config,
@@ -313,7 +317,13 @@ fn push(
         revision,
         &mut problems,
     ) {
-        Ok(pushed) => Some(pushed),
+        Ok(reconciled) => Some(craft::publish(
+            craft,
+            paper,
+            &day.config,
+            reconciled,
+            &mut problems,
+        )),
         Err(error) => {
             problems.push(format!(
                 "the revision waits on main for the next memo shift's push: {error}"
