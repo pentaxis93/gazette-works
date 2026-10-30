@@ -191,6 +191,12 @@ impl FixtureCraft {
             .to_string()
     }
 
+    /// Every ref in Gazette's namespace on the node, one per line, so a test
+    /// can tell the node was never written.
+    pub fn node_refs(&self) -> String {
+        git(&self.node(), &["for-each-ref"])
+    }
+
     /// Makes the node refuse every push to Gazette's namespace, as a node
     /// that is down or denies the update would, or accept them again.
     pub fn refuse_push(&self, refuse: bool) {

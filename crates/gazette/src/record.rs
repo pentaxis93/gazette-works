@@ -62,7 +62,7 @@ pub struct ActiveDay {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft: Option<String>,
     /// What the day could not do to the craft checkout, at its start or in
-    /// the memo shift's push, carried to the day's result.
+    /// the memo shift, carried to the day's result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft_note: Option<String>,
     pub invocation: Option<Invocation>,
@@ -398,7 +398,8 @@ impl ActiveDay {
         }
     }
 
-    /// What the memo shift's push did with the craft checkout's `main`.
+    /// Where the memo shift left the craft checkout's `main`, and what of it
+    /// reached the network.
     pub fn craft_push(&self) -> Option<&CraftPush> {
         match self.get("memo")? {
             Done::Memo { craft, .. } => craft.as_ref(),
@@ -488,7 +489,8 @@ pub enum Done {
     /// `press`: the receipt of the published edition.
     Press { receipt: Ref },
     /// `memo`: the reader's editor's memo, absent when the hand-over failed,
-    /// and what the push of the craft checkout did with its revision.
+    /// and where the memo shift left the craft checkout's `main` with its
+    /// revision.
     Memo {
         memo: Option<Ref>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -650,10 +652,11 @@ pub struct DayResult {
     pub reason: Option<String>,
     /// What the day could not do to the craft checkout: at its start the
     /// day ran on its `main` as it stood; in the memo shift the revision
-    /// waits on `main` for the next push.
+    /// waits on `main` for the next memo shift.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft_note: Option<String>,
-    /// What the memo shift's push did with the craft checkout's `main`.
+    /// Where the memo shift left the craft checkout's `main`, and what of it
+    /// reached the network.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft: Option<CraftPush>,
 }

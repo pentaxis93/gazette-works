@@ -99,11 +99,12 @@ struct MemoOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     unmerged: Option<String>,
     /// The checkout's `main` as the shift's revision left it, saved before
-    /// its push starts: from then on the revision is never applied again,
-    /// and a restarted push resumes from it.
+    /// its reconciliation starts: from then on the revision is never applied
+    /// again, and a restarted reconciliation resumes from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pushing: Option<String>,
-    /// What the push of the craft checkout did, once it ran.
+    /// What the push of the craft checkout did, once it ran, or, in a trial,
+    /// where `main` was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pushed: Option<CraftPush>,
 }
@@ -235,9 +236,9 @@ pub fn run(day: &mut Day) -> Result<Step> {
                 skills: value.skills,
             };
             let paper = Paper::open_at(craft.path(), &day.config)?;
-            // Once its push has started, main may hold the developers' side
-            // of a conflict the revision lost, and the revision is kept on
-            // its branch; it is never applied again.
+            // Once its reconciliation has started, main may hold the
+            // developers' side of a conflict the revision lost, and the
+            // revision is kept on its branch; it is never applied again.
             if saved.pushing.is_none() && saved.pushed.is_none() {
                 craft::apply(&craft, &paper, &proposals)?;
             }
@@ -270,7 +271,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
                         revision
                     }
                 };
-                saved.pushed = push(day, &craft, &paper, saved.unmerged.as_deref(), &revision)?;
+                saved.pushed = settle(day, &craft, &paper, saved.unmerged.as_deref(), &revision)?;
                 store.replace_json(&outcome_ref, &saved)?;
             }
             Some(memo)
@@ -288,28 +289,30 @@ pub fn run(day: &mut Day) -> Result<Step> {
     Ok(Step::Completed)
 }
 
-/// Deletes the unmerged revision the shift received, then reconciles the
-/// checkout's main, from `revision`, with the developers' and pushes it.
-/// Nothing here fails the day: the outcome or the day's craft note says
-/// what could not be done.
-fn push(
+/// Deletes the unmerged revision the shift received, reconciles the
+/// checkout's main, from `revision`, with the developers', and outside a
+/// trial publishes it. A trial writes nothing to the network. Nothing here
+/// fails the day: the outcome or the day's craft note says what could not
+/// be done.
+fn settle(
     day: &mut Day,
     craft: &Craft,
     paper: &Paper,
     unmerged: Option<&str>,
     revision: &str,
 ) -> Result<Option<CraftPush>> {
+    let trial = day.config.trial;
     let mut problems = Vec::new();
     // The node's copy goes first, so a deletion the node refused leaves the
-    // checkout's branch to be tried again after the next shift.
+    // checkout's branch to be tried again after the next shift. A trial's
+    // branch never left its checkout.
     if let Some(branch) = unmerged
-        && let Err(error) = paper
-            .delete(branch)
+        && let Err(error) = if trial { Ok(()) } else { paper.delete(branch) }
             .and_then(|()| craft::drop_unmerged(craft, branch))
     {
         problems.push(format!("deleting {branch} failed: {error}"));
     }
-    let pushed = match craft::reconcile(
+    let outcome = match craft::reconcile(
         craft,
         paper,
         &day.config,
@@ -317,6 +320,7 @@ fn push(
         revision,
         &mut problems,
     ) {
+        Ok(reconciled) if trial => Some(reconciled.kept()),
         Ok(reconciled) => Some(craft::publish(
             craft,
             paper,
@@ -325,15 +329,19 @@ fn push(
             &mut problems,
         )),
         Err(error) => {
-            problems.push(format!(
-                "the revision waits on main for the next memo shift's push: {error}"
-            ));
+            let waits = if trial {
+                "the next memo shift"
+            } else {
+                "the next memo shift's push"
+            };
+            problems.push(format!("the revision waits on main for {waits}: {error}"));
             None
         }
     };
     if !problems.is_empty() {
+        let doing = if trial { "reconciliation" } else { "push" };
         let note = format!(
-            "the memo shift's push of the craft checkout: {}",
+            "the memo shift's {doing} of the craft checkout: {}",
             problems.join("; ")
         );
         day.newsroom.update(|record| {
@@ -345,7 +353,7 @@ fn push(
             }
         })?;
     }
-    Ok(pushed)
+    Ok(outcome)
 }
 
 /// The path of `days/<date>/failed-corrections.json` and what it lists: each

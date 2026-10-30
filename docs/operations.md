@@ -151,7 +151,8 @@ answer before the first `gazette day` founds the newsroom. With `--date` on
 such a path it refuses, since no day has a result there. The dated result
 records the outcome, receipt, memo status, any failure and each correction
 that failed. Each day names its craft revision, `craft`, in the active
-day, and its result says what the memo shift's push did, as
+day, and its result says how the memo shift left the craft checkout's
+`main`, as
 [The craft](#the-craft) describes.
 
 ## Captures and trial sites
@@ -199,20 +200,21 @@ On a fresh newsroom the import founds the newsroom and an empty record, as
 `rad init --private`: the trial's record stays on the trial identity's
 node, visible to it alone, and is never announced.
 
-Each new trial day fetches the craft checkout with `rad sync --fetch` and
-`git fetch --all --prune`. The memo shift signs its craft revisions with the
-trial identity's key, pushes `main` and any `unmerged/<date>` branch through
-the checkout's `rad` remote into that identity's namespace, and announces
-the refs to the network with `rad sync --announce`. This updates the trial's
-namespace in gazette-craft, not Gazette's, and makes the revisions available
-to peers fetching that namespace.
+The trial's craft stays as private as its record, while running the code a
+live day runs. Each trial day fetches the craft checkout with
+`rad sync --fetch` and `git fetch --all --prune`, as a live day does. Its
+memo shift commits the reader's editor's revisions and merges the
+developers' heads in the trial's checkout, signed with the trial identity's
+key, as [The reader's editor's revision](#the-readers-editors-revision)
+describes, and stops there: it pushes nothing, deletes no branch on the node
+and announces nothing. A conflict's `unmerged/<date>` branch lives in the
+checkout alone, and the next trial day's memo shift receives it and deletes
+it there.
 
-A trial signature does not prevent Gazette from adopting a revision.
-Gazette's day start considers the fetched `main` heads of every remote
-except `rad`, without filtering by signing identity. If a remote exposes a
-trial-signed head, all fetches succeed, and that head descends from Gazette's
-current `main` and every other fetched head that descends from it, the day
-start can fast-forward to it.
+A trial notebook names the craft revision each day ran on, and links it to
+its page under the seed's `site_url`. That page exists only when the network
+holds the revision; a revision the trial made itself stays in the trial's
+checkout, so its link leads nowhere.
 
 A day with `--capture` is refused unless `publication.trial = true`. The flag
 permits the input; delivery still commits to the configured clone, pushes to
@@ -425,7 +427,7 @@ Nothing in the push fails the day.
 
 A day writes two fields about the craft to `days/<date>/result.json` when
 they apply. `craft_note` says what the day could not do to the checkout,
-at its start or in the memo shift's push, and `gazette day` prints it as a
+at its start or in the memo shift, and `gazette day` prints it as a
 `gazette:` line on standard error. `craft` says how the memo shift left
 `main`. Read the two together: `craft` names the outcome of the
 reconciliation, and a failure in the memo shift's push appears in one place:
@@ -436,9 +438,17 @@ reconciliation, and a failure in the memo shift's push appears in one place:
 - A refused push of `unmerged/<date>`, a failed announcement, a failed
   fetch, a merge Git could not make and a failed deletion of the previous
   shift's `unmerged/` branch are named in `craft_note`.
-- A push stopped by an error, such as a `main` that no longer descends from
-  the shift's own commit, leaves `craft` absent and is named in
-  `craft_note`; the revision waits on `main` for the next memo shift's push.
+- A reconciliation stopped by an error, such as a `main` that no longer
+  descends from the shift's own commit, leaves `craft` absent and is named
+  in `craft_note`; the revision waits on `main` for the next memo shift.
+
+On a live day, what the memo shift could not do follows
+`the memo shift's push of the craft checkout:` in `craft_note`. A trial's
+memo shift pushes nothing, so its part follows
+`the memo shift's reconciliation of the craft checkout:` and names only a
+failed fetch, a merge Git could not make, a failed deletion of the previous
+shift's `unmerged/` branch in the checkout, or an error that stopped the
+reconciliation.
 
 | `craft` | Meaning |
 | --- | --- |
@@ -446,9 +456,10 @@ reconciliation, and a failure in the memo shift's push appears in one place:
 | `{"unmerged": {"branch": "unmerged/<date>", "revision": "<commit>"}}` | Gazette's revision conflicted with the developers' tip. `revision` is the checkout's `main` after the merge the developers' side won, and `branch` keeps Gazette's head from before it. This outcome is recorded whether or not the pushes of `branch` and `main` landed; `craft_note` names each that failed. |
 | `{"diverged": {"revision": "<commit>"}}` | The developers' heads descend from none of each other; `main` reached Gazette's node at that commit, on Gazette's line. |
 | `{"refused": {"revision": "<commit>", "reason": "<text>"}}` | The push of `main` to Gazette's node did not land, for the reason given; the commit stays on `main` for the next push. |
+| `{"kept": {"revision": "<commit>"}}` | A trial's `main` at that commit, in the trial's checkout alone; nothing reached the network. `"branch": "unmerged/<date>"` is added when a conflict kept Gazette's head from before the merge. |
 
 `craft` is absent for a day whose memo shift failed or did not reach its
-push, and for one whose push an error stopped.
+reconciliation, and for one whose reconciliation an error stopped.
 
 ## The record
 

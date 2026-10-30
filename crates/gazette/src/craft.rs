@@ -450,7 +450,8 @@ fn newest(path: &Path, heads: &[String]) -> Result<Option<String>> {
     Ok(None)
 }
 
-/// What the memo shift's push did with Gazette's `main`.
+/// Where the memo shift left Gazette's `main`, and what of it reached the
+/// network.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum CraftPush {
@@ -465,6 +466,13 @@ pub enum CraftPush {
     Diverged { revision: String },
     /// The network refused the push; the commit stays on main.
     Refused { revision: String, reason: String },
+    /// A trial's main at this commit, left in its checkout; `branch` keeps
+    /// Gazette's head from before a conflict's merge.
+    Kept {
+        revision: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+    },
 }
 
 /// The branch that keeps the revision of `date` the developers' side won
@@ -490,6 +498,22 @@ pub enum Reconciled {
     Diverged { revision: String },
 }
 
+impl Reconciled {
+    /// The outcome of a trial, which keeps `main` in its checkout.
+    pub fn kept(self) -> CraftPush {
+        match self {
+            Reconciled::Main { revision } | Reconciled::Diverged { revision } => CraftPush::Kept {
+                revision,
+                branch: None,
+            },
+            Reconciled::Unmerged { branch, revision } => CraftPush::Kept {
+                revision,
+                branch: Some(branch),
+            },
+        }
+    }
+}
+
 /// Fetches every delegate's head and merges the developers' tip into `main`
 /// when the developers moved, in the checkout alone. `revision` is
 /// Gazette's `main` as the memo shift left it; `main` only ever moves
@@ -511,7 +535,7 @@ pub fn reconcile(
     problems: &mut Vec<String>,
 ) -> Result<Reconciled> {
     let path = &craft.path;
-    // A merge an interrupted push left in progress is ended first.
+    // A merge an interrupted memo shift left in progress is ended first.
     git(path, &["reset", "--hard", "--quiet", "refs/heads/main"])?;
     let gazette = head(craft)?;
     if !descends(path, revision, &gazette)? {
@@ -559,7 +583,7 @@ pub fn reconcile(
         None => gazette,
     };
     // A branch for this date holds a revision this day's merge did not keep,
-    // also when an interrupted push made the merge.
+    // also when an interrupted memo shift made the merge.
     Ok(if branch_exists(path, &branch)? {
         Reconciled::Unmerged {
             branch,
@@ -613,8 +637,8 @@ fn take(paper: &Paper, path: &Path, gazette: &str, tip: &str, branch: &str) -> R
     if descends(path, gazette, tip)? {
         git(path, &["merge", "--quiet", "--ff-only", tip])?;
     } else if !merge(paper, path, tip, &[])? {
-        // The branch exists before main moves, so a push interrupted after
-        // the merge still finds it.
+        // The branch exists before main moves, so a memo shift interrupted
+        // after the merge still finds it.
         git(path, &["branch", "--force", branch, gazette])?;
         if let Err(error) = merge_theirs(paper, path, gazette, tip) {
             let _ = git(path, &["branch", "--quiet", "-D", branch]);
@@ -927,6 +951,23 @@ fn materialize(craft: &Path, files: impl Iterator<Item = String>) -> Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kept_outcome_reads_back_as_written_with_and_without_a_branch() {
+        let plain = r#"{"kept":{"revision":"abc"}}"#;
+        let kept: CraftPush = serde_json::from_str(plain).unwrap();
+        assert_eq!(
+            kept,
+            CraftPush::Kept {
+                revision: "abc".into(),
+                branch: None
+            }
+        );
+        assert_eq!(serde_json::to_string(&kept).unwrap(), plain);
+        let branched = r#"{"kept":{"revision":"abc","branch":"unmerged/2026-10-15"}}"#;
+        let kept: CraftPush = serde_json::from_str(branched).unwrap();
+        assert_eq!(serde_json::to_string(&kept).unwrap(), branched);
+    }
 
     /// Commits a checkout's proposals unsigned, as a test without Gazette's
     /// agent can.
