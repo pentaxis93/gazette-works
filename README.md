@@ -164,10 +164,9 @@ files' hashes.
 
 ## Development
 
-Gazette develops with Superpowers through WeForge Method's Superpowers
-integration, selected by `.weforge/method.toml`. Read `AGENTS.md` and use
-`weforge:method` before acting on a request. Production reporting runs from
-the installed binary and its newsroom without development tools.
+Gazette develops with Superpowers. Sessions start through the weforge city,
+as `AGENTS.md` says. Production reporting runs from the installed binary and
+its newsroom without development tools.
 
 The Rust workspace contains `crates/gazette`, the runtime;
 `crates/agent-launch`, which launches and recovers agent processes; and
