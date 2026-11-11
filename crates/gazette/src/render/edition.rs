@@ -17,7 +17,7 @@ use maud::{DOCTYPE, Markup, html};
 use std::collections::BTreeMap;
 
 /// The front page, the dated edition page, the archive and the lead's,
-/// talker's and additional stories' pages. Corrected stories' pages are the
+/// talker's or long view's, and additional stories' pages. Corrected stories' pages are the
 /// release's to render, with their first publication dates;
 /// `corrected_briefs` names the dated page that carries each corrected brief.
 pub fn render_edition(
@@ -61,17 +61,24 @@ pub fn render_edition(
         &edition.lead.story,
         lead_article,
         edition.date,
-        true,
+        Place::Lead,
         None,
     )?;
-    // The long view prints in the talker's place, which it shares.
-    let talker = edition
+    // The talker and the long view are one place on the page; an edition
+    // has one or the other.
+    let second = edition
         .talker
         .as_ref()
-        .or(edition.long_view.as_ref())
-        .map(|placed| {
+        .map(|placed| (placed, Place::Talker))
+        .or_else(|| {
+            edition
+                .long_view
+                .as_ref()
+                .map(|placed| (placed, Place::LongView))
+        })
+        .map(|(placed, place)| {
             let article = article_for(articles, placed)?;
-            full_story(store, &placed.story, article, edition.date, false, None)
+            full_story(store, &placed.story, article, edition.date, place, None)
         })
         .transpose()?;
     let mut briefs = Vec::new();
@@ -96,7 +103,7 @@ pub fn render_edition(
     let content = html! {
         main {
             (lead)
-            @if let Some(talker) = talker { (talker) }
+            @if let Some(second) = second { (second) }
             @if !stories.is_empty() {
                 section class="stories" {
                     h2 { "Also today" }
@@ -234,11 +241,15 @@ pub fn correct_edition_page(
         let end = start + offset + "</article>".len();
         let block = &page[start..end];
         if block.starts_with(&brief_marker) || block.contains(&target) {
-            let lead = block.starts_with(r#"<article class="lead">"#);
+            let place = [Place::Lead, Place::Talker, Place::LongView]
+                .into_iter()
+                .find(|place| {
+                    block.starts_with(&format!(r#"<article class="{}">"#, place.class()))
+                });
             let replacement = if block.starts_with(&brief_marker) {
                 brief(store, story, article, Some(notice))?
-            } else if lead || block.starts_with(r#"<article class="talker">"#) {
-                full_story(store, story, article, date, lead, Some(notice))?
+            } else if let Some(place) = place {
+                full_story(store, story, article, date, place, Some(notice))?
             } else {
                 html! {
                     article {
@@ -305,18 +316,40 @@ fn brief(
     })
 }
 
+/// The front page's places for a story printed in full.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    Lead,
+    Talker,
+    LongView,
+}
+
+impl Place {
+    fn class(self) -> &'static str {
+        match self {
+            Self::Lead => "lead",
+            Self::Talker => "talker",
+            Self::LongView => "long-view",
+        }
+    }
+}
+
+/// A story in full in its place on the front page. The long view prints its
+/// label above its headline, the first element of its block.
 fn full_story(
     store: &Store,
     story: &StoryId,
     article: &Article,
     date: EditionDate,
-    lead: bool,
+    place: Place,
     notice: Option<Notice>,
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let blocks = article_blocks(article, &sources);
+    let lead = place == Place::Lead;
     Ok(html! {
-        article class=(if lead { "lead" } else { "talker" }) {
+        article class=(place.class()) {
+            @if place == Place::LongView { p class="label" { "The long view" } }
             @if lead { h1 { a href={ "/stories/" (story) "/" } { (article.title) } } }
             @else { h2 { a href={ "/stories/" (story) "/" } { (article.title) } } }
             p class="standfirst" { (article.standfirst) }
@@ -611,6 +644,125 @@ mod tests {
             );
         }
         assert!(page.ends_with("</html>\n"), "{page}");
+    }
+
+    /// The fixture's edition with its second story in the long view's place.
+    fn long_view_fixture() -> (tempfile::TempDir, Store, Edition, BTreeMap<Slug, Article>) {
+        let (dir, store, mut edition, articles) = fixture();
+        edition.long_view = edition.talker.take();
+        (dir, store, edition, articles)
+    }
+
+    #[test]
+    fn the_front_page_carries_lead_long_view_briefs_and_snapshot_in_order() {
+        let (_dir, store, edition, articles) = long_view_fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(
+            rendered
+                .files
+                .contains_key("stories/2026-10-15-registration-delay/index.html")
+        );
+        let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
+        let positions: Vec<_> = [
+            "<article class=\"lead\">",
+            "<article class=\"long-view\">",
+            "In brief",
+            "WeForge by the numbers",
+            "Published by Gazette.",
+        ]
+        .iter()
+        .map(|s| page.find(s).unwrap_or_else(|| panic!("{s}: {page}")))
+        .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]));
+        assert!(!page.contains(r#"class="talker""#), "{page}");
+        let long_view = page_part(&page, r#"<article class="long-view">"#, "</article>");
+        assert!(
+            long_view.starts_with(r#"<article class="long-view"><p class="label">The long view</p><h2><a href="/stories/2026-10-15-registration-delay/">Registration waits</a></h2><p class="standfirst">The standfirst.</p>"#),
+            "{long_view}"
+        );
+        assert_eq!(page.matches("The long view").count(), 1, "{page}");
+    }
+
+    #[test]
+    fn a_long_view_placed_as_the_lead_prints_no_label() {
+        let (_dir, store, mut edition, articles) = long_view_fixture();
+        let lead = edition.long_view.take().unwrap();
+        edition
+            .stories
+            .push(std::mem::replace(&mut edition.lead, lead));
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
+        let lead = page_part(&page, r#"<article class="lead">"#, "</article>");
+        assert!(
+            lead.starts_with(r#"<article class="lead"><h1><a href="/stories/2026-10-15-registration-delay/">Registration waits</a></h1>"#),
+            "{lead}"
+        );
+        assert!(!page.contains("The long view"), "{page}");
+        assert!(!page.contains(r#"class="long-view""#), "{page}");
+    }
+
+    #[test]
+    fn a_corrected_long_view_replaces_its_block_and_keeps_its_label() {
+        let (_dir, store, edition, articles) = long_view_fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        let original = &rendered.files["editions/2026-10-15/index.html"];
+        let page = String::from_utf8(
+            correct_edition_page(
+                &store,
+                original,
+                edition.date,
+                "2026-10-16".parse().unwrap(),
+                &edition.long_view.as_ref().unwrap().story,
+                &corrected_article(),
+                "The page misnamed the <host>.",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let long_view = page_part(&page, r#"<article class="long-view">"#, "</article>");
+        assert!(
+            long_view.starts_with(r#"<article class="long-view"><p class="label">The long view</p><h2><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h2>"#),
+            "{long_view}"
+        );
+        assert!(long_view.contains(r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside>"#), "{long_view}");
+        let original = std::str::from_utf8(original).unwrap();
+        for (opening, closing) in [
+            (r#"<article class="lead">"#, "</article>"),
+            (r#"<section class="briefs">"#, "</section>"),
+            (r#"<section class="snapshot">"#, "</section>"),
+        ] {
+            assert_eq!(
+                page_part(&page, opening, closing),
+                page_part(original, opening, closing)
+            );
+        }
     }
 
     #[test]
@@ -1030,13 +1182,13 @@ mod tests {
     #[test]
     fn a_full_story_prints_its_correction_after_the_byline_and_before_the_body() {
         let (_dir, store, edition, articles) = fixture();
-        for lead in [true, false] {
+        for place in [Place::Lead, Place::Talker, Place::LongView] {
             let page = full_story(
                 &store,
                 &edition.lead.story,
                 &articles[&edition.lead.slug],
                 edition.date,
-                lead,
+                place,
                 Some(Notice {
                     text: "The host was <misnamed>.\n",
                     corrected: Some(time::macros::date!(2026 - 10 - 16)),

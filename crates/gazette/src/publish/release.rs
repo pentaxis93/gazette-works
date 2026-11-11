@@ -283,6 +283,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
     }
     for (placed, place) in std::iter::once((&edition.lead, "lead"))
         .chain(edition.talker.iter().map(|p| (p, "talker")))
+        .chain(edition.long_view.iter().map(|p| (p, "long-view")))
         .chain(edition.stories.iter().map(|p| (p, "story")))
     {
         let article = &articles[&placed.slug];

@@ -2,7 +2,7 @@
 
 mod support;
 
-use gazette_fakes::harness::{PUBLIC_NOTICE, value};
+use gazette_fakes::harness::{LONG_VIEW, PUBLIC_NOTICE, value};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -557,4 +557,64 @@ fn a_new_notice_for_a_story_whose_correction_failed_replaces_the_pending_notice(
         1,
         "{edition}"
     );
+}
+
+/// The block of the dated page of `DATE` that opens with `opening`, after a
+/// correction of it published on `NEXT`.
+fn corrected_block(world: &World, opening: &str) -> String {
+    let (status, dated) = world.public(&format!("editions/{DATE}/index.html"));
+    assert_eq!(status, 200);
+    let dated = String::from_utf8(dated).unwrap();
+    let start = dated
+        .find(opening)
+        .unwrap_or_else(|| panic!("{opening}: {dated}"));
+    let end = start + dated[start..].find("</article>").unwrap();
+    let block = dated[start..end].to_string();
+    assert!(
+        block.contains(&format!(
+            r#"<aside class="correction"><h2>Correction: <time datetime="{NEXT}">October 16, 2026</time></h2><p>{}</p></aside>"#,
+            PUBLIC_NOTICE.trim()
+        )),
+        "{block}"
+    );
+    block
+}
+
+#[test]
+fn a_long_view_corrected_on_a_later_day_is_reprinted_in_its_block() {
+    let world = World::new();
+    world.plan(json!({
+        "desk-conference": "long-view",
+        "desk-finish": ["long-view", "default"],
+        "readers-editor": [format!("correct-story:{LONG_VIEW}"), "default"],
+    }));
+    succeeded(&world.day(DATE));
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+    let block = corrected_block(&world, r#"<article class="long-view">"#);
+    assert!(
+        block.starts_with(&format!(
+            r#"<article class="long-view"><p class="label">The long view</p><h2><a href="/stories/{DATE}-{LONG_VIEW}/">"#
+        )),
+        "{block}"
+    );
+}
+
+#[test]
+fn a_talker_corrected_on_a_later_day_is_reprinted_as_the_talker() {
+    let world = World::new();
+    world.plan(json!({
+        "readers-editor": ["correct-story:registration-delay", "default"],
+    }));
+    succeeded(&world.day(DATE));
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+    let block = corrected_block(&world, r#"<article class="talker">"#);
+    assert!(
+        block.starts_with(&format!(
+            r#"<article class="talker"><h2><a href="/stories/{DATE}-registration-delay/">"#
+        )),
+        "{block}"
+    );
+    assert!(!block.contains("The long view"), "{block}");
 }

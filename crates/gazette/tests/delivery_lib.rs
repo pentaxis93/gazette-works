@@ -2658,3 +2658,86 @@ fn a_memo_on_an_earlier_editions_brief_stores_its_passage_and_refreshes_that_edi
     );
     assert!(brief.contains("/editions/2026-10-16/memo/"), "{notebook}");
 }
+
+/// The sealed edition of `date` led by `lead`, with `long_view` in the long
+/// view's place.
+fn long_view_edition(store: &Store, date: &str, lead: &str, long_view: &str) -> Ref {
+    let (mut edition, articles) = edition_material(store, date, lead, Some(long_view), &[]);
+    edition.long_view = edition.talker.take();
+    candidate::record_edition(store, &edition, &articles, &BTreeMap::new()).unwrap()
+}
+
+#[test]
+fn the_feed_gives_a_long_view_the_place_long_view() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let release = edition_built(
+        store,
+        &long_view_edition(store, "2026-10-15", "two", "pattern"),
+        None,
+    );
+    let feed = feed(&release);
+    for (name, place) in [("two", "lead"), ("pattern", "long-view")] {
+        let entry = feed
+            .stories
+            .iter()
+            .find(|e| e.url.ends_with(&format!("-{name}/")))
+            .unwrap();
+        assert_eq!(entry.place.as_deref(), Some(place), "{name}");
+        assert_eq!(entry.edition.as_deref(), Some("2026-10-15"));
+    }
+    // The long view's story has the pages a full story has.
+    let pages = |story: &str| {
+        let prefix = format!("stories/{story}/");
+        release
+            .files
+            .keys()
+            .filter_map(|path| path.strip_prefix(&prefix).map(String::from))
+            .collect::<Vec<_>>()
+    };
+    assert!(pages("2026-10-15-pattern").contains(&"index.html".to_string()));
+    assert_eq!(pages("2026-10-15-pattern"), pages("2026-10-15-two"));
+    let front = std::str::from_utf8(&release.files["index.html"]).unwrap();
+    assert!(
+        front.contains(r#"<article class="long-view"><p class="label">The long view</p><h2><a href="/stories/2026-10-15-pattern/">Story pattern</a></h2>"#),
+        "{front}"
+    );
+}
+
+#[test]
+fn an_earlier_edition_with_a_talker_is_carried_forward_unchanged() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let first = edition_built(
+        store,
+        &edition_for(store, "2026-10-14", "one", Some("talker"), &[]),
+        None,
+    );
+    let second = edition_built(
+        store,
+        &long_view_edition(store, "2026-10-15", "two", "pattern"),
+        Some(&first),
+    );
+    for (path, bytes) in &first.files {
+        if ![
+            "index.html",
+            "feed.json",
+            "release.json",
+            "editions/index.html",
+        ]
+        .contains(&path.as_str())
+        {
+            assert_eq!(&second.files[path], bytes, "{path}");
+        }
+    }
+    let dated = std::str::from_utf8(&second.files["editions/2026-10-14/index.html"]).unwrap();
+    assert!(dated.contains(r#"<article class="talker">"#), "{dated}");
+    assert!(!dated.contains("The long view"), "{dated}");
+    let feed = feed(&second);
+    let talker = feed
+        .stories
+        .iter()
+        .find(|e| e.url.ends_with("/2026-10-14-talker/"))
+        .unwrap();
+    assert_eq!(talker.place.as_deref(), Some("talker"));
+}

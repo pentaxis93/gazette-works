@@ -1317,6 +1317,23 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
                 .to_string();
             out.write(&format!("corrections/{story}.md"), CORRECTION_NOTICE)?;
         }
+        other if other.starts_with("correct-story:") => {
+            // `correct-story:<slug>` files a correction of the delivered
+            // story with that slug.
+            let slug = &other["correct-story:".len()..];
+            let coverage = read_json(Path::new(
+                value(prompt, "delivered coverage").ok_or("no delivered coverage")?,
+            ))?;
+            let story = coverage["stories"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|story| story["story_id"].as_str())
+                .find(|id| id.ends_with(&format!("-{slug}")))
+                .ok_or_else(|| format!("no delivered story {slug}"))?
+                .to_string();
+            out.write(&format!("corrections/{story}.md"), CORRECTION_NOTICE)?;
+        }
         "unknown-story-correction" => {
             out.write("corrections/2000-01-01-unknown.md", CORRECTION_NOTICE)?
         }
