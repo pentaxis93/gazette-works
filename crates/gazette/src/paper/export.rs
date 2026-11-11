@@ -85,6 +85,8 @@ pub struct PublicEdition {
     pub date: EditionDate,
     pub lead: PublicPlaced,
     pub talker: Option<PublicPlaced>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long_view: Option<PublicPlaced>,
     pub stories: Vec<PublicPlaced>,
     pub briefs: Vec<PublicPlaced>,
     pub corrections: Vec<PublicCorrection>,
@@ -136,6 +138,7 @@ pub fn edition_files(material: &Material<'_>) -> Result<Tree> {
         date: edition.date,
         lead: (&edition.lead).into(),
         talker: edition.talker.as_ref().map(Into::into),
+        long_view: edition.long_view.as_ref().map(Into::into),
         stories: edition.stories.iter().map(Into::into).collect(),
         briefs: edition.briefs.iter().map(Into::into).collect(),
         corrections: edition
@@ -158,6 +161,7 @@ pub fn edition_files(material: &Material<'_>) -> Result<Tree> {
     }
     for placed in std::iter::once(&edition.lead)
         .chain(&edition.talker)
+        .chain(&edition.long_view)
         .chain(&edition.stories)
     {
         let folder = story_folder(&placed.story)?;
@@ -547,6 +551,7 @@ mod tests {
                     slug: Slug::try_from("lead".to_string()).unwrap(),
                 },
                 talker: None,
+                long_view: None,
                 stories: Vec::new(),
                 briefs: Vec::new(),
                 corrections: Vec::new(),

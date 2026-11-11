@@ -34,6 +34,7 @@ pub fn render_edition(
     let mut source_urls = Vec::new();
     for placed in std::iter::once(&edition.lead)
         .chain(edition.talker.iter())
+        .chain(edition.long_view.iter())
         .chain(&edition.stories)
     {
         let article = article_for(articles, placed)?;
@@ -63,9 +64,11 @@ pub fn render_edition(
         true,
         None,
     )?;
+    // The long view prints in the talker's place, which it shares.
     let talker = edition
         .talker
         .as_ref()
+        .or(edition.long_view.as_ref())
         .map(|placed| {
             let article = article_for(articles, placed)?;
             full_story(store, &placed.story, article, edition.date, false, None)
@@ -501,6 +504,7 @@ mod tests {
             date,
             lead,
             talker: Some(talker),
+            long_view: None,
             stories: vec![],
             briefs: vec![brief],
             snapshot: Some(Snapshot {

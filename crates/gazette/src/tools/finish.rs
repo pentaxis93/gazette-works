@@ -101,6 +101,7 @@ mod tests {
         Makeup {
             lead: slug("client-arrives"),
             talker: Some(slug("registration-delay")),
+            long_view: None,
             stories: vec![],
             briefs: vec![slug("cache-rules")],
             held: vec![],
@@ -130,6 +131,38 @@ mod tests {
             "{problems:?}"
         );
         assert!(!context.output.join("makeup.json").exists());
+        drop(dir);
+    }
+
+    #[test]
+    fn make_up_refuses_a_talker_beside_a_long_view() {
+        let (dir, context) = finish();
+        let mut both = makeup();
+        both.long_view = Some(slug("client-arrives"));
+        both.lead = slug("cache-rules");
+        both.briefs.clear();
+        assert_eq!(
+            make_up(&context, both).unwrap_err(),
+            [
+                "makeup.json places \"registration-delay\" as the talker and \"client-arrives\" as the long view; they are one place on the page"
+            ]
+        );
+        assert!(!context.output.join("makeup.json").exists());
+        let mut long_view = makeup();
+        long_view.long_view = long_view.talker.take();
+        make_up(&context, long_view.clone()).unwrap();
+        assert_eq!(
+            Makeup::parse(
+                &fs::read(context.output.join("makeup.json")).unwrap(),
+                &[
+                    slug("client-arrives"),
+                    slug("registration-delay"),
+                    slug("cache-rules")
+                ]
+            )
+            .unwrap(),
+            long_view
+        );
         drop(dir);
     }
 

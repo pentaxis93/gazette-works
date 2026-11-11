@@ -1075,9 +1075,20 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         stories.retain(|slug| slug != LONG_VIEW);
         held.push(LONG_VIEW.to_string());
     }
+    // `long-view` places the long view in its own place and no talker.
+    let long_view =
+        (mode == "long-view" && stories.iter().any(|slug| slug == LONG_VIEW)).then(|| {
+            stories.retain(|slug| slug != LONG_VIEW);
+            LONG_VIEW.to_string()
+        });
     let lead = stories.first().ok_or("the edition has no story")?.clone();
-    let mut talker = stories.get(1).cloned();
-    let mut rest: Vec<String> = stories.iter().skip(2).cloned().collect();
+    let mut talker = if long_view.is_some() {
+        None
+    } else {
+        stories.get(1).cloned()
+    };
+    let skip = if long_view.is_some() { 1 } else { 2 };
+    let mut rest: Vec<String> = stories.iter().skip(skip).cloned().collect();
     let mut folded = Vec::new();
     if mode == "hold-second" {
         held.extend(talker.take());
@@ -1119,6 +1130,9 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         "lead": lead, "talker": talker, "stories": rest, "briefs": briefs, "held": held,
         "folded": folded,
     });
+    if let Some(long_view) = long_view {
+        makeup["long_view"] = json!(long_view);
+    }
     match mode {
         "no-lead" => {
             makeup.as_object_mut().unwrap().remove("lead");
@@ -1182,6 +1196,10 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
         .as_str()
         .map(String::from)
         .filter(|slug| !held.contains(slug));
+    let long_view = earlier["long_view"]
+        .as_str()
+        .map(String::from)
+        .filter(|slug| !held.contains(slug));
     let mut stories = keep(slugs("stories"));
     let briefs = keep(slugs("briefs"));
     let folded = keep(slugs("folded"));
@@ -1206,10 +1224,13 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
             &base_article(SECOND_TITLE),
         )?;
     }
-    let makeup = json!({
+    let mut makeup = json!({
         "lead": lead, "talker": talker, "stories": stories, "briefs": briefs,
         "held": all_held, "folded": folded,
     });
+    if let Some(long_view) = long_view {
+        makeup["long_view"] = json!(long_view);
+    }
     if mode == "by-hand" {
         return out.json("makeup.json", &makeup);
     }

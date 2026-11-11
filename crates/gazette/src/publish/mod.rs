@@ -1164,6 +1164,7 @@ pub fn record_edition_coverage(
     let dated = format!("editions/{}/index.html", edition.date);
     let full = std::iter::once(&edition.lead)
         .chain(edition.talker.iter())
+        .chain(edition.long_view.iter())
         .chain(&edition.stories)
         .map(|placed| (placed, crate::render::page_path(&placed.story)));
     let briefs = edition.briefs.iter().map(|placed| (placed, dated.clone()));

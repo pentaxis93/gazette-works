@@ -13,9 +13,10 @@ use std::fs;
 use std::path::Path;
 
 /// The edition's makeup: the place of every story and brief written today,
-/// each named exactly once. A brief placed as the lead, the talker or among
-/// the stories gets a story page; a story placed among the briefs runs as a
-/// brief.
+/// each named exactly once. A brief placed as the lead, the talker, the long
+/// view or among the stories gets a story page; a story placed among the
+/// briefs runs as a brief. The talker and the long view are one place on the
+/// page, so a makeup names one or the other, never both.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Makeup {
@@ -24,6 +25,11 @@ pub struct Makeup {
     /// The story people will be talking about today, or null when the day
     /// has none.
     pub talker: Option<Slug>,
+    /// The piece that steps back from the day, printed under the label "The
+    /// long view": its news is what no single day shows. Null or left out
+    /// when the day has none, and when the makeup names a talker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long_view: Option<Slug>,
     /// The other full stories of the edition, in page order.
     pub stories: Vec<Slug>,
     /// The articles that run as briefs on the front page, with no story page.
@@ -39,7 +45,8 @@ pub struct Makeup {
 impl Makeup {
     /// Parses `makeup.json`, which places every written article of the day,
     /// story or brief, exactly once in any of its places. A brief placed as
-    /// the lead, the talker or among the stories gets a story page; a story
+    /// the lead, the talker, the long view or among the stories gets a story
+    /// page; a story
     /// placed among the briefs runs as a brief. A folded article's news runs
     /// inside another story, so it is neither published nor held.
     pub fn parse(bytes: &[u8], articles: &[Slug]) -> Result<Makeup, String> {
@@ -50,13 +57,20 @@ impl Makeup {
         }
     }
 
-    /// Every problem with the placement: a slug that is not an article of the
-    /// day, a slug placed twice, an article left unplaced.
+    /// Every problem with the placement: a talker beside a long view, a slug
+    /// that is not an article of the day, a slug placed twice, an article
+    /// left unplaced.
     pub fn check(&self, articles: &[Slug]) -> Vec<Problem> {
         let mut problems = Vec::new();
+        if let (Some(talker), Some(long_view)) = (&self.talker, &self.long_view) {
+            problems.push(format!(
+                "makeup.json places \"{talker}\" as the talker and \"{long_view}\" as the long view; they are one place on the page"
+            ));
+        }
         let mut placed = BTreeSet::new();
         let everywhere = std::iter::once(&self.lead)
             .chain(&self.talker)
+            .chain(&self.long_view)
             .chain(&self.stories)
             .chain(&self.briefs)
             .chain(&self.held)
@@ -591,6 +605,65 @@ mod tests {
             "stories": ["registration-delay"], "briefs": [], "held": ["client-arrives"]
         });
         assert_eq!(parse(&led).unwrap().lead, articles[2]);
+    }
+
+    #[test]
+    fn a_makeup_with_a_long_view_places_it_once() {
+        let articles =
+            ["client-arrives", "client-pattern", "cache-rules"].map(|s| Slug::new(s).unwrap());
+        let parse = |value: serde_json::Value| {
+            Makeup::parse(&serde_json::to_vec(&value).unwrap(), &articles)
+        };
+        let makeup = parse(serde_json::json!({
+            "lead": "client-arrives", "talker": null, "long_view": "client-pattern",
+            "stories": [], "briefs": ["cache-rules"], "held": []
+        }))
+        .unwrap();
+        assert_eq!(makeup.long_view.as_ref(), Some(&articles[1]));
+        let value = serde_json::to_value(&makeup).unwrap();
+        assert_eq!(value["long_view"], "client-pattern");
+        assert_eq!(
+            parse(serde_json::json!({
+                "lead": "client-arrives", "long_view": "client-pattern",
+                "stories": ["client-pattern"], "briefs": ["cache-rules"], "held": []
+            }))
+            .unwrap_err(),
+            "makeup.json places \"client-pattern\" twice"
+        );
+        let earlier = parse(serde_json::json!({
+            "lead": "client-arrives", "talker": "client-pattern",
+            "stories": [], "briefs": ["cache-rules"], "held": []
+        }))
+        .unwrap();
+        assert_eq!(earlier.long_view, None);
+        assert!(
+            serde_json::to_value(&earlier)
+                .unwrap()
+                .get("long_view")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_makeup_with_a_talker_and_a_long_view_is_refused() {
+        let articles =
+            ["client-arrives", "client-pattern", "cache-rules"].map(|s| Slug::new(s).unwrap());
+        let makeup = Makeup {
+            lead: articles[0].clone(),
+            talker: Some(articles[2].clone()),
+            long_view: Some(articles[1].clone()),
+            stories: vec![],
+            briefs: vec![],
+            held: vec![],
+            folded: vec![],
+        };
+        assert_eq!(
+            makeup.check(&articles),
+            [Problem::Tool {
+                tool: "make_up",
+                text: "makeup.json places \"cache-rules\" as the talker and \"client-pattern\" as the long view; they are one place on the page".into()
+            }]
+        );
     }
 
     #[test]

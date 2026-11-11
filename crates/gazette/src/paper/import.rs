@@ -529,6 +529,7 @@ fn edition_tree(
     let mut interviews = BTreeMap::new();
     for placed in std::iter::once(&edition.lead)
         .chain(&edition.talker)
+        .chain(&edition.long_view)
         .chain(&edition.stories)
     {
         if let Some(output) =

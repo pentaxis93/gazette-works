@@ -892,3 +892,61 @@ fn a_record_folder_finds_stories_and_briefs_without_inventing_a_missing_page() {
         assert_eq!(export::record_folder(&tree, &story.parse().unwrap()), None);
     }
 }
+
+/// The record's `edition.json` for an imported edition of `lead`, with the
+/// place the closure gives the second story.
+fn public_edition(place: impl FnOnce(&mut candidate::Edition)) -> Vec<u8> {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(dir.path());
+    let (mut edition, articles) =
+        edition_material(&store, "2026-10-15", "a", Some("second"), &["short"]);
+    place(&mut edition);
+    let selection =
+        candidate::record_edition(&store, &edition, &articles, &BTreeMap::new()).unwrap();
+    let (edition, _) = candidate::load_edition(&store, &selection).unwrap();
+    let tree = export::edition_files(&Material {
+        store: &store,
+        edition: &edition,
+        interviews: BTreeMap::new(),
+        imported: true,
+        findings: BTreeMap::new(),
+        edition_findings: None,
+        notebooks: BTreeMap::new(),
+    })
+    .unwrap();
+    assert!(tree.contains_key("editions/2026-10-15/second/article.json"));
+    tree["editions/2026-10-15/edition.json"].clone()
+}
+
+#[test]
+fn an_edition_json_without_a_long_view_is_unchanged() {
+    assert_eq!(
+        String::from_utf8(public_edition(|_| {})).unwrap(),
+        concat!(
+            "{\n",
+            "  \"date\": \"2026-10-15\",\n",
+            "  \"lead\": {\n    \"story\": \"2026-10-15-a\",\n    \"slug\": \"a\"\n  },\n",
+            "  \"talker\": {\n    \"story\": \"2026-10-15-second\",\n    \"slug\": \"second\"\n  },\n",
+            "  \"stories\": [],\n",
+            "  \"briefs\": [\n    {\n      \"story\": \"2026-10-15-short\",\n      \"slug\": \"short\"\n    }\n  ],\n",
+            "  \"corrections\": [],\n",
+            "  \"imported\": true\n",
+            "}\n",
+        )
+    );
+}
+
+#[test]
+fn an_edition_json_with_a_long_view_names_it() {
+    let bytes = public_edition(|edition| edition.long_view = edition.talker.take());
+    let record: PublicEdition = serde_json::from_slice(&bytes).unwrap();
+    assert!(record.talker.is_none());
+    assert_eq!(
+        record.long_view.unwrap().story.as_str(),
+        "2026-10-15-second"
+    );
+    let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(value["talker"], serde_json::Value::Null);
+    let earlier: PublicEdition = serde_json::from_slice(&public_edition(|_| {})).unwrap();
+    assert!(earlier.long_view.is_none());
+}

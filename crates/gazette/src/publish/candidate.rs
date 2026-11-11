@@ -46,6 +46,8 @@ pub struct Edition {
     pub date: EditionDate,
     pub lead: Placed,
     pub talker: Option<Placed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long_view: Option<Placed>,
     pub stories: Vec<Placed>,
     pub briefs: Vec<Placed>,
     pub snapshot: Option<Snapshot>,
@@ -57,6 +59,11 @@ impl Edition {
     pub fn validate(&self) -> Result<()> {
         let places = std::iter::once((&self.lead.story, "lead".to_string()))
             .chain(self.talker.iter().map(|p| (&p.story, "talker".into())))
+            .chain(
+                self.long_view
+                    .iter()
+                    .map(|p| (&p.story, "long_view".into())),
+            )
             .chain(
                 self.stories
                     .iter()
@@ -113,6 +120,7 @@ pub fn record_edition_named(
     let mut edition = edition.clone();
     for placed in std::iter::once(&mut edition.lead)
         .chain(edition.talker.iter_mut())
+        .chain(edition.long_view.iter_mut())
         .chain(&mut edition.stories)
         .chain(&mut edition.briefs)
     {
@@ -157,6 +165,7 @@ fn validate_edition(store: &Store, selection: &Ref, bytes: &[u8]) -> Result<Edit
     edition.validate()?;
     let articles = std::iter::once(&edition.lead)
         .chain(edition.talker.iter())
+        .chain(edition.long_view.iter())
         .chain(&edition.stories)
         .chain(&edition.briefs)
         .map(|placed| (&placed.article, &placed.article_sha256, &placed.sources))
@@ -196,4 +205,46 @@ pub fn verify_edition(store: &Store, sealed: &Sealed) -> Result<Edition> {
         )));
     }
     validate_edition(store, &sealed.reference, &bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_edition_sealed_without_a_long_view_parses() {
+        let placed = |slug: &str| {
+            format!(
+                r#"{{"slug":"{slug}","story":"2026-10-15-{slug}","article":"publications/candidates/edition-2026-10-15/articles/{slug}.json","article_sha256":"00","sources":[]}}"#
+            )
+        };
+        let earlier = format!(
+            r#"{{"date":"2026-10-15","lead":{},"talker":{},"stories":[],"briefs":[{}],"snapshot":null,"corrections":[]}}"#,
+            placed("client-arrives"),
+            placed("registration-delay"),
+            placed("cache-rules"),
+        );
+        let edition: Edition = json::parse(earlier.as_bytes(), "edition.json").unwrap();
+        assert_eq!(edition.long_view, None);
+        assert_eq!(
+            edition.talker.as_ref().map(|placed| placed.slug.as_str()),
+            Some("registration-delay")
+        );
+        edition.validate().unwrap();
+        assert_eq!(serde_json::to_string(&edition).unwrap(), earlier);
+
+        let mut edition = edition;
+        edition.long_view = edition.talker.take();
+        edition.validate().unwrap();
+        assert_eq!(
+            serde_json::to_value(&edition).unwrap()["long_view"]["slug"],
+            "registration-delay"
+        );
+        edition.stories.push(edition.lead.clone());
+        edition.lead = edition.long_view.clone().unwrap();
+        assert_eq!(
+            edition.validate().unwrap_err().to_string(),
+            "story 2026-10-15-registration-delay appears in both lead and long_view"
+        );
+    }
 }

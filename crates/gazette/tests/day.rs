@@ -1448,3 +1448,37 @@ fn a_held_long_view_keeps_its_commission_and_reporting_for_the_next_day() {
         );
     }
 }
+
+#[test]
+fn a_long_view_placed_by_the_desk_is_sealed_and_recorded() {
+    let world = World::new();
+    world.plan(json!({"desk-conference": "long-view", "desk-finish": "long-view"}));
+    succeeded(&world.day(DATE));
+    let sealed: Value = serde_json::from_slice(&world.read(&format!(
+        "publications/candidates/edition-{DATE}/edition.json"
+    )))
+    .unwrap();
+    assert_eq!(sealed["long_view"]["slug"], LONG_VIEW, "{sealed}");
+    assert!(sealed.get("talker").is_some_and(Value::is_null), "{sealed}");
+    let edition: Value = serde_json::from_slice(
+        &world.record_file("main", &format!("editions/{DATE}/edition.json")),
+    )
+    .unwrap();
+    assert_eq!(
+        edition["long_view"],
+        json!({"story": format!("{DATE}-{LONG_VIEW}"), "slug": LONG_VIEW})
+    );
+    assert_eq!(edition["talker"], Value::Null);
+    assert!(
+        !world
+            .record_file("main", &format!("editions/{DATE}/{LONG_VIEW}/article.json"))
+            .is_empty()
+    );
+    assert_eq!(
+        world
+            .public(&format!("stories/{DATE}-{LONG_VIEW}/index.html"))
+            .0,
+        200
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}

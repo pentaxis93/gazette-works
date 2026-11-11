@@ -229,11 +229,12 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     complete(day, &work, Done::Finish { note, decision })
 }
 
-/// The stories and briefs a makeup puts on the page: the lead, the talker,
-/// the other stories and the briefs.
+/// The stories and briefs a makeup puts on the page: the lead, the talker or
+/// the long view, the other stories and the briefs.
 fn on_the_page(makeup: &Makeup) -> impl Iterator<Item = &Slug> {
     std::iter::once(&makeup.lead)
         .chain(&makeup.talker)
+        .chain(&makeup.long_view)
         .chain(&makeup.stories)
         .chain(&makeup.briefs)
 }
@@ -1004,6 +1005,7 @@ fn finals(
     let mut articles = BTreeMap::new();
     let placed = std::iter::once(&makeup.lead)
         .chain(&makeup.talker)
+        .chain(&makeup.long_view)
         .chain(&makeup.stories)
         .chain(&makeup.briefs)
         .chain(&makeup.held);
@@ -1101,6 +1103,11 @@ fn edition(
         lead: placed(day, &makeup.lead, articles)?,
         talker: makeup
             .talker
+            .as_ref()
+            .map(|slug| placed(day, slug, articles))
+            .transpose()?,
+        long_view: makeup
+            .long_view
             .as_ref()
             .map(|slug| placed(day, slug, articles))
             .transpose()?,
@@ -1667,6 +1674,7 @@ mod tests {
             earlier: Makeup {
                 lead: slug("client-arrives"),
                 talker: None,
+                long_view: None,
                 stories: vec![],
                 briefs: vec![slug("cache-rules")],
                 held: vec![slug("registration-delay")],

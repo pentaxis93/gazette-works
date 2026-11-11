@@ -151,6 +151,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         .collect::<Result<_>>()?;
     let articles = std::iter::once(&edition.lead)
         .chain(edition.talker.iter())
+        .chain(edition.long_view.iter())
         .chain(&edition.stories)
         .chain(&edition.briefs)
         .map(|placed| {
@@ -172,6 +173,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         .collect::<Result<BTreeMap<_, _>>>()?;
     let counts = std::iter::once(&edition.lead.story)
         .chain(edition.talker.iter().map(|placed| &placed.story))
+        .chain(edition.long_view.iter().map(|placed| &placed.story))
         .chain(edition.stories.iter().map(|placed| &placed.story))
         .chain(edition.briefs.iter().map(|placed| &placed.story))
         .chain(

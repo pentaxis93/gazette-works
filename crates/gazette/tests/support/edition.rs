@@ -66,6 +66,7 @@ pub fn edition_material(
         date,
         lead: placed(lead),
         talker: talker.map(&mut placed),
+        long_view: None,
         stories: vec![],
         briefs: briefs.iter().map(|s| placed(s)).collect(),
         snapshot: None,
@@ -85,6 +86,7 @@ pub fn material_for<'a>(
 
     let placements = std::iter::once((&edition.lead, false))
         .chain(edition.talker.iter().map(|placed| (placed, false)))
+        .chain(edition.long_view.iter().map(|placed| (placed, false)))
         .chain(edition.stories.iter().map(|placed| (placed, false)))
         .chain(edition.briefs.iter().map(|placed| (placed, true)));
     let mut findings = BTreeMap::new();

@@ -23,6 +23,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     // Each full story's interviews are those of its latest reporting.
     let interviews = std::iter::once(&edition.lead)
         .chain(&edition.talker)
+        .chain(&edition.long_view)
         .chain(&edition.stories)
         .filter_map(|placed| {
             let reporting = active.latest_reporting(&placed.slug)?;
@@ -42,6 +43,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let mut notebooks = BTreeMap::new();
     for (placed, brief) in std::iter::once((&edition.lead, false))
         .chain(edition.talker.iter().map(|placed| (placed, false)))
+        .chain(edition.long_view.iter().map(|placed| (placed, false)))
         .chain(edition.stories.iter().map(|placed| (placed, false)))
         .chain(edition.briefs.iter().map(|placed| (placed, true)))
     {
