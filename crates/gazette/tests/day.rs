@@ -2,7 +2,9 @@
 
 mod support;
 
-use gazette_fakes::harness::{LONG_VIEW, MEMO, REVISED_STANDFIRST, SECOND_TITLE, TITLE, value};
+use gazette_fakes::harness::{
+    LONG_VIEW, MEMO, REVISED_STANDFIRST, SECOND_TITLE, TITLE, WORLD_URL, value,
+};
 use gazette_fakes::seed::RID;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -1481,4 +1483,171 @@ fn a_long_view_placed_by_the_desk_is_sealed_and_recorded() {
         200
     );
     assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+/// The fake roles' long-view mode: the observer files a candidate, the
+/// desk commissions the long view and makes it up in its place.
+fn long_view_mode() -> Value {
+    json!({"observer": "long-view", "desk-conference": "long-view", "desk-finish": "long-view"})
+}
+
+/// A file of the newsroom, as text.
+fn newsroom_text(world: &World, relative: &str) -> String {
+    fs::read_to_string(world.newsroom.join(relative))
+        .unwrap_or_else(|error| panic!("{relative}: {error}"))
+}
+
+/// The feed's entries for the stories of `date`.
+fn feed_entries(world: &World, date: &str) -> Vec<Value> {
+    feed(world)["stories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["edition"] == date)
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_day_with_a_long_view_publishes_it_and_the_next_day_reads_it_back() {
+    let world = World::new();
+    world.plan(long_view_mode());
+    succeeded(&world.day(DATE));
+    let (status, front) = world.public("index.html");
+    assert_eq!(status, 200);
+    let front = String::from_utf8(front).unwrap();
+    assert!(
+        front.contains(&format!(
+            r#"<article class="long-view"><p class="label">The long view</p><h2><a href="/stories/{DATE}-{LONG_VIEW}/">"#
+        )),
+        "{front}"
+    );
+    assert!(!front.contains(r#"class="talker""#), "{front}");
+    let long_view = feed_entries(&world, DATE)
+        .into_iter()
+        .find(|entry| entry["place"] == "long-view")
+        .unwrap();
+    assert!(
+        long_view["url"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/stories/{DATE}-{LONG_VIEW}/"))
+    );
+
+    world.plan(long_view_mode());
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+    let published = newsroom_text(&world, &format!("days/{NEXT}/published.md"));
+    assert!(
+        published.contains(&format!(
+            "## {DATE}-{LONG_VIEW}\n\nThe long view of October 15, 2026: "
+        )),
+        "{published}"
+    );
+    assert!(
+        published.contains(&format!(
+            "## {DATE}-client-arrives\n\nThe lead of October 15, 2026: "
+        )),
+        "{published}"
+    );
+    let reading = newsroom_text(&world, &format!("days/{NEXT}/world.md"));
+    assert!(
+        reading.contains(&format!("{WORLD_URL}\n\nRead on October 15, 2026.\n")),
+        "{reading}"
+    );
+    assert!(
+        reading.contains("- October 15, 2026: Reports this week describe agents registering with services without a person present. It raises a question about first users for client-arrives."),
+        "{reading}"
+    );
+    // Day two's observer follows day one's long view as a published story.
+    let budget: Value = serde_json::from_slice(&world.read(&format!(
+        "days/{NEXT}/tasks/observer-1/attempt-1/output/budget.json"
+    )))
+    .unwrap();
+    assert!(
+        budget["long_view"][0]["span"]["earlier"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(format!("{DATE}-{LONG_VIEW}"))),
+        "{budget}"
+    );
+}
+
+#[test]
+fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    // The earlier build wrote neither page, and none of its records names a
+    // long view.
+    for page in ["world.md", "counts.md"] {
+        fs::remove_file(world.newsroom.join(format!("days/{DATE}/{page}"))).unwrap();
+    }
+    let edition = world.record_file("main", &format!("editions/{DATE}/edition.json"));
+    let sealed = world.read(&format!(
+        "publications/candidates/edition-{DATE}/edition.json"
+    ));
+    for record in [&edition, &sealed] {
+        let text = String::from_utf8(record.clone()).unwrap();
+        assert!(!text.contains("long_view"), "{text}");
+        assert!(text.contains("\"talker\""), "{text}");
+    }
+    let dated = world.public(&format!("editions/{DATE}/index.html")).1;
+    let entries = feed_entries(&world, DATE);
+    assert!(entries.iter().any(|entry| entry["place"] == "talker"));
+
+    world.plan(long_view_mode());
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+    assert_eq!(
+        world.public(&format!("editions/{DATE}/index.html")).1,
+        dated
+    );
+    assert_eq!(feed_entries(&world, DATE), entries);
+    assert_eq!(
+        world.record_file("main", &format!("editions/{DATE}/edition.json")),
+        edition
+    );
+    let published = newsroom_text(&world, &format!("days/{NEXT}/published.md"));
+    assert!(
+        published.contains(&format!(
+            "## {DATE}-registration-delay\n\nThe talker of October 15, 2026: "
+        )),
+        "{published}"
+    );
+    let front = String::from_utf8(world.public("index.html").1).unwrap();
+    assert!(
+        front.contains(r#"<p class="label">The long view</p>"#),
+        "{front}"
+    );
+}
+
+#[test]
+fn a_day_with_a_talker_still_publishes_one() {
+    let world = World::new();
+    succeeded(&world.day(DATE));
+    let front = String::from_utf8(world.public("index.html").1).unwrap();
+    assert!(
+        front.contains(&format!(
+            r#"<article class="talker"><h2><a href="/stories/{DATE}-registration-delay/">"#
+        )),
+        "{front}"
+    );
+    assert!(!front.contains("The long view"), "{front}");
+    assert!(!front.contains("long-view"), "{front}");
+    let talker = feed_entries(&world, DATE)
+        .into_iter()
+        .find(|entry| entry["place"] == "talker")
+        .unwrap();
+    assert!(
+        talker["url"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/stories/{DATE}-registration-delay/"))
+    );
+    let edition: Value = serde_json::from_slice(
+        &world.record_file("main", &format!("editions/{DATE}/edition.json")),
+    )
+    .unwrap();
+    assert_eq!(edition["talker"]["slug"], "registration-delay");
+    assert!(edition.get("long_view").is_none(), "{edition}");
 }
