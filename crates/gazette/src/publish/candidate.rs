@@ -55,8 +55,16 @@ pub struct Edition {
 }
 
 impl Edition {
-    /// Each permanent story address belongs to one place in the edition.
+    /// Each permanent story address belongs to one place in the edition,
+    /// and the talker and the long view, which are one place on the page,
+    /// are not both filled.
     pub fn validate(&self) -> Result<()> {
+        if let (Some(talker), Some(long_view)) = (&self.talker, &self.long_view) {
+            return Err(Error::new(format!(
+                "the edition places {} as the talker and {} as the long view; they are one place on the page",
+                talker.story, long_view.story
+            )));
+        }
         let places = std::iter::once((&self.lead.story, "lead".to_string()))
             .chain(self.talker.iter().map(|p| (&p.story, "talker".into())))
             .chain(
@@ -239,6 +247,14 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&edition).unwrap()["long_view"]["slug"],
             "registration-delay"
+        );
+        let mut both = edition.clone();
+        both.talker = Some(both.lead.clone());
+        both.lead = both.briefs[0].clone();
+        both.briefs.clear();
+        assert_eq!(
+            both.validate().unwrap_err().to_string(),
+            "the edition places 2026-10-15-client-arrives as the talker and 2026-10-15-registration-delay as the long view; they are one place on the page"
         );
         edition.stories.push(edition.lead.clone());
         edition.lead = edition.long_view.clone().unwrap();
