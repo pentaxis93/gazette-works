@@ -7,6 +7,7 @@ use crate::coverage::{Coverage, Story, Version, VersionKind};
 use crate::error::{Context, Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::publish::candidate::Edition;
+use crate::publish::release::Feed;
 use crate::publish::{Intent, Receipt};
 use crate::render::long_date;
 use crate::store::{Ref, Store};
@@ -66,9 +67,45 @@ pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
 
 /// Where a story first ran: its place in the sealed edition its first
 /// version was delivered with, found through that delivery's receipt and
-/// intent. A correction keeps the place, since it reprints the story where
-/// it ran. `None` when the delivery's records do not say.
+/// intent, or, when the newsroom holds no such edition, the place the
+/// delivery's own release gave it in its feed. A correction keeps the place,
+/// since it reprints the story where it ran. `None` when neither says.
 fn first_place(
+    store: &Store,
+    story: &Story,
+    editions: &mut BTreeMap<Ref, Option<Edition>>,
+) -> Option<Place> {
+    sealed_place(store, story, editions).or_else(|| released_place(store, story))
+}
+
+/// The place the release of a story's first delivery gave it in its feed.
+/// A brief has no feed entry; its page is the dated edition's.
+fn released_place(store: &Store, story: &Story) -> Option<Place> {
+    let first = story.versions.first()?;
+    if first.page.starts_with("editions/") {
+        return Some(Place::Brief);
+    }
+    let (delivery, _) = first.receipt.as_str().rsplit_once('/')?;
+    let feed: Feed = store
+        .read_json(&Ref::new(format!("{delivery}/release/feed.json")).ok()?)
+        .ok()?;
+    let address = format!("/stories/{}/", story.story_id);
+    let entry = feed
+        .stories
+        .iter()
+        .find(|entry| entry.url.ends_with(&address))?;
+    match entry.place.as_deref()? {
+        "lead" => Some(Place::Lead),
+        "long-view" => Some(Place::LongView),
+        "talker" => Some(Place::Talker),
+        "story" => Some(Place::AlsoToday),
+        _ => None,
+    }
+}
+
+/// The place a story held in the sealed edition its first delivery's
+/// receipt and intent name.
+fn sealed_place(
     store: &Store,
     story: &Story,
     editions: &mut BTreeMap<Ref, Option<Edition>>,
@@ -526,5 +563,48 @@ mod tests {
         assert!(
             page.contains("## 2026-10-15-trial-brief\n\nA brief published on October 15, 2026:")
         );
+    }
+
+    #[test]
+    fn an_edition_without_its_sealed_candidate_gives_the_place_its_release_gave() {
+        let (_dir, store, _) = fixture();
+        let receipt = Ref::new("publications/edition-2026-10-14/import-receipt.json").unwrap();
+        store
+            .replace_json(
+                &Ref::new("publications/edition-2026-10-14/release/feed.json").unwrap(),
+                &serde_json::json!({
+                    "stories": [
+                        {"title": "T", "standfirst": "S", "url": "https://gazette.example/stories/2026-10-14-quiet-start/", "published": "2026-10-14", "edition": "2026-10-14", "place": "lead"},
+                        {"title": "T", "standfirst": "S", "url": "https://gazette.example/stories/2026-10-14-month/", "published": "2026-10-14", "edition": "2026-10-14", "place": "long-view"},
+                        {"title": "T", "standfirst": "S", "url": "https://gazette.example/stories/2026-10-14-older/", "published": "2026-10-14"}
+                    ],
+                    "editions": []
+                }),
+            )
+            .unwrap();
+        let story = |id: &str, page: &str| delivered(id, page, &receipt);
+        let page = render(
+            &store,
+            &Coverage {
+                stories: vec![
+                    story(
+                        "2026-10-14-quiet-start",
+                        "stories/2026-10-14-quiet-start/index.html",
+                    ),
+                    story("2026-10-14-month", "stories/2026-10-14-month/index.html"),
+                    story("2026-10-14-short", "editions/2026-10-14/index.html"),
+                    story("2026-10-14-older", "stories/2026-10-14-older/index.html"),
+                ],
+            },
+        )
+        .unwrap();
+        for line in [
+            "## 2026-10-14-quiet-start\n\nThe lead of October 14, 2026:",
+            "## 2026-10-14-month\n\nThe long view of October 14, 2026:",
+            "## 2026-10-14-short\n\nA brief published on October 14, 2026:",
+            "## 2026-10-14-older\n\nA story published on October 14, 2026:",
+        ] {
+            assert!(page.contains(line), "{line}\n{page}");
+        }
     }
 }
