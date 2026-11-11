@@ -8,7 +8,8 @@ use super::launched::story_roles;
 use super::standards::{SNAPSHOT_FINDINGS, entering_findings, lists_material};
 use super::writing::{check_brief, render_article};
 use super::{
-    Step, Work, commission, complete, current_brief, current_story, day_dir, need, output_of,
+    LONG_VIEW_COMMISSION, Step, Work, commission, complete, current_brief, current_story, day_dir,
+    need, output_of,
 };
 use crate::article::Article;
 use crate::corrections;
@@ -1156,6 +1157,7 @@ fn hold(
         let mut files: Vec<(&str, PathBuf)> = Vec::new();
         match commission(day, active, slug) {
             Some(("assignment", file)) => files.push(("assignment.md", file)),
+            Some((LONG_VIEW_COMMISSION, file)) => files.push(("long-view.md", file)),
             Some(("brief", file)) => files.push(("brief.md", file)),
             Some((_, file)) => files.push(("budget-story.md", file)),
             None => return Err(Error::new(format!("{slug} has no commission"))),

@@ -1,8 +1,8 @@
 //! The reporter's shift: the reporting and its retained sources.
 
 use super::{
-    Step, Work, commission, complete, day_dir, held_story_sources, interview_command, need,
-    notebook,
+    LONG_VIEW_COMMISSION, Step, Work, commission, complete, day_dir, held_story_sources,
+    interview_command, need, notebook,
 };
 use crate::bindings::Binding;
 use crate::error::Result;
@@ -52,14 +52,21 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
     let collected = need(active.collected(), &work, "the collection")?;
     let observed = need(active.observed(), &work, "the observer's budget")?;
     let conference = need(active.conference(), &work, "the conference")?;
-    let (_, assignment) = need(commission(day, &active, slug), &work, "the assignment")?;
+    let (kind, assignment) = need(commission(day, &active, slug), &work, "the assignment")?;
+    // A long view's reporter receives it under its own label, so the shift
+    // knows which piece it has.
+    let label = if kind == LONG_VIEW_COMMISSION {
+        kind
+    } else {
+        "assignment"
+    };
     let budget = day.at(&observed.output);
     let mut inputs = Inputs::default()
         .path(
             "published stories",
             &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
         )
-        .path("assignment", &assignment)
+        .path(label, &assignment)
         .path(
             "front page",
             &day.at(&conference.output).join("front-page.md"),

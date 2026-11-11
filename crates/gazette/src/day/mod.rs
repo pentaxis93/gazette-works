@@ -510,18 +510,27 @@ pub(crate) fn held_story_roles(day: &Day) -> Result<BTreeMap<String, BTreeMap<Ro
     Ok(found)
 }
 
+/// A long view's commission's kind, which is also the label its reporter
+/// and writer receive it under.
+pub(crate) const LONG_VIEW_COMMISSION: &str = "long view commission";
+
 /// The file a story or brief was commissioned with, and its kind
-/// (`assignment`, `budget story` or `brief`), from the conference or from the
-/// first finish that added it.
+/// (`assignment`, `long view commission`, `budget story` or `brief`), from
+/// the conference or from the first finish that added it.
 pub(crate) fn commission(
     day: &Day,
     active: &ActiveDay,
     slug: &Slug,
 ) -> Option<(&'static str, PathBuf)> {
     let conference = active.conference()?;
-    let find = |output: PathBuf, assignments: &[Slug], stories: &[Slug], briefs: &[Slug]| {
+    let find = |output: PathBuf,
+                assignments: &[Slug],
+                long_view: &[Slug],
+                stories: &[Slug],
+                briefs: &[Slug]| {
         [
             ("assignment", "assignments", assignments),
+            (LONG_VIEW_COMMISSION, "long-view", long_view),
             ("budget story", "budget-stories", stories),
             ("brief", "briefs", briefs),
         ]
@@ -532,6 +541,7 @@ pub(crate) fn commission(
     find(
         day.at(&conference.output),
         &conference.assignments,
+        conference.long_view.as_slice(),
         &conference.budget_stories,
         &conference.briefs,
     )
@@ -544,7 +554,13 @@ pub(crate) fn commission(
                 briefs,
                 ..
             },
-        ) => find(output_of(day, note), assignments, budget_stories, briefs),
+        ) => find(
+            output_of(day, note),
+            assignments,
+            &[],
+            budget_stories,
+            briefs,
+        ),
         _ => None,
     })
 }

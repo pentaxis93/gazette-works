@@ -131,6 +131,13 @@ pub fn run(
     })?;
     fs::copy(handover.join("front-page.md"), output.join("front-page.md"))
         .context(|| "cannot keep exercise front-page.md".to_string())?;
+    if let Some(slug) = &slugs.long_view {
+        let name = format!("long-view/{slug}.md");
+        fs::create_dir_all(output.join("long-view"))
+            .context(|| "cannot create exercise long-view/".to_string())?;
+        fs::copy(handover.join(&name), output.join(&name))
+            .context(|| format!("cannot keep exercise {name}"))?;
+    }
     for (directory, slugs) in [
         ("assignments", slugs.assignments),
         ("budget-stories", slugs.budget_stories),

@@ -46,7 +46,7 @@ fn first_round<'a>(
     let conference = day.conference();
     let reported = conference
         .iter()
-        .flat_map(|conference| conference.assignments.clone())
+        .flat_map(|conference| conference.reported())
         .map(|story| {
             Some(Work::Report {
                 story,
@@ -57,10 +57,9 @@ fn first_round<'a>(
         .iter()
         .flat_map(|conference| {
             conference
-                .assignments
-                .iter()
-                .chain(&conference.budget_stories)
-                .cloned()
+                .reported()
+                .into_iter()
+                .chain(conference.budget_stories.iter().cloned())
                 .collect::<Vec<_>>()
         })
         .map(|story| {
@@ -183,6 +182,7 @@ mod tests {
             Work::Conference => Done::Conference {
                 output: r("o"),
                 assignments: vec![slug("client-arrives")],
+                long_view: None,
                 budget_stories: vec![slug("registration-delay")],
                 briefs: vec![slug("cache-rules")],
             },
@@ -335,6 +335,7 @@ mod tests {
             Done::Conference {
                 output: r("o"),
                 assignments: vec![],
+                long_view: None,
                 budget_stories: vec![slug("registration-delay")],
                 briefs: vec![],
             },

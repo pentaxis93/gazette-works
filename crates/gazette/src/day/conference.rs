@@ -21,8 +21,15 @@ pub(crate) const COMMISSION_RULES: &[Rule] = &[
     Rule::LeadsTheEdition,
 ];
 
+const LONG_VIEW_RULES: &[Rule] = &[
+    Rule::Prose,
+    Rule::Slug,
+    Rule::CommissionedOnce,
+    Rule::OneLongView,
+];
+
 pub(crate) const FILING: Filing = Filing {
-    write: "front-page.md, assignments/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
+    write: "front-page.md, assignments/<slug>.md, long-view/<slug>.md, budget-stories/<slug>.md, briefs/<slug>.md",
     tools: &[],
     shapes: &[
         Shape {
@@ -36,6 +43,12 @@ pub(crate) const FILING: Filing = Filing {
             holds: "a commission: what the story is, what it rests on and what the role must establish",
             skeleton: Skeleton::Prose,
             rules: COMMISSION_RULES,
+        },
+        Shape {
+            file: "long-view/<slug>.md",
+            holds: "the long view's commission, reported and then written: what the piece would show, what it rests on and what the reporter must establish",
+            skeleton: Skeleton::Prose,
+            rules: LONG_VIEW_RULES,
         },
         Shape {
             file: "budget-stories/<slug>.md",
@@ -56,6 +69,7 @@ pub(crate) const FILING: Filing = Filing {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Slugs {
     pub assignments: Vec<Slug>,
+    pub long_view: Option<Slug>,
     pub budget_stories: Vec<Slug>,
     pub briefs: Vec<Slug>,
 }
@@ -100,16 +114,17 @@ pub fn run(day: &mut Day) -> Result<Step> {
         Done::Conference {
             output,
             assignments: slugs.assignments,
+            long_view: slugs.long_view,
             budget_stories: slugs.budget_stories,
             briefs: slugs.briefs,
         },
     )
 }
 
-/// `front-page.md` is prose; every `.md` under `assignments/`,
-/// `budget-stories/` and `briefs/` is prose named for a slug used once; the
-/// edition has at least one assignment or budget story to lead. Every problem
-/// is named.
+/// `front-page.md` is prose; every `.md` under `assignments/`, `long-view/`,
+/// `budget-stories/` and `briefs/` is prose named for a slug used once;
+/// `long-view/` holds at most one; the edition has at least one assignment or
+/// budget story to lead, which the long view is not. Every problem is named.
 pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<Problem>> {
     let mut problems = Vec::new();
     if let Err(problem) = handover::prose(&output.join("front-page.md"), "front-page.md") {
@@ -117,7 +132,7 @@ pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<Problem>> {
     }
     let mut places: BTreeMap<Slug, &str> = BTreeMap::new();
     let mut found = Vec::new();
-    for directory in ["assignments", "budget-stories", "briefs"] {
+    for directory in ["assignments", "long-view", "budget-stories", "briefs"] {
         let slugs = match commissions(output, directory, &FILING) {
             Ok(slugs) => slugs,
             Err(more) => {
@@ -137,7 +152,22 @@ pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<Problem>> {
     }
     let briefs = found.pop().unwrap_or_default();
     let budget_stories = found.pop().unwrap_or_default();
+    let long_views = found.pop().unwrap_or_default();
     let assignments = found.pop().unwrap_or_default();
+    if long_views.len() > 1 {
+        problems.push(FILING.broke(
+            Rule::OneLongView,
+            format!(
+                "long-view/ commissions {} pieces ({}); the edition has one long view",
+                long_views.len(),
+                long_views
+                    .iter()
+                    .map(Slug::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ));
+    }
     if problems.is_empty() && assignments.is_empty() && budget_stories.is_empty() {
         problems.push(FILING.broke(Rule::LeadsTheEdition, "the edition needs a story to lead"));
     }
@@ -146,6 +176,7 @@ pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<Problem>> {
     }
     Ok(Slugs {
         assignments,
+        long_view: long_views.into_iter().next(),
         budget_stories,
         briefs,
     })
@@ -270,7 +301,7 @@ mod tests {
     #[test]
     fn the_conference_states_the_files_it_accepts() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(FILING.shapes.len(), 4);
+        assert_eq!(FILING.shapes.len(), 5);
         let section = FILING.section();
         for shape in FILING.shapes {
             let heading = format!("## {}\n\n", shape.file);
@@ -294,6 +325,11 @@ mod tests {
         fs::rename(
             dir.path().join("briefs/client-arrives.md"),
             dir.path().join("briefs/cache-rules.md"),
+        )
+        .unwrap();
+        fs::rename(
+            dir.path().join("long-view/client-arrives.md"),
+            dir.path().join("long-view/client-pattern.md"),
         )
         .unwrap();
         assert!(accept(dir.path()).is_ok());
@@ -387,6 +423,68 @@ mod tests {
         assert_eq!(
             texts(accept(output).unwrap_err()),
             ["briefs/empty.md is empty"]
+        );
+    }
+
+    #[test]
+    fn a_long_view_commission_is_accepted_beside_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(output, "front-page.md");
+        write(output, "assignments/client-arrives.md");
+        write(output, "budget-stories/registration-delay.md");
+        write(output, "briefs/cache-rules.md");
+        write(output, "long-view/client-pattern.md");
+        let slugs = accept(output).unwrap();
+        assert_eq!(slugs.long_view, Some(Slug::new("client-pattern").unwrap()));
+        assert_eq!(slugs.assignments, [Slug::new("client-arrives").unwrap()]);
+        fs::remove_dir_all(output.join("long-view")).unwrap();
+        assert_eq!(accept(output).unwrap().long_view, None);
+    }
+
+    #[test]
+    fn a_second_long_view_commission_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(output, "front-page.md");
+        write(output, "assignments/client-arrives.md");
+        write(output, "long-view/client-pattern.md");
+        write(output, "long-view/release-rhythm.md");
+        assert_eq!(
+            accept(output).unwrap_err(),
+            [Problem::Rule {
+                rule: Rule::OneLongView,
+                text: "long-view/ commissions 2 pieces (client-pattern, release-rhythm); the edition has one long view".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_slug_commissioned_as_a_long_view_and_an_assignment_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(output, "front-page.md");
+        write(output, "assignments/client-arrives.md");
+        write(output, "long-view/client-arrives.md");
+        assert_eq!(
+            texts(accept(output).unwrap_err()),
+            ["\"client-arrives\" is commissioned in both assignments/ and long-view/"]
+        );
+    }
+
+    #[test]
+    fn a_long_view_alone_does_not_lead_the_edition() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(output, "front-page.md");
+        write(output, "long-view/client-pattern.md");
+        write(output, "briefs/cache-rules.md");
+        assert_eq!(
+            accept(output).unwrap_err(),
+            [Problem::Rule {
+                rule: Rule::LeadsTheEdition,
+                text: "the edition needs a story to lead".into()
+            }]
         );
     }
 }

@@ -2,7 +2,7 @@
 
 mod support;
 
-use gazette_fakes::harness::{MEMO, REVISED_STANDFIRST, SECOND_TITLE, TITLE, value};
+use gazette_fakes::harness::{LONG_VIEW, MEMO, REVISED_STANDFIRST, SECOND_TITLE, TITLE, value};
 use gazette_fakes::seed::RID;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -1327,4 +1327,124 @@ fn a_makeup_that_misplaces_a_story_is_repaired_and_a_second_round_may_not_return
         prompts[1]
     );
     assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+/// Where `task` was launched among the day's tasks.
+fn launched_at(tasks: &[String], task: &str) -> usize {
+    tasks
+        .iter()
+        .position(|launched| launched == task)
+        .unwrap_or_else(|| panic!("{task} was never launched: {tasks:?}"))
+}
+
+#[test]
+fn a_commissioned_long_view_is_reported_and_written_and_reaches_the_finish() {
+    let world = World::new();
+    world.plan(json!({"desk-conference": "long-view"}));
+    succeeded(&world.day(DATE));
+    let tasks = world.tasks();
+    let reporter = format!("reporter-{LONG_VIEW}-1");
+    let writer = format!("writer-{LONG_VIEW}-1");
+    // The long view is reported after every assignment and written after
+    // every assigned story, before the stories written from the budget.
+    for (before, after) in [
+        ("reporter-client-arrives-1", reporter.as_str()),
+        (reporter.as_str(), "writer-client-arrives-1"),
+        ("writer-client-arrives-1", writer.as_str()),
+        (writer.as_str(), "writer-registration-delay-1"),
+    ] {
+        assert!(
+            launched_at(&tasks, before) < launched_at(&tasks, after),
+            "{before} before {after}: {tasks:?}"
+        );
+    }
+    let commission = format!("long-view/{LONG_VIEW}.md");
+    for task in [&reporter, &writer] {
+        let prompt = world.prompt(task);
+        assert!(
+            value(&prompt, "long view commission")
+                .unwrap()
+                .ends_with(&commission),
+            "{prompt}"
+        );
+        assert_eq!(value(&prompt, "assignment"), None, "{prompt}");
+    }
+    assert!(value(&world.prompt("reporter-client-arrives-1"), "assignment").is_some());
+    let note = value(
+        &world.prompt("desk-finish-1"),
+        &format!("writer's note ({LONG_VIEW})"),
+    )
+    .unwrap()
+    .to_string();
+    assert!(
+        note.ends_with(&format!("tasks/{writer}/attempt-1/output/writing.md")),
+        "{note}"
+    );
+    let index: Value = serde_json::from_slice(
+        &fs::read(value(&world.prompt("standards-1"), "edition").unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        index["stories"][LONG_VIEW]["long_view"]
+            .as_str()
+            .unwrap()
+            .ends_with(&commission),
+        "{index}"
+    );
+    assert_eq!(index["stories"][LONG_VIEW]["assignment"], Value::Null);
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn the_first_finish_can_return_the_long_view_to_reporting() {
+    let world = World::new();
+    world.plan(json!({
+        "desk-conference": "long-view",
+        "desk-finish": ["return-long-view-reporter", "default"],
+    }));
+    succeeded(&world.day(DATE));
+    let tasks = world.tasks();
+    let first = launched_at(&tasks, "desk-finish-1");
+    for task in [
+        format!("reporter-{LONG_VIEW}-2"),
+        format!("writer-{LONG_VIEW}-2"),
+        "standards-2".into(),
+        "desk-finish-2".into(),
+    ] {
+        assert!(launched_at(&tasks, &task) > first, "{task}: {tasks:?}");
+    }
+    assert!(
+        value(
+            &world.prompt(&format!("reporter-{LONG_VIEW}-2")),
+            "long view commission"
+        )
+        .is_some()
+    );
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
+fn a_held_long_view_keeps_its_commission_and_reporting_for_the_next_day() {
+    let world = World::new();
+    world.plan(json!({
+        "desk-conference": "long-view",
+        "desk-finish": ["hold-long-view", "default"],
+    }));
+    succeeded(&world.day(DATE));
+    let held = world.newsroom.join(format!("days/{DATE}/held/{LONG_VIEW}"));
+    assert!(held.join("long-view.md").is_file());
+    assert!(!held.join("assignment.md").exists());
+    assert!(held.join("reporting.md").is_file());
+    assert!(held.join("article.json").is_file());
+    held_sources(&world, &held);
+    world.plan(json!({}));
+    succeeded(&world.day(NEXT));
+    for task in ["observer-1", "desk-conference-1"] {
+        assert!(
+            value(&world.prompt(task), "held stories")
+                .unwrap()
+                .ends_with(&format!("days/{DATE}/held")),
+            "{task}"
+        );
+    }
 }

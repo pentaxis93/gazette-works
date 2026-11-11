@@ -655,6 +655,12 @@ fn conference(out: &Out, mode: &str) -> Result<(), String> {
     if mode == "two-briefs" {
         out.write("briefs/cache-notes.md", "Cache notes change.\n")?;
     }
+    if mode == "long-view" {
+        out.write(
+            &format!("long-view/{LONG_VIEW}.md"),
+            "Show the pattern in the client's first users, measured against the forge's record.\n",
+        )?;
+    }
     out.write("briefs/cache-rules.md", "Cache rules change.\n")
 }
 
@@ -959,6 +965,13 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
                 &returns(json!([{"shift": "report", "story": stories[0]}])),
             );
         }
+        "return-long-view-reporter" => {
+            tools.file(
+                "return_work",
+                returns(json!([{"shift": "report", "story": LONG_VIEW}])),
+            )?;
+            return Ok(());
+        }
         "return-writer" => {
             tools.file(
                 "return_work",
@@ -1056,10 +1069,15 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         }
         _ => {}
     }
+    let mut held = Vec::new();
+    let mut stories = stories;
+    if mode == "hold-long-view" {
+        stories.retain(|slug| slug != LONG_VIEW);
+        held.push(LONG_VIEW.to_string());
+    }
     let lead = stories.first().ok_or("the edition has no story")?.clone();
     let mut talker = stories.get(1).cloned();
     let mut rest: Vec<String> = stories.iter().skip(2).cloned().collect();
-    let mut held = Vec::new();
     let mut folded = Vec::new();
     if mode == "hold-second" {
         held.extend(talker.take());

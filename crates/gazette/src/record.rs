@@ -160,11 +160,13 @@ impl ActiveDay {
             Done::Conference {
                 output,
                 assignments,
+                long_view,
                 budget_stories,
                 briefs,
             } => Some(Conference {
                 output: output.clone(),
                 assignments: assignments.clone(),
+                long_view: long_view.clone(),
                 budget_stories: budget_stories.clone(),
                 briefs: briefs.clone(),
             }),
@@ -188,13 +190,13 @@ impl ActiveDay {
         }
     }
 
-    /// The day's full stories: the conference's assignments, then its budget
-    /// stories, then the first finish's additions.
+    /// The day's full stories: the conference's assignments, then its long
+    /// view, then its budget stories, then the first finish's additions.
     pub fn stories(&self) -> Vec<Slug> {
         let (assignments, budget_stories, _) = self.additions();
         let mut stories = Vec::new();
         if let Some(conference) = self.conference() {
-            stories.extend(conference.assignments);
+            stories.extend(conference.reported());
             stories.extend(conference.budget_stories);
         }
         stories.extend(assignments);
@@ -202,11 +204,12 @@ impl ActiveDay {
         stories
     }
 
-    /// The stories commissioned for reporting, the first finish's last.
+    /// The stories commissioned for reporting: the conference's assignments,
+    /// then its long view, then the first finish's.
     pub fn assignments(&self) -> Vec<Slug> {
         let mut assignments = self
             .conference()
-            .map(|conference| conference.assignments)
+            .map(|conference| conference.reported())
             .unwrap_or_default();
         assignments.extend(self.additions().0);
         assignments
@@ -465,10 +468,13 @@ pub enum Done {
     },
     /// `observe`: the observer's output and the sources it retained.
     Observe { output: Ref, sources: Vec<Ref> },
-    /// `conference`: the desk's output and the slugs it commissioned, sorted.
+    /// `conference`: the desk's output and the slugs it commissioned, sorted,
+    /// with the long view's when it commissioned one.
     Conference {
         output: Ref,
         assignments: Vec<Slug>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        long_view: Option<Slug>,
         budget_stories: Vec<Slug>,
         briefs: Vec<Slug>,
     },
@@ -570,8 +576,21 @@ pub struct Observed {
 pub struct Conference {
     pub output: Ref,
     pub assignments: Vec<Slug>,
+    pub long_view: Option<Slug>,
     pub budget_stories: Vec<Slug>,
     pub briefs: Vec<Slug>,
+}
+
+impl Conference {
+    /// The stories the conference commissioned for reporting: its
+    /// assignments, then its long view.
+    pub fn reported(&self) -> Vec<Slug> {
+        self.assignments
+            .iter()
+            .chain(&self.long_view)
+            .cloned()
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -710,6 +729,41 @@ mod tests {
     }
 
     #[test]
+    fn a_conference_recorded_without_a_long_view_parses() {
+        let earlier = r#"{"work":"conference","output":"days/2026-10-15/tasks/desk-conference-1/attempt-1/output","assignments":["client-arrives"],"budget_stories":["registration-delay"],"briefs":["cache-rules"]}"#;
+        let done: Done = serde_json::from_str(earlier).unwrap();
+        assert!(matches!(
+            &done,
+            Done::Conference {
+                long_view: None,
+                ..
+            }
+        ));
+        assert_eq!(serde_json::to_string(&done).unwrap(), earlier);
+        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None, None);
+        day.done.insert("conference".into(), done);
+        assert_eq!(
+            day.stories(),
+            ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap())
+        );
+        let Some(Done::Conference { long_view, .. }) = day.done.get_mut("conference") else {
+            unreachable!()
+        };
+        *long_view = Some(Slug::new("client-pattern").unwrap());
+        assert_eq!(
+            day.stories(),
+            ["client-arrives", "client-pattern", "registration-delay"]
+                .map(|s| Slug::new(s).unwrap())
+        );
+        assert_eq!(
+            day.assignments(),
+            ["client-arrives", "client-pattern"].map(|s| Slug::new(s).unwrap())
+        );
+        let value = serde_json::to_value(&day.done["conference"]).unwrap();
+        assert_eq!(value["long_view"], "client-pattern");
+    }
+
+    #[test]
     fn an_outcome_round_trips_under_its_works_name() {
         let done = BTreeMap::from([
             (
@@ -717,6 +771,7 @@ mod tests {
                 Done::Conference {
                     output: r("days/2026-10-15/tasks/desk-conference-1/attempt-1/output"),
                     assignments: vec![slug("client-arrives")],
+                    long_view: None,
                     budget_stories: vec![],
                     briefs: vec![slug("cache-rules")],
                 },
@@ -770,6 +825,7 @@ mod tests {
             Done::Conference {
                 output: r("o"),
                 assignments: vec![slug("client-arrives")],
+                long_view: None,
                 budget_stories: vec![slug("registration-delay")],
                 briefs: vec![slug("cache-rules")],
             },

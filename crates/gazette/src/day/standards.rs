@@ -2,8 +2,8 @@
 //! runtime writes of every story, brief, snapshot and corrected page.
 
 use super::{
-    Step, Work, commission, complete, current_brief, current_story, day_dir, first_finish_revised,
-    held_sources, need,
+    LONG_VIEW_COMMISSION, Step, Work, commission, complete, current_brief, current_story, day_dir,
+    first_finish_revised, held_sources, need,
 };
 use crate::article::Article;
 use crate::corrections;
@@ -352,6 +352,7 @@ fn edition_index(day: &Day, active: &ActiveDay, task: &str, round: Round) -> Res
                 "page": path(&page),
                 "reporting": reporting.as_ref().map_or(Value::Null, |reporting| path(&day.at(&reporting.reporting))),
                 "assignment": file("assignment"),
+                "long_view": file(LONG_VIEW_COMMISSION),
                 "budget_story": file("budget story"),
                 "sources": paths(day, sources),
                 "findings": format!("{FINDINGS}/{slug}.md"),
