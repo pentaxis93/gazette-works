@@ -130,6 +130,14 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let kept = fs::read(output.join("notebook.md")).context(|| "cannot read notebook.md".into())?;
     store.replace(&Ref::new("notebook.md")?, &kept)?;
     let output = day.reference(&output)?;
+    // The accepted budget stays findable once the day's record is gone,
+    // whichever way the day ends.
+    store.replace_json(
+        &day_dir(&day.date)?.join(crate::world::OBSERVED)?,
+        &crate::world::Observed {
+            output: output.clone(),
+        },
+    )?;
     complete(day, &work, Done::Observe { output, sources })
 }
 

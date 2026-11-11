@@ -727,6 +727,16 @@ fn the_world_page_reaches_the_roles_the_design_names() {
         fs::read_to_string(world.newsroom.join(&page)).unwrap(),
         "# What Gazette has read of the world\n\nGazette has read nothing of the world yet.\n"
     );
+    // The observer's accepted output is recorded in the day folder, so the
+    // budget stays findable however the day ends.
+    let observed: Value = serde_json::from_slice(
+        &fs::read(world.newsroom.join(format!("days/{DATE}/observed.json"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        observed,
+        json!({"output": format!("days/{DATE}/tasks/observer-1/attempt-1/output")})
+    );
     for task in ["desk-finish-1", "desk-make-up"] {
         if world.tasks().iter().any(|launched| launched == task) {
             assert_eq!(value(&world.prompt(task), "world reading"), None, "{task}");

@@ -71,12 +71,14 @@ to that output unless a newsroom path is given.
    front page of its date, its headline and standfirst, and the notice of a
    corrected one, which keeps its first place, or a single sentence while
    nothing is published. The place is read from the sealed edition its first
-   delivery's receipt and intent name. The observer, the desk at the
+   delivery's receipt and intent name, or, where the newsroom holds no such
+   edition, from that delivery's release feed. The observer, the desk at the
    conference and both finishes, each reporter and writer, standards in each
    of its shifts and the reader's editor receive it as `published stories`.
    The collector then writes `days/<date>/world.md`, what Gazette has read of
-   the world: the world items of the budget each earlier date's conference
-   read, in the sixty days before the edition, gathered by source address so
+   the world: the world items of each earlier date's accepted budget, which
+   the day folder's `observed.json` names, in the sixty days before the
+   edition, gathered by source address so
    each report appears once, newest first, with the dates it was read, the
    development each budget recorded and what it bore on. A source on
    Gazette's own hosts is left out. The observer, the desk at the
@@ -124,8 +126,8 @@ to that output unless a newsroom path is given.
    happened and what readers were told, then its sources, with the long-view
    candidates after the entries and the world last.
    The observer writes `snapshot.md` and `notebook.md` as prose. The runtime
-   copies the notebook to the newsroom's `notebook.md` and retains the
-   sources.
+   copies the notebook to the newsroom's `notebook.md`, retains the sources
+   and records the accepted output in `days/<date>/observed.json`.
 4. **News conference.** The desk reads the budget, the snapshot, the day's
    changes, what Gazette has published, the last edition and any held
    stories. It files `front-page.md`, opening with the desk's answers for

@@ -8,11 +8,23 @@ use crate::ids::EditionDate;
 use crate::render::long_date;
 use crate::store::{Ref, Store};
 use crate::tasks::Inputs;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 
 pub const PAGE: &str = "world.md";
+
+/// The day folder's record of the observer's accepted output.
+pub const OBSERVED: &str = "observed.json";
+
+/// Where a day's observer filed the budget the works accepted, written when
+/// the observer's shift is accepted.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Observed {
+    pub output: Ref,
+}
 
 /// How many days before the edition the page reaches back.
 pub const DAYS: i64 = 60;
@@ -162,10 +174,11 @@ pub fn write_day_page(store: &Store, date: &EditionDate, hosts: &[String]) -> Re
 
 /// The accepted budget of each date before `date`, oldest first, with the
 /// source descriptors of the observer's output beside it. A date's budget is
-/// the one the observer handed the desk: the news conference's saved inputs
-/// name it as `budget`, whichever way the day then ended. A date whose
-/// observer never filed an accepted budget has no conference and gives none,
-/// and the attempts before the accepted one are never read.
+/// the one the works accepted from its observer, whichever way the day then
+/// ended: the day folder's `observed.json` names it, and on a day an earlier
+/// build ran, the news conference's saved inputs name it as `budget`. A date
+/// whose observer never filed an accepted budget gives none, and the attempts
+/// before the accepted one are never read.
 fn earlier_budgets(store: &Store, date: &EditionDate) -> Result<Vec<Filed>> {
     let mut dates = Vec::new();
     if let Ok(entries) = fs::read_dir(store.path(&Ref::new("days")?)) {
@@ -194,20 +207,29 @@ fn earlier_budgets(store: &Store, date: &EditionDate) -> Result<Vec<Filed>> {
     Ok(budgets)
 }
 
-/// The budget the conference of `date` read, if it parses. The saved path is
-/// absolute when it was written, so it is read again from its
-/// `days/<date>/` part, inside this newsroom wherever it now lives.
+/// The budget accepted from the observer of `date`, if it parses. The
+/// conference's saved path is absolute when it was written, so it is read
+/// again from its `days/<date>/` part, inside this newsroom wherever it now
+/// lives.
 fn accepted_budget(
     store: &Store,
     date: &EditionDate,
 ) -> Option<(Budget, BTreeMap<String, SourceDescriptor>)> {
-    let inputs: Inputs = store
-        .read_json(&Ref::new(format!("days/{date}/tasks/desk-conference-1/inputs.json")).ok()?)
-        .ok()?;
-    let rendered = inputs.get("budget")?;
-    let marker = format!("days/{date}/tasks/");
-    let relative = &rendered[rendered.find(&marker)?..];
-    let output = Ref::new(relative.strip_suffix("/budget.md")?).ok()?;
+    let observed = Ref::new(format!("days/{date}/{OBSERVED}")).ok()?;
+    let output = match store.read_json::<Observed>(&observed) {
+        Ok(observed) => observed.output,
+        Err(_) => {
+            let inputs: Inputs = store
+                .read_json(
+                    &Ref::new(format!("days/{date}/tasks/desk-conference-1/inputs.json")).ok()?,
+                )
+                .ok()?;
+            let rendered = inputs.get("budget")?;
+            let marker = format!("days/{date}/tasks/");
+            let relative = &rendered[rendered.find(&marker)?..];
+            Ref::new(relative.strip_suffix("/budget.md")?).ok()?
+        }
+    };
     let budget = Budget::parse(&store.read(&output.join("budget.json").ok()?).ok()?).ok()?;
     Some((budget, budget::descriptors(&store.path(&output))))
 }
@@ -479,6 +501,39 @@ mod tests {
         assert_eq!(reference.as_str(), "days/2026-11-12/world.md");
         assert_eq!(store.read(&reference).unwrap(), empty.as_bytes());
         assert!(Path::new(&dir.path().join("days/2026-11-12/world.md")).is_file());
+    }
+
+    #[test]
+    fn a_day_abandoned_after_its_observer_filed_gives_its_budget() {
+        let (_dir, store) = newsroom();
+        // The observer's budget was accepted, and the day was abandoned
+        // before the conference launched.
+        attempt(
+            &store,
+            "2026-11-10",
+            1,
+            &[(REPORT, "A report.", None)],
+            false,
+        );
+        store
+            .replace_json(
+                &Ref::new(format!("days/2026-11-10/{OBSERVED}")).unwrap(),
+                &Observed {
+                    output: Ref::new("days/2026-11-10/tasks/observer-1/attempt-1/output").unwrap(),
+                },
+            )
+            .unwrap();
+        store
+            .replace(
+                &Ref::new("days/2026-11-10/result.json").unwrap(),
+                br#"{"date":"2026-11-10","outcome":"abandoned"}"#,
+            )
+            .unwrap();
+        let page = compiled(&store, "2026-11-12");
+        assert!(
+            page.contains(&format!("{REPORT}\n\nRead on November 10, 2026.\n")),
+            "{page}"
+        );
     }
 
     #[test]
