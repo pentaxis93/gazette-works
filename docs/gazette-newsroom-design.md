@@ -67,11 +67,29 @@ to that output unless a newsroom path is given.
    the day's published counts beside them.
    From the coverage record and the articles it names, the collector writes
    `days/<date>/published.md`, what Gazette has published: every story and
-   brief in order of publication with its id, date, headline and standfirst,
-   and the notice of a corrected one, or a single sentence while nothing is
-   published. The observer, the desk at the conference and both finishes,
-   each reporter and writer, and the reader's editor receive it as
-   `published stories`.
+   brief in order of publication with its id, the place it ran in on the
+   front page of its date, its headline and standfirst, and the notice of a
+   corrected one, which keeps its first place, or a single sentence while
+   nothing is published. The place is read from the sealed edition its first
+   delivery's receipt and intent name. The observer, the desk at the
+   conference and both finishes, each reporter and writer, standards in each
+   of its shifts and the reader's editor receive it as `published stories`.
+   The collector then writes `days/<date>/world.md`, what Gazette has read of
+   the world: the world items of the budget each earlier date's conference
+   read, in the sixty days before the edition, gathered by source address so
+   each report appears once, newest first, with the dates it was read, the
+   development each budget recorded and what it bore on. A source on
+   Gazette's own hosts is left out. The observer, the desk at the
+   conference, each reporter and writer, standards in each of its shifts and
+   the reader's editor receive it as `world reading`. Last, it writes
+   `days/<date>/counts.md` from the statistics record: each level on the
+   collection day and seven and thirty days before, and the first
+   observations of each kind by day over the thirty days to the collection
+   day, with their totals. A file of the record that cannot be read is named
+   there and the rest is counted; the page never stops the day. The
+   observer, each reporter and standards in each of its shifts receive the
+   page as `statistics counts` and the record's directory, read-only, as
+   `statistics record`.
 2. **Corrections.** The desk reads pending notices from earlier days. For
    each it files the corrected article through `file_article`, which writes
    `article.json`, and writes `notice.md`, the notice readers see. Corrected
@@ -86,7 +104,13 @@ to that output unless a newsroom path is given.
    in turn what happened; what Gazette has told readers, as an introduction, a
    follow-up or a development that overturns earlier stories; why it matters
    to a reader following the agentic internet; and what would establish that.
-   It ends with a line a stranger would repeat. The world items say what the
+   It ends with a line a stranger would repeat. The budget may also carry
+   candidates for the long view, each answering in order what the piece
+   would show, the span of record it rests on with the earlier Gazette
+   stories it follows, its measure against the forge's record and against the
+   world, naming the world items it rests on or the search that found none,
+   what would establish and what would defeat it, and a line a stranger would
+   repeat. The world items say what the
    wider reporting found and, where it bears on the day, how. Each entry rests
    on at least one source on the forge: the seed, the site or the publication;
    a report from outside the forge is a world item, never an entry, so the
@@ -97,8 +121,8 @@ to that output unless a newsroom path is given.
    filing the runtime writes `budget.json` and renders `budget.md`, the prose
    the desk, reporters, writers and reader's editor read: each entry's line
    first, then its significance and what would establish it, then what
-   happened and what readers were told, then its sources, with the world
-   after the entries.
+   happened and what readers were told, then its sources, with the long-view
+   candidates after the entries and the world last.
    The observer writes `snapshot.md` and `notebook.md` as prose. The runtime
    copies the notebook to the newsroom's `notebook.md` and retains the
    sources.
@@ -108,13 +132,18 @@ to that output unless a newsroom path is given.
    each contender, then the headlines and first sentences under
    `## Front page`. It commissions reporting in
    `assignments/<slug>.md`, full stories that can be written from the budget
-   in `budget-stories/<slug>.md`, and briefs in `briefs/<slug>.md`.
-5. **Reporting.** Each assignment gets a reporter's shift, in slug order.
+   in `budget-stories/<slug>.md`, and briefs in `briefs/<slug>.md`. It may
+   commission one long view in `long-view/<slug>.md`, which is reported and
+   then written; a long view alone does not give the edition a story to lead.
+5. **Reporting.** Each assignment gets a reporter's shift, in slug order,
+   and the long view one after them; its reporter receives the commission as
+   `long view commission`.
    The reporter writes `reporting.md` and records its sources through
    `record_source`. The reporting opens with the news and the headline it
    supports.
-6. **Writing.** Each assigned story gets a writer's shift, followed by each
-   budget story. Each group runs in slug order. A writer files its article
+6. **Writing.** Each assigned story gets a writer's shift, followed by the
+   long view, which its writer receives as `long view commission`, and then
+   each budget story. Each group runs in slug order. A writer files its article
    through `file_article`, which writes `article.json` and renders it into
    `preview/`, and writes `writing.md` beside it: its note to the desk saying
    where the piece departs from its commission and why, left empty when the
@@ -157,12 +186,16 @@ The budget, the article, the makeup and the returns are filed through the
 shift's tools, whose signatures are generated from the types the runtime
 parses, so the types are the only description of each shape. The makeup
 places every story and brief written today exactly once among `lead`,
-`talker`, `stories`, `briefs`, `held` and `folded`. An article whose news runs
+`talker`, `long_view`, `stories`, `briefs`, `held` and `folded`. The talker
+and the long view are one place on the page, so a makeup names one or the
+other, never both; the desk may place any of the day's full stories as the
+long view. An article whose news runs
 inside another story of the edition goes in `folded`; it is not published and
 does not return to the budget, and `finish.md` says where its news went. The
 `folded` list defaults to empty when omitted. A brief in a story place gets a
 permanent story page; a story in `briefs` runs as a brief on the front page,
-with no story page. The lead is required; the talker may be `null`. The
+with no story page. The lead is required; the talker may be `null`, and
+`long_view` may be `null` or left out. The
 snapshot and corrections take their standing places.
 
 ## One round of returns
@@ -172,8 +205,9 @@ makeup. Each entry names `shift` (`report` or `write`) and `story` (a slug,
 or `briefs` for a writing return). The sharper question belongs in
 `finish.md`.
 
-A reporting return can name an existing assignment or a new
-`assignments/<slug>.md` filed by the finish. A writing return can name a
+A reporting return can name an existing assignment, the long view or a new
+`assignments/<slug>.md` filed by the finish; the finish commissions no new
+long view. A writing return can name a
 commissioned full story, a new `budget-stories/<slug>.md`, or `briefs`. This
 last return sends all the day’s briefs together, including new commissions
 in `briefs/<slug>.md` beside `returns.json`. A brief returns only through
@@ -190,7 +224,7 @@ finishing note and must file makeup. The desk can move any article between
 places, briefs included, and hold work that is not ready.
 
 Held commissions, reporting and articles are retained under
-`days/<date>/held/<slug>/`, with `sources.json` listing the descriptors of the
+`days/<date>/held/<slug>/`, a held long view's commission as `long-view.md`, with `sources.json` listing the descriptors of the
 sources behind each. The observer and desk receive the held folder of
 the latest earlier day that held work. When an intervening day has no held
 folder, a failed or abandoned day passes the work on; a day that published

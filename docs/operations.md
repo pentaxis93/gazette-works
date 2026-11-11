@@ -251,7 +251,7 @@ refused.
 | `evidence/` | Captured records, durable source descriptors and figure assets. |
 | `coverage.json` | Verified published stories and briefs, their retained versions and the page that prints each. |
 | `corrections/` | Queued notices, their resolutions and the notices newer ones replaced. |
-| `days/<date>/` | Collection, task inputs, attempts, outputs, held work and result. |
+| `days/<date>/` | Collection, task inputs, attempts, outputs, held work and result, with the pages collection compiles for the roles: `published.md`, `world.md` and `counts.md`. |
 | `publications/candidates/edition-<date>/` | Sealed edition and article JSON. |
 | `publications/<action>/` | One delivery: the release's files under `release/` for an edition, the delivery intent `intent.json` and, once delivered, `receipt.json`. The folder of the release the import committed to `pages` also holds the `import-intent.json` and `import-receipt.json` that `gazette import` writes. |
 | `publications/import/intent.json` | The import's intent, recording each step `gazette import` has completed. |

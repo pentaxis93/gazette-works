@@ -50,6 +50,11 @@ Each edition has a date and a front page with these places:
   Every edition has one.
 - **Talker.** A story people will talk about, or something fun and interesting,
   also told in full. The desk can leave this place empty.
+- **The long view.** The piece that steps back from the day, told in full
+  under the label “The long view” above its headline: its news is what no
+  single day shows. It stands in the talker's place, so an edition carries a
+  talker or a long view there, never both. Placed as the lead, it is the lead
+  and prints no label.
 - **Briefs.** The other news, each told whole in a paragraph. The number follows
   what the day offers.
 - **Snapshot.** WeForge's published counts, each under a label in the
@@ -64,7 +69,7 @@ Each edition has a date and a front page with these places:
 
 Additional full stories appear under “Also today” with headlines and
 standfirsts linking to their pages. “Also today” and “In brief” appear only
-when they contain articles. The desk can promote a brief to the lead, talker
+when they contain articles. The desk can promote a brief to the lead, talker, long view
 or additional stories, giving it a permanent story page, or run a story as a
 brief. It can hold unfinished work for a later budget. A quiet day still has
 a lead: the best true news available, however small.
@@ -114,12 +119,12 @@ edition pages into each release.
 
 Full stories have permanent addresses at `/stories/<story-id>/`. A day's
 story ID combines its date and slug, such as `2026-10-15-map-export` in a
-hypothetical edition. Lead, talker and additional full stories receive story
-pages. Briefs appear within the dated edition.
+hypothetical edition. Lead, talker, long view and additional full stories
+receive story pages. Briefs appear within the dated edition.
 
 `/feed.json` has a `stories` array and an `editions` array. Each story entry
 keeps `title`, `standfirst`, `url` and `published`. Its `edition` field names
-the edition date; `place` is `lead`, `talker` or `story`. Each edition entry
+the edition date; `place` is `lead`, `talker`, `long-view` or `story`. Each edition entry
 has `date` and `url`. Story entries sort by publication date, newest first,
 then URL. Edition entries sort by date, newest first. Feed changes add fields
 without renaming or removing the four established story fields.
