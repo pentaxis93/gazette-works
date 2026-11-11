@@ -1,14 +1,28 @@
-//! The published stories and briefs, with their current headlines and correction notices.
+//! The published stories and briefs, with the place each ran in, their
+//! current headlines and correction notices.
 
 use crate::article::Article;
 use crate::corrections::{self, Resolution};
-use crate::coverage::{Coverage, Version, VersionKind};
+use crate::coverage::{Coverage, Story, Version, VersionKind};
 use crate::error::{Context, Error, Result};
 use crate::ids::{EditionDate, StoryId};
+use crate::publish::candidate::Edition;
+use crate::publish::{Intent, Receipt};
 use crate::render::long_date;
 use crate::store::{Ref, Store};
+use std::collections::BTreeMap;
 
 pub const PAGE: &str = "published.md";
+
+/// The place a story ran in on the front page of its edition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    Lead,
+    LongView,
+    Talker,
+    AlsoToday,
+    Brief,
+}
 
 pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
     let mut page = String::from("# What Gazette has published\n\n");
@@ -16,6 +30,7 @@ pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
         page.push_str("Gazette has published nothing yet.\n");
         return Ok(page);
     }
+    let mut editions = BTreeMap::new();
     for story in &coverage.stories {
         let version = story.versions.get(story.current).ok_or_else(|| {
             Error::new(format!(
@@ -27,12 +42,18 @@ pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
             .context(|| format!("cannot read published article {}", version.article))?;
         page.push_str(&format!("## {}\n\n", story.story_id));
         if let Some(date) = story.story_id.date() {
-            let kind = if version.page.starts_with("editions/") {
-                "A brief"
-            } else {
-                "A story"
+            let date = long_date(date.date());
+            let brief = version.page.starts_with("editions/");
+            let opening = match first_place(store, story, &mut editions) {
+                Some(Place::Lead) => format!("The lead of {date}"),
+                Some(Place::LongView) => format!("The long view of {date}"),
+                Some(Place::Talker) => format!("The talker of {date}"),
+                Some(Place::AlsoToday) => format!("A story under “Also today” on {date}"),
+                Some(Place::Brief) => format!("A brief published on {date}"),
+                None if brief => format!("A brief published on {date}"),
+                None => format!("A story published on {date}"),
             };
-            page.push_str(&format!("{kind} published on {}: ", long_date(date.date())));
+            page.push_str(&format!("{opening}: "));
         }
         page.push_str(&format!("“{}”. {}\n\n", article.title, article.standfirst));
         if version.kind == VersionKind::Correction {
@@ -41,6 +62,41 @@ pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
         }
     }
     Ok(page)
+}
+
+/// Where a story first ran: its place in the sealed edition its first
+/// version was delivered with, found through that delivery's receipt and
+/// intent. A correction keeps the place, since it reprints the story where
+/// it ran. `None` when the delivery's records do not say.
+fn first_place(
+    store: &Store,
+    story: &Story,
+    editions: &mut BTreeMap<Ref, Option<Edition>>,
+) -> Option<Place> {
+    let first = story.versions.first()?;
+    let receipt: Receipt = store.read_json(&first.receipt).ok()?;
+    let intent: Intent = store.read_json(&receipt.intent).ok()?;
+    let edition = editions
+        .entry(intent.selection.reference.clone())
+        .or_insert_with(|| store.read_json(&intent.selection.reference).ok())
+        .as_ref()?;
+    let id = &story.story_id;
+    let is = |placed: &Option<crate::publish::candidate::Placed>| {
+        placed.as_ref().is_some_and(|placed| &placed.story == id)
+    };
+    if &edition.lead.story == id {
+        Some(Place::Lead)
+    } else if is(&edition.long_view) {
+        Some(Place::LongView)
+    } else if is(&edition.talker) {
+        Some(Place::Talker)
+    } else if edition.stories.iter().any(|placed| &placed.story == id) {
+        Some(Place::AlsoToday)
+    } else if edition.briefs.iter().any(|placed| &placed.story == id) {
+        Some(Place::Brief)
+    } else {
+        None
+    }
 }
 
 pub fn ids(coverage: &Coverage) -> Vec<StoryId> {
@@ -284,6 +340,191 @@ mod tests {
         assert_eq!(
             store.read(&reference).unwrap(),
             b"# What Gazette has published\n\nGazette has published nothing yet.\n"
+        );
+    }
+
+    /// Records a delivery of `edition` as the publisher leaves it: the sealed
+    /// edition, the intent naming it and the receipt naming the intent.
+    fn deliver(store: &Store, action: &str, edition: &Edition) -> Ref {
+        use crate::publish::{Kind, Pair, Public, Steps, Target};
+        let selection = Ref::new(format!("publications/candidates/{action}/edition.json")).unwrap();
+        store.write_json_once(&selection, edition).unwrap();
+        let kind = Kind::Edition { date: edition.date };
+        let intent = Ref::new(format!("publications/{action}/intent.json")).unwrap();
+        store
+            .write_json_once(
+                &intent,
+                &Intent {
+                    action: action.into(),
+                    kind: kind.clone(),
+                    selection: Pair {
+                        reference: selection,
+                        sha256: String::new(),
+                    },
+                    corrections: vec![],
+                    parent: None,
+                    pages_parent: None,
+                    target: Target {
+                        public_base_url: "https://gazette.example".into(),
+                        remote: "rad://hypothetical".into(),
+                    },
+                    steps: Steps::default(),
+                },
+            )
+            .unwrap();
+        let receipt = Ref::new(format!("publications/{action}/receipt.json")).unwrap();
+        store
+            .write_json_once(
+                &receipt,
+                &Receipt {
+                    action: action.into(),
+                    kind,
+                    release_id: None,
+                    manifest_sha256: None,
+                    verified_at: OffsetDateTime::UNIX_EPOCH,
+                    intent,
+                    main_commit: String::new(),
+                    pages_commit: None,
+                    public: Public {
+                        article_url: String::new(),
+                        edition_url: None,
+                        manifest_url: String::new(),
+                        source_urls: vec![],
+                    },
+                },
+            )
+            .unwrap();
+        receipt
+    }
+
+    fn placed(id: &str) -> crate::publish::candidate::Placed {
+        let story: StoryId = id.parse().unwrap();
+        crate::publish::candidate::Placed {
+            slug: story.slug().unwrap(),
+            story,
+            article: Ref::new("articles/original.json").unwrap(),
+            article_sha256: String::new(),
+            sources: vec![],
+        }
+    }
+
+    /// One delivered story of `id` on `page`, first published with `receipt`.
+    fn delivered(id: &str, page: &str, receipt: &Ref) -> Story {
+        Story {
+            story_id: id.parse().unwrap(),
+            current: 0,
+            versions: vec![Version {
+                kind: VersionKind::Article,
+                article: Ref::new("articles/original.json").unwrap(),
+                sources: vec![],
+                receipt: receipt.clone(),
+                release: "release".into(),
+                page: page.into(),
+            }],
+        }
+    }
+
+    #[test]
+    fn each_published_story_names_the_place_it_ran_in() {
+        let (_dir, store, _) = fixture();
+        let date: EditionDate = "2026-11-12".parse().unwrap();
+        let mut earlier = Edition {
+            date: "2026-11-11".parse().unwrap(),
+            lead: placed("2026-11-11-quiet-start"),
+            talker: Some(placed("2026-11-11-talked-about")),
+            long_view: None,
+            stories: vec![],
+            briefs: vec![],
+            snapshot: None,
+            corrections: vec![],
+        };
+        let first = deliver(&store, "edition-2026-11-11", &earlier);
+        let edition = Edition {
+            date,
+            lead: placed("2026-11-12-client-arrives"),
+            talker: None,
+            long_view: Some(placed("2026-11-12-client-month")),
+            stories: vec![placed("2026-11-12-registration-delay")],
+            briefs: vec![placed("2026-11-12-cache-rules")],
+            snapshot: None,
+            corrections: vec![],
+        };
+        let second = deliver(&store, "edition-2026-11-12", &edition);
+        let story =
+            |id: &str, receipt: &Ref| delivered(id, &format!("stories/{id}/index.html"), receipt);
+        let coverage = Coverage {
+            stories: vec![
+                story("2026-11-11-quiet-start", &first),
+                story("2026-11-11-talked-about", &first),
+                story("2026-11-12-client-arrives", &second),
+                story("2026-11-12-client-month", &second),
+                story("2026-11-12-registration-delay", &second),
+                delivered(
+                    "2026-11-12-cache-rules",
+                    "editions/2026-11-12/index.html",
+                    &second,
+                ),
+            ],
+        };
+        let page = render(&store, &coverage).unwrap();
+        for line in [
+            "## 2026-11-11-quiet-start\n\nThe lead of November 11, 2026: “A hypothetical client arrives”.",
+            "## 2026-11-11-talked-about\n\nThe talker of November 11, 2026: “A hypothetical client arrives”.",
+            "## 2026-11-12-client-arrives\n\nThe lead of November 12, 2026: “A hypothetical client arrives”.",
+            "## 2026-11-12-client-month\n\nThe long view of November 12, 2026: “A hypothetical client arrives”. The trial opens to readers.\n\n",
+            "## 2026-11-12-registration-delay\n\nA story under “Also today” on November 12, 2026: “A hypothetical client arrives”.",
+            "## 2026-11-12-cache-rules\n\nA brief published on November 12, 2026: “A hypothetical client arrives”.",
+        ] {
+            assert!(page.contains(line), "{line}\n{page}");
+        }
+        // A story whose delivery the records do not trace keeps the plain
+        // wording.
+        earlier.lead = placed("2026-11-11-elsewhere");
+        let untraced = deliver(&store, "edition-2026-11-11-other", &earlier);
+        let page = render(
+            &store,
+            &Coverage {
+                stories: vec![story("2026-11-11-quiet-start", &untraced)],
+            },
+        )
+        .unwrap();
+        assert!(
+            page.contains("A story published on November 11, 2026:"),
+            "{page}"
+        );
+    }
+
+    #[test]
+    fn a_corrected_story_keeps_its_first_place() {
+        let (_dir, store, mut coverage) = fixture();
+        let edition = Edition {
+            date: "2026-10-15".parse().unwrap(),
+            lead: placed("2026-10-15-client-arrives"),
+            talker: None,
+            long_view: Some(placed("2026-10-15-client-count")),
+            stories: vec![],
+            briefs: vec![placed("2026-10-15-trial-brief")],
+            snapshot: None,
+            corrections: vec![],
+        };
+        let first = deliver(&store, "edition-2026-10-15", &edition);
+        let mut later = edition.clone();
+        later.date = "2026-10-16".parse().unwrap();
+        later.lead = placed("2026-10-16-next-lead");
+        later.long_view = None;
+        later.briefs.clear();
+        deliver(&store, "edition-2026-10-16", &later);
+        for story in &mut coverage.stories {
+            story.versions[0].receipt = first.clone();
+        }
+        let page = render(&store, &coverage).unwrap();
+        assert!(
+            page.contains("## 2026-10-15-client-count\n\nThe long view of October 15, 2026: “A hypothetical client reaches ten readers”. The trial has ten readers, not twenty.\n\nCorrected: Wrong.\n\n"),
+            "{page}"
+        );
+        assert!(page.contains("## 2026-10-15-client-arrives\n\nThe lead of October 15, 2026:"));
+        assert!(
+            page.contains("## 2026-10-15-trial-brief\n\nA brief published on October 15, 2026:")
         );
     }
 }

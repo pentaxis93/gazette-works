@@ -4,13 +4,14 @@
 //! a material finding still stands.
 
 use super::standards::{Expected, FINDINGS, accept_findings, entering_findings, path, paths};
-use super::{Step, Work, complete, need, output_of};
+use super::{Step, Work, complete, day_dir, need, output_of};
 use crate::article::Article;
 use crate::error::{Context, Error, Result};
 use crate::filing::{self, Problem, Rule, Shape, Skeleton};
 use crate::findings;
 use crate::handover;
 use crate::ids::{Slug, StoryId};
+use crate::published;
 use crate::record::Done;
 use crate::roles::Role;
 use crate::tasks::{Day, Filing, Handed, Inputs, run_task_prepared, task_dir};
@@ -132,6 +133,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let index_ref = task_dir(&day.date, TASK)?.join("edition.json")?;
     let inputs = Inputs::default()
         .path(REVISIONS, &day.at(&index_ref))
+        .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
         .path("held evidence", &day.root().join("evidence"));
     let reading = Reading { cited };
     let handed = run_task_prepared(

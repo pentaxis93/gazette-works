@@ -13,6 +13,7 @@ use crate::filing::{self, Problem, Rule, Shape, Skeleton};
 use crate::findings::{self, Findings};
 use crate::handover;
 use crate::ids::Slug;
+use crate::published;
 use crate::record::{ActiveDay, Done};
 use crate::roles::{Role, Round};
 use crate::statistics::DAY_SERIES;
@@ -102,7 +103,10 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let active = day.newsroom.active()?.clone();
     let task = format!("standards-{}", round.number());
     let index = day.at(&task_dir(&day.date, &task)?.join("edition.json")?);
-    let mut inputs = Inputs::default().path("edition", &index);
+    let mut inputs = Inputs::default().path("edition", &index).path(
+        "published stories",
+        &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+    );
     if round == Round::Second {
         let first = need(active.findings(Round::First), &work, "the first findings")?;
         inputs = inputs.path("first findings", &day.at(first));

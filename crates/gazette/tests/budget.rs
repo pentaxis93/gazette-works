@@ -71,7 +71,7 @@ fn a_second_day_reads_the_published_record_and_files_follow_ups() {
         fs::read_to_string(world.newsroom.join(format!("days/{NEXT}/published.md"))).unwrap();
     assert!(
         page.contains(&format!(
-            "## {DATE}-client-arrives\n\nA story published on October 15, 2026: “{TITLE}”."
+            "## {DATE}-client-arrives\n\nThe lead of October 15, 2026: “{TITLE}”."
         )),
         "{page}"
     );

@@ -31,7 +31,7 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
     ),
     (
         "published stories",
-        "Every story and brief Gazette has published, in order of publication, each with its id, date, headline and standfirst, and the notice of a corrected one; this is what readers have been told.",
+        "Every story and brief Gazette has published, in order of publication, each with its id, the place it ran in on the front page of its date (the lead, the long view, the talker, a story under “Also today” or a brief), its headline and standfirst, and the notice of a corrected one, which keeps the place it first ran in; this is what readers have been told.",
     ),
     (
         "writer's note",

@@ -655,3 +655,46 @@ fn the_filing_section_tells_each_role_the_shape_the_works_checks() {
         "{reporter}"
     );
 }
+
+#[test]
+fn standards_receives_what_gazette_has_published() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["revise-lead", "default"]}));
+    succeeded(&world.day(DATE));
+    for task in ["standards-1", "standards-closing"] {
+        let prompt = world.prompt(task);
+        let page = value(&prompt, "published stories").unwrap_or_else(|| panic!("{task}"));
+        assert!(
+            page.ends_with(&format!("days/{DATE}/published.md")),
+            "{task}: {page}"
+        );
+        assert!(
+            prompt.contains("the place it ran in on the front page of its date"),
+            "{task}"
+        );
+    }
+    let next = "2026-10-16";
+    world.plan(json!({}));
+    succeeded(&world.day(next));
+    let page =
+        fs::read_to_string(value(&world.prompt("standards-1"), "published stories").unwrap())
+            .unwrap();
+    assert!(
+        page.contains(&format!(
+            "## {DATE}-client-arrives\n\nThe lead of October 15, 2026: “{TITLE}”."
+        )),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!(
+            "## {DATE}-registration-delay\n\nThe talker of October 15, 2026: "
+        )),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!(
+            "## {DATE}-cache-rules\n\nA brief published on October 15, 2026: "
+        )),
+        "{page}"
+    );
+}
