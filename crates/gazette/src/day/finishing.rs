@@ -772,10 +772,36 @@ fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, V
 /// The directories a finish files new commissions in.
 const COMMISSIONS: [&str; 3] = ["assignments", "budget-stories", "briefs"];
 
+/// The problem with a long-view commission in a finish's output, filed
+/// through `tool`: only the news conference commissions the long view.
+fn long_view_commissioned(output: &Path, tool: &'static str) -> Vec<Problem> {
+    let Ok(entries) = fs::read_dir(output.join("long-view")) else {
+        return Vec::new();
+    };
+    let mut files: Vec<String> = entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".md"))
+        .map(|name| format!("long-view/{name}"))
+        .collect();
+    if files.is_empty() {
+        return Vec::new();
+    }
+    files.sort();
+    vec![Problem::Tool {
+        tool,
+        text: format!(
+            "{} would commission a long view, which only the news conference commissions; remove it, and place any of the day's full stories as the long view",
+            files.join(", ")
+        ),
+    }]
+}
+
 /// The problem with commission files beside a makeup, which publishes the
 /// edition and commissions nothing, when there are any. `can_return` says
 /// whether the finish may return work instead.
 pub(crate) fn commissions_beside_makeup(output: &Path, can_return: bool) -> Vec<Problem> {
+    let mut problems = long_view_commissioned(output, "make_up");
     let mut files = Vec::new();
     for directory in COMMISSIONS {
         let Ok(entries) = fs::read_dir(output.join(directory)) else {
@@ -789,7 +815,7 @@ pub(crate) fn commissions_beside_makeup(output: &Path, can_return: bool) -> Vec<
         }
     }
     if files.is_empty() {
-        return Vec::new();
+        return problems;
     }
     files.sort();
     let them = if files.len() == 1 { "it" } else { "them" };
@@ -802,10 +828,11 @@ pub(crate) fn commissions_beside_makeup(output: &Path, can_return: bool) -> Vec<
             ", or return work with the return_work tool to commission {them}"
         ));
     }
-    vec![Problem::Tool {
+    problems.push(Problem::Tool {
         tool: "make_up",
         text: problem,
-    }]
+    });
+    problems
 }
 
 /// What returns are judged against: the day's stories, briefs and
@@ -833,7 +860,7 @@ pub(crate) fn judge_returns(
     returns: &Returns,
     day: &Commissioned,
 ) -> (NewCommissions, Vec<Problem>) {
-    let mut problems = Vec::new();
+    let mut problems = long_view_commissioned(output, "return_work");
     let mut new: BTreeMap<Slug, &str> = BTreeMap::new();
     let mut found = Vec::new();
     for directory in COMMISSIONS {

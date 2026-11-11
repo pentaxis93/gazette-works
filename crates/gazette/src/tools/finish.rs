@@ -167,6 +167,35 @@ mod tests {
     }
 
     #[test]
+    fn a_finish_commissions_no_long_view() {
+        let (dir, context) = finish();
+        std::fs::create_dir_all(context.output.join("long-view")).unwrap();
+        std::fs::write(
+            context.output.join("long-view/client-pattern.md"),
+            "Show the client's pattern.\n",
+        )
+        .unwrap();
+        let refused = "long-view/client-pattern.md would commission a long view, which only the news conference commissions; remove it, and place any of the day's full stories as the long view";
+        assert_eq!(make_up(&context, makeup()).unwrap_err(), [refused]);
+        assert_eq!(
+            return_work(
+                &context,
+                Returns {
+                    returns: vec![Return {
+                        shift: Shift::Report,
+                        story: "client-arrives".into(),
+                    }],
+                },
+            )
+            .unwrap_err(),
+            [refused]
+        );
+        assert!(!context.output.join("makeup.json").exists());
+        assert!(!context.output.join("returns.json").exists());
+        drop(dir);
+    }
+
+    #[test]
     fn make_up_and_return_work_supersede_each_other() {
         let (dir, context) = finish();
         let returns = Returns {
