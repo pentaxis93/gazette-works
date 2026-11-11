@@ -9,7 +9,8 @@ use crate::published;
 use crate::record::Done;
 use crate::statistics;
 use crate::store::{Ref, Store};
-use crate::tasks::Day;
+use crate::tasks::{self, Day};
+use crate::world;
 use serde::{Deserialize, Serialize};
 use std::fs;
 
@@ -118,6 +119,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let changes_ref = directory.join("changes.json")?;
     store.replace_json(&changes_ref, &changes)?;
     published::write_day_page(&store, &date)?;
+    world::write_day_page(&store, &date, &tasks::own_hosts(&day.config))?;
     complete(
         day,
         &Work::Collect,

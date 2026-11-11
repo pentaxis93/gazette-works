@@ -66,6 +66,10 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             "published stories",
             &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
         )
+        .path(
+            "world reading",
+            &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
+        )
         .path(label, &assignment)
         .path(
             "front page",

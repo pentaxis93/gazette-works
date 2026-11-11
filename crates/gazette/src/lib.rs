@@ -38,6 +38,7 @@ pub mod statistics;
 pub mod store;
 pub mod tasks;
 pub mod tools;
+pub mod world;
 
 #[cfg(test)]
 pub(crate) mod test_support;

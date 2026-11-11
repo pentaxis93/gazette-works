@@ -90,10 +90,15 @@ pub fn run(day: &mut Day) -> Result<Step> {
     if let Some(held) = held_stories(day)? {
         inputs = inputs.path("held stories", &held);
     }
-    inputs = inputs.path(
-        "published stories",
-        &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
-    );
+    inputs = inputs
+        .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
+        .path(
+            "world reading",
+            &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
+        );
     let handed = run_task(
         day,
         Role::Desk,

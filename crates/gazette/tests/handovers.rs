@@ -698,3 +698,39 @@ fn standards_receives_what_gazette_has_published() {
         "{page}"
     );
 }
+
+#[test]
+fn the_world_page_reaches_the_roles_the_design_names() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["revise-lead", "default"]}));
+    succeeded(&world.day(DATE));
+    let page = format!("days/{DATE}/world.md");
+    for task in [
+        "observer-1",
+        "desk-conference-1",
+        "reporter-client-arrives-1",
+        "writer-client-arrives-1",
+        "writer-briefs-1",
+        "standards-1",
+        "standards-closing",
+        "readers-editor",
+    ] {
+        let prompt = world.prompt(task);
+        let reading = value(&prompt, "world reading").unwrap_or_else(|| panic!("{task}"));
+        assert!(reading.ends_with(&page), "{task}: {reading}");
+        assert!(
+            prompt.contains("What Gazette's earlier budgets read of the world"),
+            "{task}"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(world.newsroom.join(&page)).unwrap(),
+        "# What Gazette has read of the world\n\nGazette has read nothing of the world yet.\n"
+    );
+    for task in ["desk-finish-1", "desk-make-up"] {
+        if world.tasks().iter().any(|launched| launched == task) {
+            assert_eq!(value(&world.prompt(task), "world reading"), None, "{task}");
+        }
+    }
+    assert_eq!(value(&world.prompt("desk-finish-1"), "world reading"), None);
+}

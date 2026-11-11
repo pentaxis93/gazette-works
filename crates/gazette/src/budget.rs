@@ -482,7 +482,9 @@ fn host_of(descriptors: &BTreeMap<String, SourceDescriptor>, path: &str) -> Opti
         .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
 }
 
-fn own(host: &str, hosts: &[String]) -> bool {
+/// Whether `host`, in lower case, is one of Gazette's own hosts or a
+/// subdomain of one.
+pub(crate) fn own(host: &str, hosts: &[String]) -> bool {
     hosts.iter().any(|own| inside(host, own))
 }
 

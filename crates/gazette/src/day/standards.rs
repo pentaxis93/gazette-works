@@ -103,10 +103,16 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     let active = day.newsroom.active()?.clone();
     let task = format!("standards-{}", round.number());
     let index = day.at(&task_dir(&day.date, &task)?.join("edition.json")?);
-    let mut inputs = Inputs::default().path("edition", &index).path(
-        "published stories",
-        &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
-    );
+    let mut inputs = Inputs::default()
+        .path("edition", &index)
+        .path(
+            "published stories",
+            &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
+        .path(
+            "world reading",
+            &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
+        );
     if round == Round::Second {
         let first = need(active.findings(Round::First), &work, "the first findings")?;
         inputs = inputs.path("first findings", &day.at(first));

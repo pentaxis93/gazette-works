@@ -73,6 +73,10 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
             &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
         )
         .path(
+            "world reading",
+            &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
+        )
+        .path(
             "front page",
             &day.at(&conference.output).join("front-page.md"),
         )
@@ -221,6 +225,10 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
         .path(
             "published stories",
             &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
+        )
+        .path(
+            "world reading",
+            &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
         )
         .path(
             "front page",

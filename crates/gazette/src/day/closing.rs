@@ -137,6 +137,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
             "published stories",
             &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
         )
+        .path(
+            "world reading",
+            &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
+        )
         .path("held evidence", &day.root().join("evidence"));
     let reading = Reading { cited };
     let handed = run_task_prepared(

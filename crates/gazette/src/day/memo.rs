@@ -178,6 +178,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
             "published stories",
             &day.at(&directory.join(published::PAGE)?),
         )
+        .path(
+            "world reading",
+            &day.at(&directory.join(crate::world::PAGE)?),
+        )
         .path("delivered coverage", &day.root().join("coverage.json"));
     let failed = failed_corrections(day, &active)?;
     if let Some((path, _)) = &failed {

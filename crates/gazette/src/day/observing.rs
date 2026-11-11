@@ -68,6 +68,10 @@ pub fn run(day: &mut Day) -> Result<Step> {
             "published stories",
             &day.at(&day_dir(&day.date)?.join(published::PAGE)?),
         )
+        .path(
+            "world reading",
+            &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
+        )
         .path("capture", &day.at(&collected.baseline))
         .path("changes", &day.at(&collected.changes));
     if let Some(site) = &collected.site {

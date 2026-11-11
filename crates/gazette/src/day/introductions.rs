@@ -34,6 +34,10 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
         "Every story and brief Gazette has published, in order of publication, each with its id, the place it ran in on the front page of its date (the lead, the long view, the talker, a story under “Also today” or a brief), its headline and standfirst, and the notice of a corrected one, which keeps the place it first ran in; this is what readers have been told.",
     ),
     (
+        "world reading",
+        "What Gazette's earlier budgets read of the world in the sixty days before this edition: each report once, by its address, with the dates it was read, the development each budget recorded and what it was found to bear on.",
+    ),
+    (
         "writer's note",
         "The writer's note to the desk, saying where the piece departs from its commission and why; empty when it does not depart.",
     ),
@@ -123,6 +127,7 @@ mod tests {
             "site",
             "statistics series",
             "published stories",
+            "world reading",
             "writer's note (client-arrives)",
             "delivered coverage",
             "edition",
