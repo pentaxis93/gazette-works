@@ -590,7 +590,41 @@ Repository gazette-works (`rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`), default branch `
 
 ## Beads
 
-<!-- BEADS -->
+In the city's scope, beneath the change's epic `wf-8ox`, each at P2 and labelled `gazette-perspective`; each part also carries `member:<repository>`. Within each part, each task depends on the one before it.
+
+| Bead | What |
+| --- | --- |
+| `wf-8ox.4` | Part 1: gazette-works, expand |
+| `wf-8ox.4.1` | Task 1.1 |
+| `wf-8ox.4.2` | Task 1.2 |
+| `wf-8ox.4.3` | Task 1.3 |
+| `wf-8ox.4.4` | Task 1.4 |
+| `wf-8ox.4.5` | Task 1.5 |
+| `wf-8ox.4.6` | Task 1.6 |
+| `wf-8ox.4.7` | Task 1.7 |
+| `wf-8ox.4.8` | Task 1.8 |
+| `wf-8ox.4.9` | Task 1.9 |
+| `wf-8ox.5` | Part 2: gazette-craft |
+| `wf-8ox.5.1` | Task 2.1 |
+| `wf-8ox.5.2` | Task 2.2 |
+| `wf-8ox.5.3` | Task 2.3 |
+| `wf-8ox.5.4` | Task 2.4 |
+| `wf-8ox.5.5` | Task 2.5 |
+| `wf-8ox.5.6` | Task 2.6 |
+| `wf-8ox.5.7` | Task 2.7 |
+| `wf-8ox.5.8` | Task 2.8 |
+| `wf-8ox.5.9` | Task 2.9 |
+| `wf-8ox.5.10` | Task 2.10 |
+| `wf-8ox.5.11` | Task 2.11 |
+| `wf-8ox.5.12` | Task 2.12 |
+| `wf-8ox.5.13` | Task 2.13 |
+| `wf-8ox.5.14` | Task 2.14 |
+| `wf-8ox.6` | Part 3: gazette-works, contract |
+| `wf-8ox.6.1` | Task 3.1 |
+| `wf-8ox.6.2` | Task 3.2 |
+| `wf-8ox.6.3` | Task 3.3 |
+| `wf-8ox.6.4` | Task 3.4 |
+| `wf-8ox.6.5` | Task 3.5 |
 
 ## Review
 
