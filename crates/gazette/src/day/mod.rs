@@ -510,6 +510,24 @@ pub(crate) fn held_story_roles(day: &Day) -> Result<BTreeMap<String, BTreeMap<Ro
     Ok(found)
 }
 
+/// The statistics record, read-only, and its page of counts when collection
+/// wrote one, for the roles that count: the observer, the reporters and
+/// standards.
+pub(crate) fn statistics_inputs(
+    day: &Day,
+    inputs: crate::tasks::Inputs,
+) -> Result<crate::tasks::Inputs> {
+    let mut inputs = inputs.path(
+        "statistics record",
+        &day.root().join(crate::statistics::DIR),
+    );
+    let counts = day_dir(&day.date)?.join(crate::statistics::counts::PAGE)?;
+    if day.newsroom.store().exists(&counts)? {
+        inputs = inputs.path("statistics counts", &day.at(&counts));
+    }
+    Ok(inputs)
+}
+
 /// A long view's commission's kind, which is also the label its reporter
 /// and writer receive it under.
 pub(crate) const LONG_VIEW_COMMISSION: &str = "long view commission";

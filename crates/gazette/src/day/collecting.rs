@@ -115,6 +115,11 @@ pub fn run(day: &mut Day) -> Result<Step> {
     if let Err(error) = statistics::write_day_series(&store, &date) {
         eprintln!("gazette: statistics: {error}");
     }
+    // The page of counts reads what the record now holds; like the record,
+    // it never stops the day.
+    if let Err(error) = statistics::counts::write_day_page(&store, &date) {
+        eprintln!("gazette: statistics: {error}");
+    }
     let changes = collect::changes(&store, &baseline, statistics.as_ref(), &date)?;
     let changes_ref = directory.join("changes.json")?;
     store.replace_json(&changes_ref, &changes)?;

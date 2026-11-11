@@ -38,6 +38,14 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
         "What Gazette's earlier budgets read of the world in the sixty days before this edition: each report once, by its address, with the dates it was read, the development each budget recorded and what it was found to bear on.",
     ),
     (
+        "statistics record",
+        "Gazette's statistics record of WeForge, a directory read-only to you: its codebook.md describes every file, field and name in it, and the ledger and state tables are JSON Lines a query can read whole.",
+    ),
+    (
+        "statistics counts",
+        "Counts compiled from the statistics record at collection: each level on the collection day and seven and thirty days before, and the first observations of each kind by day with their totals. A count you print comes from this page or from a query of the record you can show.",
+    ),
+    (
         "writer's note",
         "The writer's note to the desk, saying where the piece departs from its commission and why; empty when it does not depart.",
     ),
@@ -128,6 +136,8 @@ mod tests {
             "statistics series",
             "published stories",
             "world reading",
+            "statistics record",
+            "statistics counts",
             "writer's note (client-arrives)",
             "delivered coverage",
             "edition",

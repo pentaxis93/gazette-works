@@ -734,3 +734,69 @@ fn the_world_page_reaches_the_roles_the_design_names() {
     }
     assert_eq!(value(&world.prompt("desk-finish-1"), "world reading"), None);
 }
+
+#[test]
+fn the_statistics_record_and_its_counts_reach_the_observer_reporters_and_standards() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["revise-lead", "default"]}));
+    succeeded(&world.day(DATE));
+    let counts = format!("days/{DATE}/counts.md");
+    for task in [
+        "observer-1",
+        "reporter-client-arrives-1",
+        "standards-1",
+        "standards-closing",
+    ] {
+        let prompt = world.prompt(task);
+        let record = value(&prompt, "statistics record").unwrap_or_else(|| panic!("{task}"));
+        assert_eq!(
+            Path::new(record),
+            world.newsroom.join("statistics"),
+            "{task}"
+        );
+        let page = value(&prompt, "statistics counts").unwrap_or_else(|| panic!("{task}"));
+        assert!(page.ends_with(&counts), "{task}: {page}");
+        assert!(
+            prompt.contains("its codebook.md describes every file"),
+            "{task}"
+        );
+        assert!(
+            prompt.contains("compiled from the statistics record at collection"),
+            "{task}"
+        );
+    }
+    assert!(value(&world.prompt("observer-1"), "statistics series").is_some());
+    for task in [
+        "desk-conference-1",
+        "writer-client-arrives-1",
+        "desk-finish-1",
+        "readers-editor",
+    ] {
+        assert_eq!(
+            value(&world.prompt(task), "statistics counts"),
+            None,
+            "{task}"
+        );
+    }
+    let page = fs::read_to_string(world.newsroom.join(&counts)).unwrap();
+    assert!(
+        page.starts_with("# Counts from the statistics record\n\n"),
+        "{page}"
+    );
+    assert!(page.contains("## Levels\n\n"), "{page}");
+    assert!(!page.contains("could not write them"), "{page}");
+
+    // A ledger file that cannot be read is named, and the day goes on.
+    let month = world.newsroom.join("statistics/ledger/2026-09.jsonl");
+    fs::create_dir_all(month.parent().unwrap()).unwrap();
+    fs::write(&month, b"not a row\n").unwrap();
+    let next = "2026-10-16";
+    world.plan(json!({}));
+    succeeded(&world.day(next));
+    assert_eq!(world.result(next)["outcome"], "published");
+    let page = fs::read_to_string(world.newsroom.join(format!("days/{next}/counts.md"))).unwrap();
+    assert!(
+        page.contains("The record's file statistics/ledger/2026-09.jsonl ("),
+        "{page}"
+    );
+}

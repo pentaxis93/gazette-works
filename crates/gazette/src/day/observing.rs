@@ -2,7 +2,7 @@
 
 use super::{
     Step, Work, complete, day_dir, held_stories, held_story_sources, interview_command,
-    last_edition, need, notebook, reporting,
+    last_edition, need, notebook, reporting, statistics_inputs,
 };
 use crate::budget::{self, Budget, Material};
 use crate::coverage::Coverage;
@@ -82,6 +82,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     if store.exists(&series)? {
         inputs = inputs.path("statistics series", &day.at(&series));
     }
+    inputs = statistics_inputs(day, inputs)?;
     // The shift replaces the notebook, so whether there was one is fixed at
     // the first launch.
     let had_notebook = match saved_inputs(day, TASK)? {

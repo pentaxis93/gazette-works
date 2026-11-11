@@ -4,7 +4,7 @@
 //! a material finding still stands.
 
 use super::standards::{Expected, FINDINGS, accept_findings, entering_findings, path, paths};
-use super::{Step, Work, complete, day_dir, need, output_of};
+use super::{Step, Work, complete, day_dir, need, output_of, statistics_inputs};
 use crate::article::Article;
 use crate::error::{Context, Error, Result};
 use crate::filing::{self, Problem, Rule, Shape, Skeleton};
@@ -142,6 +142,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
             &day.at(&day_dir(&day.date)?.join(crate::world::PAGE)?),
         )
         .path("held evidence", &day.root().join("evidence"));
+    let inputs = statistics_inputs(day, inputs)?;
     let reading = Reading { cited };
     let handed = run_task_prepared(
         day,

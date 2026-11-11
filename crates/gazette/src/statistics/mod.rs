@@ -1,6 +1,7 @@
 //! The statistics record: its files, the codebook that defines every name in
 //! them, and the run that brings the record up to the newsroom's baselines.
 
+pub mod counts;
 pub mod planning;
 pub mod reading;
 pub mod rows;

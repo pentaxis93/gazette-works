@@ -2,7 +2,7 @@
 
 use super::{
     LONG_VIEW_COMMISSION, Step, Work, commission, complete, day_dir, held_story_sources,
-    interview_command, need, notebook,
+    interview_command, need, notebook, statistics_inputs,
 };
 use crate::bindings::Binding;
 use crate::error::Result;
@@ -84,6 +84,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         .path("changes", &day.at(&collected.changes))
         .path("held evidence", &day.root().join("evidence"))
         .text("interview command", interview_command(day, Role::Reporter)?);
+    inputs = statistics_inputs(day, inputs)?;
     // A story held from an earlier day keeps the sources it was held with.
     let mut held = held_story_sources(day)?
         .remove(slug.as_str())

@@ -3,7 +3,7 @@
 
 use super::{
     LONG_VIEW_COMMISSION, Step, Work, commission, complete, current_brief, current_story, day_dir,
-    first_finish_revised, held_sources, need,
+    first_finish_revised, held_sources, need, statistics_inputs,
 };
 use crate::article::Article;
 use crate::corrections;
@@ -118,6 +118,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         inputs = inputs.path("first findings", &day.at(first));
     }
     inputs = inputs.path("held evidence", &day.root().join("evidence"));
+    inputs = statistics_inputs(day, inputs)?;
     let prepared = edition_index(day, &active, &task, round)?;
     let handed = run_task_prepared(
         day,
