@@ -51,6 +51,8 @@ pub const OUTSIDE_BUDGET: &str = "outside-budget.md";
 pub const SOURCE_DESCRIPTION: &str = "retained public source";
 pub const DEPARTURE: &str =
     "The reporting found the wait is three minutes, not three days; the headline says so.\n";
+/// The long view's slug in the fake modes that file one.
+pub const LONG_VIEW: &str = "client-pattern";
 pub const TITLE: &str = "The code moves house. Its memory stays behind.";
 pub const SECOND_TITLE: &str = "Registration waits three days";
 pub const REVISED_STANDFIRST: &str = "The desk sharpened the standfirst.";
@@ -535,7 +537,7 @@ fn observer(
             json!({"kind": "follow_up", "earlier": earlier})
         }
     };
-    let budget = json!({
+    let mut budget = json!({
         "entries": [
             {
                 "slug": "client-arrives",
@@ -562,6 +564,34 @@ fn observer(
             "sources": ["sources/world.txt.json"]
         }]
     });
+    if mode == "long-view" {
+        // The day's date names the output's day directory:
+        // days/<date>/tasks/<task>/attempt-<n>/output.
+        let date = out
+            .0
+            .ancestors()
+            .nth(4)
+            .and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned())
+            .ok_or("the output is outside a day directory")?;
+        let earlier: Vec<&str> = published
+            .lines()
+            .filter_map(|line| line.strip_prefix("## "))
+            .collect();
+        budget["long_view"] = json!([{
+            "slug": LONG_VIEW,
+            "shows": "The hypothetical client's first users arrive in a pattern a single day does not show.",
+            "span": {"from": date, "to": date, "earlier": earlier},
+            "measure": {
+                "forge": "The first client the forge has shipped.",
+                "world": {"kind": "rests_on", "sources": ["sources/world.txt.json"]}
+            },
+            "establish": "Count the client's users across the record.",
+            "defeat": "A record of users before the client shipped.",
+            "line": "The client's first users arrive in a pattern.",
+            "sources": ["sources/source.txt.json"]
+        }]);
+    }
     if mode == "by-hand" {
         return out.json("budget.json", &budget);
     }

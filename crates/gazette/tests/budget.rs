@@ -339,3 +339,23 @@ fn the_writers_skills_say_what_it_is() {
     let standards = world.prompt("standards-1");
     assert!(!skills(&standards).contains("# Say what it is"));
 }
+
+#[test]
+fn the_desk_reads_the_long_view_candidates_the_observer_files() {
+    let world = World::new();
+    world.plan(json!({"observer": "long-view"}));
+    succeeded(&world.day(DATE));
+    let calls = world.tool_calls("observer-1");
+    let filed = calls
+        .iter()
+        .find(|call| call["tool"] == "file_budget")
+        .unwrap();
+    assert_eq!(filed["is_error"], false, "{filed}");
+    let budget = value(&world.prompt("desk-conference-1"), "budget")
+        .unwrap()
+        .to_string();
+    let budget = fs::read_to_string(budget).unwrap();
+    let candidate = budget.find("## Long view: client-pattern").unwrap();
+    assert!(candidate < budget.find("## The world").unwrap(), "{budget}");
+    assert!(budget.contains("It follows no earlier Gazette story."));
+}

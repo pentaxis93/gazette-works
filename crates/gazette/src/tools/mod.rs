@@ -299,8 +299,26 @@ mod tests {
                 .keys()
                 .map(String::as_str)
                 .collect::<Vec<_>>(),
-            ["entries", "world"]
+            ["entries", "long_view", "world"]
         );
+        let candidate = &tools[1]["inputSchema"]["properties"]["long_view"]["items"]["properties"];
+        for field in [
+            "slug",
+            "shows",
+            "span",
+            "measure",
+            "establish",
+            "defeat",
+            "line",
+            "sources",
+        ] {
+            assert!(
+                candidate[field]["description"]
+                    .as_str()
+                    .is_some_and(|text| !text.trim().is_empty()),
+                "{field}: {candidate}"
+            );
+        }
         drop(dir);
     }
 

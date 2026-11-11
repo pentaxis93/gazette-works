@@ -2,7 +2,7 @@
 
 use crate::filing::Problem;
 use crate::handover::SourceDescriptor;
-use crate::ids::{Slug, StoryId};
+use crate::ids::{EditionDate, Slug, StoryId};
 use crate::json;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,18 +20,24 @@ pub enum Material {
     Captured,
 }
 
-/// The budget records the stories the desk chooses between and what the world's
-/// reporting said this week. Each entry answers separately what happened,
-/// what readers have been told and why it matters to a reader following the
-/// agentic internet. Each entry rests on at least one source on the forge:
-/// the seed, the site or the publication. A report from outside the forge goes
-/// under the world, never as an entry. The runtime writes the filing and
-/// renders the budget the desk reads.
+/// The budget records the stories the desk chooses between, the candidates
+/// for the long view and what the world's reporting said this week. Each
+/// entry answers separately what happened, what readers have been told and
+/// why it matters to a reader following the agentic internet. Each entry and
+/// candidate rests on at least one source on the forge: the seed, the site or
+/// the publication. A report from outside the forge goes under the world,
+/// never as an entry. The runtime writes the filing and renders the budget
+/// the desk reads.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
     /// The stories the desk chooses between, in filing order.
     pub entries: Vec<Entry>,
+    /// The candidates for the long view, the piece that steps back from the
+    /// day: its news is what no single day shows. In filing order; the list
+    /// may be empty or left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub long_view: Vec<Candidate>,
     /// What the world's reporting said this week. The list has at least one item.
     pub world: Vec<WorldItem>,
 }
@@ -94,6 +100,76 @@ where
     Introduction::deserialize(deserializer).map(|_| ())
 }
 
+/// A candidate for the long view, answering in order what the piece would
+/// show, the span of record it rests on, its measure, what would establish
+/// and what would defeat it, and the line a stranger would repeat.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Candidate {
+    /// The piece's name on the day, used once across the budget's entries
+    /// and candidates.
+    pub slug: Slug,
+    /// What the piece would show, in a sentence.
+    pub shows: String,
+    /// The span of the record the piece rests on.
+    pub span: Span,
+    /// The piece's measure against the forge's own record and against the world.
+    pub measure: Measure,
+    /// What would establish it.
+    pub establish: String,
+    /// What would defeat it.
+    pub defeat: String,
+    /// One sentence a stranger would repeat, saying what the piece shows,
+    /// written last.
+    pub line: String,
+    /// The descriptors record_source answered with, with at least one source
+    /// on the forge: the seed, the site or the publication.
+    pub sources: Vec<String>,
+}
+
+/// The span of the record a long-view candidate rests on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Span {
+    /// The first date of the record the piece rests on, as YYYY-MM-DD.
+    pub from: EditionDate,
+    /// The last date of the record the piece rests on, as YYYY-MM-DD, no
+    /// later than the edition's date.
+    pub to: EditionDate,
+    /// The earlier stories or briefs Gazette has published that the piece
+    /// follows, by id; the list may be empty.
+    pub earlier: Vec<StoryId>,
+}
+
+/// How a long-view candidate measures what it shows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Measure {
+    /// Its measure against the forge's own record: where it sits in what the
+    /// forge has done before, with the count, span or comparison that sizes it.
+    pub forge: String,
+    /// Its measure against the world.
+    pub world: WorldMeasure,
+}
+
+/// A long-view candidate's measure against the world: the world items it
+/// rests on, or the search that found none.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WorldMeasure {
+    /// The measure rests on world items of this budget.
+    RestsOn {
+        /// The descriptors of the world items it rests on, each among the
+        /// sources of this budget's world items.
+        sources: Vec<String>,
+    },
+    /// The search for anything comparable found none.
+    NoneFound {
+        /// What was searched and when.
+        searched: String,
+    },
+}
+
 /// A development in the world's reporting and its bearing on the day's news.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -141,9 +217,11 @@ impl Budget {
         json::parse(bytes, "budget.json")
     }
 
-    /// Every problem in filing order, against the published record and recorded sources.
+    /// Every problem in filing order, against the edition's date, the
+    /// published record and recorded sources.
     pub fn check(
         &self,
+        date: EditionDate,
         published: &[StoryId],
         descriptors: &BTreeMap<String, SourceDescriptor>,
         hosts: &[String],
@@ -206,17 +284,84 @@ impl Budget {
                 nonblank(value, &format!("{label}: {name}"), &mut problems);
             }
             check_sources(&entry.sources, &label, descriptors, &mut problems);
-            if material == Material::Live
-                && !entry
-                    .sources
-                    .iter()
-                    .any(|path| host_of(descriptors, path).is_some_and(|host| own(&host, hosts)))
-            {
+            check_forge(
+                &entry.sources,
+                &label,
+                descriptors,
+                hosts,
+                material,
+                &mut problems,
+            );
+        }
+        let cited: BTreeSet<&String> = self.world.iter().flat_map(|item| &item.sources).collect();
+        for candidate in &self.long_view {
+            let label = format!("long-view candidate \"{}\"", candidate.slug);
+            if !slugs.insert(&candidate.slug) {
                 problems.push(format!(
-                    "{label} has no source on the forge ({}); record the source on the forge the story rests on, and file a report from outside the forge under the world",
-                    hosts.join(", ")
+                    "{label} uses a slug the budget already uses; give each entry and candidate its own"
                 ));
             }
+            nonblank(&candidate.shows, &format!("{label}: shows"), &mut problems);
+            let span = &candidate.span;
+            if span.from > span.to {
+                problems.push(format!(
+                    "{label}: the span runs from {} to {}; from must not be after to",
+                    span.from, span.to
+                ));
+            }
+            if span.to > date {
+                problems.push(format!(
+                    "{label}: the span ends on {}, after the edition's date, {date}",
+                    span.to
+                ));
+            }
+            for id in &span.earlier {
+                if !published.contains(id) {
+                    problems.push(format!(
+                        "{label} follows {id}, which Gazette has not published"
+                    ));
+                }
+            }
+            nonblank(
+                &candidate.measure.forge,
+                &format!("{label}: the measure against the forge"),
+                &mut problems,
+            );
+            match &candidate.measure.world {
+                WorldMeasure::RestsOn { sources } => {
+                    if sources.is_empty() {
+                        problems.push(format!(
+                            "{label} rests on no world item; name the world items' sources it rests on, or say the search found none"
+                        ));
+                    }
+                    for path in sources {
+                        if !cited.contains(path) {
+                            problems.push(format!(
+                                "{label} rests on {path}, which no world item of this budget cites"
+                            ));
+                        }
+                    }
+                }
+                WorldMeasure::NoneFound { searched } => {
+                    nonblank(searched, &format!("{label}: searched"), &mut problems)
+                }
+            }
+            for (name, value) in [
+                ("establish", &candidate.establish),
+                ("defeat", &candidate.defeat),
+                ("line", &candidate.line),
+            ] {
+                nonblank(value, &format!("{label}: {name}"), &mut problems);
+            }
+            check_sources(&candidate.sources, &label, descriptors, &mut problems);
+            check_forge(
+                &candidate.sources,
+                &label,
+                descriptors,
+                hosts,
+                material,
+                &mut problems,
+            );
         }
         if self.world.is_empty() {
             problems.push("the budget has no world items".into());
@@ -281,6 +426,41 @@ impl Budget {
             .expect("writing to a string succeeds");
             render_sources(&mut text, &entry.sources, descriptors);
         }
+        for candidate in &self.long_view {
+            let span = &candidate.span;
+            let follows = if span.earlier.is_empty() {
+                "It follows no earlier Gazette story.".to_string()
+            } else {
+                format!("It follows {}.", joined_ids(&span.earlier))
+            };
+            let world = match &candidate.measure.world {
+                WorldMeasure::RestsOn { sources } => format!(
+                    "Against the world, it rests on {}.",
+                    sources
+                        .iter()
+                        .map(|path| described(descriptors, path))
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                ),
+                WorldMeasure::NoneFound { searched } => {
+                    format!("Against the world, the search found nothing comparable: {searched}")
+                }
+            };
+            write!(
+                text,
+                "## Long view: {}\n\n{}\n\n{}\n\nThe record it rests on runs from {} to {}. {follows}\n\nAgainst the forge's record: {}\n\n{world}\n\nWhat would establish it: {}\n\nWhat would defeat it: {}\n\n",
+                candidate.slug,
+                candidate.line,
+                candidate.shows,
+                span.from,
+                span.to,
+                candidate.measure.forge,
+                candidate.establish,
+                candidate.defeat,
+            )
+            .expect("writing to a string succeeds");
+            render_sources(&mut text, &candidate.sources, descriptors);
+        }
         text.push_str("## The world\n\n");
         for item in &self.world {
             text.push_str(&item.development);
@@ -339,6 +519,26 @@ fn check_sources(
     }
 }
 
+fn check_forge(
+    sources: &[String],
+    label: &str,
+    descriptors: &BTreeMap<String, SourceDescriptor>,
+    hosts: &[String],
+    material: Material,
+    problems: &mut Vec<String>,
+) {
+    if material == Material::Live
+        && !sources
+            .iter()
+            .any(|path| host_of(descriptors, path).is_some_and(|host| own(&host, hosts)))
+    {
+        problems.push(format!(
+            "{label} has no source on the forge ({}); record the source on the forge the story rests on, and file a report from outside the forge under the world",
+            hosts.join(", ")
+        ));
+    }
+}
+
 fn joined_ids(ids: &[StoryId]) -> String {
     match ids.split_last() {
         None => String::new(),
@@ -353,6 +553,13 @@ fn joined_ids(ids: &[StoryId]) -> String {
     }
 }
 
+fn described(descriptors: &BTreeMap<String, SourceDescriptor>, path: &str) -> String {
+    match descriptors.get(path) {
+        Some(source) => format!("{} ({})", source.description, source.public_url),
+        None => path.to_string(),
+    }
+}
+
 fn render_sources(
     text: &mut String,
     sources: &[String],
@@ -360,10 +567,7 @@ fn render_sources(
 ) {
     let descriptions = sources
         .iter()
-        .map(|path| match descriptors.get(path) {
-            Some(source) => format!("{} ({})", source.description, source.public_url),
-            None => path.clone(),
-        })
+        .map(|path| described(descriptors, path))
         .collect::<Vec<_>>()
         .join("; ");
     write!(text, "Sources: {descriptions}.\n\n").expect("writing to a string succeeds");
@@ -398,12 +602,62 @@ mod tests {
                     sources: vec!["sources/inside.json".into(), "sources/a.json".into()],
                 },
             ],
+            long_view: vec![],
             world: vec![WorldItem {
                 development: "An outside report describes a client outage.".into(),
                 bears_on: Some("It raises a reliability question for client-arrives.".into()),
                 sources: vec!["sources/a.json".into()],
             }],
         }
+    }
+
+    /// The desk's copy of the sound budget, which has no long-view candidates.
+    const SOUND_BUDGET_MD: &str = concat!(
+        "# Budget\n\n",
+        "## client-arrives\n\nA new client opens the service to agents.\n\n",
+        "Agents can now use the service. The release includes a working example.\n\n",
+        "A client shipped on October 15. Gazette has not told its readers about this before.\n\n",
+        "Sources: The release record (https://gazette.example/release).\n\n",
+        "## service-pauses\n\nThe service has paused agent access.\n\n",
+        "Agents must wait for access. The status page records the pause.\n\n",
+        "The service paused on October 16. Gazette has not told its readers about this before.\n\n",
+        "Sources: The status page (https://gazette.example/status); An outside report (https://source.invalid/release).\n\n",
+        "## The world\n\nAn outside report describes a client outage. It raises a reliability question for client-arrives.\n\n",
+        "Sources: An outside report (https://source.invalid/release).\n\n",
+    );
+
+    /// A hypothetical candidate following one published story and resting
+    /// on the sound budget's world item.
+    fn sound_candidate() -> Candidate {
+        Candidate {
+            slug: Slug::new("client-month").unwrap(),
+            shows: "The client's first month brought three pauses.".into(),
+            span: Span {
+                from: "2026-09-16".parse().unwrap(),
+                to: "2026-10-16".parse().unwrap(),
+                earlier: vec!["2026-10-01-client-pause".parse().unwrap()],
+            },
+            measure: Measure {
+                forge: "Three pauses in thirty days; the service had none before.".into(),
+                world: WorldMeasure::RestsOn {
+                    sources: vec!["sources/a.json".into()],
+                },
+            },
+            establish: "The status page's history of pauses.".into(),
+            defeat: "A pause the status page does not record.".into(),
+            line: "A month of the client brought three pauses.".into(),
+            sources: vec!["sources/inside.json".into()],
+        }
+    }
+
+    /// The published story the sound candidate follows.
+    fn followed() -> Vec<StoryId> {
+        vec!["2026-10-01-client-pause".parse().unwrap()]
+    }
+
+    /// The edition's date in the fixtures.
+    fn date() -> EditionDate {
+        "2026-10-16".parse().unwrap()
     }
 
     fn source_map() -> BTreeMap<String, SourceDescriptor> {
@@ -465,6 +719,7 @@ mod tests {
 
     fn problems(budget: &Budget, published: &[StoryId]) -> Vec<String> {
         texts(budget.check(
+            date(),
             published,
             &source_map(),
             &["gazette.example".into()],
@@ -476,9 +731,10 @@ mod tests {
     fn every_budget_problem_names_the_filing_tool() {
         let budget = Budget {
             entries: vec![],
+            long_view: vec![],
             world: vec![],
         };
-        let problems = Budget::check(&budget, &[], &source_map(), &[], Material::Live);
+        let problems = Budget::check(&budget, date(), &[], &source_map(), &[], Material::Live);
         assert_eq!(problems.len(), 2);
         assert!(problems.iter().all(|problem| matches!(
             problem,
@@ -590,7 +846,7 @@ mod tests {
         budget.entries[0].sources = vec!["sources/a.json".into()];
         for host in ["gazette.example", "GAZETTE.EXAMPLE"] {
             assert_eq!(
-                texts(budget.check(&[], &source_map(), &[host.into()], Material::Live)),
+                texts(budget.check(date(), &[], &source_map(), &[host.into()], Material::Live)),
                 [refused(host)]
             );
         }
@@ -611,6 +867,7 @@ mod tests {
         budget.entries[0].sources = vec!["sources/docs.json".into()];
         assert!(
             texts(budget.check(
+                date(),
                 &[],
                 &descriptors,
                 &["gazette.example".into()],
@@ -626,6 +883,7 @@ mod tests {
         budget.entries[0].sources = vec!["sources/a.json".into()];
         assert!(
             texts(budget.check(
+                date(),
                 &[],
                 &source_map(),
                 &["gazette.example".into()],
@@ -636,6 +894,7 @@ mod tests {
         budget.world[0].sources = vec!["sources/inside.json".into()];
         assert_eq!(
             texts(budget.check(
+                date(),
                 &[],
                 &source_map(),
                 &["gazette.example".into()],
@@ -653,7 +912,7 @@ mod tests {
         budget.world[0].sources = vec!["sources/inside.json".into()];
         for host in ["gazette.example", "GAZETTE.EXAMPLE"] {
             assert_eq!(
-                texts(budget.check(&[], &source_map(), &[host.into()], Material::Live)),
+                texts(budget.check(date(), &[], &source_map(), &[host.into()], Material::Live)),
                 [format!(
                     "world item 1 has no source outside Gazette's own hosts ({host}); record the outside report it rests on"
                 ),]
@@ -688,6 +947,7 @@ mod tests {
             );
             assert_eq!(
                 texts(budget.check(
+                    date(),
                     &[],
                     &descriptors,
                     &["gazette.example".into()],
@@ -742,6 +1002,7 @@ mod tests {
             problems(
                 &Budget {
                     entries: vec![],
+                    long_view: vec![],
                     world: vec![]
                 },
                 &[]
@@ -752,22 +1013,7 @@ mod tests {
 
     #[test]
     fn the_budget_renders_as_prose_with_the_line_first() {
-        assert_eq!(
-            sound_budget().render(&source_map()),
-            concat!(
-                "# Budget\n\n",
-                "## client-arrives\n\nA new client opens the service to agents.\n\n",
-                "Agents can now use the service. The release includes a working example.\n\n",
-                "A client shipped on October 15. Gazette has not told its readers about this before.\n\n",
-                "Sources: The release record (https://gazette.example/release).\n\n",
-                "## service-pauses\n\nThe service has paused agent access.\n\n",
-                "Agents must wait for access. The status page records the pause.\n\n",
-                "The service paused on October 16. Gazette has not told its readers about this before.\n\n",
-                "Sources: The status page (https://gazette.example/status); An outside report (https://source.invalid/release).\n\n",
-                "## The world\n\nAn outside report describes a client outage. It raises a reliability question for client-arrives.\n\n",
-                "Sources: An outside report (https://source.invalid/release).\n\n",
-            )
-        );
+        assert_eq!(sound_budget().render(&source_map()), SOUND_BUDGET_MD);
         let mut budget = sound_budget();
         budget.entries[0].told = Told::FollowUp {
             earlier: vec!["story-1".parse().unwrap()],
@@ -908,5 +1154,218 @@ mod tests {
             descriptors(dir.path()),
             BTreeMap::from([("sources/a.json".into(), descriptor.clone())])
         );
+    }
+
+    #[test]
+    fn a_budget_without_candidates_parses_and_renders_as_before() {
+        let filed = r#"{"entries":[{"slug":"client-arrives","happened":"A client shipped on October 15.","told":{"kind":"introduction"},"significance":"Agents can now use the service.","establish":"The release includes a working example.","line":"A new client opens the service to agents.","sources":["sources/forge.json"]},{"slug":"service-pauses","happened":"The service paused on October 16.","told":{"kind":"introduction"},"significance":"Agents must wait for access.","establish":"The status page records the pause.","line":"The service has paused agent access.","sources":["sources/inside.json","sources/a.json"]}],"world":[{"development":"An outside report describes a client outage.","bears_on":"It raises a reliability question for client-arrives.","sources":["sources/a.json"]}]}"#;
+        let budget = Budget::parse(filed.as_bytes()).unwrap();
+        assert_eq!(budget, sound_budget());
+        assert!(problems(&budget, &[]).is_empty());
+        assert_eq!(budget.render(&source_map()), SOUND_BUDGET_MD);
+        let value = serde_json::to_value(&budget).unwrap();
+        assert!(value.get("long_view").is_none(), "{value}");
+    }
+
+    #[test]
+    fn a_sound_candidate_is_checked_and_rendered_between_the_entries_and_the_world() {
+        let mut budget = sound_budget();
+        budget.long_view.push(sound_candidate());
+        assert!(problems(&budget, &followed()).is_empty());
+        assert_eq!(
+            Budget::parse(&crate::json::to_bytes(&budget)).unwrap(),
+            budget
+        );
+        let page = budget.render(&source_map());
+        let last_entry = page.find("## service-pauses").unwrap();
+        let candidate = page.find("## Long view: client-month").unwrap();
+        let world = page.find("## The world").unwrap();
+        assert!(last_entry < candidate && candidate < world, "{page}");
+        assert!(page.contains(concat!(
+            "## Long view: client-month\n\nA month of the client brought three pauses.\n\n",
+            "The client's first month brought three pauses.\n\n",
+            "The record it rests on runs from 2026-09-16 to 2026-10-16. It follows 2026-10-01-client-pause.\n\n",
+            "Against the forge's record: Three pauses in thirty days; the service had none before.\n\n",
+            "Against the world, it rests on An outside report (https://source.invalid/release).\n\n",
+            "What would establish it: The status page's history of pauses.\n\n",
+            "What would defeat it: A pause the status page does not record.\n\n",
+            "Sources: The status page (https://gazette.example/status).\n\n",
+            "## The world\n\n",
+        )), "{page}");
+        budget.long_view[0].span.earlier.clear();
+        assert!(budget.render(&source_map()).contains(
+            "runs from 2026-09-16 to 2026-10-16. It follows no earlier Gazette story.\n\n"
+        ));
+    }
+
+    #[test]
+    fn every_candidate_problem_is_named() {
+        let mut budget = sound_budget();
+        let candidate = Candidate {
+            slug: Slug::new("client-arrives").unwrap(),
+            span: Span {
+                from: "2026-10-18".parse().unwrap(),
+                to: "2026-10-17".parse().unwrap(),
+                earlier: vec!["2026-10-02-unpublished".parse().unwrap()],
+            },
+            defeat: " ".into(),
+            measure: Measure {
+                forge: "Three pauses in thirty days.".into(),
+                world: WorldMeasure::RestsOn {
+                    sources: vec!["sources/forge.json".into()],
+                },
+            },
+            sources: vec!["sources/a.json".into()],
+            ..sound_candidate()
+        };
+        budget.long_view.push(candidate);
+        assert_eq!(
+            problems(&budget, &followed()),
+            [
+                "long-view candidate \"client-arrives\" uses a slug the budget already uses; give each entry and candidate its own",
+                "long-view candidate \"client-arrives\": the span runs from 2026-10-18 to 2026-10-17; from must not be after to",
+                "long-view candidate \"client-arrives\": the span ends on 2026-10-17, after the edition's date, 2026-10-16",
+                "long-view candidate \"client-arrives\" follows 2026-10-02-unpublished, which Gazette has not published",
+                "long-view candidate \"client-arrives\" rests on sources/forge.json, which no world item of this budget cites",
+                "long-view candidate \"client-arrives\": defeat must be nonblank text",
+                "long-view candidate \"client-arrives\" has no source on the forge (gazette.example); record the source on the forge the story rests on, and file a report from outside the forge under the world",
+            ]
+        );
+        let mut budget = sound_budget();
+        budget.long_view.push(Candidate {
+            shows: String::new(),
+            measure: Measure {
+                forge: "\t".into(),
+                world: WorldMeasure::RestsOn { sources: vec![] },
+            },
+            establish: String::new(),
+            line: String::new(),
+            sources: vec![],
+            ..sound_candidate()
+        });
+        budget.long_view.push(sound_candidate());
+        assert_eq!(
+            problems(&budget, &followed()),
+            [
+                "long-view candidate \"client-month\": shows must be nonblank text",
+                "long-view candidate \"client-month\": the measure against the forge must be nonblank text",
+                "long-view candidate \"client-month\" rests on no world item; name the world items' sources it rests on, or say the search found none",
+                "long-view candidate \"client-month\": establish must be nonblank text",
+                "long-view candidate \"client-month\": line must be nonblank text",
+                "long-view candidate \"client-month\" names no sources",
+                "long-view candidate \"client-month\" has no source on the forge (gazette.example); record the source on the forge the story rests on, and file a report from outside the forge under the world",
+                "long-view candidate \"client-month\" uses a slug the budget already uses; give each entry and candidate its own",
+            ]
+        );
+        let mut budget = sound_budget();
+        budget.long_view.push(Candidate {
+            sources: vec!["sources/a.json".into()],
+            ..sound_candidate()
+        });
+        assert!(
+            texts(budget.check(
+                date(),
+                &followed(),
+                &source_map(),
+                &["gazette.example".into()],
+                Material::Captured
+            ))
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_candidate_found_no_world_measure_names_the_search() {
+        let mut budget = sound_budget();
+        let mut candidate = sound_candidate();
+        candidate.measure.world = WorldMeasure::NoneFound {
+            searched: " ".into(),
+        };
+        budget.long_view.push(candidate);
+        assert_eq!(
+            problems(&budget, &followed()),
+            ["long-view candidate \"client-month\": searched must be nonblank text"]
+        );
+        budget.long_view[0].measure.world = WorldMeasure::NoneFound {
+            searched:
+                "Three search engines and two trade indexes, on October 16, for comparable clients."
+                    .into(),
+        };
+        assert!(problems(&budget, &followed()).is_empty());
+        let page = budget.render(&source_map());
+        assert!(page.contains("Against the world, the search found nothing comparable: Three search engines and two trade indexes, on October 16, for comparable clients.\n\n"), "{page}");
+        let value = serde_json::to_value(&budget).unwrap();
+        assert_eq!(
+            value["long_view"][0]["measure"]["world"],
+            json!({"kind": "none_found", "searched": "Three search engines and two trade indexes, on October 16, for comparable clients."})
+        );
+        let mut extra = value.clone();
+        extra["long_view"][0]["measure"]["world"]["sources"] = json!([]);
+        assert!(Budget::parse(&crate::json::to_bytes(&extra)).is_err());
+    }
+
+    #[test]
+    fn the_schema_documents_every_candidate_field() {
+        let schema = schema_for::<Budget>();
+        assert_eq!(
+            schema["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            ["entries", "long_view", "world"]
+        );
+        let required: Vec<&str> = schema["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+        assert_eq!(required, ["entries", "world"]);
+        let candidate = &schema["properties"]["long_view"]["items"];
+        assert_eq!(
+            candidate["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            [
+                "slug",
+                "shows",
+                "span",
+                "measure",
+                "establish",
+                "defeat",
+                "line",
+                "sources"
+            ]
+        );
+        let measure = &candidate["properties"]["measure"];
+        let variants = measure["properties"]["world"]["oneOf"].as_array().unwrap();
+        for (variant, kind) in variants.iter().zip(["rests_on", "none_found"]) {
+            assert_eq!(variant["properties"]["kind"]["const"], kind);
+            assert_eq!(variant["additionalProperties"], false);
+        }
+        for object in [
+            &schema,
+            candidate,
+            &candidate["properties"]["span"],
+            measure,
+            &variants[0],
+            &variants[1],
+        ] {
+            assert_eq!(object["additionalProperties"], false, "{object}");
+            for (name, property) in object["properties"].as_object().unwrap() {
+                if name == "kind" {
+                    continue;
+                }
+                assert!(
+                    property["description"]
+                        .as_str()
+                        .is_some_and(|text| !text.trim().is_empty()),
+                    "{name}: {property}"
+                );
+            }
+        }
     }
 }

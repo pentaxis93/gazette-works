@@ -12,7 +12,13 @@ pub fn file_budget(context: &ToolContext, budget: Budget) -> Result<String, Prob
     let coverage = Coverage::load(&store(context)).map_err(|error| vec![error.to_string()])?;
     let published = published::ids(&coverage);
     let descriptors = budget::descriptors(&context.output);
-    let problems = budget.check(&published, &descriptors, &context.hosts, context.material);
+    let problems = budget.check(
+        context.date,
+        &published,
+        &descriptors,
+        &context.hosts,
+        context.material,
+    );
     if !problems.is_empty() {
         return Err(problems
             .into_iter()
@@ -50,7 +56,7 @@ pub fn file_budget(context: &ToolContext, budget: Budget) -> Result<String, Prob
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::budget::{Budget, Entry, Told, WorldItem};
+    use crate::budget::{Budget, Candidate, Entry, Measure, Span, Told, WorldItem, WorldMeasure};
     use crate::coverage::{Coverage, Story};
     use crate::ids::Slug;
     use crate::tools::args::RecordSource;
@@ -98,6 +104,7 @@ mod tests {
                 line: "A new client opens the service to agents.".into(),
                 sources: vec!["sources/inside.txt.json".into()],
             }],
+            long_view: vec![],
             world: vec![WorldItem {
                 development: "An outside report describes a client outage.".into(),
                 bears_on: Some("It raises a reliability question for client-arrives.".into()),
@@ -121,6 +128,50 @@ mod tests {
         let page = fs::read_to_string(context.output.join("budget.md")).unwrap();
         assert!(page.starts_with("# Budget\n\n## client-arrives\n\n"));
         assert!(page.contains("Hypothetical a report (https://source.invalid/a)"));
+    }
+
+    #[test]
+    fn a_filing_with_a_candidate_writes_both_files() {
+        let (_dir, context) = observe();
+        let mut budget = sound_budget();
+        budget.long_view.push(Candidate {
+            slug: Slug::new("client-week").unwrap(),
+            shows: "The client's first week brought two pauses.".into(),
+            span: Span {
+                from: context.date,
+                to: context.date,
+                earlier: vec![],
+            },
+            measure: Measure {
+                forge: "Two pauses in a week; none before.".into(),
+                world: WorldMeasure::RestsOn {
+                    sources: vec!["sources/a.txt.json".into()],
+                },
+            },
+            establish: "The status history.".into(),
+            defeat: "A pause the history omits.".into(),
+            line: "The client's first week brought two pauses.".into(),
+            sources: vec!["sources/inside.txt.json".into()],
+        });
+        file_budget(&context, budget.clone()).unwrap();
+        assert_eq!(
+            Budget::parse(&fs::read(context.output.join("budget.json")).unwrap()).unwrap(),
+            budget
+        );
+        let page = fs::read_to_string(context.output.join("budget.md")).unwrap();
+        assert!(
+            page.contains(
+                "## Long view: client-week\n\nThe client's first week brought two pauses.\n\n"
+            ),
+            "{page}"
+        );
+        budget.long_view[0].span.to = context.date.date().next_day().unwrap().into();
+        let problems = file_budget(&context, budget).unwrap_err();
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("after the edition's date"),
+            "{problems:?}"
+        );
     }
 
     #[test]

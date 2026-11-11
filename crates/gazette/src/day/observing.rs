@@ -9,7 +9,7 @@ use crate::coverage::Coverage;
 use crate::error::{Context, Result};
 use crate::filing::{Problem, Rule, Shape, Skeleton};
 use crate::handover::{self, SourceDescriptor};
-use crate::ids::StoryId;
+use crate::ids::{EditionDate, StoryId};
 use crate::published;
 use crate::record::Done;
 use crate::roles::Role;
@@ -97,6 +97,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let coverage = Coverage::load(&store)?;
     let hosts = tasks::own_hosts(&day.config);
     let material = active.material();
+    let date = day.date;
     let handed = run_task(
         day,
         Role::Observer,
@@ -107,7 +108,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
             kind: ShiftKind::Observe,
             story: None,
         }),
-        |output| accept(output, &published::ids(&coverage), &hosts, material),
+        |output| accept(output, date, &published::ids(&coverage), &hosts, material),
     )?;
     let (output, sources) = match handed {
         Handed::Failed(_) => return Ok(Step::Completed),
@@ -129,6 +130,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
 
 fn accept(
     output: &Path,
+    date: EditionDate,
     published: &[StoryId],
     hosts: &[String],
     material: Material,
@@ -143,7 +145,7 @@ fn accept(
     let budget = match fs::read(output.join("budget.json")) {
         Ok(bytes) => match Budget::parse(&bytes) {
             Ok(budget) => {
-                problems.extend(budget.check(published, &descriptors, hosts, material));
+                problems.extend(budget.check(date, published, &descriptors, hosts, material));
                 Some(budget)
             }
             Err(problem) => {
@@ -240,6 +242,7 @@ mod tests {
             fs::write(dir.path().join(name), bytes).unwrap();
             let problems = accept(
                 dir.path(),
+                "2026-10-28".parse().unwrap(),
                 &[],
                 &["gazette.example".into()],
                 budget::Material::Live,
@@ -255,7 +258,14 @@ mod tests {
             }
         }
         let dir = tempfile::tempdir().unwrap();
-        let problems = accept(dir.path(), &[], &[], budget::Material::Live).unwrap_err();
+        let problems = accept(
+            dir.path(),
+            "2026-10-28".parse().unwrap(),
+            &[],
+            &[],
+            budget::Material::Live,
+        )
+        .unwrap_err();
         assert!(matches!(
             problems.as_slice(),
             [
@@ -284,6 +294,7 @@ mod tests {
         assert_eq!(
             accept(
                 dir.path(),
+                "2026-10-28".parse().unwrap(),
                 &[],
                 &["gazette.example".into()],
                 budget::Material::Live
