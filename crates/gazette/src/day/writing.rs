@@ -116,6 +116,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         Some(ToolShift {
             kind: ShiftKind::Write,
             story: Some(story.clone()),
+            long_view: None,
         }),
         |output| accept_story(&store, output, &accepted, &base_url),
     )?;
@@ -266,6 +267,7 @@ pub fn run_briefs(day: &mut Day, round: Round) -> Result<Step> {
         Some(ToolShift {
             kind: ShiftKind::WriteBriefs,
             story: None,
+            long_view: None,
         }),
         |output| accept_briefs(&store, output, &accepted, &date, &base_url),
     )?;

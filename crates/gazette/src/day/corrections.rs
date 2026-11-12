@@ -87,6 +87,7 @@ pub fn run(day: &mut Day, notice: &str) -> Result<Step> {
         Some(ToolShift {
             kind: ShiftKind::Correct,
             story: Some(story.clone()),
+            long_view: None,
         }),
         |output| accept(output, &store, &accepted, &base_url),
     )?;

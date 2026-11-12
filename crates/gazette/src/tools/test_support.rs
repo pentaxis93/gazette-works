@@ -33,6 +33,7 @@ pub(crate) fn context(shift: ShiftKind) -> (tempfile::TempDir, ToolContext) {
         material: Material::Live,
         date: "2026-10-16".parse().unwrap(),
         story: None,
+        long_view: None,
         stories: Vec::new(),
         briefs: Vec::new(),
         assignments: Vec::new(),

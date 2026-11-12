@@ -112,6 +112,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         Some(ToolShift {
             kind: ShiftKind::Observe,
             story: None,
+            long_view: None,
         }),
         |output| accept(output, date, &published::ids(&coverage), &hosts, material),
     )?;

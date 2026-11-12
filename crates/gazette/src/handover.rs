@@ -29,8 +29,8 @@ pub struct Makeup {
     pub talker: Option<Slug>,
     /// The piece that steps back from the day, printed under the label "The
     /// long view": its news is what no single day shows. Any of the day's
-    /// full stories may take the place. Null or left out when the day has
-    /// none.
+    /// full stories may take the place. Null or left out only when the long
+    /// view is held or leads the edition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub long_view: Option<Slug>,
     /// The other full stories of the edition, in page order.
@@ -99,6 +99,24 @@ impl Makeup {
                 text,
             })
             .collect()
+    }
+
+    /// The problem with leaving the long view's place empty, given `piece`,
+    /// the story the place belongs to: at a finish the conference's long
+    /// view, at the make-up after the closing check the story the earlier
+    /// makeup placed there. The place may be empty only when that story is
+    /// held or leads, or when there is none.
+    pub fn empty_place(&self, piece: Option<&Slug>) -> Option<Problem> {
+        let piece = piece?;
+        if self.long_view.is_some() || self.held.contains(piece) || &self.lead == piece {
+            return None;
+        }
+        Some(Problem::Tool {
+            tool: "make_up",
+            text: format!(
+                "makeup.json leaves the long view's place empty while \"{piece}\" is neither held nor the lead; place a long view or hold it"
+            ),
+        })
     }
 }
 
@@ -681,6 +699,54 @@ mod tests {
         assert_eq!(makeup.long_view.as_ref(), Some(&articles[1]));
         let value = serde_json::to_value(&makeup).unwrap();
         assert!(value.get("talker").is_none(), "{value}");
+    }
+
+    #[test]
+    fn a_makeup_may_leave_the_place_empty_only_when_the_long_view_is_held_or_leads() {
+        let articles = [
+            "client-arrives",
+            "client-pattern",
+            "registration-delay",
+            "cache-rules",
+        ]
+        .map(|s| Slug::new(s).unwrap());
+        let piece = &articles[1];
+        let makeup = |value: serde_json::Value| -> Makeup {
+            let makeup = Makeup::parse(&serde_json::to_vec(&value).unwrap(), &articles).unwrap();
+            assert!(makeup.long_view.is_none());
+            makeup
+        };
+        let held = makeup(serde_json::json!({
+            "lead": "client-arrives", "stories": ["registration-delay"],
+            "briefs": ["cache-rules"], "held": ["client-pattern"]
+        }));
+        assert_eq!(held.empty_place(Some(piece)), None);
+        let leads = makeup(serde_json::json!({
+            "lead": "client-pattern", "stories": [],
+            "briefs": ["cache-rules"], "held": ["client-arrives", "registration-delay"]
+        }));
+        assert_eq!(leads.empty_place(Some(piece)), None);
+        let in_brief = makeup(serde_json::json!({
+            "lead": "client-arrives", "stories": ["registration-delay"],
+            "briefs": ["client-pattern", "cache-rules"], "held": []
+        }));
+        assert_eq!(
+            in_brief.empty_place(Some(piece)),
+            Some(Problem::Tool {
+                tool: "make_up",
+                text: "makeup.json leaves the long view's place empty while \"client-pattern\" is neither held nor the lead; place a long view or hold it".into()
+            })
+        );
+        // An empty place the earlier makeup allowed stays allowed.
+        assert_eq!(in_brief.empty_place(None), None);
+        // Any full story may fill the place, and then the piece goes anywhere.
+        let moved = Makeup {
+            long_view: Some(articles[2].clone()),
+            stories: vec![],
+            ..in_brief
+        };
+        assert!(moved.check(&articles).is_empty());
+        assert_eq!(moved.empty_place(Some(piece)), None);
     }
 
     #[test]

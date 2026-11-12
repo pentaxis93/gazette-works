@@ -1114,6 +1114,91 @@ fn edition_json(world: &World) -> Value {
 }
 
 #[test]
+fn the_make_up_after_the_closing_check_keeps_the_place_or_holds_its_piece() {
+    // The closing check holds the long view the finish revised.
+    let closing_holds_the_long_view = |make_up: Value| {
+        let world = World::new();
+        world.plan(json!({
+            "desk-finish": "revise-long-view",
+            "standards": ["default", "hold-revised"],
+            "desk-make-up": make_up,
+        }));
+        succeeded(&world.day(DATE));
+        assert_eq!(world.result(DATE)["outcome"], "published");
+        world
+    };
+    // Held, the place stays empty.
+    let world = closing_holds_the_long_view(json!("default"));
+    let edition = edition_json(&world);
+    assert!(edition.get("long_view").is_none(), "{edition}");
+    assert!(
+        world
+            .newsroom
+            .join(format!("days/{DATE}/held/{LONG_VIEW}"))
+            .is_dir()
+    );
+    assert_eq!(world.prompts("desk-make-up").len(), 1);
+    // Run in brief, it is refused by the tool and at acceptance, and the
+    // repair holds it.
+    let world = closing_holds_the_long_view(json!(["long-view-brief", "default"]));
+    let refused = format!(
+        "makeup.json leaves the long view's place empty while \"{LONG_VIEW}\" is neither held nor the lead; place a long view or hold it"
+    );
+    let call = world
+        .tool_calls("desk-make-up")
+        .into_iter()
+        .find(|call| call["tool"] == "make_up")
+        .unwrap();
+    assert_eq!(call["is_error"], true);
+    assert!(call["text"].as_str().unwrap().contains(&refused), "{call}");
+    let prompts = world.prompts("desk-make-up");
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts[1].contains(&refused), "{}", prompts[1]);
+    assert!(edition_json(&world).get("long_view").is_none());
+    // Another full story may take the place.
+    let world = closing_holds_the_long_view(json!("move-into-place"));
+    assert_eq!(world.prompts("desk-make-up").len(), 1);
+    assert_eq!(
+        edition_json(&world)["long_view"]["slug"],
+        "registration-delay"
+    );
+    let front = text(&world, "index.html");
+    assert!(
+        front.contains(&format!(
+            r#"<article class="long-view"><p class="label">The long view</p><h2><a href="/stories/{DATE}-registration-delay/">"#
+        )),
+        "{front}"
+    );
+}
+
+#[test]
+fn an_empty_place_stays_empty_through_the_make_up() {
+    let world = World::new();
+    // The finish holds the long view and revises the lead; the closing
+    // check holds the lead.
+    world.plan(json!({
+        "desk-finish": "hold-long-view-revise-lead",
+        "standards": ["default", "hold-revised"],
+    }));
+    succeeded(&world.day(DATE));
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    assert_eq!(world.prompts("desk-finish-1").len(), 1);
+    assert_eq!(world.prompts("desk-make-up").len(), 1);
+    let edition = edition_json(&world);
+    assert_eq!(edition["lead"]["slug"], "registration-delay");
+    assert!(edition.get("long_view").is_none(), "{edition}");
+    for held in ["client-arrives", LONG_VIEW] {
+        assert!(
+            world
+                .newsroom
+                .join(format!("days/{DATE}/held/{held}"))
+                .is_dir(),
+            "{held}"
+        );
+    }
+}
+
+#[test]
 fn a_desk_that_files_a_talker_is_refused_and_repaired() {
     let world = World::new();
     world.plan(json!({"desk-finish": ["talker", "default"]}));

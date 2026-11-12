@@ -66,6 +66,11 @@ pub struct ToolContext {
     pub date: EditionDate,
     /// The story an article is rendered as, for a writer or a correction.
     pub story: Option<StoryId>,
+    /// For a finish, the story the long view's place belongs to: the
+    /// conference's long view, or at the make-up after the closing check the
+    /// story the earlier makeup placed there.
+    #[serde(default)]
+    pub long_view: Option<Slug>,
     pub stories: Vec<Slug>,
     pub briefs: Vec<Slug>,
     pub assignments: Vec<Slug>,

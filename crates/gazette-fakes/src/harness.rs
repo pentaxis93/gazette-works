@@ -1086,7 +1086,7 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
     let written = stories.clone();
     let mut held = Vec::new();
     let mut stories = stories;
-    if mode == "hold-long-view" {
+    if mode == "hold-long-view" || mode == "hold-long-view-revise-lead" {
         stories.retain(|slug| slug != LONG_VIEW);
         held.push(LONG_VIEW.to_string());
     }
@@ -1114,7 +1114,8 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         rest.push(lead.clone());
     }
     let revised = match mode {
-        "revise-lead" => Some(&lead),
+        "revise-lead" | "hold-long-view-revise-lead" => Some(&lead),
+        "revise-long-view" => long_view.as_ref(),
         _ => None,
     };
     if let Some(slug) = revised {
@@ -1172,6 +1173,8 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
 
 /// The make-up after a closing hold: holds what the closing check held,
 /// promoting the first story, then the long view, in place of a held lead.
+/// `long-view-brief` runs the earlier long view in brief instead, and
+/// `move-into-place` moves the first story into the long view's place.
 /// `revise-lead` also files a revision of the lead by hand, and
 /// `make-up-without-held` files the earlier makeup unchanged.
 fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), String> {
@@ -1216,12 +1219,12 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
             .filter(|slug| !held.contains(slug))
             .collect()
     };
-    let mut long_view = earlier["long_view"]
-        .as_str()
-        .map(String::from)
+    let earlier_long_view = earlier["long_view"].as_str().map(String::from);
+    let mut long_view = earlier_long_view
+        .clone()
         .filter(|slug| !held.contains(slug));
     let mut stories = keep(slugs("stories"));
-    let briefs = keep(slugs("briefs"));
+    let mut briefs = keep(slugs("briefs"));
     let folded = keep(slugs("folded"));
     let mut lead = earlier["lead"].as_str().ok_or("no lead")?.to_string();
     if held.contains(&lead) {
@@ -1230,6 +1233,16 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
         } else {
             long_view.take().ok_or("nothing left to lead the edition")?
         };
+    }
+    if mode == "long-view-brief" {
+        // The closing check's hold of the long view is ignored, as a desk
+        // that misreads it would.
+        briefs.extend(earlier_long_view.clone());
+        long_view = None;
+        held.retain(|slug| Some(slug) != earlier_long_view.as_ref());
+    }
+    if mode == "move-into-place" && long_view.is_none() && !stories.is_empty() {
+        long_view = Some(stories.remove(0));
     }
     let mut all_held = slugs("held");
     all_held.extend(
@@ -1252,6 +1265,11 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
         makeup["long_view"] = json!(long_view);
     }
     if mode == "by-hand" {
+        return out.json("makeup.json", &makeup);
+    }
+    if mode == "long-view-brief" {
+        // The tool refuses it; a desk that files anyway writes it by hand.
+        tools.call("make_up", makeup.clone())?;
         return out.json("makeup.json", &makeup);
     }
     tools.file("make_up", makeup)?;

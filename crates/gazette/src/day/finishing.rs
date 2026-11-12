@@ -119,6 +119,8 @@ struct Judging {
     stories: Vec<Slug>,
     briefs: Vec<Slug>,
     assignments: Vec<Slug>,
+    /// The conference's long view, the story the long view's place belongs to.
+    long_view: Option<Slug>,
     current: BTreeMap<Slug, PathBuf>,
     /// The stories and briefs whose findings list a material finding.
     material: BTreeSet<Slug>,
@@ -173,6 +175,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         stories: active.stories(),
         briefs: active.briefs(),
         assignments: active.assignments(),
+        long_view: conference.long_view.clone(),
         current: current_articles(day, &active),
         material: material(
             day,
@@ -189,6 +192,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         Some(ToolShift {
             kind: ShiftKind::Finish,
             story: None,
+            long_view: judging.long_view.clone(),
         }),
         |output| accept(output, &judging),
     )?;
@@ -517,6 +521,7 @@ pub fn run_make_up(day: &mut Day) -> Result<Step> {
         Some(ToolShift {
             kind: ShiftKind::Finish,
             story: None,
+            long_view: judging.earlier.long_view.clone(),
         }),
         |output| accept_make_up(output, &judging),
     )?;
@@ -573,6 +578,7 @@ fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Make
         }
     };
     problems.extend(makeup.check(&judging.articles));
+    problems.extend(makeup.empty_place(judging.earlier.long_view.as_ref()));
     problems.extend(placed_pointer_problems(
         &judging.store,
         &judging.current,
@@ -744,6 +750,7 @@ fn decision(output: &Path, judging: &Judging) -> std::result::Result<Finished, V
                 .cloned()
                 .collect();
             let mut problems = parsed.check(&articles);
+            problems.extend(parsed.empty_place(judging.long_view.as_ref()));
             problems.extend(placed_pointer_problems(
                 &judging.store,
                 &judging.current,
@@ -1512,6 +1519,7 @@ mod tests {
             stories: vec![slug("client-arrives")],
             briefs: vec![slug("cache-rules")],
             assignments: vec![slug("client-arrives")],
+            long_view: None,
             current: current_fixtures(dir, &["client-arrives", "cache-rules"]),
             material: BTreeSet::new(),
         }
@@ -1760,6 +1768,94 @@ mod tests {
                 assert!(accept_make_up(&output, &judging).is_ok());
             }
         }
+    }
+
+    #[test]
+    fn a_finish_leaves_the_long_views_place_empty_only_when_it_holds_or_leads_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        let mut judging = judging(output, Round::First);
+        judging.stories.push(slug("client-pattern"));
+        judging.long_view = Some(slug("client-pattern"));
+        judging
+            .current
+            .extend(current_fixtures(output, &["client-pattern"]));
+        let refused = "makeup.json leaves the long view's place empty while \"client-pattern\" is neither held nor the lead; place a long view or hold it";
+        for (makeup, expected) in [
+            (
+                r#"{"lead":"client-arrives","stories":[],"briefs":["client-pattern","cache-rules"],"held":[]}"#,
+                vec![refused],
+            ),
+            (
+                r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":["client-pattern"]}"#,
+                vec![],
+            ),
+            (
+                r#"{"lead":"client-pattern","stories":[],"briefs":["cache-rules"],"held":["client-arrives"]}"#,
+                vec![],
+            ),
+            (
+                r#"{"lead":"client-arrives","long_view":"client-pattern","stories":[],"briefs":["cache-rules"],"held":[]}"#,
+                vec![],
+            ),
+        ] {
+            write(output, "makeup.json", makeup);
+            assert_eq!(problems(output, &judging), expected, "{makeup}");
+        }
+    }
+
+    #[test]
+    fn a_make_up_after_the_closing_check_keeps_the_place_or_holds_its_piece() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        let mut judging = making_up(output);
+        // The closing check held the earlier makeup's long view.
+        judging.earlier.long_view = judging.earlier.folded.pop();
+        judging.held = vec![slug("late-release")];
+        judging.revisions.clear();
+        let check = |judging: &MakingUp, makeup: &str| {
+            write(output, "finish.md", "The make-up.\n");
+            write(output, "makeup.json", makeup);
+            match accept_make_up(output, judging) {
+                Ok(_) => Vec::new(),
+                Err(problems) => texts(problems),
+            }
+        };
+        assert_eq!(
+            check(
+                &judging,
+                r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":["registration-delay","late-release"]}"#
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            check(
+                &judging,
+                r#"{"lead":"client-arrives","stories":[],"briefs":["late-release","cache-rules"],"held":["registration-delay"]}"#
+            ),
+            [
+                "makeup.json leaves the long view's place empty while \"late-release\" is neither held nor the lead; place a long view or hold it",
+                "makeup.json places \"late-release\", which the closing check held; hold it",
+            ]
+        );
+        // Another full story may take the place.
+        assert_eq!(
+            check(
+                &judging,
+                r#"{"lead":"client-arrives","long_view":"registration-delay","stories":[],"briefs":["cache-rules"],"held":["late-release"]}"#
+            ),
+            Vec::<String>::new()
+        );
+        // A place the earlier makeup left empty may stay empty.
+        judging.earlier.held.push(slug("late-release"));
+        judging.earlier.long_view = None;
+        assert_eq!(
+            check(
+                &judging,
+                r#"{"lead":"client-arrives","stories":[],"briefs":["cache-rules"],"held":["registration-delay","late-release"]}"#
+            ),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

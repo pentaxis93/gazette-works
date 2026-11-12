@@ -6,7 +6,7 @@ use crate::craft::{self, Craft};
 use crate::error::{Context, Error, Result};
 use crate::filing::Problem;
 use crate::http;
-use crate::ids::{EditionDate, StoryId};
+use crate::ids::{EditionDate, Slug, StoryId};
 use crate::json;
 use crate::newsroom::Newsroom;
 use crate::publish::Publisher;
@@ -123,6 +123,9 @@ pub struct ToolShift {
     pub kind: ShiftKind,
     /// The story an article is rendered as, for a writer or a correction.
     pub story: Option<StoryId>,
+    /// For a finish, the story the long view's place belongs to, which the
+    /// makeup may leave the place empty only by holding or leading with.
+    pub long_view: Option<Slug>,
 }
 
 /// Adapts an acceptance that stops at its first problem.
@@ -629,6 +632,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
                 material: active.material(),
                 date: day.date,
                 story: shift.story.clone(),
+                long_view: shift.long_view.clone(),
                 stories: active.stories(),
                 briefs: active.briefs(),
                 assignments: active.assignments(),

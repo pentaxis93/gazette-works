@@ -17,6 +17,7 @@ pub fn make_up(context: &ToolContext, makeup: Makeup) -> std::result::Result<Str
         .cloned()
         .collect();
     let mut problems = makeup.check(&articles);
+    problems.extend(makeup.empty_place(context.long_view.as_ref()));
     problems.extend(commissions_beside_makeup(
         &context.output,
         context.tools.iter().any(|tool| tool == "return_work"),
@@ -162,6 +163,29 @@ mod tests {
             .unwrap(),
             makeup()
         );
+        drop(dir);
+    }
+
+    #[test]
+    fn make_up_holds_the_long_views_place_for_its_story() {
+        let (dir, mut context) = finish();
+        context.long_view = Some(slug("registration-delay"));
+        let mut in_brief = makeup();
+        in_brief.long_view = None;
+        in_brief.briefs.push(slug("registration-delay"));
+        assert_eq!(
+            make_up(&context, in_brief.clone()).unwrap_err(),
+            [
+                "makeup.json leaves the long view's place empty while \"registration-delay\" is neither held nor the lead; place a long view or hold it"
+            ]
+        );
+        assert!(!context.output.join("makeup.json").exists());
+        let mut held = in_brief.clone();
+        held.briefs.pop();
+        held.held.push(slug("registration-delay"));
+        make_up(&context, held).unwrap();
+        context.long_view = None;
+        make_up(&context, in_brief).unwrap();
         drop(dir);
     }
 

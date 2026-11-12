@@ -114,6 +114,7 @@ pub fn run(day: &mut Day, slug: &Slug, round: Round) -> Result<Step> {
         Some(ToolShift {
             kind: ShiftKind::Report,
             story: None,
+            long_view: None,
         }),
         |output| accept(output, &interviewing),
     )?;
