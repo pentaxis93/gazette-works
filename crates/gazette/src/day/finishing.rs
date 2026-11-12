@@ -229,8 +229,9 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
     complete(day, &work, Done::Finish { note, decision })
 }
 
-/// The stories and briefs a makeup puts on the page: the lead, the talker or
-/// the long view, the other stories and the briefs.
+/// The stories and briefs a makeup puts on the page: the lead, the long view
+/// (or the talker of a makeup filed before it), the other stories and the
+/// briefs.
 fn on_the_page(makeup: &Makeup) -> impl Iterator<Item = &Slug> {
     std::iter::once(&makeup.lead)
         .chain(&makeup.talker)
@@ -1775,7 +1776,7 @@ mod tests {
         assert_eq!(
             make_up_problems(
                 output,
-                r#"{"lead":"late-release","talker":"registration-delay","stories":[],"briefs":["cache-rules"],"held":["client-arrives"],"folded":[]}"#,
+                r#"{"lead":"late-release","long_view":"registration-delay","stories":[],"briefs":["cache-rules"],"held":["client-arrives"],"folded":[]}"#,
             ),
             [
                 "makeup.json places \"late-release\", which the earlier makeup neither placed nor held",

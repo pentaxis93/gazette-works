@@ -100,8 +100,8 @@ mod tests {
     fn makeup() -> Makeup {
         Makeup {
             lead: slug("client-arrives"),
-            talker: Some(slug("registration-delay")),
-            long_view: None,
+            talker: None,
+            long_view: Some(slug("registration-delay")),
             stories: vec![],
             briefs: vec![slug("cache-rules")],
             held: vec![],
@@ -135,25 +135,24 @@ mod tests {
     }
 
     #[test]
-    fn make_up_refuses_a_talker_beside_a_long_view() {
+    fn make_up_refuses_a_talker_and_files_no_talker() {
         let (dir, context) = finish();
-        let mut both = makeup();
-        both.long_view = Some(slug("client-arrives"));
-        both.lead = slug("cache-rules");
-        both.briefs.clear();
+        let mut talker = makeup();
+        talker.talker = talker.long_view.take();
         assert_eq!(
-            make_up(&context, both).unwrap_err(),
+            make_up(&context, talker).unwrap_err(),
             [
-                "makeup.json places \"registration-delay\" as the talker and \"client-arrives\" as the long view; they are one place on the page"
+                "makeup.json places \"registration-delay\" as the talker; the front page has no talker's place, so place it as the long view, among the stories or in brief"
             ]
         );
         assert!(!context.output.join("makeup.json").exists());
-        let mut long_view = makeup();
-        long_view.long_view = long_view.talker.take();
-        make_up(&context, long_view.clone()).unwrap();
+        make_up(&context, makeup()).unwrap();
+        let filed = fs::read(context.output.join("makeup.json")).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&filed).unwrap();
+        assert!(value.get("talker").is_none(), "{value}");
         assert_eq!(
             Makeup::parse(
-                &fs::read(context.output.join("makeup.json")).unwrap(),
+                &filed,
                 &[
                     slug("client-arrives"),
                     slug("registration-delay"),
@@ -161,7 +160,7 @@ mod tests {
                 ]
             )
             .unwrap(),
-            long_view
+            makeup()
         );
         drop(dir);
     }

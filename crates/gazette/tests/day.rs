@@ -106,15 +106,15 @@ fn every_page_discloses_once_and_a_particular_stake_prints_with_its_story() {
     let lead = text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
     assert_eq!(lead.matches(standing).count(), 1, "{lead}");
     assert_eq!(lead.matches(stake).count(), 1, "{lead}");
-    let talker = text(
+    let second = text(
         &world,
         &format!("stories/{DATE}-registration-delay/index.html"),
     );
-    assert_eq!(talker.matches(standing).count(), 1, "{talker}");
+    assert_eq!(second.matches(standing).count(), 1, "{second}");
     assert_eq!(
-        talker.matches(r#"class="disclosure""#).count(),
+        second.matches(r#"class="disclosure""#).count(),
         1,
-        "{talker}"
+        "{second}"
     );
 }
 
@@ -1107,6 +1107,37 @@ fn a_make_up_that_places_a_held_story_is_repaired() {
     assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
+/// The sealed edition of the day's make-up, as the record holds it.
+fn edition_json(world: &World) -> Value {
+    serde_json::from_slice(&world.record_file("main", &format!("editions/{DATE}/edition.json")))
+        .unwrap()
+}
+
+#[test]
+fn a_desk_that_files_a_talker_is_refused_and_repaired() {
+    let world = World::new();
+    world.plan(json!({"desk-finish": ["talker", "default"]}));
+    succeeded(&world.day(DATE));
+    let refused = world
+        .tool_calls("desk-finish-1")
+        .into_iter()
+        .find(|call| call["tool"] == "make_up")
+        .unwrap();
+    assert_eq!(refused["is_error"], true);
+    assert_eq!(
+        refused["text"],
+        "makeup.json places \"registration-delay\" as the talker; the front page has no talker's place, so place it as the long view, among the stories or in brief"
+    );
+    assert_eq!(world.prompts("desk-finish-1").len(), 2);
+    let makeup: Value = serde_json::from_slice(&world.read(&format!(
+        "days/{DATE}/tasks/desk-finish-1/attempt-2/output/makeup.json"
+    )))
+    .unwrap();
+    assert!(makeup.get("talker").is_none(), "{makeup}");
+    assert_eq!(world.result(DATE)["outcome"], "published");
+    assert!(edition_json(&world)["talker"].is_null());
+}
+
 #[test]
 fn a_second_day_carries_yesterdays_memo_and_the_last_edition() {
     let world = World::new();
@@ -1568,86 +1599,4 @@ fn a_day_with_a_long_view_publishes_it_and_the_next_day_reads_it_back() {
             .contains(&json!(format!("{DATE}-{LONG_VIEW}"))),
         "{budget}"
     );
-}
-
-#[test]
-fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
-    let world = World::new();
-    // Holding the long view leaves the desk a talker.
-    world.plan(json!({"desk-finish": "hold-long-view"}));
-    succeeded(&world.day(DATE));
-    // The earlier build wrote neither page, and none of its records names a
-    // long view.
-    for page in ["world.md", "counts.md"] {
-        fs::remove_file(world.newsroom.join(format!("days/{DATE}/{page}"))).unwrap();
-    }
-    let edition = world.record_file("main", &format!("editions/{DATE}/edition.json"));
-    let sealed = world.read(&format!(
-        "publications/candidates/edition-{DATE}/edition.json"
-    ));
-    for record in [&edition, &sealed] {
-        let text = String::from_utf8(record.clone()).unwrap();
-        assert!(!text.contains("long_view"), "{text}");
-        assert!(text.contains("\"talker\""), "{text}");
-    }
-    let dated = world.public(&format!("editions/{DATE}/index.html")).1;
-    let entries = feed_entries(&world, DATE);
-    assert!(entries.iter().any(|entry| entry["place"] == "talker"));
-
-    world.plan(json!({}));
-    succeeded(&world.day(NEXT));
-    assert_eq!(world.result(NEXT)["outcome"], "published");
-    assert_eq!(
-        world.public(&format!("editions/{DATE}/index.html")).1,
-        dated
-    );
-    assert_eq!(feed_entries(&world, DATE), entries);
-    assert_eq!(
-        world.record_file("main", &format!("editions/{DATE}/edition.json")),
-        edition
-    );
-    let published = newsroom_text(&world, &format!("days/{NEXT}/published.md"));
-    assert!(
-        published.contains(&format!(
-            "## {DATE}-registration-delay\n\nThe talker of October 15, 2026: "
-        )),
-        "{published}"
-    );
-    let front = String::from_utf8(world.public("index.html").1).unwrap();
-    assert!(
-        front.contains(r#"<p class="label">The long view</p>"#),
-        "{front}"
-    );
-}
-
-#[test]
-fn a_day_with_a_talker_still_publishes_one() {
-    let world = World::new();
-    world.plan(json!({"desk-finish": "hold-long-view"}));
-    succeeded(&world.day(DATE));
-    let front = String::from_utf8(world.public("index.html").1).unwrap();
-    assert!(
-        front.contains(&format!(
-            r#"<article class="talker"><h2><a href="/stories/{DATE}-registration-delay/">"#
-        )),
-        "{front}"
-    );
-    assert!(!front.contains("The long view"), "{front}");
-    assert!(!front.contains("long-view"), "{front}");
-    let talker = feed_entries(&world, DATE)
-        .into_iter()
-        .find(|entry| entry["place"] == "talker")
-        .unwrap();
-    assert!(
-        talker["url"]
-            .as_str()
-            .unwrap()
-            .ends_with(&format!("/stories/{DATE}-registration-delay/"))
-    );
-    let edition: Value = serde_json::from_slice(
-        &world.record_file("main", &format!("editions/{DATE}/edition.json")),
-    )
-    .unwrap();
-    assert_eq!(edition["talker"]["slug"], "registration-delay");
-    assert!(edition.get("long_view").is_none(), "{edition}");
 }

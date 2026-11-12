@@ -2741,3 +2741,142 @@ fn an_earlier_edition_with_a_talker_is_carried_forward_unchanged() {
         .unwrap();
     assert_eq!(talker.place.as_deref(), Some("talker"));
 }
+
+#[test]
+fn a_corrected_talker_is_reprinted_as_the_talker_it_was() {
+    let desk = desk();
+    let store = desk.newsroom.store();
+    let selection = edition_for(store, "2026-10-15", "one", Some("talker"), &[]);
+    let first_edition = candidate::load_edition(store, &selection).unwrap().0;
+    let first_tree = record_for(store, &first_edition);
+    let first = build(
+        store,
+        &first_edition,
+        None,
+        &Tree::new(),
+        &first_tree,
+        COMMIT_ONE,
+    );
+    // A later edition, with a long view, corrects the earlier talker.
+    let (mut second_edition, articles) =
+        edition_material(store, "2026-10-16", "two", Some("pattern"), &[]);
+    second_edition.long_view = second_edition.talker.take();
+    let corrected = edition_correction_named(
+        &mut second_edition,
+        "2026-10-15-talker",
+        "talker",
+        "Gazette corrected the talker.",
+    );
+    let selection =
+        candidate::record_edition(store, &second_edition, &articles, &corrected).unwrap();
+    let (second_edition, _) = candidate::load_edition(store, &selection).unwrap();
+    let mut second_tree = first_tree.clone();
+    second_tree.extend(record_for(store, &second_edition));
+    let folder = "editions/2026-10-15/talker";
+    for (name, bytes) in [
+        (
+            "notice.md",
+            second_edition.corrections[0].notice.as_bytes().to_vec(),
+        ),
+        (
+            "article.json",
+            first_tree[&format!("{folder}/article.json")].clone(),
+        ),
+        (
+            "findings.md",
+            gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec(),
+        ),
+    ] {
+        second_tree.insert(format!("{folder}/corrections/2026-10-16/{name}"), bytes);
+    }
+    second_tree.insert(
+        format!("{folder}/article.json"),
+        store.read(&second_edition.corrections[0].article).unwrap(),
+    );
+    let release = build(
+        store,
+        &second_edition,
+        Some(&first),
+        &first_tree,
+        &second_tree,
+        COMMIT_TWO,
+    );
+    let dated = std::str::from_utf8(&release.files["editions/2026-10-15/index.html"]).unwrap();
+    let start = dated
+        .find(r#"<article class="talker">"#)
+        .unwrap_or_else(|| panic!("{dated}"));
+    let block = &dated[start..start + dated[start..].find("</article>").unwrap()];
+    assert!(
+        block.starts_with(r#"<article class="talker"><h2><a href="/stories/2026-10-15-talker/">Corrected title</a></h2>"#),
+        "{block}"
+    );
+    assert!(block.contains("Gazette corrected the talker."), "{block}");
+    assert!(!block.contains("The long view"), "{block}");
+    let talker = feed(&release)
+        .stories
+        .into_iter()
+        .find(|entry| entry.url.ends_with("/2026-10-15-talker/"))
+        .unwrap();
+    assert_eq!(talker.place.as_deref(), Some("talker"));
+}
+
+#[test]
+fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
+    let mut desk = desk();
+    // The earlier build delivered an edition with a talker and recorded
+    // its coverage, as its press did.
+    let selection = edition_for(
+        desk.newsroom.store(),
+        "2026-10-15",
+        "one",
+        Some("talker"),
+        &[],
+    );
+    let DeliveryResult::Delivered(receipted) = deliver(&mut desk, &selection, "2026-10-15") else {
+        panic!("the earlier edition was not delivered")
+    };
+    publish::record_edition_coverage(desk.newsroom.store(), &selection, &receipted).unwrap();
+    let Desk {
+        world, newsroom, ..
+    } = desk;
+    drop(newsroom);
+    let dated = world.public("editions/2026-10-15/index.html").1;
+    let edition = world.record_file("main", "editions/2026-10-15/edition.json");
+    assert!(
+        String::from_utf8_lossy(&dated).contains(r#"<article class="talker">"#),
+        "{}",
+        String::from_utf8_lossy(&dated)
+    );
+    let entries = |world: &World| -> Vec<serde_json::Value> {
+        let feed: serde_json::Value = serde_json::from_slice(&world.public("feed.json").1).unwrap();
+        feed["stories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["edition"] == "2026-10-15")
+            .cloned()
+            .collect()
+    };
+    let earlier = entries(&world);
+    assert!(earlier.iter().any(|entry| entry["place"] == "talker"));
+
+    support::succeeded(&world.day("2026-10-16"));
+    assert_eq!(world.result("2026-10-16")["outcome"], "published");
+    assert_eq!(world.public("editions/2026-10-15/index.html").1, dated);
+    assert_eq!(
+        world.record_file("main", "editions/2026-10-15/edition.json"),
+        edition
+    );
+    assert_eq!(entries(&world), earlier);
+    let published =
+        fs::read_to_string(world.newsroom.join("days/2026-10-16/published.md")).unwrap();
+    assert!(
+        published.contains("## 2026-10-15-talker\n\nThe talker of October 15, 2026: "),
+        "{published}"
+    );
+    let front = String::from_utf8(world.public("index.html").1).unwrap();
+    assert!(
+        front.contains(r#"<p class="label">The long view</p>"#),
+        "{front}"
+    );
+}

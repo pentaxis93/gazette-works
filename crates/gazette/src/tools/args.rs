@@ -195,15 +195,7 @@ mod tests {
         );
         assert_eq!(
             property_names(&schema_for::<Makeup>()),
-            names(&[
-                "lead",
-                "talker",
-                "long_view",
-                "stories",
-                "briefs",
-                "held",
-                "folded"
-            ])
+            names(&["lead", "long_view", "stories", "briefs", "held", "folded"])
         );
         let _: fn(Article) -> FileArticle = |article| FileArticle { article };
     }

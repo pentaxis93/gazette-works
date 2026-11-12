@@ -1113,13 +1113,17 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
     if mode == "twice-placed" {
         rest.push(lead.clone());
     }
-    if mode == "revise-lead" {
-        let current = edition["stories"][&lead]["article"]
+    let revised = match mode {
+        "revise-lead" => Some(&lead),
+        _ => None,
+    };
+    if let Some(slug) = revised {
+        let current = edition["stories"][slug]["article"]
             .as_str()
-            .ok_or("the edition names no lead article")?;
+            .ok_or("the edition names no article to revise")?;
         let mut article = read_json(Path::new(current))?;
         article["standfirst"] = json!(REVISED_STANDFIRST);
-        tools.file("revise_article", json!({"slug": lead, "article": article}))?;
+        tools.file("revise_article", json!({"slug": slug, "article": article}))?;
     }
     if mode == "revise-all" {
         for (section, slugs) in [("stories", &written), ("briefs", &briefs)] {
@@ -1137,18 +1141,19 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         briefs.extend(second.take());
         second = Some(briefs.remove(0));
     }
-    // The second event is the talker only on a day with no long view in its
-    // place; otherwise it runs under "Also today".
-    let talker = if long_view.is_some() {
-        rest.splice(0..0, second);
-        None
-    } else {
-        second
-    };
+    // The second event runs under "Also today", except in `talker`, which
+    // files it in the place makeups gave the talker before the long view.
     let mut makeup = json!({
-        "lead": lead, "talker": talker, "stories": rest, "briefs": briefs, "held": held,
-        "folded": folded,
+        "lead": lead, "stories": rest, "briefs": briefs, "held": held, "folded": folded,
     });
+    if mode == "talker" {
+        makeup["talker"] = json!(second);
+        makeup["long_view"] = json!(long_view);
+        tools.call("make_up", makeup)?;
+        return Ok(());
+    }
+    rest.splice(0..0, second);
+    makeup["stories"] = json!(rest);
     if let Some(long_view) = long_view {
         makeup["long_view"] = json!(long_view);
     }
@@ -1166,7 +1171,7 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
 }
 
 /// The make-up after a closing hold: holds what the closing check held,
-/// promoting the talker, then the first story, in place of a held lead.
+/// promoting the first story, then the long view, in place of a held lead.
 /// `revise-lead` also files a revision of the lead by hand, and
 /// `make-up-without-held` files the earlier makeup unchanged.
 fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), String> {
@@ -1211,11 +1216,7 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
             .filter(|slug| !held.contains(slug))
             .collect()
     };
-    let mut talker = earlier["talker"]
-        .as_str()
-        .map(String::from)
-        .filter(|slug| !held.contains(slug));
-    let long_view = earlier["long_view"]
+    let mut long_view = earlier["long_view"]
         .as_str()
         .map(String::from)
         .filter(|slug| !held.contains(slug));
@@ -1224,10 +1225,10 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
     let folded = keep(slugs("folded"));
     let mut lead = earlier["lead"].as_str().ok_or("no lead")?.to_string();
     if held.contains(&lead) {
-        lead = match talker.take() {
-            Some(talker) => talker,
-            None if !stories.is_empty() => stories.remove(0),
-            None => return Err("nothing left to lead the edition".into()),
+        lead = if !stories.is_empty() {
+            stories.remove(0)
+        } else {
+            long_view.take().ok_or("nothing left to lead the edition")?
         };
     }
     let mut all_held = slugs("held");
@@ -1244,8 +1245,8 @@ fn make_up(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(),
         )?;
     }
     let mut makeup = json!({
-        "lead": lead, "talker": talker, "stories": stories, "briefs": briefs,
-        "held": all_held, "folded": folded,
+        "lead": lead, "stories": stories, "briefs": briefs, "held": all_held,
+        "folded": folded,
     });
     if let Some(long_view) = long_view {
         makeup["long_view"] = json!(long_view);

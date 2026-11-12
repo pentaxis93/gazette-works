@@ -13,21 +13,24 @@ use std::fs;
 use std::path::Path;
 
 /// The edition's makeup: the place of every story and brief written today,
-/// each named exactly once. A brief placed as the lead, the talker, the long
-/// view or among the stories gets a story page; a story placed among the
-/// briefs runs as a brief. The talker and the long view are one place on the
-/// page, so a makeup names one or the other, never both.
+/// each named exactly once. A brief placed as the lead, the long view or
+/// among the stories gets a story page; a story placed among the briefs runs
+/// as a brief.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Makeup {
     /// The top news of the day, which every edition has.
     pub lead: Slug,
-    /// The story people will be talking about today, or null when the day
-    /// has none.
+    /// The talker, which the long view's place held in makeups filed before
+    /// the long view. The works still reads it there; a makeup filed now
+    /// leaves it out or null, and `check` refuses one that names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
     pub talker: Option<Slug>,
     /// The piece that steps back from the day, printed under the label "The
-    /// long view": its news is what no single day shows. Null or left out
-    /// when the day has none, and when the makeup names a talker.
+    /// long view": its news is what no single day shows. Any of the day's
+    /// full stories may take the place. Null or left out when the day has
+    /// none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub long_view: Option<Slug>,
     /// The other full stories of the edition, in page order.
@@ -43,12 +46,12 @@ pub struct Makeup {
 }
 
 impl Makeup {
-    /// Parses `makeup.json`, which places every written article of the day,
-    /// story or brief, exactly once in any of its places. A brief placed as
-    /// the lead, the talker, the long view or among the stories gets a story
-    /// page; a story
-    /// placed among the briefs runs as a brief. A folded article's news runs
-    /// inside another story, so it is neither published nor held.
+    /// Parses a filed `makeup.json`, which places every written article of
+    /// the day, story or brief, exactly once in any of its places. A brief
+    /// placed as the lead, the long view or among the stories gets a story
+    /// page; a story placed among the briefs runs as a brief. A folded
+    /// article's news runs inside another story, so it is neither published
+    /// nor held.
     pub fn parse(bytes: &[u8], articles: &[Slug]) -> Result<Makeup, String> {
         let makeup: Self = json::parse(bytes, "makeup.json")?;
         match makeup.check(articles).into_iter().next() {
@@ -57,14 +60,13 @@ impl Makeup {
         }
     }
 
-    /// Every problem with the placement: a talker beside a long view, a slug
-    /// that is not an article of the day, a slug placed twice, an article
-    /// left unplaced.
+    /// Every problem with a filed placement: a talker, a slug that is not an
+    /// article of the day, a slug placed twice, an article left unplaced.
     pub fn check(&self, articles: &[Slug]) -> Vec<Problem> {
         let mut problems = Vec::new();
-        if let (Some(talker), Some(long_view)) = (&self.talker, &self.long_view) {
+        if let Some(talker) = &self.talker {
             problems.push(format!(
-                "makeup.json places \"{talker}\" as the talker and \"{long_view}\" as the long view; they are one place on the page"
+                "makeup.json places \"{talker}\" as the talker; the front page has no talker's place, so place it as the long view, among the stories or in brief"
             ));
         }
         let mut placed = BTreeSet::new();
@@ -521,7 +523,7 @@ mod tests {
         let articles =
             ["client-arrives", "registration-delay", "cache-rules"].map(|s| Slug::new(s).unwrap());
         let example = serde_json::json!({
-            "lead": "client-arrives", "talker": "registration-delay",
+            "lead": "client-arrives", "long_view": "registration-delay",
             "stories": [], "briefs": ["cache-rules"], "held": [], "folded": []
         });
         let parse = |value: &serde_json::Value| {
@@ -529,7 +531,7 @@ mod tests {
         };
         let makeup = parse(&example).unwrap();
         assert_eq!(makeup.lead, articles[0]);
-        assert_eq!(makeup.talker.as_ref(), Some(&articles[1]));
+        assert_eq!(makeup.long_view.as_ref(), Some(&articles[1]));
         assert!(makeup.stories.is_empty());
         assert_eq!(makeup.briefs, [articles[2].clone()]);
         assert!(makeup.held.is_empty());
@@ -541,7 +543,7 @@ mod tests {
                 "makeup.json places \"client-arrives\" twice",
             ),
             (
-                "talker",
+                "long_view",
                 serde_json::Value::Null,
                 "makeup.json leaves \"registration-delay\" unplaced",
             ),
@@ -594,14 +596,14 @@ mod tests {
             assert!(parse(&value).is_err(), "{value}");
         }
         let promoted = serde_json::json!({
-            "lead": "client-arrives", "talker": "cache-rules",
+            "lead": "client-arrives", "long_view": "cache-rules",
             "stories": [], "briefs": ["registration-delay"], "held": []
         });
         let makeup = parse(&promoted).unwrap();
-        assert_eq!(makeup.talker.as_ref(), Some(&articles[2]));
+        assert_eq!(makeup.long_view.as_ref(), Some(&articles[2]));
         assert_eq!(makeup.briefs, [articles[1].clone()]);
         let led = serde_json::json!({
-            "lead": "cache-rules", "talker": null,
+            "lead": "cache-rules",
             "stories": ["registration-delay"], "briefs": [], "held": ["client-arrives"]
         });
         assert_eq!(parse(&led).unwrap().lead, articles[2]);
@@ -615,7 +617,7 @@ mod tests {
             Makeup::parse(&serde_json::to_vec(&value).unwrap(), &articles)
         };
         let makeup = parse(serde_json::json!({
-            "lead": "client-arrives", "talker": null, "long_view": "client-pattern",
+            "lead": "client-arrives", "long_view": "client-pattern",
             "stories": [], "briefs": ["cache-rules"], "held": []
         }))
         .unwrap();
@@ -630,46 +632,61 @@ mod tests {
             .unwrap_err(),
             "makeup.json places \"client-pattern\" twice"
         );
-        let earlier = parse(serde_json::json!({
-            "lead": "client-arrives", "talker": "client-pattern",
-            "stories": [], "briefs": ["cache-rules"], "held": []
-        }))
-        .unwrap();
-        assert_eq!(earlier.long_view, None);
-        assert!(
-            serde_json::to_value(&earlier)
-                .unwrap()
-                .get("long_view")
-                .is_none()
-        );
     }
 
     #[test]
-    fn a_makeup_with_a_talker_and_a_long_view_is_refused() {
+    fn an_earlier_makeup_with_a_talker_still_loads() {
+        let bytes = br#"{"lead":"client-arrives","talker":"registration-delay","stories":[],"briefs":["cache-rules"],"held":[]}"#;
+        let earlier: Makeup = json::parse(bytes, "makeup.json").unwrap();
+        assert_eq!(
+            earlier.talker,
+            Some(Slug::new("registration-delay").unwrap())
+        );
+        assert_eq!(earlier.long_view, None);
+        let value = serde_json::to_value(&earlier).unwrap();
+        assert_eq!(value["talker"], "registration-delay");
+        assert!(value.get("long_view").is_none());
+    }
+
+    #[test]
+    fn a_filed_makeup_naming_a_talker_is_refused() {
         let articles =
-            ["client-arrives", "client-pattern", "cache-rules"].map(|s| Slug::new(s).unwrap());
-        let makeup = Makeup {
-            lead: articles[0].clone(),
-            talker: Some(articles[2].clone()),
-            long_view: Some(articles[1].clone()),
-            stories: vec![],
+            ["client-arrives", "registration-delay", "cache-rules"].map(|s| Slug::new(s).unwrap());
+        let bytes = br#"{"lead":"client-arrives","talker":"registration-delay","stories":[],"briefs":["cache-rules"],"held":[]}"#;
+        let problem = "makeup.json places \"registration-delay\" as the talker; the front page has no talker's place, so place it as the long view, among the stories or in brief";
+        assert_eq!(Makeup::parse(bytes, &articles).unwrap_err(), problem);
+        let both = Makeup {
+            long_view: Some(articles[2].clone()),
             briefs: vec![],
-            held: vec![],
-            folded: vec![],
+            ..json::parse(bytes, "makeup.json").unwrap()
         };
         assert_eq!(
-            makeup.check(&articles),
+            both.check(&articles),
             [Problem::Tool {
                 tool: "make_up",
-                text: "makeup.json places \"cache-rules\" as the talker and \"client-pattern\" as the long view; they are one place on the page".into()
+                text: problem.into()
             }]
         );
+        // The schema the desk files from has no talker.
+        let schema = crate::tools::args::schema_for::<Makeup>();
+        assert!(schema["properties"].get("talker").is_none(), "{schema}");
+    }
+
+    #[test]
+    fn a_filed_makeup_with_a_null_talker_is_read_as_having_none() {
+        let articles = ["client-arrives", "client-pattern"].map(|s| Slug::new(s).unwrap());
+        let bytes = br#"{"lead":"client-arrives","talker":null,"long_view":"client-pattern","stories":[],"briefs":[],"held":[]}"#;
+        let makeup = Makeup::parse(bytes, &articles).unwrap();
+        assert_eq!(makeup.talker, None);
+        assert_eq!(makeup.long_view.as_ref(), Some(&articles[1]));
+        let value = serde_json::to_value(&makeup).unwrap();
+        assert!(value.get("talker").is_none(), "{value}");
     }
 
     #[test]
     fn a_makeup_folds_a_brief_into_another_story() {
         let articles = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
-        let bytes = br#"{"lead":"client-arrives","talker":null,"stories":[],"briefs":[],"held":[],"folded":["registration-delay"]}"#;
+        let bytes = br#"{"lead":"client-arrives","stories":[],"briefs":[],"held":[],"folded":["registration-delay"]}"#;
         let makeup = Makeup::parse(bytes, &articles).unwrap();
         assert_eq!(makeup.folded, [articles[1].clone()]);
     }
@@ -677,7 +694,8 @@ mod tests {
     #[test]
     fn a_makeup_without_folded_still_parses() {
         let articles = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
-        let bytes = br#"{"lead":"client-arrives","talker":null,"stories":[],"briefs":["registration-delay"],"held":[]}"#;
+        let bytes =
+            br#"{"lead":"client-arrives","stories":[],"briefs":["registration-delay"],"held":[]}"#;
         let makeup = Makeup::parse(bytes, &articles).unwrap();
         assert!(makeup.folded.is_empty());
     }
@@ -685,7 +703,7 @@ mod tests {
     #[test]
     fn a_folded_article_has_no_other_place() {
         let articles = ["client-arrives", "registration-delay"].map(|s| Slug::new(s).unwrap());
-        let bytes = br#"{"lead":"client-arrives","talker":null,"stories":[],"briefs":["registration-delay"],"held":[],"folded":["registration-delay"]}"#;
+        let bytes = br#"{"lead":"client-arrives","stories":[],"briefs":["registration-delay"],"held":[],"folded":["registration-delay"]}"#;
         assert!(
             Makeup::parse(bytes, &articles)
                 .unwrap_err()

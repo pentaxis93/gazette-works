@@ -597,23 +597,3 @@ fn a_long_view_corrected_on_a_later_day_is_reprinted_in_its_block() {
         "{block}"
     );
 }
-
-#[test]
-fn a_talker_corrected_on_a_later_day_is_reprinted_as_the_talker() {
-    let world = World::new();
-    world.plan(json!({
-        "desk-finish": ["hold-long-view", "default"],
-        "readers-editor": ["correct-story:registration-delay", "default"],
-    }));
-    succeeded(&world.day(DATE));
-    succeeded(&world.day(NEXT));
-    assert_eq!(world.result(NEXT)["outcome"], "published");
-    let block = corrected_block(&world, r#"<article class="talker">"#);
-    assert!(
-        block.starts_with(&format!(
-            r#"<article class="talker"><h2><a href="/stories/{DATE}-registration-delay/">"#
-        )),
-        "{block}"
-    );
-    assert!(!block.contains("The long view"), "{block}");
-}
