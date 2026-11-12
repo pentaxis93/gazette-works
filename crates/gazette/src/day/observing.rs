@@ -238,7 +238,7 @@ mod tests {
             )
             .unwrap();
         }
-        fs::write(output.join("budget.json"), br#"{"entries":[{"slug":"client-arrives","happened":"A hypothetical client shipped.","told":{"kind":"introduction"},"significance":"Agents can use it.","establish":"The release includes an example.","line":"A client opens the service to agents.","sources":["sources/forge.json"]}],"world":[{"development":"A hypothetical outside report describes an outage.","sources":["sources/world.json"]}]}"#).unwrap();
+        fs::write(output.join("budget.json"), br#"{"entries":[{"slug":"client-arrives","happened":"A hypothetical client shipped.","told":{"kind":"introduction"},"significance":"Agents can use it.","establish":"The release includes an example.","line":"A client opens the service to agents.","sources":["sources/forge.json"]}],"long_view":[{"slug":"client-month","shows":"A hypothetical client's first month.","span":{"from":"2026-10-01","to":"2026-10-28","earlier":[]},"measure":{"forge":"The forge's first client.","world":{"kind":"rests_on","sources":["sources/world.json"]}},"establish":"Its users.","defeat":"An earlier client.","line":"A month of the client.","sources":["sources/forge.json"]}],"world":[{"development":"A hypothetical outside report describes an outage.","sources":["sources/world.json"]}]}"#).unwrap();
     }
 
     #[test]

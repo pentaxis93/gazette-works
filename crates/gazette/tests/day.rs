@@ -129,7 +129,9 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
             "observer-1",
             "desk-conference-1",
             "reporter-client-arrives-1",
+            "reporter-client-pattern-1",
             "writer-client-arrives-1",
+            "writer-client-pattern-1",
             "writer-registration-delay-1",
             "writer-briefs-1",
             "standards-1",
@@ -153,6 +155,7 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
         [
             "cache-rules.md",
             "client-arrives.md",
+            "client-pattern.md",
             "edition.md",
             "registration-delay.md"
         ]
@@ -181,7 +184,13 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
     assert!(front.contains("In brief"), "{front}");
     assert!(front.contains("WeForge by the numbers"), "{front}");
     assert!(front.contains("Three repositories, no releases yet."));
-    assert!(!front.contains("Also today"), "{front}");
+    // The long view takes the second place; the day's second event runs
+    // under "Also today".
+    let long_view = front.find(r#"<p class="label">The long view</p>"#).unwrap();
+    let also_today = front.find("Also today").unwrap();
+    assert!(long_view < also_today, "{front}");
+    assert!(front[also_today..].contains(SECOND_TITLE), "{front}");
+    assert!(!front.contains(r#"class="talker""#), "{front}");
     assert!(front.contains(r#"<a href="/editions/">"#), "{front}");
     assert!(text(&world, "editions/index.html").contains(&format!("/editions/{DATE}/")));
     text(&world, &format!("stories/{DATE}-client-arrives/index.html"));
@@ -375,7 +384,7 @@ fn a_return_to_the_reporter_reruns_reporting_writing_and_standards_before_a_seco
     world.plan(json!({"desk-finish": ["return-reporter", "default"]}));
     succeeded(&world.day(DATE));
     assert_eq!(
-        world.tasks()[8..],
+        world.tasks()[10..],
         names(&[
             "reporter-client-arrives-2",
             "writer-client-arrives-2",
@@ -468,7 +477,7 @@ fn a_return_to_the_writer_and_the_briefs_skips_reporting() {
         world.plan(json!({"desk-finish": [mode, "default"]}));
         succeeded(&world.day(DATE));
         assert_eq!(
-            world.tasks()[8..],
+            world.tasks()[10..],
             names(&[rerun, "standards-2", "desk-finish-2", "readers-editor"]),
             "{mode}"
         );
@@ -516,17 +525,17 @@ fn a_new_assignment_from_the_budget_is_reported_and_written_in_the_second_round(
 }
 
 #[test]
-fn the_makeup_promotes_a_brief_to_talker_and_runs_a_story_as_a_brief() {
+fn the_makeup_promotes_a_brief_to_a_full_story_and_runs_a_story_as_a_brief() {
     let world = World::new();
     world.plan(json!({"desk-finish": "promote-brief"}));
     succeeded(&world.day(DATE));
     assert_eq!(world.result(DATE)["outcome"], "published");
     let front = text(&world, "index.html");
-    let talker = front.find(r#"<article class="talker">"#).unwrap();
+    let also_today = front.find("Also today").unwrap();
     let briefs = front.find("In brief").unwrap();
-    assert!(talker < briefs, "{front}");
+    assert!(also_today < briefs, "{front}");
     assert!(
-        front[talker..briefs].contains("Brief: cache-rules"),
+        front[also_today..briefs].contains("Brief: cache-rules"),
         "{front}"
     );
     assert!(front[briefs..].contains(SECOND_TITLE), "{front}");
@@ -549,7 +558,7 @@ fn the_makeup_promotes_a_brief_to_talker_and_runs_a_story_as_a_brief() {
                 .ends_with(&format!("/stories/{DATE}-cache-rules/"))
         })
         .unwrap();
-    assert_eq!(promoted["place"], "talker");
+    assert_eq!(promoted["place"], "story");
 }
 
 #[test]
@@ -558,7 +567,7 @@ fn a_brief_the_first_finish_commissions_is_written_with_the_others() {
     world.plan(json!({"desk-finish": ["return-new-brief", "default"]}));
     succeeded(&world.day(DATE));
     assert_eq!(
-        world.tasks()[8..],
+        world.tasks()[10..],
         names(&[
             "writer-briefs-2",
             "standards-2",
@@ -1286,9 +1295,13 @@ fn another_day_waits_for_an_unfinished_one() {
 }
 
 #[test]
-fn a_conference_without_a_story_or_with_a_bad_slug_is_repaired() {
+fn a_conference_without_a_story_or_a_long_view_or_with_a_bad_slug_is_repaired() {
     for (mode, problem) in [
         ("no-stories", "Problem: the edition needs a story to lead"),
+        (
+            "no-long-view",
+            "Problem: the edition needs a long view; commission it in long-view/\nRule: The edition has a long view: long-view/ holds its commission.",
+        ),
         ("bad-slug", "assignments/Bad Slug.md"),
     ] {
         let world = World::new();
@@ -1342,7 +1355,6 @@ fn launched_at(tasks: &[String], task: &str) -> usize {
 #[test]
 fn a_commissioned_long_view_is_reported_and_written_and_reaches_the_finish() {
     let world = World::new();
-    world.plan(json!({"desk-conference": "long-view"}));
     succeeded(&world.day(DATE));
     let tasks = world.tasks();
     let reporter = format!("reporter-{LONG_VIEW}-1");
@@ -1400,10 +1412,7 @@ fn a_commissioned_long_view_is_reported_and_written_and_reaches_the_finish() {
 #[test]
 fn the_first_finish_can_return_the_long_view_to_reporting() {
     let world = World::new();
-    world.plan(json!({
-        "desk-conference": "long-view",
-        "desk-finish": ["return-long-view-reporter", "default"],
-    }));
+    world.plan(json!({"desk-finish": ["return-long-view-reporter", "default"]}));
     succeeded(&world.day(DATE));
     let tasks = world.tasks();
     let first = launched_at(&tasks, "desk-finish-1");
@@ -1428,10 +1437,7 @@ fn the_first_finish_can_return_the_long_view_to_reporting() {
 #[test]
 fn a_held_long_view_keeps_its_commission_and_reporting_for_the_next_day() {
     let world = World::new();
-    world.plan(json!({
-        "desk-conference": "long-view",
-        "desk-finish": ["hold-long-view", "default"],
-    }));
+    world.plan(json!({"desk-finish": ["hold-long-view", "default"]}));
     succeeded(&world.day(DATE));
     let held = world.newsroom.join(format!("days/{DATE}/held/{LONG_VIEW}"));
     assert!(held.join("long-view.md").is_file());
@@ -1454,7 +1460,6 @@ fn a_held_long_view_keeps_its_commission_and_reporting_for_the_next_day() {
 #[test]
 fn a_long_view_placed_by_the_desk_is_sealed_and_recorded() {
     let world = World::new();
-    world.plan(json!({"desk-conference": "long-view", "desk-finish": "long-view"}));
     succeeded(&world.day(DATE));
     let sealed: Value = serde_json::from_slice(&world.read(&format!(
         "publications/candidates/edition-{DATE}/edition.json"
@@ -1485,12 +1490,6 @@ fn a_long_view_placed_by_the_desk_is_sealed_and_recorded() {
     assert_eq!(world.result(DATE)["outcome"], "published");
 }
 
-/// The fake roles' long-view mode: the observer files a candidate, the
-/// desk commissions the long view and makes it up in its place.
-fn long_view_mode() -> Value {
-    json!({"observer": "long-view", "desk-conference": "long-view", "desk-finish": "long-view"})
-}
-
 /// A file of the newsroom, as text.
 fn newsroom_text(world: &World, relative: &str) -> String {
     fs::read_to_string(world.newsroom.join(relative))
@@ -1511,7 +1510,6 @@ fn feed_entries(world: &World, date: &str) -> Vec<Value> {
 #[test]
 fn a_day_with_a_long_view_publishes_it_and_the_next_day_reads_it_back() {
     let world = World::new();
-    world.plan(long_view_mode());
     succeeded(&world.day(DATE));
     let (status, front) = world.public("index.html");
     assert_eq!(status, 200);
@@ -1534,7 +1532,6 @@ fn a_day_with_a_long_view_publishes_it_and_the_next_day_reads_it_back() {
             .ends_with(&format!("/stories/{DATE}-{LONG_VIEW}/"))
     );
 
-    world.plan(long_view_mode());
     succeeded(&world.day(NEXT));
     assert_eq!(world.result(NEXT)["outcome"], "published");
     let published = newsroom_text(&world, &format!("days/{NEXT}/published.md"));
@@ -1576,6 +1573,8 @@ fn a_day_with_a_long_view_publishes_it_and_the_next_day_reads_it_back() {
 #[test]
 fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
     let world = World::new();
+    // Holding the long view leaves the desk a talker.
+    world.plan(json!({"desk-finish": "hold-long-view"}));
     succeeded(&world.day(DATE));
     // The earlier build wrote neither page, and none of its records names a
     // long view.
@@ -1595,7 +1594,7 @@ fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
     let entries = feed_entries(&world, DATE);
     assert!(entries.iter().any(|entry| entry["place"] == "talker"));
 
-    world.plan(long_view_mode());
+    world.plan(json!({}));
     succeeded(&world.day(NEXT));
     assert_eq!(world.result(NEXT)["outcome"], "published");
     assert_eq!(
@@ -1624,6 +1623,7 @@ fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
 #[test]
 fn a_day_with_a_talker_still_publishes_one() {
     let world = World::new();
+    world.plan(json!({"desk-finish": "hold-long-view"}));
     succeeded(&world.day(DATE));
     let front = String::from_utf8(world.public("index.html").1).unwrap();
     assert!(

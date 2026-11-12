@@ -58,7 +58,7 @@ mod tests {
     use super::*;
     use crate::budget::{Budget, Candidate, Entry, Measure, Span, Told, WorldItem, WorldMeasure};
     use crate::coverage::{Coverage, Story};
-    use crate::ids::Slug;
+    use crate::ids::{EditionDate, Slug};
     use crate::tools::args::RecordSource;
     use crate::tools::test_support::context;
     use crate::tools::{ShiftKind, ToolContext, sources, store};
@@ -94,6 +94,8 @@ mod tests {
 
     // Hypothetical reporting used to exercise the observer's filing.
     fn sound_budget() -> Budget {
+        // The test context's date.
+        let date: EditionDate = "2026-10-16".parse().unwrap();
         Budget {
             entries: vec![Entry {
                 slug: Slug::new("client-arrives").unwrap(),
@@ -104,7 +106,26 @@ mod tests {
                 line: "A new client opens the service to agents.".into(),
                 sources: vec!["sources/inside.txt.json".into()],
             }],
-            long_view: vec![],
+            long_view: vec![Candidate {
+                slug: Slug::new("client-week").unwrap(),
+                shows: "The client's first week brought two pauses.".into(),
+                span: Span {
+                    from: date,
+                    to: date,
+                    earlier: vec![],
+                },
+                measure: Measure {
+                    forge: "Two pauses in a week; none before.".into(),
+                    world: WorldMeasure::NoneFound {
+                        searched: "Two trade indexes, on October 16, for comparable clients."
+                            .into(),
+                    },
+                },
+                establish: "The status history.".into(),
+                defeat: "A pause the history omits.".into(),
+                line: "The client's first week brought two pauses.".into(),
+                sources: vec!["sources/inside.txt.json".into()],
+            }],
             world: vec![WorldItem {
                 development: "An outside report describes a client outage.".into(),
                 bears_on: Some("It raises a reliability question for client-arrives.".into()),
@@ -134,25 +155,6 @@ mod tests {
     fn a_filing_with_a_candidate_writes_both_files() {
         let (_dir, context) = observe();
         let mut budget = sound_budget();
-        budget.long_view.push(Candidate {
-            slug: Slug::new("client-week").unwrap(),
-            shows: "The client's first week brought two pauses.".into(),
-            span: Span {
-                from: context.date,
-                to: context.date,
-                earlier: vec![],
-            },
-            measure: Measure {
-                forge: "Two pauses in a week; none before.".into(),
-                world: WorldMeasure::RestsOn {
-                    sources: vec!["sources/a.txt.json".into()],
-                },
-            },
-            establish: "The status history.".into(),
-            defeat: "A pause the history omits.".into(),
-            line: "The client's first week brought two pauses.".into(),
-            sources: vec!["sources/inside.txt.json".into()],
-        });
         file_budget(&context, budget.clone()).unwrap();
         assert_eq!(
             Budget::parse(&fs::read(context.output.join("budget.json")).unwrap()).unwrap(),
@@ -172,6 +174,19 @@ mod tests {
             problems[0].contains("after the edition's date"),
             "{problems:?}"
         );
+    }
+
+    #[test]
+    fn a_filing_with_no_candidate_is_refused_and_writes_nothing() {
+        let (_dir, context) = observe();
+        let mut budget = sound_budget();
+        budget.long_view.clear();
+        assert_eq!(
+            file_budget(&context, budget).unwrap_err(),
+            ["the budget has no long-view candidates"]
+        );
+        assert!(!context.output.join("budget.json").exists());
+        assert!(!context.output.join("budget.md").exists());
     }
 
     #[test]

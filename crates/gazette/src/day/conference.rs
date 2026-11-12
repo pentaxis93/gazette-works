@@ -26,6 +26,7 @@ const LONG_VIEW_RULES: &[Rule] = &[
     Rule::Slug,
     Rule::CommissionedOnce,
     Rule::OneLongView,
+    Rule::HasALongView,
 ];
 
 pub(crate) const FILING: Filing = Filing {
@@ -128,7 +129,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
 
 /// `front-page.md` is prose; every `.md` under `assignments/`, `long-view/`,
 /// `budget-stories/` and `briefs/` is prose named for a slug used once;
-/// `long-view/` holds at most one; the edition has at least one assignment or
+/// `long-view/` holds exactly one; the edition has at least one assignment or
 /// budget story to lead, which the long view is not. Every problem is named.
 pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<Problem>> {
     let mut problems = Vec::new();
@@ -173,8 +174,15 @@ pub fn accept(output: &Path) -> std::result::Result<Slugs, Vec<Problem>> {
             ),
         ));
     }
-    if problems.is_empty() && assignments.is_empty() && budget_stories.is_empty() {
+    let readable = problems.is_empty();
+    if readable && assignments.is_empty() && budget_stories.is_empty() {
         problems.push(FILING.broke(Rule::LeadsTheEdition, "the edition needs a story to lead"));
+    }
+    if readable && long_views.is_empty() {
+        problems.push(FILING.broke(
+            Rule::HasALongView,
+            "the edition needs a long view; commission it in long-view/",
+        ));
     }
     if !problems.is_empty() {
         return Err(problems);
@@ -269,6 +277,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             write(dir.path(), "front-page.md");
             write(dir.path(), "assignments/client-arrives.md");
+            write(dir.path(), "long-view/client-pattern.md");
             write(dir.path(), name);
             fs::write(dir.path().join(name), bytes).unwrap();
             let problems = accept(dir.path()).unwrap_err();
@@ -281,6 +290,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "front-page.md");
         write(dir.path(), "assignments/client-arrives.md");
+        write(dir.path(), "long-view/client-pattern.md");
         fs::write(
             dir.path()
                 .join("assignments")
@@ -392,11 +402,18 @@ mod tests {
         write(output, "front-page.md");
         assert_eq!(
             accept(output).unwrap_err(),
-            [Problem::Rule {
-                rule: Rule::LeadsTheEdition,
-                text: "the edition needs a story to lead".into()
-            }]
+            [
+                Problem::Rule {
+                    rule: Rule::LeadsTheEdition,
+                    text: "the edition needs a story to lead".into()
+                },
+                Problem::Rule {
+                    rule: Rule::HasALongView,
+                    text: "the edition needs a long view; commission it in long-view/".into()
+                }
+            ]
         );
+        write(output, "long-view/client-pattern.md");
         write(output, "briefs/cache-rules.md");
         write(output, "assignments/late-release.md");
         write(output, "assignments/client-arrives.md");
@@ -443,8 +460,31 @@ mod tests {
         let slugs = accept(output).unwrap();
         assert_eq!(slugs.long_view, Some(Slug::new("client-pattern").unwrap()));
         assert_eq!(slugs.assignments, [Slug::new("client-arrives").unwrap()]);
-        fs::remove_dir_all(output.join("long-view")).unwrap();
-        assert_eq!(accept(output).unwrap().long_view, None);
+    }
+
+    #[test]
+    fn a_conference_that_commissions_no_long_view_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path();
+        write(output, "front-page.md");
+        write(output, "assignments/client-arrives.md");
+        write(output, "budget-stories/registration-delay.md");
+        write(output, "briefs/cache-rules.md");
+        let problems = accept(output).unwrap_err();
+        assert_eq!(
+            problems,
+            [Problem::Rule {
+                rule: Rule::HasALongView,
+                text: "the edition needs a long view; commission it in long-view/".into()
+            }]
+        );
+        assert_eq!(
+            problems[0].restated(),
+            "the edition needs a long view; commission it in long-view/\nRule: The edition has a long view: long-view/ holds its commission."
+        );
+        fs::create_dir(output.join("long-view")).unwrap();
+        fs::write(output.join("long-view/notes.txt"), "Not a commission.\n").unwrap();
+        assert_eq!(accept(output).unwrap_err(), problems);
     }
 
     #[test]

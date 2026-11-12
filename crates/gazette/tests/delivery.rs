@@ -134,7 +134,7 @@ fn a_replaced_edition_is_refused_before_it_reaches_the_target() {
     let path = candidate(&world);
     assert!(path.ends_with(format!("edition-{DATE}/edition.json")));
     let mut changed: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    changed["talker"] = Value::Null;
+    changed["long_view"] = Value::Null;
     std::fs::write(&path, gazette::json::to_bytes(&changed)).unwrap();
 
     let refused = world.day(DATE);

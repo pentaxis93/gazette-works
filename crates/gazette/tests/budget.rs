@@ -190,6 +190,27 @@ fn a_refused_budget_lists_every_problem_and_the_repair_names_the_tool() {
 }
 
 #[test]
+fn a_budget_with_no_long_view_candidate_is_refused_and_repaired() {
+    let world = World::new();
+    world.plan(json!({"observer": ["no-candidate", "default"]}));
+    succeeded(&world.day(DATE));
+    let calls = world.tool_calls("observer-1");
+    let refused = calls
+        .iter()
+        .find(|call| call["tool"] == "file_budget")
+        .unwrap();
+    assert_eq!(refused["is_error"], true);
+    assert_eq!(refused["text"], "the budget has no long-view candidates");
+    assert_eq!(world.prompts("observer-1").len(), 2);
+    let budget: Value = serde_json::from_slice(&world.read(&format!(
+        "days/{DATE}/tasks/observer-1/attempt-2/output/budget.json"
+    )))
+    .unwrap();
+    assert_eq!(budget["long_view"].as_array().unwrap().len(), 1);
+    assert_eq!(world.result(DATE)["outcome"], "published");
+}
+
+#[test]
 fn a_story_with_no_source_on_the_forge_is_refused_by_the_tool() {
     let world = World::new();
     world.plan(json!({"observer": "off-forge-story"}));
@@ -343,7 +364,6 @@ fn the_writers_skills_say_what_it_is() {
 #[test]
 fn the_desk_reads_the_long_view_candidates_the_observer_files() {
     let world = World::new();
-    world.plan(json!({"observer": "long-view"}));
     succeeded(&world.day(DATE));
     let calls = world.tool_calls("observer-1");
     let filed = calls

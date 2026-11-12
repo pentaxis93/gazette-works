@@ -34,6 +34,7 @@ pub enum Rule {
     StoryId,
     CommissionedOnce,
     OneLongView,
+    HasALongView,
     LeadsTheEdition,
     CorrectsDelivered,
     SinglesOutPublished,
@@ -88,6 +89,7 @@ impl Rule {
             Self::StoryId => "The filename is a valid story ID.".into(),
             Self::CommissionedOnce => "Each slug is commissioned only once today.".into(),
             Self::OneLongView => "The edition has one long view: long-view/ holds at most one commission.".into(),
+            Self::HasALongView => "The edition has a long view: long-view/ holds its commission.".into(),
             Self::LeadsTheEdition => "The edition has a story to lead.".into(),
             Self::CorrectsDelivered => "The correction names a delivered story.".into(),
             Self::SinglesOutPublished => "The passage singles out a published story or brief.".into(),
@@ -362,6 +364,10 @@ mod tests {
         assert_eq!(
             Rule::LeadsTheEdition.statement(),
             "The edition has a story to lead."
+        );
+        assert_eq!(
+            Rule::HasALongView.statement(),
+            "The edition has a long view: long-view/ holds its commission."
         );
         assert_eq!(
             Rule::CorrectsDelivered.statement(),

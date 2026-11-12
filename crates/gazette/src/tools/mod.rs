@@ -358,7 +358,7 @@ mod tests {
         assert_eq!(replies[0]["result"]["isError"], true);
         assert_eq!(
             replies[0]["result"]["content"][0]["text"],
-            "the budget has no entries\nthe budget has no world items"
+            "the budget has no entries\nthe budget has no long-view candidates\nthe budget has no world items"
         );
     }
 

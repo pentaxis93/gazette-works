@@ -51,10 +51,13 @@ pub const OUTSIDE_BUDGET: &str = "outside-budget.md";
 pub const SOURCE_DESCRIPTION: &str = "retained public source";
 pub const DEPARTURE: &str =
     "The reporting found the wait is three minutes, not three days; the headline says so.\n";
-/// The long view's slug in the fake modes that file one.
+/// The long view's slug, which the fake observer offers as a candidate and
+/// the fake desk commissions.
 pub const LONG_VIEW: &str = "client-pattern";
 pub const TITLE: &str = "The code moves house. Its memory stays behind.";
 pub const SECOND_TITLE: &str = "Registration waits three days";
+/// The long view's title.
+pub const LONG_VIEW_TITLE: &str = "The client's first users arrive in a pattern";
 pub const REVISED_STANDFIRST: &str = "The desk sharpened the standfirst.";
 pub const SNAPSHOT: &str = "Three repositories, no releases yet.\n";
 pub const PLAN: &str = "plan.json";
@@ -564,7 +567,8 @@ fn observer(
             "sources": ["sources/world.txt.json"]
         }]
     });
-    if mode == "long-view" {
+    // Every budget offers a long-view candidate, except in `no-candidate`.
+    if mode != "no-candidate" {
         // The day's date names the output's day directory:
         // days/<date>/tasks/<task>/attempt-<n>/output.
         let date = out
@@ -594,6 +598,10 @@ fn observer(
     }
     if mode == "by-hand" {
         return out.json("budget.json", &budget);
+    }
+    if mode == "no-candidate" {
+        tools.call("file_budget", budget)?;
+        return Ok(());
     }
     if mode == "refused-budget" {
         tools.call(
@@ -655,7 +663,8 @@ fn conference(out: &Out, mode: &str) -> Result<(), String> {
     if mode == "two-briefs" {
         out.write("briefs/cache-notes.md", "Cache notes change.\n")?;
     }
-    if mode == "long-view" {
+    // Every conference commissions the long view, except in `no-long-view`.
+    if mode != "no-long-view" {
         out.write(
             &format!("long-view/{LONG_VIEW}.md"),
             "Show the pattern in the client's first users, measured against the forge's record.\n",
@@ -842,10 +851,10 @@ fn writer(
         .unwrap_or_default();
     let mut article = match value(prompt, "current article") {
         Some(current) => read_json(Path::new(current))?,
-        None => base_article(if slug == "client-arrives" {
-            TITLE
-        } else {
-            SECOND_TITLE
+        None => base_article(match slug {
+            "client-arrives" => TITLE,
+            LONG_VIEW => LONG_VIEW_TITLE,
+            _ => SECOND_TITLE,
         }),
     };
     let held = held(prompt)?;
@@ -1021,7 +1030,12 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
             let mut article = read_json(Path::new(current))?;
             article["standfirst"] = json!(REVISED_STANDFIRST);
             tools.file("revise_article", json!({"slug": lead, "article": article}))?;
-            let other = stories.get(1).ok_or("the edition has one story")?;
+            // The day's second event, passing over the long view.
+            let other = stories
+                .iter()
+                .filter(|slug| *slug != LONG_VIEW)
+                .nth(1)
+                .ok_or("the edition has one event")?;
             tools.file(
                 "return_work",
                 returns(json!([{"shift": "write", "story": other}])),
@@ -1069,35 +1083,32 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         }
         _ => {}
     }
+    let written = stories.clone();
     let mut held = Vec::new();
     let mut stories = stories;
     if mode == "hold-long-view" {
         stories.retain(|slug| slug != LONG_VIEW);
         held.push(LONG_VIEW.to_string());
     }
-    // `long-view` places the long view in its own place and no talker.
-    let long_view =
-        (mode == "long-view" && stories.iter().any(|slug| slug == LONG_VIEW)).then(|| {
-            stories.retain(|slug| slug != LONG_VIEW);
-            LONG_VIEW.to_string()
-        });
+    // The commissioned long view takes its own place; the other stories are
+    // the day's events, the lead first.
+    let long_view = stories.iter().any(|slug| slug == LONG_VIEW).then(|| {
+        stories.retain(|slug| slug != LONG_VIEW);
+        LONG_VIEW.to_string()
+    });
     let lead = stories.first().ok_or("the edition has no story")?.clone();
-    let mut talker = if long_view.is_some() {
-        None
-    } else {
-        stories.get(1).cloned()
-    };
-    let skip = if long_view.is_some() { 1 } else { 2 };
-    let mut rest: Vec<String> = stories.iter().skip(skip).cloned().collect();
+    // The day's second event, which the `-second` modes act on.
+    let mut second = stories.get(1).cloned();
+    let mut rest: Vec<String> = stories.iter().skip(2).cloned().collect();
     let mut folded = Vec::new();
     if mode == "hold-second" {
-        held.extend(talker.take());
+        held.extend(second.take());
     }
     if mode == "fold-second" {
-        folded.extend(talker.take());
+        folded.extend(second.take());
     }
     if mode == "unplaced" {
-        talker = None;
+        second = None;
     }
     if mode == "twice-placed" {
         rest.push(lead.clone());
@@ -1111,7 +1122,7 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         tools.file("revise_article", json!({"slug": lead, "article": article}))?;
     }
     if mode == "revise-all" {
-        for (section, slugs) in [("stories", &stories), ("briefs", &briefs)] {
+        for (section, slugs) in [("stories", &written), ("briefs", &briefs)] {
             for slug in slugs {
                 let current = edition[section][slug]["article"]
                     .as_str()
@@ -1123,9 +1134,17 @@ fn finish(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), 
         }
     }
     if mode == "promote-brief" {
-        briefs.extend(talker.take());
-        talker = Some(briefs.remove(0));
+        briefs.extend(second.take());
+        second = Some(briefs.remove(0));
     }
+    // The second event is the talker only on a day with no long view in its
+    // place; otherwise it runs under "Also today".
+    let talker = if long_view.is_some() {
+        rest.splice(0..0, second);
+        None
+    } else {
+        second
+    };
     let mut makeup = json!({
         "lead": lead, "talker": talker, "stories": rest, "briefs": briefs, "held": held,
         "folded": folded,

@@ -44,13 +44,19 @@ fn the_desk_exercise_runs_the_conference_on_the_prepared_budget() {
     assert!(prompt.contains("# Yesterday's memo\n\nNone.\n\n# Concrete paths"));
     // The exercise's filing states every rule the conference's acceptance
     // checks.
-    for shape in ["front-page.md", "assignments/<slug>.md", "briefs/<slug>.md"] {
+    for shape in [
+        "front-page.md",
+        "assignments/<slug>.md",
+        "long-view/<slug>.md",
+        "briefs/<slug>.md",
+    ] {
         assert!(prompt.contains(&format!("\n## {shape}\n")), "{prompt}");
     }
     for rule in [
         "The filename is a valid slug.",
         "Each slug is commissioned only once today.",
         "The edition has a story to lead.",
+        "The edition has a long view: long-view/ holds its commission.",
     ] {
         assert!(prompt.contains(&format!("\n- {rule}\n")), "{prompt}");
     }
@@ -136,6 +142,37 @@ fn the_desk_exercise_refuses_a_failed_or_invalid_handover() {
             assert!(!out.join(name).exists(), "{mode} exposed {name}");
         }
     }
+}
+
+#[test]
+fn a_desk_exercise_that_commissions_no_long_view_is_refused_with_the_rule() {
+    let world = World::new();
+    world.plan(serde_json::json!({"desk-conference": "no-long-view"}));
+    let out = world.root().join("no-long-view");
+    let output = world.gazette(&[
+        "exercise",
+        "--exercise",
+        "contenders",
+        "--output",
+        out.to_str().unwrap(),
+        "--config",
+        world.config_arg(),
+    ]);
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("the edition needs a long view; commission it in long-view/"),
+        "{}",
+        stderr(&output)
+    );
+    for name in ["front-page.md", "assignments", "long-view", "briefs"] {
+        assert!(!out.join(name).exists(), "the refusal exposed {name}");
+    }
+    // The desk read the rule before it filed.
+    assert!(
+        world
+            .prompt("desk-conference-exercise")
+            .contains("\n- The edition has a long view: long-view/ holds its commission.\n")
+    );
 }
 
 #[test]

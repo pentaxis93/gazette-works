@@ -321,7 +321,12 @@ fn standards_receives_the_edition_index_and_each_storys_top() {
     assert_eq!(index["corrections"], json!({}));
     assert_eq!(
         index["changed"],
-        json!(["client-arrives", "registration-delay", "briefs"])
+        json!([
+            "client-arrives",
+            "client-pattern",
+            "registration-delay",
+            "briefs"
+        ])
     );
     assert!(value(&prompt, "first findings").is_none());
     assert!(
@@ -687,7 +692,13 @@ fn standards_receives_what_gazette_has_published() {
     );
     assert!(
         page.contains(&format!(
-            "## {DATE}-registration-delay\n\nThe talker of October 15, 2026: "
+            "## {DATE}-client-pattern\n\nThe long view of October 15, 2026: "
+        )),
+        "{page}"
+    );
+    assert!(
+        page.contains(&format!(
+            "## {DATE}-registration-delay\n\nA story under “Also today” on October 15, 2026: "
         )),
         "{page}"
     );

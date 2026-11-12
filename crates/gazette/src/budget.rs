@@ -34,8 +34,8 @@ pub struct Budget {
     /// The stories the desk chooses between, in filing order.
     pub entries: Vec<Entry>,
     /// The candidates for the long view, the piece that steps back from the
-    /// day: its news is what no single day shows. In filing order; the list
-    /// may be empty or left out.
+    /// day: its news is what no single day shows. In filing order. The list
+    /// has at least one candidate.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub long_view: Vec<Candidate>,
     /// What the world's reporting said this week. The list has at least one item.
@@ -292,6 +292,9 @@ impl Budget {
                 material,
                 &mut problems,
             );
+        }
+        if self.long_view.is_empty() {
+            problems.push("the budget has no long-view candidates".into());
         }
         let cited: BTreeSet<&String> = self.world.iter().flat_map(|item| &item.sources).collect();
         for candidate in &self.long_view {
@@ -604,7 +607,7 @@ mod tests {
                     sources: vec!["sources/inside.json".into(), "sources/a.json".into()],
                 },
             ],
-            long_view: vec![],
+            long_view: vec![sound_candidate()],
             world: vec![WorldItem {
                 development: "An outside report describes a client outage.".into(),
                 bears_on: Some("It raises a reliability question for client-arrives.".into()),
@@ -613,8 +616,17 @@ mod tests {
         }
     }
 
-    /// The desk's copy of the sound budget, which has no long-view candidates.
-    const SOUND_BUDGET_MD: &str = concat!(
+    /// The sound budget as an earlier day filed it, before a budget needed a
+    /// long-view candidate.
+    fn earlier_budget() -> Budget {
+        Budget {
+            long_view: vec![],
+            ..sound_budget()
+        }
+    }
+
+    /// The desk's copy of the earlier budget, which has no long-view candidates.
+    const EARLIER_BUDGET_MD: &str = concat!(
         "# Budget\n\n",
         "## client-arrives\n\nA new client opens the service to agents.\n\n",
         "Agents can now use the service. The release includes a working example.\n\n",
@@ -628,8 +640,8 @@ mod tests {
         "Sources: An outside report (https://source.invalid/release).\n\n",
     );
 
-    /// A hypothetical candidate following one published story and resting
-    /// on the sound budget's world item.
+    /// A hypothetical candidate following no earlier story, whose search of
+    /// the world found nothing comparable.
     fn sound_candidate() -> Candidate {
         Candidate {
             slug: Slug::new("client-month").unwrap(),
@@ -637,12 +649,12 @@ mod tests {
             span: Span {
                 from: "2026-09-16".parse().unwrap(),
                 to: "2026-10-16".parse().unwrap(),
-                earlier: vec!["2026-10-01-client-pause".parse().unwrap()],
+                earlier: vec![],
             },
             measure: Measure {
                 forge: "Three pauses in thirty days; the service had none before.".into(),
-                world: WorldMeasure::RestsOn {
-                    sources: vec!["sources/a.json".into()],
+                world: WorldMeasure::NoneFound {
+                    searched: "Two trade indexes, on October 16, for comparable services.".into(),
                 },
             },
             establish: "The status page's history of pauses.".into(),
@@ -652,7 +664,7 @@ mod tests {
         }
     }
 
-    /// The published story the sound candidate follows.
+    /// A published story a candidate can follow.
     fn followed() -> Vec<StoryId> {
         vec!["2026-10-01-client-pause".parse().unwrap()]
     }
@@ -737,7 +749,7 @@ mod tests {
             world: vec![],
         };
         let problems = Budget::check(&budget, date(), &[], &source_map(), &[], Material::Live);
-        assert_eq!(problems.len(), 2);
+        assert_eq!(problems.len(), 3);
         assert!(problems.iter().all(|problem| matches!(
             problem,
             crate::filing::Problem::Tool {
@@ -1009,14 +1021,18 @@ mod tests {
                 },
                 &[]
             ),
-            ["the budget has no entries", "the budget has no world items",]
+            [
+                "the budget has no entries",
+                "the budget has no long-view candidates",
+                "the budget has no world items",
+            ]
         );
     }
 
     #[test]
     fn the_budget_renders_as_prose_with_the_line_first() {
-        assert_eq!(sound_budget().render(&source_map()), SOUND_BUDGET_MD);
-        let mut budget = sound_budget();
+        assert_eq!(earlier_budget().render(&source_map()), EARLIER_BUDGET_MD);
+        let mut budget = earlier_budget();
         budget.entries[0].told = Told::FollowUp {
             earlier: vec!["story-1".parse().unwrap()],
         };
@@ -1159,20 +1175,45 @@ mod tests {
     }
 
     #[test]
-    fn a_budget_without_candidates_parses_and_renders_as_before() {
+    fn an_earlier_budget_without_candidates_still_parses() {
         let filed = r#"{"entries":[{"slug":"client-arrives","happened":"A client shipped on October 15.","told":{"kind":"introduction"},"significance":"Agents can now use the service.","establish":"The release includes a working example.","line":"A new client opens the service to agents.","sources":["sources/forge.json"]},{"slug":"service-pauses","happened":"The service paused on October 16.","told":{"kind":"introduction"},"significance":"Agents must wait for access.","establish":"The status page records the pause.","line":"The service has paused agent access.","sources":["sources/inside.json","sources/a.json"]}],"world":[{"development":"An outside report describes a client outage.","bears_on":"It raises a reliability question for client-arrives.","sources":["sources/a.json"]}]}"#;
         let budget = Budget::parse(filed.as_bytes()).unwrap();
-        assert_eq!(budget, sound_budget());
-        assert!(problems(&budget, &[]).is_empty());
-        assert_eq!(budget.render(&source_map()), SOUND_BUDGET_MD);
+        assert_eq!(budget, earlier_budget());
+        assert_eq!(budget.render(&source_map()), EARLIER_BUDGET_MD);
         let value = serde_json::to_value(&budget).unwrap();
         assert!(value.get("long_view").is_none(), "{value}");
+        // Only a new filing must offer a candidate; the parse above is how
+        // the page of what Gazette has read of the world reads earlier days.
+        assert_eq!(
+            problems(&budget, &[]),
+            ["the budget has no long-view candidates"]
+        );
+    }
+
+    #[test]
+    fn a_budget_with_no_candidate_is_refused() {
+        assert_eq!(
+            problems(&earlier_budget(), &[]),
+            ["the budget has no long-view candidates"]
+        );
+        let mut budget = earlier_budget();
+        budget.entries[0].line = " ".into();
+        assert_eq!(
+            problems(&budget, &[]),
+            [
+                "entry \"client-arrives\": line must be nonblank text",
+                "the budget has no long-view candidates",
+            ]
+        );
     }
 
     #[test]
     fn a_sound_candidate_is_checked_and_rendered_between_the_entries_and_the_world() {
         let mut budget = sound_budget();
-        budget.long_view.push(sound_candidate());
+        budget.long_view[0].span.earlier = followed();
+        budget.long_view[0].measure.world = WorldMeasure::RestsOn {
+            sources: vec!["sources/a.json".into()],
+        };
         assert!(problems(&budget, &followed()).is_empty());
         assert_eq!(
             Budget::parse(&crate::json::to_bytes(&budget)).unwrap(),
@@ -1234,7 +1275,7 @@ mod tests {
             ]
         );
         let mut budget = sound_budget();
-        budget.long_view.push(Candidate {
+        budget.long_view[0] = Candidate {
             shows: String::new(),
             measure: Measure {
                 forge: "\t".into(),
@@ -1244,7 +1285,7 @@ mod tests {
             line: String::new(),
             sources: vec![],
             ..sound_candidate()
-        });
+        };
         budget.long_view.push(sound_candidate());
         assert_eq!(
             problems(&budget, &followed()),
@@ -1260,10 +1301,7 @@ mod tests {
             ]
         );
         let mut budget = sound_budget();
-        budget.long_view.push(Candidate {
-            sources: vec!["sources/a.json".into()],
-            ..sound_candidate()
-        });
+        budget.long_view[0].sources = vec!["sources/a.json".into()];
         assert!(
             texts(budget.check(
                 date(),
@@ -1279,11 +1317,9 @@ mod tests {
     #[test]
     fn a_candidate_found_no_world_measure_names_the_search() {
         let mut budget = sound_budget();
-        let mut candidate = sound_candidate();
-        candidate.measure.world = WorldMeasure::NoneFound {
+        budget.long_view[0].measure.world = WorldMeasure::NoneFound {
             searched: " ".into(),
         };
-        budget.long_view.push(candidate);
         assert_eq!(
             problems(&budget, &followed()),
             ["long-view candidate \"client-month\": searched must be nonblank text"]

@@ -584,8 +584,6 @@ fn corrected_block(world: &World, opening: &str) -> String {
 fn a_long_view_corrected_on_a_later_day_is_reprinted_in_its_block() {
     let world = World::new();
     world.plan(json!({
-        "desk-conference": "long-view",
-        "desk-finish": ["long-view", "default"],
         "readers-editor": [format!("correct-story:{LONG_VIEW}"), "default"],
     }));
     succeeded(&world.day(DATE));
@@ -604,6 +602,7 @@ fn a_long_view_corrected_on_a_later_day_is_reprinted_in_its_block() {
 fn a_talker_corrected_on_a_later_day_is_reprinted_as_the_talker() {
     let world = World::new();
     world.plan(json!({
+        "desk-finish": ["hold-long-view", "default"],
         "readers-editor": ["correct-story:registration-delay", "default"],
     }));
     succeeded(&world.day(DATE));
