@@ -44,14 +44,15 @@ measured result. They ran on the expand build of gazette-works, which accepts
 the long view and still accepts the talker, with the branch
 `gazette-perspective` merged into a trial checkout of gazette-craft.
 
-On the craft as first proposed, each conference commissioned one long view.
+On the craft as first proposed, the branch `gazette-perspective` at
+`5379357`, each conference commissioned one long view.
 `contenders` commissioned an explainer joined to the lead by a sentence.
 `silent-forge` commissioned a collective profile of what stands on its forge,
 declining an explainer whose "nothing comparable" the desk found unsupported.
 `one-example` commissioned the measured update and refused the trend by name:
 one repository, one week, no denominator. No fix was called for. After the
-trial's first run changed the craft, the exercises ran again on the fixed
-branch and passed: an explainer, an explainer where `silent-forge` had
+trial's first run changed the craft, the exercises ran again on the branch
+at `d3a1023` and passed: an explainer, an explainer where `silent-forge` had
 commissioned a profile, and the update, with the trend refused again.
 
 ## The trial
@@ -67,12 +68,13 @@ release back. The record, founded from the delivered editions before any
 trial day, served a site byte for byte the live release of 2026-11-08.
 
 - **Works:** gazette-works `6703d02` on `main`, the expand build.
-- **Craft:** the branch `gazette-perspective` as fixed after the first run,
-  merged into the trial checkout's own `main`, which was never pushed. Each
-  day ran on that `main` as the previous memo shift kept it: 11-09 on the
-  branch as merged, 11-10 on the memo shift's revision of standards'
-  check-the-facts skill, 11-11 on its revision of the reporter's
-  establish-the-story skill.
+- **Craft:** the branch `gazette-perspective` at `d3a1023`, as fixed after
+  the first run, merged into the trial checkout's own `main`, which was
+  never pushed. Each day ran on that `main` as the previous memo shift kept
+  it: 11-09 on the branch as merged, 11-10 on the memo shift's revision of
+  standards' check-the-facts skill, 11-11 on its revision of the reporter's
+  establish-the-story skill. The memo shifts' revisions stayed in the trial
+  checkout and have no public address.
 
 Every day closed `published` on its first run, with its memo delivered.
 Nothing the trial made was published or pushed.
@@ -246,7 +248,7 @@ lost, from the cold reading:
 ### The first run
 
 The trial ran twice, and the editions above are the second run. The first
-ran on the branch as first proposed, and each day published. The observer filed
+ran on the branch at `5379357`, and each day published. The observer filed
 one candidate a day, each a continuing event pulled together, and the desk
 commissioned three situationers: "From blocked jobs to merged code: a week
 inside WeForge's agent factory", "WeForge's agents saved the code, then
@@ -264,15 +266,15 @@ unattended work. The other conditions held: leads of 418, 606 and 479 words,
 significance and the paper's finding within five paragraphs, and no first
 beyond the forge.
 
-Two commits on the branch answered it. "Say who runs scheduled work beside
-the claim that no one decides it" puts the pairing in the writer's skills,
-with a hypothetical case in the brief-writing skill, and in standards'
-check-the-facts skill. "Offer and choose the long view by form as well as
-subject" asks the observer for candidates in different forms and the desk to
-choose among them; the second run's two candidates a day and three
-commissions in two forms show its effect. The second run's cold reader found
-the same gap in the live 11-10 brief on the copier: it "does not identify
-who can stop it".
+Two commits on the branch answered it. `08186c7`, "Say who runs scheduled
+work beside the claim that no one decides it", puts the pairing in the
+writer's skills, with a hypothetical case in the brief-writing skill, and in
+standards' check-the-facts skill. `d3a1023`, "Offer and choose the long view
+by form as well as subject", asks the observer for candidates in different
+forms and the desk to choose among them; the second run's two candidates a
+day and three commissions in two forms show its effect. The second run's
+cold reader found the same gap in the live 11-10 brief on the copier: it
+"does not identify who can stop it".
 
 The first run also found a fault in the works. On its 11-10 the closing
 check held the story the finish had made lead, and the make-up that followed
