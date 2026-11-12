@@ -2820,11 +2820,11 @@ fn a_corrected_talker_is_reprinted_as_the_talker_it_was() {
     assert_eq!(talker.place.as_deref(), Some("talker"));
 }
 
-#[test]
-fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
+/// A newsroom whose one edition, of 2026-10-15, the earlier build made with
+/// a talker: delivered, and its coverage recorded as that build's press
+/// recorded it.
+fn written_with_a_talker() -> World {
     let mut desk = desk();
-    // The earlier build delivered an edition with a talker and recorded
-    // its coverage, as its press did.
     let selection = edition_for(
         desk.newsroom.store(),
         "2026-10-15",
@@ -2836,10 +2836,53 @@ fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
         panic!("the earlier edition was not delivered")
     };
     publish::record_edition_coverage(desk.newsroom.store(), &selection, &receipted).unwrap();
-    let Desk {
-        world, newsroom, ..
-    } = desk;
-    drop(newsroom);
+    desk.world
+}
+
+#[test]
+fn a_talker_corrected_on_a_later_day_is_reprinted_as_the_talker() {
+    let world = written_with_a_talker();
+    // The memo shift of 2026-10-16 asks for a correction of the earlier
+    // talker; the day of 2026-10-17 makes it.
+    world.plan(json!({"readers-editor": ["correct-story:talker", "default"]}));
+    support::succeeded(&world.day("2026-10-16"));
+    support::succeeded(&world.day("2026-10-17"));
+    assert_eq!(world.result("2026-10-17")["outcome"], "published");
+    let dated = String::from_utf8(world.public("editions/2026-10-15/index.html").1).unwrap();
+    let start = dated
+        .find(r#"<article class="talker">"#)
+        .unwrap_or_else(|| panic!("{dated}"));
+    let block = &dated[start..start + dated[start..].find("</article>").unwrap()];
+    assert!(
+        block.starts_with(r#"<article class="talker"><h2><a href="/stories/2026-10-15-talker/">"#),
+        "{block}"
+    );
+    assert!(
+        block.contains(&format!(
+            r#"<aside class="correction"><h2>Correction: <time datetime="2026-10-17">October 17, 2026</time></h2><p>{}</p></aside>"#,
+            gazette_fakes::harness::PUBLIC_NOTICE.trim()
+        )),
+        "{block}"
+    );
+    assert!(!block.contains("The long view"), "{block}");
+    let feed: serde_json::Value = serde_json::from_slice(&world.public("feed.json").1).unwrap();
+    let talker = feed["stories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| {
+            entry["url"]
+                .as_str()
+                .unwrap()
+                .ends_with("/2026-10-15-talker/")
+        })
+        .unwrap();
+    assert_eq!(talker["place"], "talker");
+}
+
+#[test]
+fn a_newsroom_written_with_a_talker_runs_its_next_day_on_this_build() {
+    let world = written_with_a_talker();
     let dated = world.public("editions/2026-10-15/index.html").1;
     let edition = world.record_file("main", "editions/2026-10-15/edition.json");
     assert!(
