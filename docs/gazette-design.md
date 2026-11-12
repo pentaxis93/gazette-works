@@ -48,13 +48,15 @@ Each edition has a date and a front page with these places:
 
 - **Lead.** The day's top news, with the boldest headline and the story in full.
   Every edition has one.
-- **Talker.** A story people will talk about, or something fun and interesting,
-  also told in full. The desk can leave this place empty.
 - **The long view.** The piece that steps back from the day, told in full
   under the label “The long view” above its headline: its news is what no
-  single day shows. It stands in the talker's place, so an edition carries a
-  talker or a long view there, never both. Placed as the lead, it is the lead
-  and prints no label.
+  single day shows, such as a pattern across events, a direction across
+  weeks, a promise kept or broken, a comparison, or an account of how
+  something on the forge works and who does it. Every edition has one unless
+  the desk held it, and the works then accepts the place empty. Placed as the
+  lead, it is the lead and prints no label.
+- **Also today.** Other full stories, each a headline and standfirst linking
+  to its page. A second event that deserves a full telling runs here.
 - **Briefs.** The other news, each told whole in a paragraph. The number follows
   what the day offers.
 - **Snapshot.** WeForge's published counts, each under a label in the
@@ -67,12 +69,16 @@ Each edition has a date and a front page with these places:
   with them as plain text.
 - **Corrections.** Public notices linked to the corrected stories.
 
-Additional full stories appear under “Also today” with headlines and
-standfirsts linking to their pages. “Also today” and “In brief” appear only
-when they contain articles. The desk can promote a brief to the lead, talker, long view
-or additional stories, giving it a permanent story page, or run a story as a
-brief. It can hold unfinished work for a later budget. A quiet day still has
-a lead: the best true news available, however small.
+“Also today” and “In brief” appear only when they contain articles. The desk
+can place any of the day's full stories as the long view, promote a brief to
+the lead, the long view or “Also today”, giving it a permanent story page, or
+run a story as a brief. It can hold unfinished work for a later budget. A
+quiet day still has a lead, the best true news available, however small, and
+a long view at the size the record gives it.
+
+Editions made before the long view carry a talker in its place: a story
+people would talk about, told in full. They keep it as they were published,
+and a correction to one reprints its talker as the talker it was.
 
 The snapshot uses the configured site's `/stats.json`. It shows the change
 since the latest earlier day with usable published statistics in the
@@ -85,8 +91,8 @@ weekday added where a page names an edition's day, as in `Friday, October 16,
 14:00 UTC`.
 When collection has no usable statistics, the edition omits the snapshot.
 
-The writing guide gives a full story the length its news earns, rarely past
-six hundred words. The runtime imposes no word limit. The headline, standfirst
+The writing guide gives a full story, the lead and the long view among them,
+the length its news earns, rarely past six hundred words. The runtime imposes no word limit. The headline, standfirst
 and opening should tell a stranger what happened and why it matters.
 
 ## Pages, archive and feed
@@ -119,13 +125,15 @@ edition pages into each release.
 
 Full stories have permanent addresses at `/stories/<story-id>/`. A day's
 story ID combines its date and slug, such as `2026-10-15-map-export` in a
-hypothetical edition. Lead, talker, long view and additional full stories
-receive story pages. Briefs appear within the dated edition.
+hypothetical edition. The lead, the long view, the stories under “Also
+today” and an earlier edition's talker receive story pages. Briefs appear
+within the dated edition.
 
 `/feed.json` has a `stories` array and an `editions` array. Each story entry
 keeps `title`, `standfirst`, `url` and `published`. Its `edition` field names
-the edition date; `place` is `lead`, `talker`, `long-view` or `story`. Each edition entry
-has `date` and `url`. Story entries sort by publication date, newest first,
+the edition date; `place` is `lead`, `long-view` or `story`, and `talker`
+for the talker of an earlier edition. Each edition entry has `date` and
+`url`. Story entries sort by publication date, newest first,
 then URL. Edition entries sort by date, newest first. Feed changes add fields
 without renaming or removing the four established story fields.
 

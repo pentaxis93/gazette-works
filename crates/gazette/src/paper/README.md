@@ -6,7 +6,7 @@ The site at <public base url> is built from these files onto the `pages` branch.
 
 ## Reading an edition
 
-`editions/<date>/edition.json` is the front page of that day: the lead, the talker, the other stories, the briefs and any corrections, each named by its story id, which is the date and the slug joined by a hyphen. When the front page prints a line under its table of statistics saying what moved, `findings.md` beside it is standards' check of that line. `memo.md` is the reader's editor's memo on the published edition.
+`editions/<date>/edition.json` is the front page of that day: the lead, the long view, the other stories, the briefs and any corrections, each named by its story id, which is the date and the slug joined by a hyphen. The long view is the piece that steps back from the day, printed under that label; an edition made before it names a talker in its place instead, and an edition whose long view was held names none. When the front page prints a line under its table of statistics saying what moved, `findings.md` beside it is standards' check of that line. `memo.md` is the reader's editor's memo on the published edition.
 
 Each story has a folder, `editions/<date>/<slug>/`, and each brief one at `editions/<date>/briefs/<slug>/`. A story's folder holds:
 

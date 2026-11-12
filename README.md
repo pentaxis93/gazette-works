@@ -5,10 +5,12 @@ software and the people making it for an interested, intelligent stranger.
 A dated edition gives that reader the day's biggest news, something worth
 telling someone, and the other discoveries worth a few minutes.
 
-The front page has a **lead**, a **talker**, **briefs** and a **snapshot** of
-WeForge by the numbers. The lead and talker run in full. A quiet edition can
-have a lead alone, with the snapshot when statistics are available. Corrections
-have a standing place. The homepage carries the current edition; `/editions/`
+The front page has a **lead**, the **long view**, **briefs** and a
+**snapshot** of WeForge by the numbers. The lead and the long view run in
+full: the lead is the day's top news, and the long view steps back from the
+day to tell what no single day shows. Other full stories run under “Also
+today”. A quiet edition still has its lead and a modest long view, with the
+snapshot when statistics are available. Corrections have a standing place. The homepage carries the current edition; `/editions/`
 lists the dated archive. Full stories have permanent pages and sources pages.
 
 This repository is the works: the newsroom runtime, the renderer and the
@@ -115,12 +117,13 @@ gazette exercise --exercise contenders --output /tmp/gazette-desk-exercise --con
 ```
 
 The second exercise, `silent-forge`, presents a day with no event on the
-forge. Use a fresh output directory. These
+forge, and the third, `one-example`, sets a trend resting on one example
+beside a modest measured update. Use a fresh output directory. These
 [desk exercises](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
 use the compiled desk binding and the configured checkout's charter, skills
 and reader page. Read `front-page.md` and the commissions in `assignments/`,
-`budget-stories/` and `briefs/` to judge what the desk found worth the
-reader's attention.
+`long-view/`, `budget-stories/` and `briefs/` to judge what the desk found
+worth the reader's attention.
 
 ## Interview and preview
 

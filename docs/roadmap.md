@@ -32,3 +32,12 @@ software behavior; the page must earn the reader's attention.
 - Reader response as evidence for the reader's editor.
 - Source indexing and retention policies informed by measured growth and search
   needs.
+- A features desk: a seventh role with its own shift that develops a long
+  view over several days, once editions show that one day's reporting is too
+  thin for it and what the paper then produces justifies its daily cost.
+- Letters to the editor and other standing features, once the paper has
+  readers outside the project.
+- Publishing what Gazette has read of the world, so a reader can inspect the
+  map a comparison was drawn from.
+- A bound on the page of what Gazette has published, when its length calls
+  for one.

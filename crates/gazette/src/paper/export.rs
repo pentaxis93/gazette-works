@@ -534,6 +534,19 @@ mod tests {
     }
 
     #[test]
+    fn the_readme_reads_an_edition_by_its_places() {
+        let text = readme(BASE, None);
+        assert!(
+            text.contains("the front page of that day: the lead, the long view, the other stories, the briefs and any corrections"),
+            "{text}"
+        );
+        assert!(
+            text.contains("an edition made before it names a talker in its place instead"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn the_readme_names_the_notebook_records_and_their_schemas() {
         let text = readme(BASE, None);
         for name in ["notebook.json", "findings.md", "schemas/"] {

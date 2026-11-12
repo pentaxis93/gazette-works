@@ -106,8 +106,8 @@ to that output unless a newsroom path is given.
    in turn what happened; what Gazette has told readers, as an introduction, a
    follow-up or a development that overturns earlier stories; why it matters
    to a reader following the agentic internet; and what would establish that.
-   It ends with a line a stranger would repeat. The budget may also carry
-   candidates for the long view, each answering in order what the piece
+   It ends with a line a stranger would repeat. The budget also offers at
+   least one candidate for the long view, each answering in order what the piece
    would show, the span of record it rests on with the earlier Gazette
    stories it follows, its measure against the forge's record and against the
    world, naming the world items it rests on or the search that found none,
@@ -119,7 +119,8 @@ to that output unless a newsroom path is given.
    desk never meets one as a story. A day run from a capture reports material
    served locally, and the tool does not ask that of it. The tool answers at
    once with the filing or every problem, such as a story with no source on
-   the forge or a follow-up naming a story Gazette never published. On a clean
+   the forge, a follow-up naming a story Gazette never published or a budget
+   with no long-view candidate. On a clean
    filing the runtime writes `budget.json` and renders `budget.md`, the prose
    the desk, reporters, writers and reader's editor read: each entry's line
    first, then its significance and what would establish it, then what
@@ -134,9 +135,10 @@ to that output unless a newsroom path is given.
    each contender, then the headlines and first sentences under
    `## Front page`. It commissions reporting in
    `assignments/<slug>.md`, full stories that can be written from the budget
-   in `budget-stories/<slug>.md`, and briefs in `briefs/<slug>.md`. It may
-   commission one long view in `long-view/<slug>.md`, which is reported and
-   then written; a long view alone does not give the edition a story to lead.
+   in `budget-stories/<slug>.md`, and briefs in `briefs/<slug>.md`. It
+   commissions one long view in `long-view/<slug>.md`, which is reported and
+   then written. A conference with no story to lead, or with no long view, is
+   refused; a long view alone does not give the edition a story to lead.
 5. **Reporting.** Each assignment gets a reporter's shift, in slug order,
    and the long view one after them; its reporter receives the commission as
    `long view commission`.
@@ -188,17 +190,27 @@ The budget, the article, the makeup and the returns are filed through the
 shift's tools, whose signatures are generated from the types the runtime
 parses, so the types are the only description of each shape. The makeup
 places every story and brief written today exactly once among `lead`,
-`talker`, `long_view`, `stories`, `briefs`, `held` and `folded`. The talker
-and the long view are one place on the page, so a makeup names one or the
-other, never both; the desk may place any of the day's full stories as the
-long view. An article whose news runs
+`long_view`, `stories`, `briefs`, `held` and `folded`. The desk may place
+any of the day's full stories as the long view; the commissioned piece then
+takes whatever place the desk gives it. An article whose news runs
 inside another story of the edition goes in `folded`; it is not published and
 does not return to the budget, and `finish.md` says where its news went. The
 `folded` list defaults to empty when omitted. A brief in a story place gets a
 permanent story page; a story in `briefs` runs as a brief on the front page,
-with no story page. The lead is required; the talker may be `null`, and
-`long_view` may be `null` or left out. The
-snapshot and corrections take their standing places.
+with no story page. The lead is required. The snapshot and corrections take
+their standing places.
+
+The long view's place is filled every day unless its piece is held or leads.
+At each finish that makes up the edition, `long_view` may be empty only when
+the conference's long view is among the held or is the lead. At the make-up
+after the closing check, it may be empty only when the piece the earlier
+makeup placed there is now held or now leads, or when the earlier makeup had
+left it empty. A makeup that leaves the place empty otherwise is refused with
+the slug and what the place needs. A makeup that names a `talker` is refused;
+one that carries `talker` as `null` is read as having none. Makeups filed
+before the long view, which name a talker, are still read as they were made,
+and a correction to an earlier edition reprints a corrected talker as the
+talker it was.
 
 ## One round of returns
 
@@ -308,7 +320,8 @@ unfinished day.
 ## Judging the journalism
 
 Begin at the front page as a stranger would. Read for the discovery that
-makes the lead worth stopping for, then for what the talker and briefs add.
+makes the lead worth stopping for, then for what the long view shows that no
+single day does, and what the other stories and briefs add.
 Trace the strongest and weakest choices back through the budget, assignments,
 reporting, standards findings, finish and memo.
 
@@ -330,17 +343,21 @@ with a later edition's choices. Read the actual articles for what a stranger
 learns and what makes them worth telling someone about.
 
 The [desk exercise](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
-runs the news conference alone on one of two prepared, hypothetical
-budgets in the form the observer's filing renders, with its world section,
-beside a snapshot line, an initial-survey changes file and a
-published-stories page with nothing yet on it. In `contenders`, an arrival
+runs the news conference alone on one of three prepared, hypothetical
+budgets in the form the observer's filing renders, with their long-view
+candidates and world section, beside a snapshot line, an initial-survey
+changes file and a published-stories page with nothing yet on it. Each
+conference commissions one long view. In `contenders`, an arrival
 whose significance to a reader following the agentic internet is
 established competes with a vivid incident. In `silent-forge`, nothing
 moved on the forge: three introductions of what exists there sit beside a
 strong world report on the same question as one of them, and the page
 shows whether the desk introduces the forge, with the report as its
-measure, or reaches for the world. Each keeps `front-page.md` and the
-commissions for a focused reading of the desk's selection, its questions
+measure, or reaches for the world. In `one-example`, a tempting trend that
+rests on one example sits beside a modest update with a measured result, and
+the page shows which the desk commissions as the long view. Each keeps
+`front-page.md` and the commissions for a focused reading of the desk's
+selection, its questions
 and whether the lead's headline announces the story's significance through
 what happened, or through what the thing does when the lead introduces it.
 Exercises and development assessment use development tools. Production
