@@ -28,6 +28,16 @@ Read the [newspaper design](docs/gazette-design.md) for the publication,
 the [newsroom design](docs/gazette-newsroom-design.md) for how it is made,
 and [operations](docs/operations.md) to install and run a newsroom.
 
+## Source
+
+This repository's source is on Radicle, at `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`;
+read it at
+<https://weforge.build/nodes/seed.weforge.build/rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW>.
+GitHub holds a read-only mirror of its main branch and tags at
+<https://github.com/pentaxis93/gazette-works>. GitHub is not the forge this
+repository is developed with: it takes no issues or pull requests. Propose a
+change, or report a problem, with a patch or an issue on Radicle.
+
 ## Six roles make the paper
 
 Each role works from its own skills. The observer walks the beat and files a
