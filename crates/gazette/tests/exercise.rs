@@ -272,6 +272,55 @@ fn with_a_craft_checkout_the_exercise_runs_a_desk_exercise_it_names() {
         );
     }
     assert!(out.join("front-page.md").exists());
+    assert_eq!(
+        fs::read_to_string(out.join("published.md")).unwrap(),
+        "# What Gazette has published\n\nGazette has published nothing yet.\n"
+    );
+
+    // An exercise that holds a page of what Gazette has published gives the
+    // desk that page.
+    let page = "# What Gazette has published\n\n## 2026-03-02-fixture-release\n\nThe long view of 2 March 2026: “A hypothetical release”. Its standfirst.\n";
+    checkout.commit(
+        "exercises/desk/contenders/published.md",
+        page,
+        "Give the exercise a published page",
+    );
+    let again = world.root().join("contenders-published");
+    succeeded(&world.gazette(&[
+        "exercise",
+        "--exercise",
+        "contenders",
+        "--output",
+        again.to_str().unwrap(),
+        "--config",
+        world.config_arg(),
+    ]));
+    let prompt = world.prompt("desk-conference-exercise");
+    let path = Path::new(value(&prompt, "published stories").unwrap());
+    assert_eq!(path, again.join("published.md"));
+    assert_eq!(fs::read_to_string(path).unwrap(), page);
+
+    // An empty page is refused before the desk is launched.
+    checkout.commit(
+        "exercises/desk/contenders/published.md",
+        "",
+        "Empty the exercise's published page",
+    );
+    let empty = world.gazette(&[
+        "exercise",
+        "--exercise",
+        "contenders",
+        "--output",
+        world.root().join("contenders-empty").to_str().unwrap(),
+        "--config",
+        world.config_arg(),
+    ]);
+    assert!(!empty.status.success());
+    assert!(
+        stderr(&empty).contains("published.md is empty"),
+        "{}",
+        stderr(&empty)
+    );
 
     let missing = world.gazette(&[
         "exercise",
@@ -288,5 +337,5 @@ fn with_a_craft_checkout_the_exercise_runs_a_desk_exercise_it_names() {
         "{}",
         stderr(&missing)
     );
-    assert_eq!(world.launches().len(), 1);
+    assert_eq!(world.launches().len(), 2);
 }

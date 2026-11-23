@@ -343,10 +343,12 @@ with a later edition's choices. Read the actual articles for what a stranger
 learns and what makes them worth telling someone about.
 
 The [desk exercise](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
-runs the news conference alone on one of three prepared, hypothetical
+runs the news conference alone on one of the prepared, hypothetical
 budgets in the form the observer's filing renders, with their long-view
 candidates and world section, beside a snapshot line, an initial-survey
-changes file and a published-stories page with nothing yet on it. Each
+changes file and a published-stories page: the exercise's own
+`published.md` where it holds one, and otherwise a page with nothing yet on
+it. Each
 conference commissions one long view. In `contenders`, an arrival
 whose significance to a reader following the agentic internet is
 established competes with a vivid incident. In `silent-forge`, nothing
@@ -355,7 +357,10 @@ strong world report on the same question as one of them, and the page
 shows whether the desk introduces the forge, with the report as its
 measure, or reaches for the world. In `one-example`, a tempting trend that
 rests on one example sits beside a modest update with a measured result, and
-the page shows which the desk commissions as the long view. Each keeps
+the page shows which the desk commissions as the long view. In
+`second-look`, whose published page holds an earlier long view, one update
+candidate restates that piece's comparison and another counts what has moved
+since. Each keeps
 `front-page.md` and the commissions for a focused reading of the desk's
 selection, its questions
 and whether the lead's headline announces the story's significance through

@@ -1,6 +1,8 @@
 //! The news conference run on one of the desk exercises in the configured
 //! checkout of gazette-craft, with the checkout's charter, reader page and
-//! desk skills.
+//! desk skills. An exercise that holds `published.md` gives the desk that
+//! page of what Gazette has published; any other exercise gives it a page
+//! saying Gazette has published nothing.
 
 use crate::bindings::Bindings;
 use crate::collect::Changes;
@@ -43,6 +45,12 @@ pub fn run(
     let snapshot = exercise.join("snapshot.md");
     handover::prose(&budget, "budget.md").map_err(Error::new)?;
     handover::prose(&snapshot, "snapshot.md").map_err(Error::new)?;
+    let page = exercise.join(published::PAGE);
+    let page = if fs::symlink_metadata(&page).is_ok() {
+        Some(handover::prose(&page, published::PAGE).map_err(Error::new)?)
+    } else {
+        None
+    };
 
     fs::create_dir_all(output).context(|| format!("cannot create {}", output.display()))?;
     let output =
@@ -75,11 +83,12 @@ pub fn run(
     )
     .context(|| "cannot write exercise changes".to_string())?;
     let published = output.join(published::PAGE);
-    fs::write(
-        &published,
-        published::render(&Store::new(&output), &Coverage::default())?,
-    )
-    .context(|| "cannot write exercise published stories".to_string())?;
+    let page = match page {
+        Some(page) => page,
+        None => published::render(&Store::new(&output), &Coverage::default())?,
+    };
+    fs::write(&published, page)
+        .context(|| "cannot write exercise published stories".to_string())?;
     let (charter, reader, skills) = (craft.charter()?, craft.reader()?, craft.skills(Role::Desk)?);
     let inputs = Inputs::default()
         .path("budget", &budget)

@@ -229,7 +229,9 @@ incident and quiet-day material. A desk exercise runs just the news
 conference: `gazette exercise` requires `--config`, and `--exercise` names
 one of the checkout's desk exercises under `exercises/desk/`, such as
 `contenders`. The conference reads the checkout's charter, reader page and
-desk skills.
+desk skills. An exercise that holds `published.md` gives the desk that page
+of what Gazette has published, so its budget can follow earlier stories;
+otherwise the page says Gazette has published nothing.
 
 ## Newsroom layout
 
@@ -307,7 +309,7 @@ so:
 | `interview.md` | The brief an interviewed subject's agent answers from. |
 | `skills/<role>/SKILL.md` | A role's shift skill, read in a harness as `gazette:<role>`. |
 | `skills/<role>-<technique>/SKILL.md` | One of the role's techniques, read as `gazette:<role>-<technique>`. |
-| `exercises/desk/<name>/` | A desk exercise's `budget.md` and `snapshot.md`. |
+| `exercises/desk/<name>/` | A desk exercise's `budget.md` and `snapshot.md`, and optionally its `published.md`. |
 
 Each skill opens with frontmatter between two `---` lines naming it and
 describing it, such as `name: reporter-interview` and a
