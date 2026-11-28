@@ -56,7 +56,9 @@ Each edition has a date and a front page with these places:
   the desk held it, and the works then accepts the place empty. Placed as the
   lead, it is the lead and prints no label.
 - **Also today.** Other full stories, each a headline and standfirst linking
-  to its page. A second event that deserves a full telling runs here.
+  to its page, followed by a link reading “Continue reading”, so a reader
+  sees the story runs on. A second event that deserves a full telling runs
+  here.
 - **Briefs.** The other news, each told whole in a paragraph. The number follows
   what the day offers.
 - **Snapshot.** WeForge's published counts, each under a label in the

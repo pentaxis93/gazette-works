@@ -90,12 +90,7 @@ pub fn render_edition(
     let mut stories = Vec::new();
     for placed in &edition.stories {
         let article = article_for(articles, placed)?;
-        stories.push(html! {
-            article {
-                h3 { a href={ "/stories/" (placed.story) "/" } { (article.title) } }
-                p class="standfirst" { (article.standfirst) }
-            }
-        });
+        stories.push(teaser(&placed.story, article, None));
     }
     let stylesheet = stylesheet_name();
     files.extend(look::look().files.clone());
@@ -251,13 +246,7 @@ pub fn correct_edition_page(
             } else if let Some(place) = place {
                 full_story(store, story, article, date, place, Some(notice))?
             } else {
-                html! {
-                    article {
-                        h3 { a href={ "/stories/" (story) "/" } { (article.title) } }
-                        p class="standfirst" { (article.standfirst) }
-                        (super::correction(notice.text, notice.corrected))
-                    }
-                }
+                teaser(story, article, Some(notice))
             };
             let mut corrected = page.to_owned();
             corrected.replace_range(start..end, &replacement.into_string());
@@ -314,6 +303,24 @@ fn brief(
             @if let Some(disclosure) = &article.disclosure { p class="disclosure" { (disclosure) } }
         }
     })
+}
+
+/// An "Also today" entry: the headline and standfirst of a story told on its
+/// own page, and a link that says the story continues there. The link's name
+/// is its visible words; it is described by the headline, so a screen reader
+/// names the story each "Continue reading" leads to.
+fn teaser(story: &StoryId, article: &Article, notice: Option<Notice>) -> Markup {
+    let headline = format!("{story}-headline");
+    html! {
+        article {
+            h3 id=(headline) { a href={ "/stories/" (story) "/" } { (article.title) } }
+            p class="standfirst" { (article.standfirst) }
+            @if let Some(notice) = notice { (super::correction(notice.text, notice.corrected)) }
+            p class="continue" {
+                a href={ "/stories/" (story) "/" } aria-describedby=(headline) { "Continue reading" }
+            }
+        }
+    }
 }
 
 /// The front page's places for a story printed in full.
@@ -766,6 +773,29 @@ mod tests {
     }
 
     #[test]
+    fn an_also_today_entry_says_its_story_continues_on_its_page() {
+        let (_dir, store, mut edition, articles) = fixture();
+        edition.stories.extend(edition.talker.take());
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        for file in ["index.html", "editions/2026-10-15/index.html"] {
+            let page = std::str::from_utf8(&rendered.files[file]).unwrap();
+            let stories = page_part(page, r#"<section class="stories">"#, "</section>");
+            assert!(stories.contains(r#"<article><h3 id="2026-10-15-registration-delay-headline"><a href="/stories/2026-10-15-registration-delay/">Registration waits</a></h3><p class="standfirst">The standfirst.</p><p class="continue"><a href="/stories/2026-10-15-registration-delay/" aria-describedby="2026-10-15-registration-delay-headline">Continue reading</a></p></article>"#), "{stories}");
+            let lead = page_part(page, r#"<article class="lead">"#, "</article>");
+            assert!(!lead.contains("Continue reading"), "{lead}");
+        }
+    }
+
+    #[test]
     fn a_corrected_talker_and_an_also_today_entry_keep_their_places() {
         let (_dir, store, mut edition, articles) = fixture();
         let story = edition.talker.as_ref().unwrap().story.clone();
@@ -798,7 +828,7 @@ mod tests {
             .unwrap();
             if also_today {
                 let stories = page_part(&page, r#"<section class="stories">"#, "</section>");
-                assert!(stories.contains(r#"<article><h3><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h3><p class="standfirst">Corrected standfirst.</p><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside></article>"#), "{stories}");
+                assert!(stories.contains(r#"<article><h3 id="2026-10-15-registration-delay-headline"><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h3><p class="standfirst">Corrected standfirst.</p><aside class="correction"><h2>Correction: <time datetime="2026-10-16">October 16, 2026</time></h2><p>The page misnamed the &lt;host&gt;.</p></aside><p class="continue"><a href="/stories/2026-10-15-registration-delay/" aria-describedby="2026-10-15-registration-delay-headline">Continue reading</a></p></article>"#), "{stories}");
             } else {
                 let talker = page_part(&page, r#"<article class="talker">"#, "</article>");
                 assert!(talker.starts_with(r#"<article class="talker"><h2><a href="/stories/2026-10-15-registration-delay/">Corrected &lt;title&gt;</a></h2>"#), "{talker}");

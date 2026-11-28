@@ -126,6 +126,15 @@ article.talker h2, article.long-view h2 { font-size: 1.875rem; line-height: 1.1;
   margin-block: 0 0.75rem;
 }
 
+/* An "Also today" entry ends with a link saying its story continues on its
+   own page, so a reader need not guess that the headline is a link. */
+p.continue {
+  font-family: "Jost", Futura, "Avenir Next", "Century Gothic", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-block: 0;
+}
+
 .dateline, header > p:first-child, .byline, .source-line, .citations li, .snapshot table, p.edition time {
   font-family: "Fira Code", ui-monospace, Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
