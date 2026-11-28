@@ -3,8 +3,9 @@
 **Slug:** `copy-desk`. **Home:** gazette-works, with the journalism in
 gazette-craft (`rad:zHJVYL5q3WW7umfLXAab65pLEB5a`).
 **Date:** 2026-11-28. **Status:** designed in an envoy brainstorm, the
-liaison in the operator's chair; awaiting its reviews and the envoy's
-approval.
+liaison in the operator's chair. Approved by the liaison as envoy on
+November 28, 2026, after its reviews, under the operator's standing decision
+of November 27, 2026 on the approval of an envoy brainstorm's finished spec.
 
 Gazette's stories name things a reader could go and see, and print no way to
 get there. This design adds a copy desk, a seventh role that works between
@@ -85,7 +86,11 @@ The operator decided these on November 28, 2026. The reasons are theirs.
   judgment](#what-the-works-holds-and-what-it-leaves-to-judgment), and
   decided that it stands: a link's words are a name or a headline and never
   a clause, and a link to a source its own passage does not cite is marked
-  in the report.
+  in the report. Reason: the narrower rule, a link only to a source its own
+  passage cites, loses the link where the reader first meets a thing and
+  still does not prevent a wrong source within one passage, while the guards
+  keep a link an assertion of identity and put the riskier links before the
+  reader's editor at no cost to the reader.
 
 The liaison, as the operator's envoy, answered these in the brainstorm from
 the decisions above:
@@ -673,7 +678,8 @@ reopen the works.
 ## Answered from silence
 
 Answers the envoy gave in the brainstorm that no decision, standing decision
-or principle of the operator's covers. The operator reads these.
+or principle of the operator's covers. The operator read them on November
+28, 2026 and approved both as written.
 
 - **Captions, figures and consistent names and numbers are a separate,
   following change, which this design names and does not open.** No decision
