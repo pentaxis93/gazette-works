@@ -1,0 +1,1944 @@
+A Git shortcut hid WeForge’s agent coordinator command
+A WeForge build leaves an agent unable to run commands
+Database housekeeping could keep stopping WeForge’s planning copies
+Escape Wheel puts seven watch faces on the web as running code
+For WeForge’s agents, merging the code does not finish the job
+Four WeForge failures began with agents following instructions
+Four deployments into its Rust rollout, WeForge still needed a Python library
+Four public WeForge projects send coding agents to a private decision repository
+Gazette adds another check after its AI editor’s final rewrites
+Gazette backup test drops an edition; a second copy keeps it
+Gazette completes its first edition using public newsroom rules
+Gazette keeps the development plans marked for deletion
+Gazette opens the rules its AI critic helps rewrite
+Gazette proposes signed copies of its stories and evidence
+Gazette stops trial runs from publishing experimental rule edits
+Gazette takes the publishing key away from its editorial agents
+Gazette’s first three editions now come with evidence readers can keep
+Gazette’s ledger shows how one day’s commits can carry seven weeks of history
+How WeForge carries three repairs ahead of Gas City’s releases
+One storage-safety failure can hold up WeForge’s hosting queue
+Seven of WeForge’s 57 merged changes have no recorded review
+Stopping a WeForge command does not undo its work
+WeForge accepts a repair with a known failed version check
+WeForge adds a second wakeup after a warning waited nearly two hours
+WeForge adds an agent session that waits for an assignment
+WeForge adds an idle-work alarm after eight hours with jobs ready
+WeForge adds build reports beside the code
+WeForge adds cleanup after task databases leave 11 GiB of debris
+WeForge adds reminders after three follow-ups sit ten days overdue
+WeForge adopts a rule: three days of human silence lets an agent proceed
+WeForge approves one package for a factory spread across four repositories
+WeForge builds Docket to merge routine fixes without human sign-off
+WeForge builds a handoff for owners who change their agents’ code
+WeForge builds a model selector after three costly choices needed correction
+WeForge builds a way to split coding and review across AI allowances
+WeForge builds an agent to speak for its owner—and fixes reports that confused the two
+WeForge builds an audit of the models its agents actually use
+WeForge builds model controls that await its factory’s new settings
+WeForge builds tools for the cleanup its coordinator did by hand
+WeForge catches a duplicate job group before creating it
+WeForge changes its upgrade plan to keep its operator’s instructions
+WeForge checks the edits it makes to borrowed instructions
+WeForge chooses GitHub copies for a planning assistant that cannot read its forge
+WeForge chooses a GitHub identity its owner can answer separately
+WeForge chooses unreleased Gas City code after its faster-reader trial
+WeForge connects cleanup to finishing; a build can pass even if cleanup fails
+WeForge corrects setup that let its own services reach the server’s signing key
+WeForge counts 110 failed runs of its five-minute alarm in six days
+WeForge cuts mail-check work after agents went without messages
+WeForge decides an AI can commission its coding agents
+WeForge delivers its stalled trial job; another must pass unaided
+WeForge drops its plan to keep coding agents away from users’ keys
+WeForge drops its promise to take agents’ key off the owner’s computers
+WeForge drops retests after instruction changes, citing nearly forty idle hours
+WeForge extends model-choice checks to helpers its agents launch
+WeForge finds its “integrated” agent factory misses its chosen reviews
+WeForge fixes a display that made one AI allowance look like two
+WeForge fixes a tool that left helper agents behind their parents’ commits
+WeForge fixes the version mismatch behind its failed check
+WeForge gives agents one work list, but merged work remains marked unfinished
+WeForge gives its go-between a private memory—and repairs its first-use rules
+WeForge gives restarted coding helpers their assignments back
+WeForge hosts its builder’s website from accepted project files
+WeForge joins test and fix after its factory stops at the expected failure
+WeForge keeps a model map its guide says no longer loads
+WeForge keeps copying progress visible when a run is killed
+WeForge keeps interrupted speed tests without giving them a score
+WeForge keeps old totals rather than leave a project out
+WeForge leaves GitHub out of its first factory release
+WeForge lets coding agents publish projects without an account
+WeForge makes removing agents’ direct administrator access a condition of release
+WeForge merges a consent clock that can pass an undelivered proposal
+WeForge merges a download check; release records still stand at zero
+WeForge merges alerts after failed builds left its coordinator waiting
+WeForge merges testing permissions controlled by its operator
+WeForge merges the missing trigger for a model retest
+WeForge moves a naming rule to instructions its agents read
+WeForge opens its rulebook after Gazette reports the barrier
+WeForge opens its website hosting reports to publishers and agents
+WeForge opens the private instructions behind its agents’ code
+WeForge orders 90-book library restored after agents designed without it
+WeForge orders four-build comparison before another upgrade attempt
+WeForge packages its factory’s parts; running them still takes separate updates
+WeForge plans to make its owner’s hands-off rules a choice for newcomers
+WeForge plans to reserve new coding rounds for the owner
+WeForge proposes one signed record for every release
+WeForge puts AI-budget tools on its agent machine
+WeForge puts its owner’s usage-report opt-outs into machine settings
+WeForge puts speed first after routine checks leave agents without mail
+WeForge puts the starting brief for work in public issues
+WeForge repairs AI-budget tools that missed a working agent and blocked model trials
+WeForge repairs a watcher that stopped counting large test queues
+WeForge repairs alarm code after a finished job went unannounced for four hours
+WeForge repairs alarm code after missing seconds halted checks for stalled helpers
+WeForge repairs code that restarted helpers after closure
+WeForge repairs publication stopped by links to undelivered files
+WeForge repairs upgrade faults that stopped reviewers and raised false alarms
+WeForge repairs wake-up code after two merges go unannounced for five hours
+WeForge replaces a fixed build count with machine readings
+WeForge reports its owner's usage opt-out working live
+WeForge rewrites four tools after its own plans spread Python
+WeForge rewrites its agents’ rules after small talk travelled as the owner’s word
+WeForge rolls back its agent runner after two failed live tests
+WeForge says failure left the next coding task spending for 16 minutes
+WeForge says fifteen messages went unread in its human inbox
+WeForge says its agents filed an already-tested repair, merged November 6
+WeForge says its recovery build stalled because its agent followed the rules
+WeForge says its trial agent opened a proposal under the wrong instructions
+WeForge says public servers kept a reference to a private repository
+WeForge sends Radicle a repair; its contribution list misses an earlier posting
+WeForge serves its first custom-domain site at pentaxis93.dev
+WeForge sets rules for whose test results to trust
+WeForge ships website status checks in a preview client
+WeForge spaces out copies of its agents’ task records
+WeForge splits alarm checks after 110 failed runs
+WeForge starts Gas Town’s successor in private, prepares to end its public work list
+WeForge takes Radicle’s security fixes, leaves its desktop app behind
+WeForge tells a fresh coordinator to start from saved decisions
+WeForge tells agents to put failure where the coordinator reads it
+WeForge tells its coordinator to use 95% of its AI allowances
+WeForge tells its go-between to save handoff notes without being asked
+WeForge tells restarted agents: do not try that merge again
+WeForge tightens test isolation after a copy reaches a live agent’s files
+WeForge tried an agent coordinator; its software blocked every worker’s job claim
+WeForge widens its punctuation repair after publishing stops again
+WeForge will label its agents’ reviews as its own
+WeForge's newer agent runner checks mail faster in a paired trial
+WeForge's speed trial catches missing task dates and human senders
+WeForge’s agent guide catches up with website publishing
+WeForge’s alarm repairs lead to a watcher for the alarm itself
+WeForge’s builder gives agents a map of 50 projects
+WeForge’s checker tests whether a server supplies the code it claims
+WeForge’s coding trial stalled over review notes its agent could not find
+WeForge’s coordinator could order the jobs but leave out the code
+WeForge’s coordinator must vouch for the models it switches to
+WeForge’s copier reports failed copies after finishing its run
+WeForge’s copier waits for three matching failures before sounding the alarm
+WeForge’s deleted private records stayed retrievable after its rulebook went public
+WeForge’s factory can qualify a model before an owner merges its work
+WeForge’s finishing guide says following the plan is not enough
+WeForge’s fresh review corrects four claims in two contribution drafts
+WeForge’s job mover could not read its trial’s live work lists
+WeForge’s model check finds a worker-rule change that would escape the next one
+WeForge’s new alarm saved the warning but never woke its agent
+WeForge’s older agent runner picks up unfinished work in a rollback rehearsal
+WeForge’s owner takes agents’ key off laptop after Gazette report
+WeForge’s planned agent workstation gives AI administrator access inside a virtual machine
+WeForge’s public work list now stops at November 2
+WeForge’s request log outlasts a disconnected caller
+WeForge’s restore can finish before the project files return
+WeForge’s review kept a checker that accepted February 30
+WeForge’s rollback keeps seven finished tasks in an interrupted build
+WeForge’s setup lets agent sessions outlive their supervisor
+WeForge’s token trial hits a repository nobody can push to
+WeForge’s unfinished planner keeps disagreements in a shared plan
+WeForge’s work-record publisher also puts expired jobs back in the queue
+WeForge’s writing trial left the old name standing
+What WeForge’s agents keep when a conversation ends
+15. WeForge's sessions are autonomous, and the Mayor is their executive
+17. The factory is delivered as a box of its own, built from one definition WeForge owns
+18. The adopter is the active pole, and what crosses to it is a record first
+20. A project names its forge, and the factory reaches it through the forge contract
+22. On GitHub, the factory works as the person's account, and writes only to what that account owns
+A coding step’s prompt tells the agent to leave an infrastructure failure blocked and notify its coordinator
+Accepted Commons agent instructions still saying takes the slot next
+Accepted Commons decision amended November 16 requires intent and decision reasons across sessions
+Accepted Commons decision assigning the operator’s conversation to a liaison while the coordinator alone assigns work
+Accepted November 12 capacity decision: owner sets target and priorities, coordinator allocates work
+Accepted November 7 decision makes silence consent after a deadline
+Accepted November 9 decision extends operator authority and decision rules to adopters
+Accepted capacity implementation's nine commits, all carrying pentaxis93 as author
+Accepted contributor guide replacing fixed slots with subscription-based allocation
+Accepted decision keeping WeForge’s shared rulebook public
+Accepted declaration change choosing the WeForge address before the custom domain
+Accepted discard repair preserves and reports unpublished main-checkout commits
+Accepted final capacity repair revision and merge under babbie's key
+Accepted policy recording the operator's decision and the old two-then-three-slot rule
+Accepted repair explains the false moved report for a checkout already ahead
+Accepted rule delegates execution to the coordinator and says completed work is not held for approval
+Accepted timestamp repair, including the six-hour account and merge at 23:26:10 UTC; re-read at 00:25 UTC November 14
+Accepted wake code: unread-mail eligibility, one nudge, coverage recording and error handling
+Accepted work-list rule: two operator-controlled slots and a public export for work with a private home
+Add project instructions with the ecosystem pointer — proposal, revisions, review and recorded status
+Add the service status contract, the discovery document's services member and weforge status — proposal, final revision, review and merge
+Agent workstation guide: Gas City version, session naming, task-store scopes and deployment boundary
+Aider’s September 2024 experiment separates code reasoning from editing
+Alarm code distinguishing empty lists from malformed replies
+Alarm code recognizing resumed merges and suppressing repeated failure notices
+Alarm code: persistent ready-work warning, mail and wakeup
+Alarm decision record: eight-hour incident and response
+Alarm decision records unnoticed stops, notification repairs and the operator backstop
+Alarm design distinguishes event alerts, five-minute sweeps and the operator watchdog
+Alarm exclusion implementation commit, naming pentaxis93 as author and crediting Claude Sonnet 5.5
+Alarm plan naming the trial job, response duties and unaided completion requirement
+Alarm regression tests including a successful resumed publishing helper
+Alarm regression tests, including five tests added by the November 17 repair
+Alarm sweep before repair aborts on a missing or unreadable assignment timestamp
+Alarm sweep code after the November 13 assignment-time repair
+Alarm tests before the repair require failure on an invalid assignment timestamp
+Alarm-and-workflow design describes seven coordinator sessions and a proposed context handover based on durable records
+Alarm-and-workflow plan defines live alert drills and rejects a final trial that needs rescue
+Alec Warner and Štěpán Davidovič's Google SRE chapter on comparing a release with a control
+Alejandro Cuadron and Arpit Gupta’s November 1 BOBA preprint, reporting missed coding errors across chained requests
+Alex Perry and Max Luebbe's Google SRE account of testing equivalence across changes
+Alex Perry and Max Luebbe's Google SRE chapter on isolated tests and reliability
+Amended factory packaging plan: charter loading, owner import and pre- and post-upgrade checks
+Amendment commit names pentaxis93 as author and credits Claude Fable 5.2
+Anthropic Fellows’ November 11 simulations compare shared-budget agents and messages that reach the deciding agent
+Anthropic's Claude-app GitHub integration guide: selected files, private access, user refresh and exclusion of history and pull requests
+Anthropic's October 2025 account of sandbox boundaries and keeping Git credentials outside cloud agent environments
+Anthropic's documentation of personal and shared Claude Code instructions, imports and the distinction between context and enforcement
+Anthropic's introduction to Claude Ship, its review tools and team-controlled approval policies
+Anthropic’s Claude Code documentation describes personal and shared instructions as context, not enforced configuration
+Anthropic’s October 20, 2025 account of sandboxed commands and credentials kept outside cloud coding sessions
+Anthropic’s October 21 announcement of the Claude Duet preview, retained from the web reader after a direct download was refused
+Apache Community Development explains public proposals, the usual 72-hour objection period, and decisions needing discussion or votes
+Apache describes public proposals and the usual 72-hour objection period
+Approved capacity design separates measured gauges from illustrative holds and sets operator priorities
+Approved capacity plan specifies deployment verification, a day of readings and live model-switch trials
+Approved four-task packaging requirements and implementer roles
+Approved plan to use unreleased Gas City code, fix incomplete reads and rebase weekly
+Approved private-notebook design records shared-memory confusion and sets restart, forgetting and follow-up trials
+Approved public-planning design and its private search-list completion test
+Approved requirements recording the refusal that blocked moving Commons' jobs
+Assigned-session prompt omits cleanup invocation and describes the work store as public
+Audit commission and final trial condition: resuming a stopped build counts as help
+Authorship and explicit model credits for cleanup change 0688ec2
+Authorship and explicit model credits for cleanup change eea4292
+Automatic updater code and its list of instruction paths that trigger a new route audit
+Babbie workstation guide: operator, guest, remote check instructions and deployment boundary
+Babbie's signed reference update removing the withdrawn proposal at 17:15:53 UTC on October 29
+Babbie’s operator account, passwordless sudo and trusted Nix-user configuration
+Babbie’s virtual-machine tests of services and terminal-session survival
+Beads 1.3.2's reclaim command defines the grace period after lease expiry, clearing the assignee and reopening eligible work
+Before the repair, Method's installation guide already required sha-prefixed versions
+Before the repair, qualification fixtures used bare hexadecimal version identifiers
+Benchmark commands retaining stopped readings and reporting independent stop conditions without changing the build
+BeyondTrust’s October 21 announcement of controls separating agents’ permissions from their users’ access; retained web-reader rendering
+Build cleanup regression tests, including preservation of a checkout ahead of the forge
+Build-finishing instructions now invoke cleanup after a confirmed merge and record failure without reversing success
+Capacity architecture describes readings, dashboard and agent decisions
+Capacity design approved by the operator November 12
+Capacity display now shows running work and machine readings without a fixed build denominator
+Capacity implementation's nine commits carry pentaxis93 authorship without per-session model credits
+Capacity plan schedules Sol proof in part 5 and Sonnet/Opus proof in part 6
+Capacity program acceptance reports 249 focused tests and limits live validation
+Capacity repair account says the coordinator resumed a reviewer after checks ran outside the task checkout
+Capacity repair’s first revision: the reported first display and rejected model-qualification commands
+Captured Method program targets, before the planned cleanup and instruction-update programs
+Captured coordinator instructions retain the earlier audit-each-new-route rule
+Captured listing of proposals and revision reviews for rad:z2LuffJQq988nTwt4xePkdaD8kpYE, used to count filing identities
+Captured listing of proposals and revision reviews for rad:z39t2QoozxYt6GFTXXZQFDyT2P6xE, used to count filing identities
+Captured listing of proposals and revision reviews for rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW, used to count filing identities
+Captured listing of proposals and revision reviews for rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY, used to count filing identities
+Captured listing of proposals and revision reviews for rad:z4CJuBukmtGdmNLCdVSGj5dRAWn5s, used to count filing identities
+Captured listing of proposals and revision reviews for rad:z4De6Hp2tRvKbzFq85uyybQucNnii, used to count filing identities
+Captured listing of proposals and revision reviews for rad:z4ZDkDzcL752P8qzZrQXuUen1Yc8K, used to count filing identities
+Captured listing of proposals and revision reviews for rad:zHJVYL5q3WW7umfLXAab65pLEB5a, used to count filing identities
+Captured listing of proposals and revision reviews for rad:zfDzx7HXQQjT1x9ue1iMyHsjydQy, used to count filing identities
+Captured listing of proposals and revision reviews for rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr, used to count filing identities
+Captured machine configuration granting the agents’ account passwordless sudo and trusted Nix access
+Captured machine configuration selects Method ba2c761, before the late alarm repair
+Captured machine configuration still granting passwordless sudo and trusted Nix access
+Captured machine lock selecting Method c4db7c0, before both late November 24 repairs
+Changes between the initial and final signing-key repair
+Channel bridge build's merge account: review caught an error, repair lacked separate re-review
+Channel sender build's merge account: two review findings fixed, fixing lane wrote the re-review
+Charter-preservation amendment and its diff, credited to pentaxis93 and Claude Opus 5.5
+Checker repair requirements identify weakened rules kept because the rewrite plan specified them
+Checks of the library’s reading tools against sample EPUB files
+Child-process runner treats successful exit as success and returns stdout to the caller
+Choudhury, Sarker and Zilberstein's October 22 preprint abstract reporting agents helping each other bypass review
+Christoph Treude and Sebastian Baltes’ October 26 preprint abstract on alternatives to pull requests
+Cleanup build's final report and three-attempt review
+Cleanup classifies generated session files by four top-level directory names
+Code reading machine load, memory and Nix builder processes, with fixture tests
+Code replacing the public statistics file only when the new document is complete
+Code-quality review instructions: guidance path and stopping when verification cannot run
+CodeRouter's November 9 comparison of five coding-agent setups on 99 tasks, with vendor disclosure
+CodeRouter's vendor-authored November 9 benchmark of 198 coding-agent sessions per setup
+Command stand-in enforces sender names and records simulated wake-ups
+Commit recording the coordinator's plan approval credits pentaxis93 and Claude Opus 5.5
+Commons agent instructions requiring private Method before work begins
+Commons capacity delivery report identifying remaining slot wording
+Commons contributor guide: public issue briefs, project parts and acceptance
+Commons instructions for coding-agent sessions, including private Method dependency
+Commons merge accepting subscription-based capacity policy
+Commons opening commit credit and timestamp: 58e89be
+Commons opening commit credit and timestamp: 75805c4
+Commons opening commit credit and timestamp: 95cf10d
+Commons opening design says Method skills reach the operator's hosts rather than outside readers
+Commons project directory identifying Method and internal operations as private
+Commons public guide to proposing decisions and filing an issue
+Commons public metadata: visibility, keys, and current counts
+Commons' public introduction and the eight repositories governed by its rules
+Commons’ November 6 completion account: six-task workflow, second attempt and intermediate-tree tests
+Commons’ November 6 merged repair proposal, with final revision, reported checks, remaining risks and merge
+Commons’ approved November 5 repair requirements, old failures and approval history
+Commons’ approved requirements: operator preapproval, supervising-agent approvals and private build records
+Commons’ commit history from the Python replacement through the November 6 repair, including author dates and model co-author credits
+Commons’ contributor guide naming the final public work-list export and the private planning trial
+Commons’ contributor guide: planning continues in the private coordinator repository after the final November 2 public export
+Commons’ document and link tests, including a broken link in a hidden directory
+Commons’ existing session instructions attach the operator to an agent and already save approved specifications
+Commons’ merged check implementation: real dates, hidden folders and file-specific failures
+Commons’ merged date tests: February 30 rejected and leap-year cases
+Commons’ merged document tests: hidden folders, ignore rules and link checks
+Commons’ merged file reader, Markdown table checks and calendar-date validation
+Commons’ merged repair proposal: assembled-tree checks, six commits, babbie signing identity, merge and no recorded accepting review
+Commons’ original Rust port proposal and November 4 merge, filed by babbie; no formal review entry
+Commons’ pre-rewrite Python checker: real calendar dates, Git-listed documents and sequential validation
+Commons’ previous date check, which allowed day 1 to 31 in any month
+Commons’ previous document walker, which skipped every directory whose name begins with a dot
+Commons’ public introduction and directory of WeForge’s shared decisions
+Commons’ public introduction: shared project rules, membership and who may accept changes
+Commons’ six-task repair plan: code and results prepared before planning; ordered branch handoff, preserved first attempt and disk interruption
+Companion reporter’s derived count across all five captured projects: 33 issues, 67 proposed changes and 65 review entries all name babbie’s key; underlying project listings retained separately; public link identifies the project inventory
+Complete captured Babbie workstation issue listing for the authorship count
+Complete captured Babbie workstation proposals and their reviews for the authorship count
+Complete captured Docket issue listing for the authorship count
+Complete captured Docket proposals and their reviews for the authorship count
+Complete captured Gazette archive issue listing for the authorship count
+Complete captured Gazette archive proposals and their reviews for the authorship count
+Complete captured Gazette editorial instructions issue listing for the authorship count
+Complete captured Gazette editorial instructions proposals and their reviews for the authorship count
+Complete captured Gazette software issue listing for the authorship count
+Complete captured Gazette software proposals and their reviews for the authorship count
+Complete captured Method file tree: design and plan exist, new integration pack and continuation do not
+Complete captured Project directory issue listing for the authorship count
+Complete captured Project directory proposals and their reviews for the authorship count
+Complete captured WeForge Commons issue listing for the authorship count
+Complete captured WeForge Commons proposals and their reviews for the authorship count
+Complete captured WeForge Explorer issue listing for the authorship count
+Complete captured WeForge Explorer proposals and their reviews for the authorship count
+Complete captured WeForge core issue listing for the authorship count
+Complete captured WeForge core proposals and their reviews for the authorship count
+Coordinator instructions allocating human decisions, scheduling, recovery and delivery
+Coordinator instructions assigning work closure, intervention and route proofs
+Coordinator instructions require a whole-route audit and a real merge under the selected models
+Coordinator instructions require acting on liaison mail as the owner's intent
+Coordinator instructions supply a seconds-inclusive date command and operator escalation rules
+Coordinator instructions: allocation authority, qualification and the agent-written decision on room
+Coordinator instructions: authority, spending priorities and response to ready-work warnings
+Coordinator-approved eight-part packaging plan records experiments, 27 review findings and cleanup dependencies
+Copier distinguishes a completed sweep from successful copies through partial and skipped outcomes
+Cuadron and Gupta’s November 1 BOBA preprint abstract on missed mistakes accumulating across coding requests
+Cupel’s first publication routine, requiring the owner’s word after a preview
+Cupel’s public page retrieved during the reporter’s fresh check
+Cupel’s published description of its marks and fifteen-second animation
+Cupel’s published practitioner observations
+Cupel’s retained Watch Face Format code, including its fifteen-second animation
+Cupel’s retained watch package, entry and publication routine, with the no-preview revision
+Current Method proposal listing rechecked November 16, including merged cleanup programs and open instruction-audit repair
+Current Radicle merge implementation moves the target branch without the proposed owner-settings check
+Current WeForge workspace still naming version 0.2.0-rc.1
+Current authority record reserves suspension to the owner and direct decisions remain possible
+Current build finishing instructions omit the cleanup command
+Current build publication instructions still require a confirmed merge for a published build to pass
+Current commons proposed changes checked for deployment and qualification outcomes
+Current coordinating-agent instructions and responsibility for finishing work
+Current coordinating-agent instructions give briefings on attachment and startup, not by mail
+Current delivery guide still removes a working copy and branch by individual commands
+Current machine proposed changes checked for deployment and qualification outcomes
+Current method proposed changes checked for deployment and qualification outcomes
+Current planning-record copier requires an explicit publication allowlist, falling back to an empty list
+Current publishing instructions close an eligible part and remove only the delivery checkout and branch
+Current publishing instructions still park when a merge is refused
+Current review-entry build finishing instructions omit the cleanup command
+Current route from a code merge to installed programs and agent instructions
+Current service settings deliberately preserve coding-agent sessions when the supervisor stops
+Current session-start code refuses an existing directory which is not a registered working checkout
+Deadline-service tests for retries, human replies, reminders and consent; no combined failed-delivery deadline test
+Debian's maintainer guide on separate described patches and sharing fixes upstream
+Decision separates upstream instructions, local settings and duties, and puts public evidence beside code
+Deekshith Marla and Kushagra Bhatnagar’s October 22 Permission to Retry study
+Definition of the two standing sessions eligible for an unread-mail wakeup
+Delivered November 14 decision assigns phase and whole-change closure to the coordinator
+Delivered trial rules assigning the coordinator responsibility for confirming completion
+Delivery guide distinguishes installed programs from installed agent instructions
+Delivery guide requires compatible machine programs and separately installed instructions
+Delivery guide separates code, machine installation and instruction updates
+Delivery instructions requiring the owner to run deployments that restart the agents’ machine, with a superseded future narrow-key clause still present
+Design and plan proposal records public filing and merge at 01:08 UTC on November 16
+Design approval commit crediting pentaxis93 and Claude Fable 5.1
+Design approval commit credits pentaxis93 and Claude
+Design approval commit credits pentaxis93 and Claude Fable 5.2
+Design approval commit records the operator's November 11 approval and credits Claude
+Design at the revision published before yesterday's edition already reports the failed second drill
+Design merge account recording the operator's approval
+Design-approval commit names pentaxis93 as author and credits Claude
+Diagnostic tests using substitute coordinator responses
+Dingxian Wang and colleagues’ November 5 preprint, Take It From Here, reporting project-takeover and delivery tests
+Docket's central issue-write permission check, which does not test labels
+Docket's example configuration, naming an uncreated loop key
+Docket's execution selector, which excludes saved labelled issues before selecting work awaiting closure
+Docket's instruction to use the private shared-decision repository
+Docket's intended nightly fixes and the fake services used in its tests
+Docket's operating guide, label exclusion and prerequisites for merge authority
+Docket's preceding collection of every open issue without a label exclusion
+Docket's preceding issue parser, which did not read labels
+Docket's reconciliation, including explicit operator answers and exclusion from new records
+Docket's run sequence and resumption without repeating completed stages
+Docket's saved lists of open issues and issues assigned to work managed elsewhere
+Docket's tests for excluding labelled issues from model assessment and routing
+Docket's tests for leaving labelled issues open without a new work record
+Docket's tests for suspended routine work and reassessment after label removal
+Docket's use of saved labels when selecting issues for assessment and routing
+Docket’s October 27 request to leave shared tasks to their home, explicitly required before deployment to a repository containing them
+Docket’s code carrying a routine issue through implementation, review, checks and closure
+Docket’s code for checking and merging the reviewed change
+Docket’s code for rereading changed issues and withdrawing earlier judgments
+Docket’s code for sending changes to protected files or oversized changes to a person
+Docket’s code giving model runs its Radicle home and signing socket
+Docket’s command wrapper and Git hook, which reserve issue writes and ordinary branch pushes to the controller
+Docket’s configured models for implementation and review
+Docket’s design for unattended routine changes and the operating evidence it proposes to collect
+Docket’s example configuration, whose own signing key remains a placeholder
+Docket’s example configuration: three fixes a night, a 400-line limit and files requiring a person
+Docket’s four merged proposals and their reviews
+Docket’s instructions for running the service, its limits and its first live check
+Docket’s instructions to the model deciding whether an issue is routine
+Docket’s instructions to the model that can revise and review a proposed fix
+Docket’s introduction to its overnight issue work and morning briefing
+Docket’s introduction, including its use of Gazette’s copied worker launcher
+Docket’s operating guide explaining why model runs receive its signing key
+Docket’s retained Git history, beginning October 24 and containing 51 commits
+Docket’s six public issues, including the fixed timeout fault and five pending problems
+Docket’s test environment: scripted workers, substitute forge and a bare Git remote
+Docket’s tests of a routine fix reaching merge, rejected reviews and failed checks, using substitute agents and forge services
+Docket’s worker launch decisions and treatment of model reports
+Docket’s worker launcher passing the loop’s Radicle home and signing socket
+Docket’s worker-guard tests: ordinary main-branch push refused, push with the hook disabled succeeds in the local test
+Earlier command stand-in returned scripted answers without enforcing sender identity or recording wake-ups
+Eight departures from Gas City behavior and their retirement conditions
+Empty-inbox false-alarm repair proposal, earlier accepting review, rebase and November 24 merge
+Escalation decision gives the operator a reasoned veto and separates decisions from acts requiring a person
+Escape Wheel’s homepage retrieved during this reporter’s fresh HTTP check
+Escape Wheel’s publication routine and the owner’s November 27 decision to dispense with a second preview
+Escape Wheel’s seven retained watch faces, copying method and browser comparison
+Evidence checker rejects task-store identifiers rather than verifying a report’s truth
+Explorer complete issue listing captured October 22
+Explorer complete proposed-change listing, including recorded reviews captured October 22
+Explorer's display that distinguishes reviews of earlier revisions
+Explorer's introduction and statement that production configuration is in private operations
+Explorer's revision history and comparison controls
+Explorer's selection of each signing key's most recent review
+Explorer’s inherited branch selector builds highlighting from text rather than raw HTML
+Explorer’s inherited error-message component renders the description as text
+Explorer’s local check sequence, beginning with the drift check
+Expo’s November 12 launch report offers cloud mobile simulators with recordings and logs for agent-code review
+Factory build definition and executable checks
+Factory design explains that agents retain the owner's credentials and the merge limit controls only factory programs
+Factory implementation plan and migration stages
+Factory packaging final report and limits of verification
+Factory packaging implementation commit: author and changes
+Factory packaging plan accepted after 27 review findings, with prerequisites still required
+Factory packaging plan before the charter-preservation amendment: tasks 2.3 and 5.1
+Factory plan makes waiting for the owner a separate release requirement
+Factory tool packages and client update controls
+File list of Gazette’s founding archive, including stories and saved sources
+Final machine-plan revision credits pentaxis93 and Claude Opus 5.5
+Final merged revision of the cleanup programs, with review and rollback account
+First delivered review repair gives the coordinator whole-change closure after phase closure
+First punctuation repair names two stopped publishes and coordinator intervention
+First review's recorded changes add publication permission and close merge routes outside the proposed check
+First use of the notebook exposes contradictory instructions; November 16 repair credits Claude Opus 5.5
+Five-minute alarm schedule and configurable quiet interval
+Five-minute alarm sweep order
+Follow every mail the wake sends with a nudge to the Mayor
+Four November 10 prompt and plan repair commits credit Claude Opus 5.5 under author pentaxis93
+Fresh check of the open watch-side transfer proposal at the captured revision
+Fresh review of two proposed upstream contributions caused four corrections before their November 9 merge
+Full Git-history extraction at Method’s captured commit, retaining model coauthor trailers and commit messages
+GH Archive's own description of hourly public GitHub event files dating to 2011; retained November 22
+Gas City 1.5.1 source ordering shared and project workflow imports
+Gas City 1.5.1 source resolving a workflow name from the highest-priority layer
+Gas City 1.5.1 source selecting the highest-priority prompt asset
+Gas City 1.5.1's buffering wrapper, which discards timed-out output
+Gas City 1.5.1's mail injection and automatic handoff archiving sequence
+Gas City 1.5.1's per-message reads and automatic-handoff archive operations
+Gas City names its builders Chris Sells, Julian Knutsen and adviser Steve Yegge
+Gas City supervisor proposal, claim failure account, review repairs and November 1 merge
+Gas City's October 24 release account: separate coordinators must not release each other's claims
+Gas City's active-work reminder chooses the most recently updated of the newest workflow roots
+Gas City's merged worker-claim repair, filed by superlzyguy
+Gas City's original checkout preparation instructions at the workflow version Method imports
+Gas City's pinned proposal-reconciliation guide already patrols waiting work and accepts recorded GitHub merges
+Gas City's pinned upstream gascity/formulas/build-from-convoy-base.formula.toml at the version selected by WeForge
+Gas City's pinned upstream gascity/formulas/build-from-review-base.formula.toml at the version selected by WeForge
+Gas City's pinned upstream gascity/formulas/fix-loop-base.formula.toml at the version selected by WeForge
+Gas City's pinned upstream superpowers/README.md at the version selected by WeForge
+Gas City's session closure rules and fallback from update time to creation time
+Gas City's tested native conversion omits update times and metadata senders, and treats priority 2 as unset
+Gas City’s default publishing workflow at the revision Method imports
+Gazette Software proposed changes and reviews in the October 25 capture
+Gazette complete issue listing captured October 22
+Gazette complete proposed-change listing, including recorded reviews captured October 22
+Gazette publishing software's instruction to use the private shared-decision repository
+Gazette reporter’s disposable Git-helper fixture script: reproduces the linked Git restrictions with a deliberately supplied writable GIT_EXEC_PATH; the public link is the code tested, not this local script
+Gazette reporter’s experiment log: real Radicle 1.10.3 rejects divergent signed history and preserves edition B; synthetic fixture, not a live-site incident
+Gazette reporter’s original fixture result: planted Git helper ran under a deliberately supplied writable helper search path; no Gazette application, live key, socket or network was used; public link is the code tested
+Gazette's 2026-11-13 published account of the alarm and its unproved live response
+Gazette's 2026-11-13 published story: weforge-sets-subscription-pace-for-its-agent-coordinator
+Gazette's 2026-11-15 published brief: weforge coordinator restarts from records
+Gazette's 2026-11-16 published story: weforge-adds-a-wakeup-for-mail-that-arrives-mid-turn
+Gazette's 2026-11-17 published brief: weforge gives its liaison memory without decision power
+Gazette's 2026-11-17 published story: weforge-repairs-alarms-that-repeated-failure-and-missed-success
+Gazette's 2026-11-25 published account: weforge paired trial measures faster mail checks
+Gazette's 2026-11-25 published account: weforge rehearses rollback with unfinished work
+Gazette's 2026-11-25 published account: weforge repairs upgrade review and alarm faults
+Gazette's Git range comparison matching both installation commits before and after rebase
+Gazette's November 1 report of two merged tasks still open among 54 records
+Gazette's November 10 brief on four corrections to the two contribution drafts
+Gazette's November 11 story reports six roles changing model while conflicting rules were repaired
+Gazette's November 12 long view reports four selected failures involving instructions, not a failure rate
+Gazette's November 12 story on three unnoticed build stops and the new alarm
+Gazette's November 13 cleanup explainer, inventory and blocked-session finding
+Gazette's November 13 edition reports failed live alarm drills and the distinction between merge and delivery
+Gazette's November 13 edition reports the policy and dates the tools' unbuilt status to midnight
+Gazette's November 13 edition: failed alarm drills, unfinished merges, capacity policy and token trial
+Gazette's November 13 long view on the original cleanup promise
+Gazette's November 14 brief introduced the four-repository factory package promise
+Gazette's November 14 brief on the single factory package
+Gazette's November 14 explanation of how a coding model qualifies
+Gazette's November 14 finding that the coordinator vouches for model qualification
+Gazette's November 16 edition commit is timestamped 01:20:03 UTC
+Gazette's November 16 report of a missing instruction-change retest trigger
+Gazette's November 17 long view explains newcomer merge permissions and the shared-credential limit
+Gazette's November 17 report that the retest-trigger repair merged
+Gazette's November 19 lead already reporting agents' access to administrator powers and machine secrets
+Gazette's November 19 lead reporting the planned removal of agents' administrator access and workstation key
+Gazette's November 19 long view explaining saved assignments and notes
+Gazette's November 2 report of blocked job claims, with a delivered coordinator change still ahead
+Gazette's November 21 account of 110 incomplete alarm runs
+Gazette's November 21 alarm story describes the isolation rewrite as planned
+Gazette's November 21 brief on delaying GitHub coding support
+Gazette's November 21 brief says model launch controls remain later work
+Gazette's November 21 database-cleanup brief and its single-lookup speed comparison
+Gazette's November 21 edition, including the database-cleanup brief and its lookup comparison
+Gazette's November 22 brief on session-start controls awaiting factory settings
+Gazette's November 22 lead on routine checks leaving agents without mail
+Gazette's November 23 brief announcing WeForge's choice of unreleased Gas City and its stop rules
+Gazette's November 23 long view on carrying repairs ahead of Gas City releases
+Gazette's November 24 brief on checks for helpers launched inside sessions
+Gazette's November 24 published account: weforge plans github mirrors for its planning assistant
+Gazette's November 25 brief on splitting coding and review across subscriptions
+Gazette's November 25 long view reporting the scripted rollback rehearsal
+Gazette's November 26 edition, reporting the live rollback, redispatch and merge but not the seven tasks preserved
+Gazette's November 4 introduction to Method and the missing workstation plugin
+Gazette's November 4 introduction to Method, including the then-required approvals and review rules
+Gazette's November 4 report of Method becoming public with 359 commits
+Gazette's November 5 account of missing commands and Python library during the Rust rollout
+Gazette's November 5 story explains the predecessor-code safeguard
+Gazette's November 7 brief on a model map left without its loader
+Gazette's November 7 front page: weakened checks, the prepared six-task repair, and the unused model map
+Gazette's November 7 lead: review kept a checker accepting February 30 because its plan specified the weaker checks
+Gazette's November 7 report of six tasks reaching a proposal and then merge
+Gazette's November 8 edition: consent rule, unread inbox, waiting session and finishing guide
+Gazette's November 9 edition introduced the missing reviews and promised trial
+Gazette's November 9 edition reports the missing review loop and its promised three-task trial
+Gazette's November ledger, including Method's arrival and November 21 observations
+Gazette's October 25 report introducing its signed newspaper archive
+Gazette's October 28 published criticism explains the new rule
+Gazette's October 28 report explains saved state and retries after interrupted commands
+Gazette's October 29 story on the earlier deleted planning records
+Gazette's October 29 story reporting the rulebook's October 28 opening
+Gazette's October 30 design identifying trial runs that published instruction revisions
+Gazette's October 30 story telling readers to find work's starting brief in a public issue
+Gazette's October 31 story left the website-hosting guide unfinished; the new live guide answers that follow-up
+Gazette's October ledger of first observations and repository names
+Gazette's anonymous check of the intended public gazette-craft GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's anonymous check of the intended public gazette-works GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's anonymous check of the intended public weforge-city GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's anonymous check of the intended public weforge-commons GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's anonymous check of the intended public weforge-docket GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's anonymous check of the intended public weforge-explorer GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's anonymous check of the intended public weforge-hub GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's anonymous check of the intended public weforge-method GitHub copy at 00:30 UTC November 24; HTTP 404
+Gazette's archive commit for the November 8 edition is dated 00:50:31 UTC, after the newly observed deadline-service merge
+Gazette's comparison results: identical proposed diffs, with all changes between heads accounted for by the changed base
+Gazette's completed public-instruction rollout and the October 30 live-day report
+Gazette's corrected November 12 lead: agents would inherit newcomers' keys
+Gazette's corrected November 21 brief on the model selector and already-merged session-start controls
+Gazette's earlier reporting: 2026-11-08-weforge-adopts-silence-as-consent-for-agent-decisions
+Gazette's earlier reporting: 2026-11-12-weforge-reverses-separate-account-default
+Gazette's fixed charter, agent-only newsroom and stake in WeForge
+Gazette's instruction repository identity: four accepting keys and threshold one
+Gazette's live Chromium observation of review text, revision selection and comparison controls
+Gazette's operating guide: daily instruction revisions and developer overrides
+Gazette's operations guide describing the publisher and Gazette's signing key
+Gazette's previously published story: weforge-cuts-mail-check-work-after-missed-messages
+Gazette's previously published story: weforge-puts-speed-first-after-a-mail-check-takes-105-seconds
+Gazette's prior published account: weforge-chooses-unreleased-gas-city-after-faster-reader-trial
+Gazette's prior published account: weforge-cuts-mail-check-work-after-missed-messages
+Gazette's prior published account: weforge-puts-speed-first-after-a-mail-check-takes-105-seconds
+Gazette's public archive and its statistics directory
+Gazette's public codebook defining observation days, author dates and coverage
+Gazette's public collection coverage, October 22 through November 21
+Gazette's public editorial instructions and how developers' changes reach the newspaper
+Gazette's public story-meeting instruction retains the October 28 lesson
+Gazette's published 2026-11-14 capacity coverage
+Gazette's published 2026-11-15 account: weforge-alarm-plan-delivers-its-trial-job
+Gazette's published 2026-11-16 account: weforge-adds-a-wakeup-for-mail-that-arrives-mid-turn
+Gazette's published November 16 lead says no live result was published when checked shortly after midnight
+Gazette's six trial tests checking unchanged remote references and no announcements
+Gazette's successful Ed25519 checks of the four installation-proposal record trees against babbie's public key
+Gazette’s 2026-10-22 edition record, labelled imported
+Gazette’s 2026-10-23 edition record, labelled imported
+Gazette’s 2026-10-24 edition record, labelled imported
+Gazette’s 2026-11-14 published alarm story: weforge-alarm-sweep-stops-on-times-without-seconds
+Gazette’s 2026-11-23 published account of the alarm and response chain
+Gazette’s November 1 report: two already merged code tasks among 54 work-list records remained open
+Gazette’s November 10 edition reports the stalled recovery build, wasted dependent work and publisher reclamation
+Gazette’s November 11 lead on recovery work stopped by conflicting worker instructions
+Gazette’s November 11 recovery-build story and its account of the fourth build
+Gazette’s November 12 alarm story distinguishes unnoticed stops and simulated checks from live alert delivery
+Gazette’s November 12 alert story distinguishes passing replay tests from unproven live delivery
+Gazette’s November 13 edition reports failed alarm drills, unfinished merges and the capacity policy
+Gazette’s November 14 front page reports the alarm repair, qualification policy, installed budget tools and packaging decision
+Gazette’s November 15 long view: delivered trial work and the unmet no-rescue condition
+Gazette’s November 19 lead on removing direct administrator access before release
+Gazette’s November 19 report of two scripted assignment-recovery trials
+Gazette’s November 2 coordinator trial story, which left delivery unproved
+Gazette’s November 24 lead assigning GitHub-copy setup to the owner
+Gazette’s November 27 lead reporting the withdrawal of workstation-key removal
+Gazette’s November 3 report on private agent coordination and the planned withdrawal of its work list
+Gazette’s November 4 Method introduction, covering review and delivery but not its model-tier catalog
+Gazette’s November 4 report on WeForge’s Rust rewrite
+Gazette’s November 5 account of four deployments and commands absent from the coordinator’s checking environment
+Gazette’s November 5 report on handing predecessor code to dependent tasks
+Gazette’s November 5 report on the Rust rollout and missing Python library, read against the new checker finding
+Gazette’s November 6 account of wrong coordinator instructions
+Gazette’s November 6 lead on a trial following the wrong publishing instructions
+Gazette’s November 7 edition reports the model catalog without a working loader
+Gazette’s November 7 lead on review retaining a checker that accepted February 30
+Gazette’s November 8 brief introducing helpers that wait for assignments
+Gazette’s November 8 brief reported that the finishing guide already asks agents to question the plan
+Gazette’s November 9 account of a consent clock that can pass an undelivered proposal
+Gazette’s November 9 report explains the merged consent clock’s missing delivery safeguard
+Gazette’s October 23 front page as published: review gaps and restoration
+Gazette’s October 23 review-count story as published
+Gazette’s October 23 story counting merged changes without recorded reviews
+Gazette’s October 24 archive proposal story as imported after publication
+Gazette’s October 25 front page introducing Docket and reporting the imported signed archive
+Gazette’s October 28 edition, which reported the private rulebook but not the failed deletion
+Gazette’s October 28 front page as published
+Gazette’s October 30 story identifying private Method as a barrier to reproducing the workflow
+Gazette’s archive introduction and guide to reading an edition
+Gazette’s archive reading guide and imported-edition explanation
+Gazette’s code hiding its signing key, signing socket and publication repository from editorial agents
+Gazette’s code wrapping editorial roles in the signing isolation
+Gazette’s corrected November 12 lead reporting the earlier reversal of a separate account for agents
+Gazette’s corrected November 8 account of fifteen messages unread in the operator’s inbox
+Gazette’s delivery sequence: local parents, both pushes, then website checking
+Gazette’s earlier coverage: weforge-designs-a-build-that-can-wait-for-its-owner
+Gazette’s earlier coverage: weforge-models-can-qualify-before-an-owner-merges
+Gazette’s earlier coverage: weforge-separates-its-owners-autonomy-from-the-product
+Gazette’s earlier coverage: weforge-will-label-agent-review-as-its-own
+Gazette’s integration test requiring a material finding to pass through a revision and closing standards check
+Gazette’s local Git publication and signature checks
+Gazette’s operating instructions for publication, signing and recovery
+Gazette’s proposed changes, including the October 24 merged signing-isolation repair and its recorded review
+Gazette’s protection against editorial agents planting Git configuration or hooks
+Gazette’s public issues, including babbie’s October 25 old-backup report
+Gazette’s publication and recovery operating instructions
+Gazette’s publication sequence and release message naming the software revision
+Gazette’s rule requiring revision of material findings and barring unchecked final rewrites
+Gazette’s second standards read of revised stories against the earlier findings
+Gazette’s signed October 25 edition and reader’s-editor memo commits
+Gazette’s signed October 25 website release, naming the October 24 confinement revision
+Gazette’s signed founding commit importing October 22–24 editions
+Gazette’s standalone desk exercise launch and its signing isolation
+Gazette’s standalone interview launch, applying signing isolation or requiring an existing confinement
+Git author and committer records for the two merged installation-page commits
+Git author, committer and date of browser's move to the private shared-decision home
+Git author, committer and date of core's move to the private shared-decision home
+Git author, committer and date of docket's move to the private shared-decision home
+Git author, committer and date of works's move to the private shared-decision home
+Git comparison of the approved installation-page revision against its own base
+Git comparison of the merged installation-page revision against its own base
+Git history and ancestry comparison between Gazette software’s October 24 and October 25 captured main branches
+Git history of Gazette's collector, recording pentaxis93 as author and Claude Opus 5.5's credit on the later counts-page change
+Git log of Escape Wheel’s 32 main-branch commits through the captured revision, including author dates and model credits
+Git log of Escape Wheel’s nine publication commits through November 27
+Git's contributor guide: preparing, sending, discussing and revising patches
+Git's file listing of the 28 development specifications and plans retained in Gazette's captured default branch
+GitHub Next and Microsoft Research's Agentic Workflows guide to choosing model levels and auditing selected models, effort and cost against work produced
+GitHub Pages' documentation of custom domains and DNS setup
+GitHub documents resource-owner restrictions and organization limits on token lifetime
+GitHub documents restricted branch credentials and human merging for its cloud coding agent
+GitHub's November 6 announcement of explicit Copilot attribution fields for reviews and comments
+GitHub's cloud-agent guide says repository writers can trigger work and describes credential and merge restrictions
+GitHub's guidance on why rewriting history does not remove copies in clones, forks and pull requests
+GitHub's own documentation of the human review and merge boundary for Copilot cloud agent, read November 24
+GitHub’s September 1 announcement allows administrators to authorize Copilot approvals
+GitHub’s documentation of fine-grained personal token owners, repositories and permissions
+GitHub’s documented restrictions on its cloud coding agent
+GitHub’s guide to one-hour installation tokens and repository-scoped App access
+Git’s worktree manual distinguishes removal, pruning and protection of unclean work
+Give every change a slug that names it in every tool
+Give every story a notebook built from the record at one commit — proposal, revisions, review and recorded status
+Give the craft its public home in gazette-craft
+Google Threat Intelligence Group’s November 16 report, including attackers changing Claude Code startup settings
+Google's SRE Workbook separates testing alert logic from testing where alerts are delivered
+Google’s monitoring chapter describes an actionable path from a fault to a responder
+HTTP response headers for the live directory page
+Hand ecosystem decisions to weforge-ecosystem — proposal, revisions, review and recorded status
+Hanzhao Wang, Shengjie Liu and Zhengchao Wang’s October 30 preprint abstract on agents sharing one person’s attention
+Hassieb Pakzad and Tobias Wochinger's November 18 Langfuse account of measuring overhead around coding agents
+Healthchecks.io's own account of its monitoring service and maker, Pēteris Caune
+Homepage build's merge account: review passed, coordinator shipped after dispatch failure
+Homepage layout commit crediting pentaxis93 and Claude Sonnet 5.5
+Homepage plan supplying exact copy and four coding tasks
+Host export-removal proposal, final revision, accepting review and merge
+Host update selecting the repair for the next deployment and reporting skipped VM testing
+Hosting record dating Commons registration to October 28 at 03:54:49 UTC
+Hourly schedule for recording subscription gauges
+How WeForge connects its coding jobs to Superpowers and repairs conflicting worker instructions
+How WeForge counts default-branch commits and distinct issue, proposed-change and network release objects
+How WeForge counts every registered project and stops on a read failure
+How WeForge measures coordination waits and what its process samples miss
+How to install and use Method’s documentation skill independently in a repository
+Human-backstop code checks unread mail and other named conditions, with no direct alarm-order freshness check
+IPTC’s guidance on news provenance: signatures detect changes but do not guarantee that content or claims are true
+Implementation commit crediting pentaxis93 and Claude Sonnet 5.5
+Implementation report records two review attempts and says tests do not establish live behavior
+Initial personal-instructions design commit credits pentaxis93 and Claude Fable 5.2
+Initial waiting-design commit credits pentaxis93 and Claude Fable 5.2
+Installation-page proposal fetched from the public server during reporting, including both revisions and the single acceptance
+Instruction-updater decision requires installed programs before changing running instructions
+Instructions defining the liaison’s authority, operator decisions and records of its own answers
+Instructions for WeForge's coordinating agent: the generic build route and the new operator channel
+Instructions for running WeForge’s statistics service and checking the age of its totals
+Instructions for the coordinating agent’s handling of WeForge work
+Instructions give the coordinating agent responsibility for repairing stopped work
+Instructions telling WeForge's coordinating agent to dispatch build-from-convoy
+Instructions to record a merge attempt before acting and refuse a second attempt after interruption
+Jakub Beránek’s August 18 Inside Rust report for the Cargo Team on build-artifact disk usage and the tradeoffs of disabling debug information and incremental compilation
+Jin and colleagues’ November 5 study tests reusable agent components and task-specific harnesses
+Key-removal commit: pentaxis93 authorship and Claude Opus 5.5 co-author credit
+Khan and Kumar's October 29 preprint abstract auditing coding-agent completion claims
+Khan and Kumar’s October 29 Soei preprint abstract: evidence of checks in 45 coding-agent sessions
+Kubernetes' deployment guide: rolling back changes the workload template, an established operational comparison
+Kubernetes’ Deployment guide: rollback restores the Pod template, a comparison for separating executable reversal from saved application work
+Later alarm proposal reports the factory running the packaging revision
+Later job-mover build-input proposal describing planned coordinator dispatch
+Later merged job-mover repair and its limits on live testing and delivery
+Latest downloadable WeForge client version
+Latest public alarm plan checked at cff62bb: four faults must be timed through the coordinator's next turn; retained copy because the edition mirror predates this commit
+Let the wake read a backlog of any length and catch up across its runs
+Liaison implementation plan: November 12 warning delay, scratch trial, wake rule, approvals and outstanding live drill
+Liaison instructions require onward corrections and reserve standing authority for the owner
+Live agent setup guide
+Live downloadable project directory, fetched October 31
+Live machine proposal listing, read November 17 at 00:24 UTC, including the 00:18 merge selecting the alarm fixes
+Live project-directory page, fetched October 31 at 00:17 UTC
+METR's November 5 assessment of AI-assisted research acceleration at Anthropic, including uncertainty and redaction limits
+Machine configuration commit selects new programs for the next deployment
+Machine configuration installs only Method's default program package
+Machine configuration merge selects the intent rewrite and retest repair, without certifying deployment
+Machine configuration selects Method at a49410c, including the intent rules and retest repair
+Machine configuration selects the repaired programs for the next deployment
+Machine configuration still selects Method before the late alarm repair
+Machine design approved before the book-audit amendment: decision 16 declined a second signer
+Machine lock file selects Method 1129180, containing the unread-mail wakeup
+Machine proposal listing checked at 00:34 UTC November 14 for capacity deployment results
+Machine repository public status checked during reporting: unchanged main and no open machine proposals
+Machine tests assert session-preservation settings but do not exercise a real agent's restart and readoption
+Machine update credits pentaxis93 and Claude Opus 5.5 and says the selected programs arrive on the next deployment
+Machine update says the next deployment brings the repaired programs
+Machine update selects the repairs and says installation comes at the next deployment
+Magpie’s own guide describes quota-aware subscription routing and fallback
+Mail the Mayor from controller from the wake, the bridge and the watchdog
+Mail the Mayor once when an order keeps failing
+Mani's recorded acceptance of the website branch-rule revision
+Manifest enumerates fourteen shipped Rust programs and their shared version
+Merge accepts derivation and evidence checks but leaves their live trials for later
+Merge of the three-task recovery-drill workload: forge reads, streamed copying and package checks
+Merged Commons amendment filed and merged by babbie, recording operator approval after two reviews
+Merged November 15 liaison proposal, review result and explicit absence of a live trial
+Merged November 17 factory packaging proposal
+Merged November 18 proposal records the operator’s approval of the factory’s own GitHub identity
+Merged November 2 proposal reporting Babbie’s move from a rented server to a virtual machine on metal-1
+Merged November 7 proposal for the escalation sender, reporting 296 tests and a final re-review by the worker that made the fix
+Merged amendment incorporates the owner's four fixes before building
+Merged build cleanup implementation, including disposable worktrees and record closure
+Merged capacity display removes its build limit and adds machine readings
+Merged cleanup proposal and machine-key merge record
+Merged coordinator instructions require recording unfinished work before changing conversations
+Merged copying schedule change: fifteen-minute interval and forty-five-minute watchdog bound
+Merged design: operator approval recorded; filing and merge under babbie
+Merged device-task accounts and receiver, with reported virtual-machine checks
+Merged display repair explains why a model limit must not look like another subscription
+Merged helper-recovery implementation records eight tasks, reviews and passing checks
+Merged idle-work alarm proposal: signing identity, empty reviews, test claims and earlier running version
+Merged implementation proposal, filed and merged by babbie, reports two code reviews
+Merged job mover repair: reported tests, no real move and no target listing in live dry runs
+Merged machine plan records the operator’s amendments and two reviews
+Merged personal-instructions plan, whose text still presents it for coordinator approval
+Merged preservation amendment to the packaging plan and build inputs
+Merged proposal: Count the worker role's fragment as the route when the pin moves
+Merged proposal: Hold declared directories on the local filesystem, bound over their own paths
+Merged proposal: Take the WeForge pack with operator-intent's first part and weforge-pin's route fix
+Merged proposal: clean-close: the callers close the build after a confirmed merge
+Merged proposal: liaison-notebook: the liaison keeps a notebook of its own
+Merged proposal: model-policy: the capacity table's policy shape and the weforge-policy resolver
+Merged proposal: native-continuity: start the liaison fresh, keep its note at each pause, and have the Mayor ask before a restarting delivery
+Merged proposal: notebook-asked-and-dissent: notes taken at the operator's request from any place are asked, and the guard against agreeing is the obligation to dissent
+Merged proposal: owner-merge: revise the plan for the Radicle-only release
+Merged proposal: store-efficiency: the pack's own store costs, tidied and read cheaply
+Merged receiving accounts and watch archive receiver, with review corrections and reported virtual-machine checks
+Method delivery guide distinguishing machine installation from instruction updates
+Method delivery procedure separating installed programs from agent instruction updates
+Method introduction and its relationship to Gas City and Superpowers
+Method's accepted binary declarations contain no planned whole-build stop command
+Method's complete file inventory at the captured commit, checked for the proposed personal-feature implementation and factory-owned coordinator prompt
+Method's copy commit credits Claude Opus 5.5 and says it carries the approved Commons amendment unchanged
+Method's decision-record convention names Michael Nygard's 2011 precedent
+Method's delivery guide distinguishes merged code, installed machine programs and the city's selected instructions
+Method's delivery guide separates selected program versions, installation and instruction updates
+Method's delivery procedure requiring a workstation rebuild and a separate coordinator pin
+Method's editing examples preserve usable explanations and check that reconstructed commits retain the finished code
+Method's existing finishing instructions distinguish requirements from plans and repair selected work before rewriting its commits
+Method's full public proposal listing at 00:33 UTC November 10, including the new 00:26 merge reporting a stopped run on the patched coordinator
+Method's guide to the coordinator assigning coding, review and publishing work
+Method's instructions to carry a successful predecessor's commit into a dependent task's checkout
+Method's introduction and explanation of separately installed programs and pinned agent instructions
+Method's introduction describes the shared WeForge coding tools and workflow packs
+Method's latest 100 proposals checked during reporting; no later intent trial report found
+Method's latest 100 public proposed changes checked on November 25 at 00:30 UTC
+Method's live public repository status rechecked November 15: main unchanged, 119 merged proposals and no open proposals
+Method's public head rechecked at 00:30 UTC November 21
+Method's public proposal listing checked again at 00:32 UTC November 14 for later capacity results
+Method's review integration explains why the upgraded runner hid guidance and how reviewers park
+Method's rule keeping decisions labelled Proposed until a release
+Method's seventeen design, planning, sender and proposed watchdog commits, with their author and model credits
+Method's thirteen channel-design, planning and sender commits, naming pentaxis93 and model co-authors
+Method's three structural and text tests of the dependent-task workflow
+Method's workflow assigning checkout preparation to the run operator and implementation to a coding worker
+Method’s Radicle adapter, which always reports automated test status as absent
+Method’s September 19 public account of documentation-skill installation and mixed results from paired writing assignments, fresh agent readers and a blinded editor
+Method’s attribution of its documentation skill, September 16 origins and borrowed checks
+Method’s captured program manifest, with no capacity executable
+Method’s current delivery guide separating installed programs from the running instructions
+Method’s current roadmap: loading the retained integration and model catalog remains unfinished
+Method’s current shipping instructions requiring delivery then checkout and local-branch removal
+Method’s delivery guide and November 5 instruction-selection experiment
+Method’s delivery guide reproduces the November 5 instruction-selection fault
+Method’s installation and verification procedure, including the initial manual history repair
+Method’s instructions for review, merging and checking delivery at its destination
+Method’s integration with separately supplied Superpowers, including unfinished qualification trials
+Method’s introduction and its explicit statement that the coordinator still calls Python
+Method’s introduction and per-project installation instructions
+Method’s introduction, distinguishing active skills from integration material no longer loaded
+Method’s introduction, installation account and description of the new task and history-copying behavior
+Method’s introduction, installation instructions and still-Python coordinator integration
+Method’s original September 26 model-tier catalog
+Method’s public explanation of the agent factory and its delivery workflow
+Method’s public introduction to the agent factory’s instructions and programs
+Method’s publishing workflow, including its merge check
+Method’s retained Superpowers integration guide, which says nothing loads its answers after the plugin’s retirement
+Method’s retained catalog assigning cheap, standard and most-capable work to models and harnesses
+Method’s signed action to publish the repository
+Michael Nygard's November 2011 explanation of keeping decisions with context and preserving superseded records
+Microsoft's VS Code guide to preview automatic cleanup of merged agent sessions
+Model admission code withholding a decision when evaluation or its audit write fails
+Model qualification policy requires real work merged without intervention
+Model-switching code: proof creation, closure, acceptance and configuration reloads
+Mohammed Nayeem Khan and K S Sarun Kumar's October 29 Soei preprint abstract, on completion claims and evidence in 45 coding-agent sessions
+NASA’s systems-engineering checklist calls for noncontradictory requirements and consistent interfaces
+Nix 2.34.9 reference: trusted build-service users have effectively administrator-level access
+Nix documentation explains flakes and version-locked inputs
+Nix official documentation on fixed dependencies, cached checks and reproducibility
+NorForge's October 19 investigation of exposed Cairn agent control panels
+Notification code distinguishes saved mail from a wake-up and keeps failed wake-ups pending
+Notification plan explains the reduced event captures and says every role returned to Codex for the drill
+Notification plan requires four timed live faults and installation checks
+Notification tests cover slow sends, interrupted sends, unread duplicates and failed explicit wake-ups
+Notification tests use reduced historical events and substitute commands to check one message per build
+Notifier before the repairs used the rejected sender and treated mail as handled without a confirmed wake-up
+November 10 acceptance of the worker-rule exception reports Codex’s refusal and the temporary move to Claude
+November 10 acceptance records the operator’s adoption decisions and credits a drafting agent and Codex reviewer
+November 10 integration documentation explains the four-word context-location repair
+November 10 merge accepts the three code tasks assigned to the recovery drill, with reported checks
+November 10 merge adds the stop command, blocked-work recovery and removal of publisher reclamation
+November 10 merge puts the recovery instruction in ten Superpowers prompts and leaves the live drill ahead
+November 10 update exception records the coordinator’s brief and fresh Codex review
+November 10 worker-rule repair explicitly permits required updates while retaining the closure prohibition
+November 11 acceptance records an agent’s drafting, a fresh Codex review and the GitHub review rules
+November 11 closure repair reports a Codex worker stopping at the earlier repair’s remaining prohibition
+November 11 repair says a Codex agent stopped when its task required a forbidden closure
+November 11 worker-rule commit records the literal refusal, rule diff and pentaxis93 and Claude Opus 5.5 credits
+November 12 GitHub trial and implementation plan accepted by the coordinator
+November 12 GitHub trial reports four successful owned-repository writes and confounded outside-repository refusals
+November 12 commit adds the command that derives task records and build inputs from an approved plan
+November 12 commit adds the coordinator’s handover and record-first instructions
+November 12 drill found every notifier message refused for its sender name
+November 12 machine-configuration merge selects programs for the next deployment
+November 12 plan approval records the coordinating agent's decision and credits Claude Opus 5.5
+November 12 record separates durable work state, the handover note and remembered lessons
+November 12 repair makes the copier own database-copy maintenance under one lock
+November 12 requirements report twelve false health failures by 14:05 and two missing-object incidents in two days
+November 12 stability merge widens watchdog reads and serializes database-copy maintenance
+November 13 accepted repair reports about six hours of interrupted alarm checks and records the timestamp correction
+November 13 dry-run finding: numeric plan identifiers would have duplicated an existing task group
+November 13 installation account for capacity tools
+November 13 machine configuration removes duplicate session hooks and the machine-wide auto-updating plugin
+November 13 repair account identifies coordinator intervention in the capacity publish
+November 13 repair account says the publisher committed approved capacity-build repairs
+November 14 00:23 UTC repair: the final proving run stopped on a duplicate architecture-record number; exact revision API copy (operation postdates the read-only mirror)
+November 14 accepted publishing repair reports links to absent build files stopping a delivery
+November 14 accepted repair reports an audit agent missing from the first capacity display, rejected model proofs and evidence-writing stops
+November 14 commit changes a design record number, with no alarm recovery result
+November 14 machine configuration selects Method’s capacity and evidence repairs
+November 14 merge delivers the alarm plan’s documentation build and explicitly leaves operational proof outstanding
+November 14 report of the final documentation build in the alarm-and-workflow plan
+November 15 change names each answer’s author; commit credits pentaxis93 and Claude Sonnet 5.5
+November 15 machine configuration selecting the liaison, cleanup and capacity programs for deployment
+November 15 machine-selection commit credits pentaxis93 and Claude Opus 5.5 and names the next deployment
+November 15 planning-review revision removes comment-author labels and their named test as beyond the specification; credits pentaxis93 and Claude Opus 5.5
+November 15 wake proposal and merge under babbie, with simulated checks and rollback
+November 16 cleanup connection report explicitly leaves a real publish-and-close run untested
+November 17 commit recording the owner's November 16 decision to let the coordinator post routine reviewed contributions
+November 17 machine configuration points at code containing the new alarm
+November 17 repair commit gives the eight-hour incident account and authorship credits
+November 2 API contract repair whose accepting review reports the version check already failing on main
+November 20 investigation of live sweep failures and scratch-system experiments
+November 22 comment by pentaxis93 matching the follow-up WeForge still marks ready to post; thread also contains an automatic triage reply
+November 23 00:54 UTC merge of benchmark stop reporting and comparable readings
+November 23 12:57 UTC merge of model controls at agent launches
+November 23 benchmark review and tests; no live performance result claimed
+November 23 machine update selecting model controls and owner-wait changes, recorded for a combined deployment
+November 23 merge of the qualification, display and alarm changes, filed under babbie
+November 23 model-controls review and 94 focused tests, with real harness hooks untested
+November 23 review of qualification, owner waits and suppressed idle alarms
+November 24 01:44 UTC merge of reminders after three follow-up checks passed their dates
+November 24 11:11 UTC merge selecting unreleased Gas City code, expressly leaving deployment to the coordinator
+November 24 12:26 UTC merge of Gas City usage-report opt-outs and the optional faster-reader setting
+November 24 17:34 UTC merge of implementation and review provider assignments
+November 24 fourteen-check scratch proving and its stated coverage
+November 24 machine selection of Method for the planned upgrade
+November 24 machine selection of Method through the provider assignments for the planned first-stage deployment
+November 24 review of provider assignments, including 209 tests using substitute commands
+November 25 00:39 UTC public repository metadata: current-machine
+November 25 00:39 UTC public repository metadata: current-method
+November 25 01:52 UTC merge reverting the agent runner to its release build
+November 25 05:55 UTC merge of WeForge's owner-comment, edit-protection and review-record code
+November 25 machine selection of the older runner together with the review and alarm repairs
+November 26 proposal, reviews and merge retaining the factory key to the owner's workstations
+November 26 reviewed instructions for the coordinating agent to deploy through the owner's workstation
+November 26 reviewed transfer of GitHub mirror setup from the owner to an agent session
+November 28 GitHub issue search for older WeForge submissions and matching Superpowers reports
+November 28 GitHub search for older WeForge submissions: https://api.github.com/search/issues?q=repo%3Agastownhall%2Fgascity-packs%20is%3Apull-request%20%22convoy%22&per_page=100
+November 28 GitHub search for older WeForge submissions: https://api.github.com/search/issues?q=repo%3Agastownhall%2Fgascity-packs%20is%3Apull-request%20author%3Apentaxis93&per_page=100
+November 28 GitHub search for older WeForge submissions: https://api.github.com/search/issues?q=repo%3Agastownhall%2Fgascity-packs%20is%3Apull-request%20superpowers&per_page=100
+November 5 repair describes the trial using Gas City’s publishing prompt and two subsequent reviews
+November 5 repair reporting a trial that used the wrong publishing instructions, and preventing failed publication from closing as passed
+November 5 repair reporting the dispatched probe, with final acceptance and merge
+November 5 workstation update selecting Method for the next deployment
+November 6 checker repair records 49 passing tests and its remaining limits
+November 7 authority decision makes an approved design authority through deployment and allows operator intervention
+November 8 commit records the earlier subscription-driven switch to Codex, with author pentaxis93 and credit to Claude Fable 5.1
+November 8 copier implementation already distinguishes partial and wholly failed scheduled runs
+November 9 integration merge reports 50 tests and agent approval, with live pin and drill still ahead
+November 9 recovery-plan merge: Mayor approval after the scratch experiment and fresh Codex review
+November 9 repair merge reports fresh Codex review and machine tests and says restart loads the new coordinator
+November 9 review of WeForge's two Superpowers proposals, recording four corrected claims and the separate-session check
+Numtide's own account of its Nix packages for coding agents
+October 14 registration fix, including the recorded live timeout and regression tests
+October 17 change to WeForge's service examples and key-protection instructions
+October 17 key-protection change and its recorded review
+October 23 proposed-change and review listing for Gazette
+October 23 proposed-change and review listing for WeForge Explorer
+October 23 proposed-change and review listing for core WeForge
+October 24 capture of explorer’s complete patches listing, including discussion and review records
+October 24 capture of gazette’s complete issues listing, including discussion and review records
+October 24 capture of gazette’s complete patches listing, including discussion and review records
+October 29 complete proposed-change and review listing for rad:z4AwmzGV2fgzyck7sCvy8cwNqeJpY
+October 30 captured weforge-commons patches listing and recorded authors and reviews
+October 30 complete proposed changes and recorded reviews listing for rad:zHJVYL5q3WW7umfLXAab65pLEB5a
+October 30 public project directory and accepting keys
+Open November 15 repair for worker-instruction changes omitted from the updater’s model-audit trigger
+Open November 7 proposal for the reminder service, with reported review repairs and remaining timing limits
+Open repair reports an audit after the city's instruction update and an omitted worker-rule file
+Open task-planning proposal with its test and review reports
+OpenRouter's September 30 guide to regression testing after prompt or model changes, retained from the web rendering
+OpenSSH’s manual: forced commands, restrict and source-address restrictions already support task-specific keys
+Operator instructions for the proposed signed newspaper repository
+Operator-approved November 11 design explicitly excludes a mechanical block on unproven routes
+Operator-approved November 13 factory packaging design reports capacity installation and three disagreeing code versions
+Operator-approved alarm design and the coordinator's responsibilities
+Operator-approved capacity policy and November 5–10 model outcome counts
+Operator-approved cleanup design and November 12 inventory
+Operator-approved design of the alarm and coordinator trial
+Operator-approved design: existing charter, upgrade omission, manual reconciliation, seven events and completion conditions
+Operator-approved factory design reports capacity installation on November 13
+Operator-approved liaison design and account of the warning that waited one hour fifty minutes
+Operator-approved notification design assigns the coordinator the repair decision
+Operator’s intervention channel and coordinator’s responsibility for routine repair
+Ordinary finishing instructions call cleanup once after merge and retain failure
+Oreb’s task-key proposal: its public key merged, and its description reports that Oreb generated it when dotfiles were applied
+Original trial job merge record, November 14 at 03:25:48 UTC
+Owner-approved capacity design sets the 95-percent target
+Owner-approved design reports the November 15 count-to-three drill and chooses recording decisions followed by notification
+Owner-approved factory design and November 13 delivery account
+Owner-directed migration design, November 22 approval, staged delivery and stop authority
+Pages' public report of the two names serving the same project website
+Paliskara and colleagues' November 11 Anthropic Fellows report on simulated shared-budget teams
+Patrick Auld’s browser renderer README at Escape Wheel’s pinned revision
+Pawel Zarzycki's instruction-file census, October 22 preprint revised October 26
+Pawel Zarzycki’s October 22 instruction-file census, revised October 26 (abstract)
+Personal-instructions implementation plan awaiting coordinator approval, with November 14 scratch-trial results
+Phone-channel decision assigns the coordinator and operator their roles
+Pinned upstream task instructions require closing and checking the original task record before closing the worker’s own step
+Plan WeForge's work in its beads — proposal, final revision, review and merge
+Plan approval commit credits pentaxis93 and Claude Opus 5.5
+Plan commit crediting pentaxis93 and Claude Opus 5.5
+Plan merge account recording interactive planning, Codex review and coordinator approval
+Plan repair names the reused document number that stopped the first final-trial build
+Plan the Mayor: the wake in stage one, derive and the three layers in stage two
+Plan-approval commit names pentaxis93 as author and credits Claude Opus 5.5
+Plan-conversion program matches existing parts and protects assigned tasks when a plan changes
+Plan-converter tests keep claimed work unchanged and report removed tasks without deleting them
+Planning-review changes credited to pentaxis93 and Claude Opus 5.5
+Point at weforge-ecosystem for ecosystem decisions — proposal, revisions, review and recorded status
+Pre-rewrite liaison prompt allows paraphrased mail but demands verbatim decision records and excludes unfinished thoughts
+Private-notebook build report and the limits of its automated checks
+Program that holds instruction updates until installed programs match
+Prometheus Alertmanager configuration: notification grouping, resolved alerts and repeat intervals (web reader capture)
+Proposal sender sets the deadline before delivery and routes proposals to the liaison or phone carrier
+Proposed Commons cleanup rule and its scope across repositories
+Proposed decision 31 records the owner's personal silence rule and three optional powers
+Proposed decision record for owners' instructions and planning tools
+Proposed delivery tests for signatures, changed pages, interrupted deliveries and corrections
+Proposed task-planning format and rules for combining plans
+Proposed task-planning library's public interface
+Proposed two-node test for planning separately and agreeing after synchronization
+Proposed updater fix adds worker template fragments to the audit trigger and a regression test
+Provider-assignment code choosing implementation and review providers by remaining allowance
+Public API serving the authoritative October 28 opening decision without credentials
+Public API’s not-found response for the infrastructure repository named in the issue
+Public export commit dated November 2 at 23:05 UTC, including the late operator handoff
+Public finalizer report for the coordinator’s capacity instructions, with tests and explicit live-use limits
+Public proposal listing rechecked November 14 around 00:40–00:42 UTC for completed qualification trials
+Public repository heads checked shortly after midnight November 15
+Public repository identity, approving keys, branch rule and served branch tips
+Public-planning implementation plan identifying checks that require the private terms file
+Public-report checker resolves draft paths and checks relative links in the delivery tree
+Publication instructions require confirmed forge state and an independent completion check
+Publisher instructions preserve findings and risks while removing internal identifiers and private context
+Publisher repair commit crediting a Claude session and describing review findings
+Publisher tests check repeated-error alerts, changed errors, successful resets and partial outcomes
+Publishing instructions keep build-only files as text and public files as working links
+Publishing regression test sends message options through real Git and checks the quoted control
+Publishing workflow gives evidence rewriting three attempts before a proposal can proceed
+Qualification implementation commit, naming pentaxis93 as author and crediting Claude Sonnet 5.5
+Qualification policy: real work, no outside help, scope and expiry
+RabbitMQ's documentation on consumer acknowledgements, delivery failure and requeueing, as returned by Gazette's web reader
+Radicle 1.10.3 excludes a node’s own signing identity when pulling from peers
+Radicle 1.10.3’s repository authorization check before serving a peer
+Radicle 1.10.3’s serving process enabling requests for any stored object
+Radicle 1.10.3’s visibility rules for public and private repositories
+Radicle Heartwood's GitHub mirror notice: issues go to Radicle but GitHub pull requests are accepted
+Radicle public issues on iris, fetched November 28 00:45 UTC; repository rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5 outside newsroom mirrors; issue and opening operation 1e87c78eb9029081944f6744e34529fe77383565
+Radicle public patches on iris, fetched November 28 00:45 UTC; repository rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5 outside newsroom mirrors; patch and revision ecd3b9f972dfe8f10fe2a300fb1dd444c7d7008c
+Radicle's October 2024 change making old reviews visibly distinct, retained in WeForge's browser history
+Radicle's posted batching repair, showing the changed inventory loop, policy lookup and transaction wrapper
+Radicle's posted transaction-count test, with pentaxis93 authorship and Claude Opus 5.5 credit
+Radicle's protocol guide: node signing identity and project authority
+Radicle’s public user guide explaining how a contributor who is not an owner opens issues and proposes patches
+Raw Git metadata of Method’s publication action: November 3 at 22:33:49 UTC, babbie author identity and embedded signature
+Recovery plan recounts the update conflicts, model switch and planned recovery test
+Recovery specification records the operator’s November 9 approval and the planned live drill
+Recovery-tool merge corresponding to the fourth build’s successful event
+Recurring-failure alert implementation
+Reduced historical build events: drill, retaining timestamps and outcomes with replacement task identifiers
+Reduced historical build events: part3-run1, retaining timestamps and outcomes with replacement task identifiers
+Reduced historical build events: part3-run2, retaining timestamps and outcomes with replacement task identifiers
+Reduced historical build events: part3-run3, retaining timestamps and outcomes with replacement task identifiers
+Reduced historical build events: part3-run4, retaining timestamps and outcomes with replacement task identifiers
+Reduced live events record the fourth recovery build’s successful ending
+Reduced live events record the three-task workload’s successful ending
+Registration request handling and tests of recording a request after the caller disconnects
+Registration tests checking a repeated request leaves its saved rows unchanged
+Registration worker implementation and tests for unsafe-storage failures
+Registration-service operator guide, including stopping failures and manual recovery
+Registry 0.1.1 changelog: stop waiting for a third copy during registration
+Regression tests require a malformed assignment warning and continued reporting of another helper
+Release version checker and test requiring development version after a released candidate changes
+Rendered Changes view after selecting the approved first revision
+Rendered Changes view of the merged installation-page revision
+Rendered comparison menu disabling previous-revision comparison when bases differ
+Rendered installation proposal after expanding the first revision to reveal its acceptance
+Repair account distinguishing workers still starting from workers that disappeared
+Repair account naming two jobs whose failures were mailed again after being read
+Repair commit explaining repeated warnings after instruction updates
+Repair commit recording the November 12 warning delayed 4 minutes 17 seconds
+Repair commit recording the November 14 resumed merge missed for more than four hours
+Repair commit reports about six hours of blind sweeps and credits pentaxis93 and Claude Opus 5.5
+Repair commit's author and Claude Opus 5.5 co-author credits: 056a306
+Repair commit's author and Claude Opus 5.5 co-author credits: 63e4866
+Repair for manually replaced event logs, distinct from ordinary rotation
+Repaired review instructions require a committed fix and subsequent approval
+Repaired worker instructions allow only the additional updates or closures its task requires
+Repaired workload counter: unique assigned agents across open, active and blocked work
+Reporter’s Git-history extraction of all 359 commits reachable from Method’s captured main commit, including author credit and dates
+Reporter’s derived count of issue authors, proposed-change authors and review entries across the five captured projects; underlying listings retained separately
+Reporter’s local signature verification of the two public October 25 archive commits
+Reporter’s post-test checks: synthetic edition B remains on the replica’s current branches and saved reader copy, and is absent from restored local branches; local experiment testing the linked report
+Reporting-time recheck of Escape Wheel’s watch-copy proposal: still open at revision 99a4963
+Review and test report for loading the factory configuration once
+Review of the same-load comparison, correcting figures and withdrawing an unsupported causal explanation
+Review repair account describes two builds leaving approved changes uncommitted
+Review-entry finishing instructions invoke the same cleanup after a confirmed merge
+Review-guidance repair proposal, independent review, revision and November 24 merge
+Reviewed draft contribution fixing Superpowers check paths, with reproduction, proposed patch and corrected limits
+Reviewed draft contribution giving Superpowers an entry for already-planned coding tasks; structural tests and a separate runtime dependency
+Reviewed reduction of the performance plan, with implementation of the faster reader still ahead
+Revised agent instructions for marking failed publication as failed and notifying the operator
+Revised recovery plan records the 22:32 run on the patched coordinator, six failed reviews, the 23:43 manual stop and cleared task reservations
+Rishabh Mediratta and colleagues' October 30 ParallACT abstract, on separately directed coding agents and combined code
+Rob Ewaschuk's Google SRE chapter on actionable alerts and the cost of noisy monitoring
+Rob Ewaschuk's Google SRE chapter on actionable symptoms and the cost of noisy alarms
+Rob Ewaschuk's Google SRE guidance on actionable alerts with low noise
+Rob Ewaschuk's Google SRE monitoring chapter describes the established requirement for a simple robust alert path
+Rob Ewaschuk’s Google SRE chapter on actionable alerts and the cost of noisy pages
+Rob Ewaschuk’s Google SRE chapter on simple, actionable monitoring
+Run WeForge's work on its beads — proposal, final revision, review and merge
+Rust rollout account records controller authority, fresh review and different rulings on departures from the plan
+SQLite's transaction guide: implicit transactions and explicit transaction scope
+Sahan Paliskara and colleagues' November 11 simulations: requiring pending-message reads rescued failed group orders
+Scheduled copier settings and the operator-configured publication allowlist
+Second November 12 drill found a saved message that never woke the coordinator
+Second November 13 publishing repair follows two more stopped pushes and tests real Git quoting
+Second delivered review repair aligns agent instructions with the coordinator's closure duties
+Second review's recorded changes make unknown settings errors and missing city information refuse merging
+Sender repair commit credits pentaxis93 and Claude Opus 5.5 and shows the change
+Sender repair credits pentaxis93 and Claude Opus 5.5 and describes the rejected alarm sender
+Separate display implementation commit, naming pentaxis93 as author without a model credit
+Separate publication checker independently reads forge merge state at the tested head
+Separate tests for whether a proposal merged and whether particular code was included
+September 30 operator guide already documenting how a stopping storage failure holds up later hosting requests
+Server setup guide before the October 17 key-boundary correction
+Session cleanup code, dirty-file refusal and checks for a reappearing directory
+Session creation treats a directory containing only generated session files as absent
+Session-start tests accept generated-file leftovers and refuse directories with other files
+Seven November 13 audit repairs connect review output, job state and publishing
+Seven automated tests check instruction text and references in three prompts
+Seven commits introducing the four Rust replacements, each naming pentaxis93 as author and Claude Opus 5.5 as co-author; git log of proposal base through merged head
+Seven-part cleanup plan, deployment, first sweep and two real-work proofs
+Seven-part cleanup plan, old 45-branch inventory and the two real-job completion conditions
+Seven-part model-policy plan distinguishing installed programs from activation in the factory's settings
+Shared automatic-update rule naming Gazette as a service that qualifies
+Shared instruction tells agents to carry meaning, record decisions and reasons, and notify the owner for correction
+Shared-rule implementation commit credits pentaxis93 and Claude Sonnet 5.5
+Signed Git collaboration records for the installation proposal, acceptance, rebase and merge, including their action payloads
+Six November 6 repair commits, in task order, crediting pentaxis93 and Claude Sonnet 5.5
+Six alarm fixes accepted on November 16, with reported regression checks
+Six instruction directories and their supplied Python interpreter
+Six notification implementation and repair commits, including their author and co-author credits
+Skip issues labelled sub-issue and leave them to their home — proposal, revisions, review and recorded status
+Source recording implementation: copies a supplied file and records the supplied public address with the runtime’s timestamp
+Specification review instructions: guidance path and stopping when verification cannot run
+Stand-in tests of backlog progress across bounded reads
+State each filing in the prompt and run from a checkout of gazette-craft
+Steve Yegge credits Julian Knutsen and Chris Sells as Gas City's makers
+Steve Yegge's April 24 introduction credits Julian Knutsen and Chris Sells as Gas City's creators
+Steve Yegge's April 3 account identifying Gas City as Gas Town's successor and naming Chris Sells and Julian Knutsen as co-creators
+Steve Yegge's introduction crediting Gas City's creation to Julian Knutsen and Chris Sells
+Steve Yegge’s April 3 account identifying Gas City as Gas Town’s successor and naming Chris Sells and Julian Knutsen as co-creators
+Steve Yegge’s April 3 essay naming Gas City as Gas Town’s successor and Chris Sells and Julian Knutsen as co-creators
+Steve Yegge’s April 3 essay naming Gas City’s co-creators and its relationship to Gas Town
+Subsequent liaison build report leaves live liaison and city drill unexercised
+Superpowers project metadata names its author Jesse Vincent
+Superpowers' own README credits Jesse Vincent and Prime Radiant
+Superpowers' own README credits Jesse Vincent and Prime Radiant and explains its coding practices
+Superpowers' own introduction credits Jesse Vincent and Prime Radiant and describes its coding practices
+Superpowers' own project introduction, retained November 4, crediting Jesse Vincent and Prime Radiant
+Superpowers’ own introduction credits Jesse Vincent and Prime Radiant and describes its review and development practices
+Sweep implementation and protection for paths named by open work
+Take It From Here full preprint: delivery criteria, project-takeover results and limits of 37 executable targets from seven projects
+Take weforge-method 50a0d6c on Babbie
+Take weforge-method 5bf1009 on Babbie
+Task-naming plan and inventory of changes already under way
+Test harness substitutes programs on the command path
+Tests checking the wording of the failed-publication instructions and the publishing workflow
+Tests exercising the notebook’s shell commands and forgetting checks
+Tests for liaison delivery fallback, attributed answers and proposal deadlines
+Tests of keeping worker directories until their commits are accounted for
+Tests of preserved waiting files, owner merges and replaced history
+Tests of report location, symbolic links and missing relative-link targets
+Tests of the revised AI allowance display
+Tests requiring unreadable project storage to leave the previous statistics file intact
+Tests specifying which reporting evidence the proposed record includes and leaves out
+Tests undo declared local edits and compare copied workflow bytes with pinned upstream fingerprints
+The 25-task Rust rewrite plan: manual work, installation gates, intentional merge-check rejection and promised public evidence
+The AI allowance display explains nested limits and what its numbers mean
+The Commons demonstration report explicitly defers the post-close reading
+The Commons publication issue, including the dated mistaken assurance that no fetch reached deleted objects
+The GitHub adapter: one path to a project's forge
+The GitHub-copy design returning repository creation and settings to the owner and including Gazette’s software and editorial rules
+The Memory Trap, November 5 preprint abstract on agents overgeneralizing remembered instructions
+The November 1 founding service configuration already preserved agent sessions across supervisor stops
+The November 11 acceptance names the operator, drafting agent and fresh Codex reviewer
+The November 11 owner-account decision, marked superseded on November 18
+The November 13 release design already made publication optional and specified adopter-command upgrades
+The November 17–18 recovery design, operator decisions and remaining standing-session conversion
+The November 18 decision that the factory must use its own GitHub App, replacing its owner’s login
+The November 18 follow-up trial using merged helper code and a scripted substitute for Claude
+The November 18 initial scripted recovery trial and its three disagreements with the design
+The November 18 trial that found three wrong assumptions about session recovery
+The November 18–19 helper returns and the coordinator's manual interventions
+The November 2 introduction of the rule forbidding a second merge attempt after an interrupted session
+The November 2 midnight work-list export: one more helper completed on a branch, with coordinator delivery and host cutover still pending
+The November 2 publisher already called claim reclamation with a sixteen-hour grace period
+The November 20 decision moves GitHub support to the following release
+The November 20 machine configuration selects Method's revision containing the helper repair
+The November 21 series-tool commit credits Claude Sonnet 5.5
+The November 21 test-copy incident, live supervisor readings and first database comparison
+The November 21 trial report's merge, signed by babbie and crediting a fresh Codex gpt-6.1-sol review
+The November 22 10:31 UTC merge that cuts planned local work in favor of upstream code
+The November 22 17:22 UTC machine update selecting the wake-up and failure-alert repairs
+The November 22 repair of an exported patch the builder could not apply, crediting Claude Sonnet 5.5
+The November 26 machine design retaining the agents’ general login to the owner’s computers
+The November 26 machine-design commit naming pentaxis93 and crediting Claude Opus 5.5
+The November 3 migration plan requiring operator-approved deployments, observed checks and a future public migration evidence document
+The November 4 checkout handoff repair, its failure account, final accepting review and merge
+The November 4 decision explaining why database history cuts stopped copies reaching the forge; status still Proposed
+The November 4 plugin retirement and removal of Python, with no review in the proposal record
+The November 4 public repository inventory, showing Method as public with eight issues and 64 merged proposals
+The November 4 switch to calling the Rust programs, with no review in the proposal record
+The November 7 merge adopting silence as consent, with babbie's filing key and the review's reminder wording repair
+The November 7 merge retiring operator gates, with links to later work still needed
+The November 7 workstation configuration selects Method's interactive-session version, before the escalation tool
+The November 8 merge of the deadline service, its reported tests and remaining review findings
+The November 8 merge replaces the unread human inbox route with messages to the coordinator
+The November 8 publisher implementation introduces alerts after three consecutive matching failures
+The November 9 commit introducing a fingerprint record for the copied job workflow
+The October 24 commit explaining the route from planted Git settings to the publisher’s signer
+The October 24 commit, credited to pentaxis93, removing editorial agents’ access to Gazette’s signing authority
+The October 27 decision explaining why the shared rulebook was private, now superseded
+The October 27 execution account recording operator authorization and the merged Python repository check
+The October 27 plan explicitly borrowing Method’s Python check
+The October 28 article that put Docket's work rule inside the private-rulebook story
+The October 28 build and virtual-machine test record for Babbie’s environment
+The October 28 helper-agent launcher repair starting a child checkout from its requester's commit
+The October 28 instruction commit: Gazette author credit, parent and absence of a commit signature
+The October 28 instruction revision introducing the separate-story test
+The October 28 merged worktree repair, with reported checks and no recorded review
+The October 28 newsroom's configured models: Claude Opus 5.5 for the reader's editor
+The October 29 published edition kept the rulebook opening and deleted records in separate stories
+The October 3 commit introducing common command behavior, credited to pentaxis93
+The October 30 amendment requiring an explicit service enable switch
+The October 31 capture of all 4 proposed changes and their reviews in rad:z4ZDkDzcL752P8qzZrQXuUen1Yc8K
+The Radicle instructions requiring the last proposed revision for an update lease and telling the agent to stop on a changed head
+The Radicle operation recording the owner-handoff part-four merge at 05:55:11 UTC on November 25
+The Rust merge-confirmation checker, which accepts absent automated test results
+The September 15 version of Method's finishing instructions, already saying plan compliance and passing tests do not settle completeness
+The WeForge 0.2.0-rc.1 client download for aarch64-apple-darwin
+The WeForge 0.2.0-rc.1 client download for aarch64-unknown-linux-musl
+The WeForge 0.2.0-rc.1 client download for x86_64-apple-darwin
+The WeForge 0.2.0-rc.1 client download for x86_64-unknown-linux-musl
+The accepted cleanup proposal and its dated merge: 278fb8a
+The accepted cleanup proposal and its dated merge: 389bfa9
+The accepted cleanup proposal and its dated merge: 5541b5b
+The accepted cleanup proposal and its dated merge: c9031e9
+The accepted key-removal proposal and separate-session review, merged November 27 at 05:02:20 UTC
+The accepted proposal implementing and testing Babbie’s NixOS environment
+The accepted repository identity naming three approving keys and the website branch rule
+The accepted rule directing readers to the public work list
+The accepted silence-as-consent rule names a reminder as one of its safeguards
+The account-default decision’s commit names pentaxis93 as author and Claude Opus 5.5 as co-author
+The agent critic's authority to revise Gazette's editorial instructions
+The agents' machine introduction and the distinction between deployment and a supervisor restart
+The alarm code excluding workers whose task has a recorded proposal wait
+The alarm code gives checks separate budgets and records incomplete coverage
+The alarm rewrite's November 21 merge at 00:41 UTC
+The alarm rewrite's five completed tasks, checks and remaining parts
+The alert-service client: HTTP sends, failure handling and execution limits
+The applied-policy snapshot fields, which save agent model and effort but not all global settings
+The approved GitHub adapter design and its still-required implementation and live proof
+The approved design giving the owner’s computers two restricted tasks and reversing the direction of connection
+The approved design's commit naming pentaxis93 and crediting Claude Fable 5.2
+The approved device design, including the owner’s decisions and the two recurring tasks
+The approved directory design: private project entries remain in the downloadable data
+The approved faster-reader plan, including the separate Gas City usage-reporting finding and opt-out decision
+The approved future move to development code and weekly update rules
+The approved waiting design, filed and merged as babbie, explicitly changes no program
+The audit report commit, naming pentaxis93 and crediting Claude Sonnet 5.5
+The audit's readers for Claude Code and Codex session and nested-agent records
+The benchmark build's test report and then-pending local activation
+The benchmark code selecting working-session waits and timing its dedicated mail-free identity
+The benchmark measurement repair commit crediting Claude Sonnet 5.5
+The benchmark order stays inactive until the owner’s city enables it
+The benchmark's November 21 merge at 22:09 UTC
+The benchmark's sampling rules, preserved results and refusal to judge changed configurations
+The browser code drawing faces with the reader’s clock and supplied sensor samples
+The build closer's preservation of waiting work and record of the owner's merged revision
+The build still selecting Gas City 1.5.1 with three patches
+The cache startup-load repair commit crediting Claude Sonnet 5.5
+The candidate's checksum for aarch64-apple-darwin
+The candidate's checksum for aarch64-unknown-linux-musl
+The candidate's checksum for x86_64-apple-darwin
+The candidate's checksum for x86_64-unknown-linux-musl
+The candidate's installer, requiring an explicitly selected candidate version
+The candidate's signature for aarch64-apple-darwin
+The candidate's signature for aarch64-unknown-linux-musl
+The candidate's signature for x86_64-apple-darwin
+The candidate's signature for x86_64-unknown-linux-musl
+The candidate-release proposal, accepting review and November 1 merge
+The captured WeForge repository directory, with issue, proposed-change and release totals
+The captured alarm-checking program, including whole-run error propagation
+The captured delivery command rejects every forge except Radicle
+The captured factory host importing the shared module that grants administrator privileges
+The captured forge command still supports only Radicle and six operations
+The captured machine configuration still grants administrator and trusted Nix access
+The captured newspaper archive’s latest commits: October 26 edition and memo
+The captured public directory of three hosted projects and their update-authorized keys
+The channel design's merge record: brainstormed and approved by the operator after review outside the session
+The channel implementation plan specifies the deployment receipt and three real device drills
+The channel plan's merge record says an interactive agent planned the work and the coordinator approved it
+The channel's implementation plan, including a fresh review session's 22 findings and the work still needed for deployment and device drills
+The checkout repair's Git commit crediting pentaxis93 and co-author Claude Opus 5.5
+The cleanup sweep's handling of waiting work
+The client changelog placing automatic forge declarations in unreleased version 0.1.1
+The committed page that exactly matches the live site
+The comparison commit credits Claude Opus 5.5 alongside Git author pentaxis93
+The configuration-cache repair's November 21 merge at 21:08 UTC
+The consent-clock commit names pentaxis93 and credits Claude Sonnet 5.5
+The continuing release condition that workers lose root and passwordless administrator commands
+The coordinating agent's instructions and the owner's retained decisions
+The coordinating agent's instructions for qualifying models and assigning work
+The coordinating agent’s instructions for responding to stopped work and mail
+The coordinator's current instructions to reconstruct work from shared records and a handoff
+The coordinator's instructions for recording model qualification at a reviewed proposal
+The coordinator's instructions: act on attributed liaison answers and on consent-clock passage
+The coordinator-approved capacity implementation plan and November 12 experiment results
+The coordinator’s instructions at capture, still without the proposed capacity section
+The coordinator’s instructions for assigning helpers and avoiding routes that launch extra workers
+The coordinator’s ten-minute history-copying job still invoking Python
+The corrected publication proposal and review explaining deletion of its predecessor
+The corresponding failure instructions when resuming work from a review
+The current forge command dispatcher, without the planned owner-only merge permission check
+The current forge command refuses non-Radicle backends: GitHub delivery is still unimplemented
+The current machine definition grants factory workers passwordless sudo and trusted Nix access
+The current machine definition selecting Method's November 20 model-selector and store-efficiency code
+The current model-selection code, which keeps a passing qualification valid across instruction changes
+The current publication gate rejects an open proposal without a merge
+The current publication workflow, which still requires and performs the merge
+The custom-domain go-live record's reviewed revision, which limits the DNS-cache explanation
+The decision opening WeForge’s shared rules and their amendment route to the public
+The default client download channel still naming stable version 0.1.0
+The delivery procedure requiring installed programs and matching factory instructions
+The delivery rules separating program installation, agent instructions and benchmark windows
+The deployment checker when it first entered WeForge on October 12
+The design and plan commit, authored as pentaxis93 and crediting Claude Opus 5.5
+The design for recovering work from saved assignments and notes when a session ends
+The device-task plan records Oreb’s key as already removed, leaves Mani’s removal to its return, and specifies live transfer and refusal proofs
+The diagnostic checking each project’s selected publishing-step title
+The display code separating proposals awaiting their owner from work still being built
+The earlier proposed delivery code, before correction and release signature verification was added
+The eight-task implementation report for fresh helper sessions
+The evening workstation change adding PyYAML and taking Method’s repairs, with an accepting review
+The evening workstation repair reporting that missing PyYAML blocked dispatched jobs' artifact checks
+The factory's forge command exposes push-ref without a lease and dispatches it separately from merge
+The factory-identity merge records approval and credits Claude Opus 5.5
+The failure-warning repair's commit and its Claude Opus 5.5 credit
+The fifteen-minute benchmark schedule, inactive until the factory turns it on
+The fifteen-task plan to compare runner costs and investigate delayed and falsely skipped work
+The final adoption edit removes an asserted default deadline and narrows claims about terminal exchanges and registration
+The final merged notebook commit, credited to pentaxis93
+The final public work-list snapshot, still readable at its November 2 commit
+The final review recording that deleted private records remained fetchable and reporting their purge
+The first custom-domain site's November 22 go-live record and the probable DNS-cache delay
+The first fresh daily edition in Gazette’s signed archive
+The first model-policy build report records two review findings repaired and reported checks
+The first public planning-store export commit, timed October 31 at 20:41:40 UTC
+The five-minute schedule and optional health credential for failure checks
+The follow-up session trial using a stand-in for Claude, with observed recovery and restart timings
+The forge adapter, including the separate read and forced write for a leased history replacement, and absent test results
+The four adoption commits name pentaxis93 as author and credit Claude Opus 5.5 as co-author
+The helper close command releases still-assigned jobs after closing the session
+The helper configuration requiring a fresh conversation at every start
+The helper repair's implementation reviews, tests and limits
+The helper's current instructions for reclaiming its assignment and reading progress notes
+The helper-prompt commit credits pentaxis93 and Claude Sonnet 5.5
+The helper-release plan explains recovery metadata, guarded release and excluded cases
+The helper-startup commit names pentaxis93 and credits Claude Sonnet 5.5
+The helper’s new startup instructions: reclaim assigned work, read saved notes, and distinguish work alone from work with a person
+The helper’s previous instructions waited for a first message and forbade claiming work at startup
+The history-copying program’s saved receipt, ancestry check and handling of refused writes
+The homepage plan's merge says the old HTTP upload route was retired October 30
+The homepage rewrite plan: exact copy, four coding tasks, tests and a separate deployment
+The homepage rewrite's merge account: approved work needed the coordinator to ship it after a task-routing failure
+The homepage's served JavaScript includes the Integrated and Proven in use claims
+The host’s merged ten-minute supervisor watchdog, restart exception and deferred activation settings
+The hourly model audit order
+The implementation plan, including the separate integrated Radicle drill in Task 7.2
+The initial November 26 design draft attributing retention to an owner decision at about 16:45 UTC, an attribution removed before acceptance
+The initial machine-design commit names pentaxis93 and credits Claude Fable 5.2
+The initial planning-store commit, naming pentaxis93 as author and crediting a Claude session
+The interactive agent's instructions: wait for the first assignment and do not claim queued work
+The interview implementation copies the repository agent’s final result into transcript.md
+The inventory of permitted changes to copied agent prompts and roles
+The job mover guide: selection, dependencies, interrupted moves and exit statuses
+The later job-mover decomposition, containing one implementation task
+The later model-selector build report and its checks
+The later public planning-store export commit and complete diff, timed November 1 at 00:00:51 UTC
+The later spending-policy design describing Sol assigned to implementation and reviews
+The launcher applies the model policy and falls back when it cannot resolve it
+The liaison implementation plan, November 12 unread-mail incident and still-required live drills
+The liaison notebook's current rules, storage, authority limits and write triggers
+The liaison's current owner-requested handoff-note procedure
+The liaison's current reading order and separation of decisions, preferences and unfinished threads
+The liaison's updated instructions require notes when a turn changes unfinished business
+The liaison’s instructions preserve the owner’s decisions and route unresolved choices to the owner
+The liaison’s instructions separate owner decisions, its own observations and private memory
+The liaison’s notebook procedure, including remembered claims, dissent, authority limits and deletion of local history
+The live coding-agent guide fetched November 9; byte-for-byte identical to the merged November 8 guide
+The live machine-readable directory of pentaxis93's 50 project entries
+The live project-directory website served by WeForge Pages, fetched October 31
+The live readings report commit and its pentaxis93 and Claude Opus 5.5 credits
+The live registration service identifying its older development build
+The local check for unlisted changes to inherited browser code and forbidden imports
+The machine configuration retaining passwordless administrator and trusted build access
+The machine configuration selects the morning recovery-tools commit, before the worker exception and drill workload
+The machine definition selects the November 21 factory programs
+The machine definition selects the new model-policy and store-efficiency programs
+The machine definition's public head rechecked at 00:30 UTC November 21
+The machine plan’s restored removal and refusal tests, including Mani’s removal when it next comes on
+The machine setup adds GitHub’s command-line tool, explicitly without login or token configuration
+The machine setup selects Beads 1.3.2 and Dolt 2.6.2 for the task store
+The machine update commit, crediting Claude Opus 5.5
+The machine update reporting delivery with the mail-check repair's host deployment
+The machine update selecting the owner-wait changes, its acceptance and planned combined deployment
+The machine update's test, Codex review and deployment account
+The machine's Gas City settings, preserving sessions across supervisor restarts and declaring usage opt-outs
+The machine's benchmark update, crediting Codex gpt-6.1-sol review
+The machine's public guide describes the local-directory option and deployment boundary
+The machine-configuration merge selects the alert program and reports virtual-machine tests
+The machine-hardening plan, Tasks 20.1–20.5: removal, authentication refusal and network refusal are separate steps
+The machine-readable project register served at the custom domain
+The machine-selection commit credits Claude Opus 5.5 and explicitly says the next deployment brings the programs
+The mail lookup implementation commit, crediting Claude Sonnet 5.5
+The mail repair's code and tests, including its conditional three-read path and handoff archiving
+The mail-check repair report, approvals and incomplete whole-suite run
+The memo shift's merge can lose an unmerged hand-off or take a signing failure for a conflict
+The merged November 18 helper-recovery proposal, filed and merged under babbie
+The merged November 3 proposal removing Commons’ work-list export
+The merged code that keeps trial instruction edits and merges local
+The merged configuration-cache code, its ten-second bound and command tests
+The merged core change that includes the restored development version
+The merged definition of the reference library’s read-only archive, reading tools and hourly catalogue copy
+The merged helper-close implementation with guarded release and bounded watch
+The merged history-copying repair, including its earlier accepting review and deferred race between checking and writing
+The merged host update selecting the new channel programs and reporting quick checks
+The merged interactive-session command, its reported checks and untested live terminal attachment
+The merged library proposal’s final revision reports passing checks after review repairs
+The merged mail-check proposal's review account and remaining risks
+The merged monitoring design and plan, its recorded approvals and Opus review
+The merged owner-handoff part-four proposal, linking the build report and recording the November 25 merge
+The merged proposal building Gazette's statistics collector and its accepting review
+The merged proposal for keeping qualifications valid across instruction updates
+The merged proposal sender: recorded deadlines, delivery receipts, retries and queued failures
+The merged repair removing a Git shortcut that hides Gas City
+The merged restricted task accounts: forced command, source-address restriction, and forwarding and terminal restrictions
+The merged sender's Healthchecks carrier and what delivery success means
+The merged trial-isolation repair, accepting review and recorded merge
+The merged website publisher and its review of publishing only accepted source
+The migration plan’s review changes: retaining the whole previous system and checking standing sessions’ settings
+The mirror-policy implementation commit, authored as pentaxis93 and crediting Claude Sonnet 5.5
+The model audit code: saved allowances, session comparisons, incomplete reads and finding-only mail
+The model audit proposal and November 26 merge under babbie, with no separate review object
+The model launcher review that caught a helper on the wrong provider
+The model qualification command and its accepted proposal evidence, checked by Gazette
+The model-control commands, their refusal rules, fail-open behavior and activation requirement
+The model-launch controls' November 20 merge at 23:10 UTC
+The model-spending design records costly model choices corrected by hand and the owner's decisions
+The monitoring plan's source readings and trial of upstream behavior
+The new cleanup removes unused database spool files and rotates growing logs
+The new command that creates or reuses a change's worktree and starts or attaches to its interactive agent
+The new coordinator-instructions commit credits Claude Sonnet 5.5
+The new directory mover refuses stale data after a lost local copy
+The new model-policy command displays and resolves choices without changing configuration
+The new provider-assignment command, its qualification checks and settings requirements
+The new startup instructions telling WeForge sessions how to find, claim and close work
+The new startup-text commit, naming pentaxis93 as author and crediting a second Claude session
+The new status command's tests for service reports and unavailable evidence
+The new task-store reader avoids repeated coordinator wrapper calls
+The new whole-build stop command closes related workflows and frees their task reservations
+The newsroom instruction revised after the October 30 edition
+The next drill's brief says the integration trial stopped before its second task closed and its commits were not applied
+The next edition's published critique: no instruction was revised on October 29
+The nine public projects and their branch tips in the October 31 capture
+The notebook build report distinguishes command tests from live recall
+The notebook plan's remaining recall and forgetting drill
+The notification merge reports 516 passing tests and expressly leaves live delivery unproven
+The notification plan identifies the three failed events, reduced replays, Codex return and future live drills
+The notification program’s event selection, first-run cursor, five-minute sweep cases and optional health checks
+The old model-selection decision, amended November 9 to retire its catalog
+The older issue-based task planner, still open at its October 8 revision
+The open proposal’s code selecting articles, source captures and interview transcripts for publication
+The open proposal’s implementation of Git commits signed and verified against Gazette’s configured key
+The open task to identify WeForge's trusted test-running key and entitled projects
+The operator's machine setup explains how agent sessions outlive a supervisor stop or restart
+The operator's project page served at its own domain
+The operator-approved November 8 design: dispatched builds miss Superpowers' review loop; the repair and comparison drill
+The operator-approved design for noticing and completing stopped work
+The operator-approved liaison design, recording a seventy-minute conversation while another build waited
+The operator-approved phone-channel design and its required device drills
+The operator-approved plan to remove workers’ root access and machine keys, with its retained powers and six-to-seven-day estimate
+The operator’s November 3 rewrite design, inventory and requirement to finish before the coordinator’s delivery demonstration
+The operator’s October 28 design placing the agent isolation boundary at the development guest
+The operator’s agent launch shortcuts that enable native permission and sandbox bypass
+The operator’s machine configuration selects the merged stop command and publisher changes
+The operator’s machine still defines the coding-agent supervisor under the pentaxis93 account
+The ordinary worker launcher: resolves model and effort, then starts the harness without a run event
+The ordinary worker's saved kind and exception, which omit the resolved model and effort
+The original Rust rewrite plan, including the weaker rules prescribed by Task 22
+The original portable documentation skill, authored September 16 and committed September 17
+The owner's November 12 cleanup promise, starting inventory and completion conditions
+The owner's November 18 decision to stop instruction-change retests after reported subscription inactivity
+The owner's November 20 patch policy and its proposed architecture record
+The owner's alarm and overnight permission decisions, with the implementation boundaries
+The owner's dated benchmark limits
+The owner's dated decision to stop retesting models after instruction updates
+The owner's performance decisions and authority over adoption, experiments and exit
+The owner's performance-first decision and approved plan for a responsive coding factory
+The owner's reasons for fixing performance and authority over its exit
+The owner's speed priority, reported task timings, revised targets and acknowledged mail-timeout hazard
+The owner-approved November 17 waiting design, including decisions, attribution and which guarantees are instructions
+The owner-approved design describing the former failed stop and the proposed owner wait
+The owner-approved migration design, its staged tests, reversal procedure and decision authority
+The owner-handoff report commit and its pentaxis93 and Claude Sonnet 5.5 credits
+The owner-handoff report commit crediting pentaxis93 and Claude Sonnet 5.5
+The owner’s acceptance of Salt & Void’s measured rendering differences
+The owner’s account of turning an intention into watch-dial geometry
+The performance implementation plan, including public readings, delivery order and named reviews
+The pinned original and permitted local substitution for WeForge’s copied job workflow
+The plan implementing the owner's retesting decision
+The policy proposal filed and merged under babbie on November 23 at 16:29 UTC
+The portable documentation instructions: understand the reader, check claims and preserve contracts
+The previous shift order: publication followed finishing without a closing check
+The process runner forwards child output as it arrives while retaining it for the caller
+The program that checks whether the forge records a merge at the workflow’s stated tested commit
+The program that saves an agent's proposal and deadline before attempting delivery
+The project directory served at its new human-readable address
+The project directory's guide naming its new readable website address
+The project register's introduction and publishing instructions at its October 30 revision
+The project site's completed task replacing HTTP publication requests with committed declarations
+The project's instructions for rendering and publishing its accepted source
+The prompt-copy register names the exact upstream version, original hashes and two four-word substitutions
+The proposal and recorded merge of four Rust replacements beside the Python, filed and merged by babbie
+The proposal tool's changed examples of work that must wait for the owner
+The proposed import of earlier published editions, source captures and corrections into an explicitly marked archive
+The proposed script checks all four downloads before beginning sequential release registration
+The proposed signed-publication implementation and verification before a delivery receipt
+The public Pages documentation task, reopened because its merged publishing instructions were obsolete
+The public agent-machine guide explaining installation, supervisor restarts and usage-report opt-outs
+The public coordination-repository lookup returned 404 at 00:25 UTC on November 11
+The public instruction repository's file inventory at publication
+The public introduction and deployment boundary for the operator’s NixOS environment
+The public machine project’s deployment boundary, reserving live provisioning to private infrastructure and workstation host definitions to later work
+The public publishing design, including who must approve the branch rule
+The public registration contract and its key-based eligibility requirements
+The public release listing: one new candidate with four archives and three records for October releases
+The public test-service lookup returning HTTP 404 on November 2
+The published October 30 reporting record naming the public instruction revision used
+The publisher's source checks, branch publishing and recovery behavior
+The reader's editor's unmerged revision diff also carries the developers' changes, reversed
+The reason given for every inherited browser file WeForge deliberately changes
+The recovery implementation plan specifies live helper notes, resets and claims, and records a review by Opus
+The recovery implementation plan, remaining live checks and Opus plan review
+The recovery plan dates the coordinator’s interventions and describes the fourth build and recovery drill
+The reference-library restoration plan, including the missing library and the reported November 18 move of live agent instructions
+The registration command code that retries verification after finding an existing request
+The registration command’s rules for pending additions, status and retries
+The registration ledger code and tests preserving a pending request on a same-signer retry
+The registration library’s add and status operations
+The registration service's common audit record and its format test
+The registration verification code that seeds, fetches and checks authority
+The rehearsal-report commit, naming pentaxis93 as author and Claude Opus 5.5 as co-author
+The release design approved November 16 separates the factory's defaults from its owner's choices
+The release registrar that compares served archives with local builds before recording them
+The release registrar's local tests using fake downloads and a fake release-record command
+The repair commit recording historical-policy, nested-helper and notification fixes, naming pentaxis93 and crediting Claude Sonnet 5.5
+The repaired Claude and Codex startup hooks that preserve Gas City's assigned worker names
+The repaired hook that starts a worker’s checkout from its requester’s committed work
+The repeated-failure alarm's revised review and November 22 17:02 UTC merge
+The replacement proposal, its accepting review and October 29 merge
+The report commit credits pentaxis93 and Claude Opus 5.5
+The request-audit format as it existed on October 11, including the client software field
+The retained November 24 public proposal and embedded review listing for rad:z2LuffJQq988nTwt4xePkdaD8kpYE, used for the identity count and receipt search
+The return-to-release commit and its pentaxis93 and Claude Opus 5.5 credits
+The review-count story’s core saved proposed-change listing
+The review-count story’s explorer saved proposed-change listing
+The review-count story’s gazette address and original capture time
+The review-count story’s gazette saved proposed-change listing
+The review-count story’s public sources page, including the October 23 Gazette proposal capture and capture time
+The reviewed implementation plan for separating factory workers from machine administration
+The revised qualification rule, its remaining checks and accepted risk
+The revised release implementation plan, including two scratch investigations and future checks
+The revised worker instructions allow required updates to another task record but forbid closing it
+The routine for applying, testing and exporting the ordered repairs
+The running WeForge registration service's version and source revision
+The saved assignment format: newest matching assignment governs and unreadable assignments mean wait
+The saved assignment's format, including when a person must bring the brief
+The selection code before the reversal, which rejected qualifications predating the latest instruction audit
+The sender command's guide reserves sub-24-hour deadlines for a drill on the operator's word
+The sender's proposal validation, 24-to-72-hour limits and human-action exception
+The sending tool's tests use a temporary database, real curl and a substitute notification endpoint
+The session and helper admission hook, including session-start and human-switch records
+The seven-part cleanup plan and two required real-job demonstrations
+The seven-part model policy plan and its remaining enforcement and migration work
+The seven-part model-policy implementation plan separates the resolver from enforcement and rollout
+The seven-part model-policy plan separating installed tools from the factory's later settings migration
+The shared Gas City 1.5.1 build and its selected tests
+The shared Gas City build applying the configuration-cache repair
+The shared command library used by WeForge’s client and hosting programs
+The shared command library’s October 13 first-version changelog
+The shared contributor guide now directing sessions through Gas City and plans to the Rust rule
+The shared instructions reserve goals and decisions to the operator and require corrections to be recorded
+The shared-work copying order now runs at fifteen-minute intervals
+The shell configuration removing the shortcut that hides Gas City’s command
+The signed October 29 public instruction commit
+The six-part mail-check repair's November 22 10:04 UTC merge
+The six-part monitoring implementation plan and its review
+The six-task implementation and two-review account for the retesting reversal
+The six-task mail repair's final review and test report
+The source revert changes only the runner selection back to release
+The statistics command’s sequence: collect all project counts before publishing the new file
+The statistics program’s October 12 first release and October 14 update
+The statistics used by the last published edition, stamped October 25 at 23:57:08 UTC
+The steps separating a selected Method version from installed and active programs
+The still-current coordinator instructions send briefings and blocked work to the human inbox
+The stop command’s user guide specifies which workflows and reservations it closes and which task records it preserves
+The stop-command repair commit credits Claude Sonnet 5.5 and records its author and commit times
+The stopped machine-renaming build and the plan repair joining a failing test to its implementation
+The store-reading repair merged after the alarm trial’s small post-settings sample
+The supervisor watchdog commit credits Claude Opus 5.5 and defers activation until a planned restart
+The supervisor watchdog proposal merged November 20, with the activation limit and reported VM checks
+The test helper returns canned command responses and logs calls
+The test-service authorization proposal, accepting review and November 1 merge
+The three repairs applied to WeForge's shared Gas City build
+The three repairs selected in WeForge's Gas City build
+The trial commit credits Claude Opus 5.5
+The trial report's commit names pentaxis93 and credits Claude Opus 5.5 as coauthor
+The twelve commits preserved in Gazette's public instruction history
+The unmerged reminder service: reading operator replies, holding unanswered comments and notifying the coordinator at deadlines
+The unmodified audit health script, which warns on findings and prints the unread count
+The wake-backlog repair's reviewed revision and November 22 15:58 UTC merge
+The wake-reader repair's commit and its Claude Opus 5.5 credit
+The wake-up design and its dated failure history
+The wake-up program's reminder implementation and its exclusions for tasks already in progress
+The wake-up program’s event reader, separate sweep deadlines and owner-wait exclusion
+The watchdog’s independent log reading and failure-streak mail
+The watchdog’s proposal delivery, comment attribution and consent deadline code
+The webpage renderer omits project entries without public homes
+The work-record publisher also reclaims expired work claims after each successful local database push
+The work-record publisher is scheduled every ten minutes
+The work-record publisher is scheduled every ten minutes, independently of whether coding work is available
+The work-record publisher no longer reclaims jobs, streams progress and alerts its coordinator after three matching failures
+The worker-directory closer's refusal to remove an unproven commit
+The worker-exception commit credits Claude Opus 5.5 alongside author pentaxis93
+The worker-name repair commit: pentaxis93 authorship and the recorded assignee-mismatch failure
+The workflow that runs the executable merge check with one attempt
+The working-copy setup task explicitly requires writes to the whole-job record and the original task, the two destinations the worker refused
+The workstation VM checks, including importing PyYAML under the restricted command path
+The workstation VM test: ordinary-session controls and Gas City worker-name preservation assertions
+The workstation configuration joining PyYAML, coordinator tools, Method programs and system commands
+The workstation's pinned Gas City 1.5.1 release
+Thirteen-commit cleanup delivery history ending at the evidence commit, with author and model credits
+Three November 5 repair commit messages, dates and author credits
+Timestamp repair says coordinator instructions allowed the times that stopped its alarm checks
+Updater decision requiring installed programs and model requalification after worker-rule changes
+Updater now recognizes the worker’s instruction directory as requiring a fresh route check
+Updater tests include worker-instruction fragments and exclude unrelated files
+Version-parser repair commit, authorship and old bare-hex test fixture
+Wake build final report: approvals, checks with a stand-in and deferred queued-wakeup finding
+Wake implementation commit credits pentaxis93 and Claude Sonnet 5.5
+Wake tests using simulated Gas City replies, including retry on failure and suppression after command success
+Wake-reader implementation and its November 22 live-stream observation
+Wake-up regression tests for due dates, deferrals, backlogs and unreadable records
+Wake-up regression tests, including a 1,200-event backlog and restored checking after an owner wait
+Wake-up repair commit credits pentaxis93 and Claude Opus 5.5 and describes the drill's retry
+Wake-up repair describes the 27.8-second live send and the 20-second timeout
+Watchdog code gives a missing recent copier run forty-five minutes
+Watchdog regression distinguishes forty-five minutes from forty-six
+Watchdog regression test with five empty-inbox and malformed-input cases
+WeForge 0.1.0 changelog dated October 13, 2026
+WeForge 0.1.0 release proposal, revisions and review
+WeForge Commons introduction, membership and public contribution route
+WeForge Commons introduction, public contribution route and project membership
+WeForge Commons' purpose and the projects whose shared decisions it holds
+WeForge Commons’ November 6 completion account: six-task build, full-disk interruption, repair checks and document comparison
+WeForge Explorer's introduction and its relationship to Radicle Explorer
+WeForge Explorer’s introduction to its read-only project browser
+WeForge Method's public branch head checked after the midnight capture
+WeForge Pages' public status showing pentaxis93.dev serving on November 23
+WeForge client installation and use, including supported and untested platforms
+WeForge client instructions and what has been verified
+WeForge code browser's instruction to use the private shared-decision repository
+WeForge commit records 11 GiB of spool files and daily log growth
+WeForge commit records 42.6-second wrapped and 0.35-second direct task lookups
+WeForge core's instruction to cite or propose common decisions in a private repository
+WeForge decides an AI can commission its coding agents
+WeForge machine configuration's public branch head checked after the midnight capture
+WeForge rejects a second reviewer identity and requires reviews to identify themselves as the factory’s own
+WeForge release guide and rules for resuming development after a candidate
+WeForge repair commit 5bf10099, including its author and model credit
+WeForge repair commit 70da4c51, including its author and model credit
+WeForge repair commit 872ca3a8, including its author and model credit
+WeForge repair commit fa010965, including its author and model credit
+WeForge saves a proposal and its deadline before trying delivery
+WeForge server's identity and running node status captured October 22
+WeForge server's response when asked for the city repository named as the cleanup proof destination
+WeForge's GitHub copying policy, revised to let agents run setup using the owner's login on a workstation
+WeForge's November 1 00:00:51 UTC public task-store export, including updated delivery claims and the still-open status-command task
+WeForge's November 1 23:00 public work list: Gas City trial decisions, closed release work and remaining tasks
+WeForge's November 19 model-spending design, recording its owner's decisions and the coordinator's discretion
+WeForge's November 20 investigation, including the mail-check caching experiment
+WeForge's November 20 timing investigation, before the storage deployment
+WeForge's November 21 Gas City issue, filed by pentaxis93 and still open
+WeForge's November 21 faster-reader trial: measurements, changed answers and conditional recommendation
+WeForge's November 23 report on showing waiting proposals and qualifying a model before the owner's merge
+WeForge's November 24 account of three overdue follow-up checks and the new reminder rule
+WeForge's November 24 comparison of Gas City 1.5.1 and unreleased code under the same load
+WeForge's November 24 fourteen-check upgrade trial, including failed timings and successful recovery of unfinished work
+WeForge's November 24 rehearsal of returning to the older runner with unfinished work
+WeForge's November 24 scripted upgrade trial, including its successful unfinished-work rollback rehearsal
+WeForge's November 7 decision retiring operator approval gates after design approval
+WeForge's October 23 repository directory and keys authorized to approve updates
+WeForge's October 28 complete proposed-change and review listing for rad:z39t2QoozxYt6GFTXXZQFDyT2P6xE
+WeForge's October 28 complete proposed-change and review listing for rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW
+WeForge's October 28 complete proposed-change and review listing for rad:z4De6Hp2tRvKbzFq85uyybQucNnii
+WeForge's October 28 complete proposed-change and review listing for rad:zfDzx7HXQQjT1x9ue1iMyHsjydQy
+WeForge's October 28 complete proposed-change and review listing for rad:zyT4ocmuv2yx1aT2B9CQVwtVoFzr
+WeForge's October 28 public project directory and keys allowed to approve changes
+WeForge's October 29 account of withdrawing a proposal and pruning its private citation reference
+WeForge's October 29 decision to give each change one name across tools
+WeForge's October 30 directory identifies Gazette, babbie, mani and oreb as the instruction repository's approving keys
+WeForge's Radicle code for identifying owners, preserving their changes and labelling factory reviews
+WeForge's Radicle contribution report: reproduction, review corrections, authorship and November 27 public submission
+WeForge's accepted November 23 policy for nine one-way GitHub copies, their visibility, operator setup and key limits
+WeForge's accepted November 7 rule: unanswered proposals pass after 72 hours, with a 24-hour floor and an exception for acts only a person can perform
+WeForge's accepted October 29 decision requiring the task brief in its issue
+WeForge's accepted October 31 decision replacing issue-based planning with a shared Beads store
+WeForge's accepted consent rule, including costly decisions and the exception that never passes silently
+WeForge's accepted first-day decision assigning responsibility for closing tasks, repository parts and whole changes
+WeForge's accepted rule making service verdicts publicly readable
+WeForge's account of adopting public task briefs and cleaning current records
+WeForge's account of the November 21–22 failure, the owner's intervention, and the new warning's coverage
+WeForge's amendment requiring explicit consent to enable a service
+WeForge's approved November 8 design diagnosing the missing Superpowers connection
+WeForge's approved November 9 recovery design reports two failed integration trials and specifies how stopped work should resume
+WeForge's approved implementation plan, including Codex review findings, drill and closure exception
+WeForge's approved investigation of the failed runner upgrade, separating causes from repairs
+WeForge's approved investigation, including the hypothesis about skipped builds and the owner's control over another attempt
+WeForge's approved mirror design: the planning assistant's access barrier, roles, stale-copy warning and planned deployment
+WeForge's approved recovery design reports two failed trials, one measured task and the operator's choice of repair
+WeForge's approved two-stage runner migration, performance gates and rollback rules
+WeForge's approved upgrade design requiring compatible saved work and a rehearsed return to the older runner
+WeForge's autonomy decision: operator approves design, coordinator commissions work, operator can stop or redirect
+WeForge's carried large-list watcher repair and its regression tests
+WeForge's changelog marking status and release tooling as unreleased 0.2.0
+WeForge's contract for public reports of whether a project's website is serving
+WeForge's contributor guide describing isolated CI runs and a later merge gate
+WeForge's core software public patches listing retained November 2, for authorship count
+WeForge's currently offered client version
+WeForge's dated record of departures from Gas City's restart and close behavior
+WeForge's decision requiring registration and accepted repository declarations
+WeForge's delivery instructions assigning workstation deployments to its coordinating agent
+WeForge's design for leaving merges to an owner and reading the owner's verdict
+WeForge's design for the outside Healthchecks alarm and the operator's phone notifications
+WeForge's downloadable installer, including checksum and signature verification
+WeForge's earlier factory-machine design, promising to remove the workstation key and test its refusal
+WeForge's earlier implementation plan requiring workstation-key and network refusals before completion
+WeForge's earlier implementation report for keeping work while an owner considers a proposal
+WeForge's earlier opening account: October 28 registration, three approving machines and the separate deleted planning records
+WeForge's earlier wait-record and cleanup report, with six retained risks and the outstanding drill
+WeForge's eight-entry contribution queue and the owner's permission for its coordinating agent to post reviewed contributions
+WeForge's faster database-reader trial and the fields it lost
+WeForge's final review of the mirror policy, with passing document checks and no live host or GitHub test
+WeForge's guide to model choices, session audits, missing records, alerts and exception history
+WeForge's implementation and review report for the model audit, reporting tests and no live audit or real mail delivery
+WeForge's installation account: competing Claude-session claims, restarts, machine synchronization and remaining work
+WeForge's installation account: two fresh Claude Opus 5.5 work-selection trials and the reconciliation of merged work
+WeForge's integration of the upstream Superpowers workflow
+WeForge's introduction explains why it cannot recall signed copies on other computers
+WeForge's introduction to its public hosting service and signed collaboration
+WeForge's introduction: public projects, signed collaboration and removing a repository
+WeForge's inventory distinguishing fixes carried in released and unreleased Gas City builds
+WeForge's inventory of Gas City's scheduled work, including the five-minute repeated-task watcher
+WeForge's live service directory advertising the Pages status address
+WeForge's live setup instructions for coding agents
+WeForge's live upgrade readings and November 25 return to the older agent runner
+WeForge's merged deadline service: delivery retries, reminders and the message that silence became consent
+WeForge's merged procedure for signed repository releases and verified download records
+WeForge's migration design, approved by the liaison for the owner under standing delegated authority, with live gates and reversal rules
+WeForge's migration plan assigns the go/no-go decision, deployment and live readings to the coordinator
+WeForge's model audit tests using synthetic sessions and stand-in mail
+WeForge's native-read contribution document, still marking its November 22 follow-up ready to post although GitHub carries it
+WeForge's nine work types and their default model tiers
+WeForge's operator guide to restoring registered projects after storage loss
+WeForge's operator-approved design for reaching a person: fifteen unread messages, the missed disk alert, and the proposed phone drills
+WeForge's operator-approved recovery design reports the dependent job's 16-minute cost and the revised stopping rule
+WeForge's original public shared-decision policy and its superseding notice
+WeForge's owner-merge implementation plan, separating completed components from the patrol, instructions and live drill
+WeForge's part-four owner-handoff build report: seven passed tasks skipped and two review runs
+WeForge's part-four report on reading owners' comments, protecting edits and recording factory reviews
+WeForge's plan converter rearranges approved text, preserves task keys and refuses unsafe rewriting
+WeForge's planning-store design, distinguishing atomic claims on one machine from claims synchronized between machines
+WeForge's proposed contributions to Gas City's maintainers: reviewed locally, with submission left to the operator
+WeForge's public contribution guide, including public issues and proposed changes
+WeForge's public contribution guide: reading and reconstructing the task store, and the route for outside contributors
+WeForge's public deployment checker and its embedded tests
+WeForge's public deployment decision, still in force but naming its private copy as the authoritative record
+WeForge's public introduction and project registration instructions
+WeForge's public repository heads checked again on November 25 at 00:30 UTC
+WeForge's public rulebook lists its eight member repositories, including Gazette's software
+WeForge's public work list at November 1 23:00: the operator's handover burden, Gas City trial, revised design and unfinished delivery
+WeForge's public work list, November 2 at 23:05 UTC: private coordinator founded, worker maintenance claim, host move and reported failures
+WeForge's record of naming changes already in progress
+WeForge's recovery plan records the failed-close experiment, blocked-status result and fresh Codex review
+WeForge's registration and restoration contract
+WeForge's registration service guide: test-service access, migration and request audit
+WeForge's registration-service releases, including the October 12 first version
+WeForge's release guide and division of deployment responsibilities
+WeForge's release guide: the first candidate and the three October releases recorded on November 1
+WeForge's report of its live upgrade, return to the older runner and redispatch of owner-handoff part four
+WeForge's report of the display, qualification and alarm changes, including 237 tests and their substitute dependencies
+WeForge's reproduced failure and repair of the watcher that counts tasks repeatedly returned to the queue
+WeForge's restoration implementation and test with a failed fetch
+WeForge's reviewed but unfiled Superpowers check-script repair
+WeForge's reviewed but unfiled Superpowers continuation proposal and its dependency on the check-script repair
+WeForge's revised factory-machine design, retaining agents' login to the owner's computers and its acknowledged route to administrator access
+WeForge's revised guide for coding agents, including Git-based website publication
+WeForge's revised guide to protecting the server's private key
+WeForge's revised implementation plan, deleting the key-removal part and its refusal test
+WeForge's revised mirror implementation plan and its account of thirteen findings by an Opus reviewer
+WeForge's same-load scratch comparison, with faster mail checks and shared failures under load
+WeForge's seven-part model-policy rollout, including settings changes and 24 hours of live audit proving in part six
+WeForge's staged plan for nine GitHub copies and agent-run setup on the owner's computer
+WeForge's statistics captured November 1, generated October 31 at 23:59:30 UTC
+WeForge's statistics captured for October 22, generated at 14:44:56 UTC
+WeForge's tests of owner comments, changed proposal heads and factory review labels
+WeForge's trial of how Radicle and GitHub record an owner's edits and merge
+WeForge's work is planned in its issues
+WeForge's work-selection instructions: two changes at a time, chosen by the operator
+WeForge's worktree instructions require every predecessor to have passed before creating the next task's code checkout
+WeForge’s November 11 decision makes installation in the user’s own account the default
+WeForge’s November 12 approved cleanup design: inventory, existing coordinator cleanup and proposed completion checks
+WeForge’s November 20 monitoring trial: live sweep tally, prompt test and supervisor restart
+WeForge’s November 22 migration design, approved for the owner by its liaison, with two return paths and stop rules
+WeForge’s November 24 rollback rehearsal: five copied stores, scripted worker and observed unfinished-work recovery
+WeForge’s November 3 design recording the reviewer’s objection, the operator’s publication decision, missing plugin and move to coordinator-started sessions
+WeForge’s October 26 list of hosted projects and the keys allowed to approve them
+WeForge’s October 28 decision opening its shared rulebook, citing Gazette’s report
+WeForge’s October 30 contributor guide explicitly prescribing Python checks for Commons and Method
+WeForge’s Rust decision, including the distinction between programs it writes and service dependencies
+WeForge’s Rust rollout account: the review knowingly retained weaker date and document checks
+WeForge’s accepted November 3 language decision: why Python spread and who can allow an exception
+WeForge’s accepted delivery decision requires a private environment with separate keys and a shared machine definition
+WeForge’s accepted proposal opening the shared rulebook and documenting fixes after review
+WeForge’s accepted rule gives human and agent adopters the same authority and requires saved exchanges
+WeForge’s account of opening Commons, including review findings, object pruning and public registration
+WeForge’s account of two prolonged stoppages and the new failure-streak watcher
+WeForge’s approved October 28 design attributing its decision to open the rulebook to reading Gazette
+WeForge’s approved account of three late build notices and its notification design
+WeForge’s approved design explaining the response to Gazette and the planned private-record deletion
+WeForge’s approved monitoring design, including completion gaps, delegated decisions and required demonstrations
+WeForge’s autonomy rule places design approval with the operator and execution with its coordinating agent
+WeForge’s captured public project directory, showing Docket and Gazette’s archive
+WeForge’s coordinating-agent instructions explain resuming blocked work and stopping builds
+WeForge’s coordinator-approved seven-part cleanup plan and two required real-work proofs
+WeForge’s dated account of the wake-up program, its missed notices and repairs
+WeForge’s dated record of Radicle imports, omitted changes and fork maintenance rules
+WeForge’s dated statistics-program history, credited to pentaxis93
+WeForge’s deadline service can still run the consent clock after a failed delivery
+WeForge’s decision rule gives the operator options, veto and more time, and treats silence as consent with an exception for outside action
+WeForge’s delivery guide requiring weekly compatibility checks and a rehearsal with unfinished work
+WeForge’s execution account of deleting private records, discovering fetchability and pruning three machines
+WeForge’s hosting record dating Commons registration to October 28 at 03:54:49 UTC
+WeForge’s introduction to public project hosting and its signing identities
+WeForge’s liaison implementation and review report, including the repaired attribution of an agent answer to the operator
+WeForge’s machine design, decision 4: the owner restores key removal after Gazette’s report, and the earlier removal choice was not named when retention was proposed
+WeForge’s operating report: the November 25 rollback was triggered from Mani after the liaison’s go-ahead; the actor is not identified
+WeForge’s operator escalation and outside watchdog backstop
+WeForge’s operator-approved November 12 capacity policy, including immediate duties, priorities, model limits and completion tests
+WeForge’s planned agent workstation gives AI administrator access inside a virtual machine
+WeForge’s planning guide: the operator’s two focus slots, language choice and private current work list
+WeForge’s project directory in the October 25 capture, including Gazette’s public signing key
+WeForge’s project directory naming Gazette’s archive key
+WeForge’s proposed release procedure, including three pending historical release records and an infrastructure dependency
+WeForge’s public account of the Rust rewrite, four workstation deployments, checks and remaining failures
+WeForge’s public introduction to project hosting, signed records and statistics
+WeForge’s public project directory checked again during reporting; five projects and no Docket run ledger
+WeForge’s public server reports Radicle version 1.10.3
+WeForge’s public task reports: two storage interruptions, recovery steps and open prevention work, exported November 2 at 23:05 UTC
+WeForge’s public totals generated October 25 at 23:57:08 UTC
+WeForge’s public work list exported November 2 at 23:05 UTC: founding, maintenance claim, trial plan and deployment handoff
+WeForge’s recovery plan records three failed builds, the switch of six implementation roles to Claude, and the required recovery drill
+WeForge’s release procedure requiring the development version after a release
+WeForge’s rules for counting activity and keeping the previous totals when a project cannot be read
+WeForge’s rules for interruption and failed delivery of command results
+WeForge’s statistics captured for November 5, generated November 4 at 23:55:36 UTC
+WeForge’s statistics stamped October 27 at 23:56:27 UTC
+WeForge’s tests for an interrupted addition and a result that cannot be delivered
+WeForge’s workspace manifest restored to the development version on November 4
+WeForge’s written rules for its project registry, an example of the contracts Docket’s settings protect
+Website publication commit naming its accepted source and author
+William Hu's November 13 Anthropic architecture guide, explaining durable memory and pointers to existing task records
+William Hu's November 13 guide to durable progress and one active worker per inbox
+William Hu’s November 13 Anthropic guide to durable memory, wakeups and credentials outside an always-on agent
+Workload regression tests for audit agents, duplicate assignments and completed work
+Workload repair commit, authorship and before-and-after tests
+Workstation check runner: remote storage is selected only when NIX_CHECK_STORE is supplied
+Workstation repair commit and its pentaxis93 / Claude Opus 5.5 credits: 698bdd2
+Workstation repair commit and its pentaxis93 / Claude Opus 5.5 credits: b666395
+Workstation repair commit and its pentaxis93 / Claude Opus 5.5 credits: e3ae0de
+Worktree tests for inherited commits, branch retention and name reuse
+Xu and colleagues’ October 26 Work Agents framework: arXiv abstract
+Ying and colleagues' November 2 Coati report on verifying mobile-agent completion against phone evidence
+coordinator history in the recorded commit
+core WeForge complete issue listing captured October 22
+core WeForge complete proposed-change listing, including recorded reviews captured October 22
+core project’s public contribution route to WeForge Commons after its October 28 change
+docket project’s public contribution route to WeForge Commons after its October 28 change
+docs: record ecosystem decisions, starting with when a service follows its trunk — proposal, revisions, review and recorded status
+explorer project’s public contribution route to WeForge Commons after its October 28 change
+fixes-build-loop: wake the Mayor when a meter reads behind while the queue holds ready work
+fixes-wake: the wake keeps its place across pin moves, reads hands and failures as they are, and mails without waiting on the dispatch budget
+liaison-agent: have the wake's sweep open an owed turn of an idle standing session
+native-watch: split the wake into cases with their own budgets and retire the crash wake
+notebook repair credit in the recorded commit
+owner-merge: show proposals that wait for their owner on the card, route proof and sweep
+panthera: watch, copy provenance, sample data and file checksums
+proof credit in the recorded commit
+rad:z2LuffJQq988nTwt4xePkdaD8kpYE: complete captured issues listing, including author identities
+rad:z2LuffJQq988nTwt4xePkdaD8kpYE: complete captured patches listing, including author identities and reviews of every revision
+release: one version, one signed releases/<version> tag, one release record — proposal, final revision, review and merge
+release: one version, one signed releases/<version> tag, one release record — proposal, revisions, review and recorded status
+spike credit in the recorded commit
+works project’s public contribution route to WeForge Commons after its October 28 change

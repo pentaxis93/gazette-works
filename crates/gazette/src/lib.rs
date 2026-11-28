@@ -22,6 +22,7 @@ pub mod ids;
 pub mod interview;
 pub mod json;
 pub mod look;
+pub mod marks;
 pub mod newsroom;
 pub mod observe;
 pub mod paper;
