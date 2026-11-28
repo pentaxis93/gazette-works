@@ -1,6 +1,6 @@
 use agent_launch::{
     ExitFacts, Interrupt, LAUNCH, LaunchError, LaunchSpec, SETTLE_GRACE, STDOUT, launch, liveness,
-    start_token,
+    start_token, stop,
 };
 use std::fs;
 use std::io::Write;
@@ -24,6 +24,7 @@ fn spec(dir: &Path, script: &str) -> LaunchSpec {
         dir: invocation,
         facts: serde_json::json!({"task": "example"}),
         settle_grace: SETTLE_GRACE,
+        limit: None,
     }
 }
 
@@ -74,7 +75,8 @@ fn the_harness_runs_only_after_its_identity_is_saved() {
             code: Some(0),
             signal: None,
             group_killed: false,
-            interrupted_by: None
+            interrupted_by: None,
+            stopped_at_limit: false,
         }
     );
     assert_eq!(
@@ -246,6 +248,62 @@ fn members_left_in_the_group_are_terminated_after_the_grace_period() {
     assert_eq!(facts.code, Some(0));
     assert!(facts.group_killed);
     assert!(started.elapsed() < Duration::from_secs(8));
+}
+
+#[test]
+fn a_launch_past_its_limit_is_stopped_and_its_exit_facts_say_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut slow = spec(dir.path(), "trap '' TERM; sleep 30");
+    slow.limit = Some(Duration::from_millis(500));
+    let started = Instant::now();
+    let facts = launch(&slow, &Interrupt::new()).unwrap();
+    assert!(facts.stopped_at_limit, "{facts:?}");
+    assert_eq!(facts.interrupted_by, None);
+    assert_eq!(facts.signal, Some(9));
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(json(slow.dir.join("exit.json"))["stopped_at_limit"], true);
+    assert_eq!(liveness(&slow.dir), None);
+    let mut quick = spec(dir.path(), "exit 0");
+    quick.limit = Some(Duration::from_secs(30));
+    let facts = launch(&quick, &Interrupt::new()).unwrap();
+    assert!(!facts.stopped_at_limit);
+    assert!(
+        json(quick.dir.join("exit.json"))
+            .get("stopped_at_limit")
+            .is_none()
+    );
+    let earlier: ExitFacts = serde_json::from_str(
+        r#"{"code":0,"signal":null,"group_killed":false,"interrupted_by":null}"#,
+    )
+    .unwrap();
+    assert!(!earlier.stopped_at_limit);
+}
+
+#[test]
+fn a_saved_live_process_is_stopped_only_under_its_own_start_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = i32::try_from(child.id()).unwrap();
+    let token = start_token(pid).unwrap();
+    save_process(dir.path(), pid, "another-boot:1");
+    assert!(!stop(dir.path()).unwrap());
+    assert!(
+        child.try_wait().unwrap().is_none(),
+        "a reused pid was signalled"
+    );
+    save_process(dir.path(), pid, &token);
+    // The process is this test's child; reap it as it dies, as init reaps an
+    // agent left by an earlier command.
+    let reaper = std::thread::spawn(move || child.wait().unwrap());
+    assert!(stop(dir.path()).unwrap());
+    assert!(!reaper.join().unwrap().success());
+    assert_eq!(liveness(dir.path()), None);
+    assert!(!stop(dir.path()).unwrap());
+    assert!(!stop(&dir.path().join("absent")).unwrap());
 }
 
 fn save_process(dir: &Path, pid: i32, token: &str) {

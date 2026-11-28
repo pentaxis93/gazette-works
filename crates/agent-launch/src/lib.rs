@@ -56,6 +56,9 @@ pub struct LaunchSpec {
     pub facts: serde_json::Value,
     /// How long the group may take to empty after its leader exits.
     pub settle_grace: Duration,
+    /// How long the agent may run once released. At the limit its group is
+    /// stopped as on an interrupt, and the exit facts say so.
+    pub limit: Option<Duration>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +67,9 @@ pub struct ExitFacts {
     pub signal: Option<i32>,
     pub group_killed: bool,
     pub interrupted_by: Option<i32>,
+    /// Whether the launcher stopped the agent at its limit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped_at_limit: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -236,6 +242,8 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
     let mut signalled = interrupted.is_some();
     let mut kill_deadline = None;
     let mut group_killed = false;
+    let limit = spec.limit.map(|limit| Instant::now() + limit);
+    let mut stopped_at_limit = false;
     let status = loop {
         if let Some(status) = child
             .try_wait()
@@ -251,6 +259,12 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
                 kill_deadline = Some(Instant::now() + SIGNALLED_GRACE);
             }
         }
+        if !signalled && limit.is_some_and(|limit| Instant::now() >= limit) {
+            let _ = sys::signal_group(pid, libc::SIGTERM);
+            signalled = true;
+            stopped_at_limit = true;
+            kill_deadline = Some(Instant::now() + SIGNALLED_GRACE);
+        }
         if kill_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             let _ = sys::signal_group(pid, libc::SIGKILL);
             group_killed = true;
@@ -258,7 +272,7 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
         }
         std::thread::sleep(POLL);
     };
-    let grace = if interrupted.is_some() {
+    let grace = if interrupted.is_some() || stopped_at_limit {
         SIGNALLED_GRACE
     } else {
         spec.settle_grace
@@ -269,6 +283,7 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
         signal: status.signal(),
         group_killed,
         interrupted_by: interrupted,
+        stopped_at_limit,
     };
     write_json(&spec.dir.join(EXIT), &facts)?;
     match interrupted {
@@ -293,6 +308,36 @@ pub fn liveness(dir: &Path) -> Option<String> {
         )),
         _ => None,
     }
+}
+
+/// Stops the still-running process of the invocation in `dir`: its group is
+/// sent SIGTERM, then SIGKILL, as on an interrupt. A saved pid is stopped only
+/// while it has the saved start token, so a reused pid is never signalled;
+/// members left in the group after the leader exits are stopped too.
+/// Returns whether anything was running.
+pub fn stop(dir: &Path) -> Result<bool, LaunchError> {
+    let Some(bytes) = std::fs::read(dir.join(PROCESS)).ok() else {
+        return Ok(false);
+    };
+    let Ok(process) = serde_json::from_slice::<Process>(&bytes) else {
+        return Ok(false);
+    };
+    let running = match start_token(process.pid) {
+        Some(token) => token == process.start_token,
+        None => sys::group_present(process.pgid),
+    };
+    if !running || process.pgid <= 1 {
+        return Ok(false);
+    }
+    let _ = sys::signal_group(process.pgid, libc::SIGTERM);
+    if wait_until_empty(process.pgid, SIGNALLED_GRACE) {
+        return Ok(true);
+    }
+    let _ = sys::signal_group(process.pgid, libc::SIGKILL);
+    if wait_until_empty(process.pgid, ESCALATION_WAIT) {
+        return Ok(true);
+    }
+    Err(LaunchError::GroupSurvived(process.pgid))
 }
 
 /// Waits for the group to empty, then escalates to SIGTERM and SIGKILL.

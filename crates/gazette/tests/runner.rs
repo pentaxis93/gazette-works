@@ -319,6 +319,7 @@ fn an_interrupted_relaunch_resumes_as_a_relaunch() {
             signal: None,
             group_killed: false,
             interrupted_by: None,
+            stopped_at_limit: false,
         })
         .unwrap(),
     )

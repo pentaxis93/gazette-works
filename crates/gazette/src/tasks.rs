@@ -740,6 +740,7 @@ fn launch_spec(
         dir: dir.to_path_buf(),
         facts,
         settle_grace: agent_launch::SETTLE_GRACE,
+        limit: None,
     }
 }
 
