@@ -10,7 +10,7 @@ Gazette's stories name things a reader could go and see, and print no way to
 get there. This design adds a copy desk, a seventh role that works between
 the finish and the press, and has the press print the links it makes. The
 copy desk files each link as a mark beside the article, the works checks
-every mark, and the text standards read goes to press unchanged.
+every mark, and the copy desk can change no word of any story.
 
 ## Intent
 
@@ -81,8 +81,10 @@ the decisions above:
 - **The copy desk is a seventh role.** A role is the works' own means of
   keeping one kind of work apart: its model, its skills and its name.
 - **A link is held as a mark beside the sealed article.** That the copy desk
-  cannot change what a story says is then true by the shape of its filing,
-  and needs no comparison after the fact.
+  cannot change a word of a story is then true by the shape of its filing,
+  and needs no comparison after the fact. What a link itself tells the
+  reader is under [What the works holds, and what it leaves to
+  judgment](#what-the-works-holds-and-what-it-leaves-to-judgment).
 
 Two further answers of the envoy's rest on no decision of the operator's.
 They are under [Answered from silence](#answered-from-silence).
@@ -93,8 +95,9 @@ They are under [Answered from silence](#answered-from-silence).
   carry links in its running text.
 - A link's address is one of the sources that article cites or one of
   Gazette's own pages, and the works refuses any other.
-- The bytes of every sealed article are the bytes standards read, through
-  the press and into the record.
+- The copy desk's step rewrites no sealed file. The edition and the articles
+  the press prints and the record keeps are the files the finish sealed,
+  hash for hash.
 - The copy desk runs on a cheap-tier model from skills of its own.
 - The reader's editor learns, the same day, what the copy desk could not link
   and anything it met that looked like a factual discrepancy.
@@ -129,7 +132,10 @@ They are under [Answered from silence](#answered-from-silence).
 
 - The craft holds that the page prints only text standards has read, and the
   closing check reads every revision of the finish. The copy desk comes after
-  both and leaves the text alone.
+  both and leaves the text alone. The finish seals each article in the
+  works' canonical form of the file standards read: the same texts, written
+  out again. This design keeps what the finish sealed and claims nothing
+  more about bytes than that.
 - The works' rule that a day is finished by the works that claimed it holds:
   the copy desk's step reaches a newsroom between days.
 - The form of a filing belongs to the works and its judgment to the craft.
@@ -145,8 +151,8 @@ They are under [Answered from silence](#answered-from-silence).
 - **A. Marks beside the sealed article (chosen).** The copy desk files marks
   through a tool: the words to link and the address. The works checks each
   mark as it is filed. The sealed article is never rewritten, the marks are
-  sealed in a file of their own, and the press lays them over the text. The
-  operator's second principle holds by construction. The writers' and the
+  sealed in a file of their own, and the press lays them over the text. No
+  word of a story can change. The writers' and the
   desk's tools stay as they are, and later form work attaches as further
   kinds of mark. Its cost is one more small file for each story in the record
   and a renderer that lays marks over text.
@@ -203,12 +209,15 @@ article by its slug, or a corrected page by its story id. A later filing for
 the same article replaces the earlier one. An empty filing says the copy desk
 read the article and linked nothing.
 
-The works finds the words in the article's running text, in reading order:
-paragraphs, list items, the cells of a table's rows and figure captions. The
-headline, the standfirst, headings inside the body, a table's column headers
-and the disclosure sentence take no link. Without an occurrence the mark
-lands on the first place the words appear, which is the house rule: a thing
-is linked where the reader first meets it.
+The article's running text is its paragraphs, its list items, the cells of
+its tables' rows and its figure captions, each a text of its own, taken in
+reading order. The headline, the standfirst, headings inside the body, a
+table's column headers and the disclosure sentence take no link. A mark's
+words lie within one text: a link never runs from one paragraph, item, cell
+or caption into the next. Occurrences are counted through the texts in
+reading order. Without an occurrence the mark lands on the first place the
+words appear, which is the house rule: a thing is linked where the reader
+first meets it.
 
 The tool answers at once. It refuses, with one sentence for each problem:
 
@@ -254,32 +263,50 @@ An incomplete filing gets the one repair every shift gets, naming each
 article with no filing. A harness that exits without finishing is relaunched
 once with the same prompt, as for every shift.
 
-Whatever stands after that is what the press uses. Each article's marks were
-checked when they were filed, so marks filed before a failure are sound and
-are printed. An article with no filing prints as sealed.
+Whatever stands after that is what the works settles the step with, and the
+works trusts none of it unread. The tool runs inside the role's confinement
+and its saved filings lie where the role can write, so the tool's answer is
+the copy desk's guide and not the works' proof. When the step settles,
+however it ended, the works itself, outside the confinement, reads each
+article's filing from the latest attempt that holds one and puts every mark
+through every check above again. A mark that passes is printed. A mark that
+fails is dropped and named in the report. An article with no filing prints
+as sealed. Marks filed before a failure are therefore printed because the
+works checked them, and for no other reason.
 
-The day never fails or waits for the copy desk. Each of these leaves the day
-running and the press next: a filing still incomplete after its repair, a
-second failure of the harness, and a shift that ran without its tool server.
+The day never fails for the copy desk, and never waits for it past a limit.
+Each of these leaves the day running and the press next: a filing still
+incomplete after its repair, a second failure of the harness, and a shift
+that ran without its tool server. The step as a whole has a time limit of
+thirty minutes, counted from its first launch and kept in the day's record.
+When it runs out, the works stops any attempt still running, as it stops a
+harness on a signal, and settles the step with what stands. A rerun of the
+day that finds the limit passed does the same, so a copy desk that hangs, or
+a process that outlives an interrupted run, cannot hold the press. No other
+shift has such a limit today.
+
 The day's result gains a field that names what the copy desk did not do and
 why, absent when its filing was complete. `gazette day` prints one `gazette:`
 line for it on standard error, on the run that closed the day and on every
 rerun for the date, and exits as a published day does, with 0.
 
-Interruption and recovery follow the rules every shift has: a live saved
-process prevents a second launch, a settled process with a usable filing is
-accepted, and an attempt without exit facts runs again in a fresh attempt
-directory.
+Within the limit, interruption and recovery follow the rules every shift
+has: a live saved process prevents a second launch, a settled process with a
+usable filing is accepted, and an attempt without exit facts runs again in a
+fresh attempt directory.
 
 ### Whether an address opens
 
-Once the copy desk's work is settled, and before its marks are sealed, the
-works asks each distinct outside address once whether it opens, following
-redirects, within a time limit.
+Once the copy desk's step is settled, and before its marks are sealed, the
+works asks each distinct outside address the day's pages would link whether
+it opens: the address of every mark that passed, and the address of every
+source a source line names under a table or a figure. It asks each once,
+following redirects, within a time limit.
 
 - An address that answers that there is no such page, with status 404 or
-  410, or whose host cannot be found, loses its links. The words print as
-  they were.
+  410, or whose host cannot be found, is linked nowhere on the day's pages:
+  a mark on it is dropped and its words print as they were, and a source
+  line names that source in plain text.
 - Any other answer keeps the link: a success, a refusal to an automated
   client, a server's error or no answer in time. The works lists each address
   it could not settle.
@@ -288,16 +315,19 @@ Gazette's own pages need no request: the works knows which stories, briefs
 and editions the release holds. A day run from a capture asks nothing, since
 its sources are served locally.
 
-The check is made once for a day; a resumed day reads its saved result. It is
-new work: the works has never opened the address a reporter records, and the
-notebook prints that address unchecked.
+The check is made once for a day, whether or not the copy desk filed
+anything, and a resumed day reads its saved result. The statistics' address
+is not asked: the collector read it that day. The check is new work: the
+works has never opened the address a reporter records, and the notebook
+prints that address unchecked, as it will go on doing.
 
 ### Sealing and the press
 
-The marks the press will print are sealed in a file of their own beside the
-edition's candidate, with its hash in the day's record, when the copy desk's
-step is recorded. The sealed edition and its articles are not rewritten:
-their bytes and hashes are the ones the finish sealed and standards read.
+The marks the press will print, with the addresses the opening check found
+dead, are sealed in a file of their own beside the edition's candidate, with
+its hash in the day's record, when the copy desk's step is recorded. The
+sealed edition and its articles are not rewritten: their files and hashes
+are the ones the finish sealed.
 
 The press reads the marks through that hash. A mark that does not match the
 sealed article it names is not printed, and the day's result says so. A
@@ -324,7 +354,8 @@ The press makes two kinds of link by itself, since each already names its
 target and needs no judgment:
 
 - under a table or a figure, each source the source line names is linked to
-  that source's public address;
+  that source's public address, unless the opening check found the address
+  dead;
 - under the snapshot, the source line is linked to the address the
   statistics were read from.
 
@@ -349,24 +380,48 @@ holds, so a clone can rebuild a page as the site shows it.
 whose work entered the story, and the notebook page prints the copy desk on
 its Newsroom line with the other roles.
 
-The copy desk's note enters the record with the edition, at
-`editions/<date>/copy-desk.md`, as written.
+The copy desk's report enters the record with the edition, at
+`editions/<date>/copy-desk.md`: the page the reader's editor receives, whole.
 
-### What the reader's editor receives
+### The report
 
-The reader's editor receives one page, the `copy desk report`, which the
-works compiles in the day's folder:
+The works compiles one page, the copy desk report, from the copy desk's note
+and its own saved results, so a rerun compiles the same page:
 
 - the copy desk's note as written;
 - the links printed in each article, each with its words and where it leads;
+- the marks the works dropped when it settled the step, each with the check
+  it failed;
 - the links the opening check dropped, and the addresses it could not
   settle;
 - whatever the copy desk left undone, and why.
 
-The reader's editor owns what follows: a correction notice where the note
+The reader's editor receives it as `copy desk report`, and the record holds
+the same page, so what the paper's record says of the copy desk's day is
+what the reader's editor read.
+
+The reader's editor owns what follows: a correction notice where the report
 shows a published error, a revised skill where a gap is upstream, and a word
 in the memo to the copy desk itself. The reader's editor can revise the copy
 desk's skills as it revises any role's.
+
+### What the works holds, and what it leaves to judgment
+
+The works holds three things, and no filing can get past them. No word of an
+article changes. A link stands only in running text. A link leads only to an
+address in the allowed set, each of which is a source standards checked that
+story against or a page Gazette itself published.
+
+Which of those addresses belongs to which words is the copy desk's judgment,
+and a link says something: that these words name that page. A story that
+cites two projects' pages could have one project's name linked to the
+other's page, and every check would pass. The design does not pretend
+otherwise. It bounds the harm, since the worst link still leads to a page
+the story's own reporting retained, and it puts every link before the
+reader's editor the same day, in the report, each with its words and where
+it leads. A link that misleads is a published error, and the reader's editor
+files a correction notice for it as for any other; the corrected page is
+marked again by the copy desk of the day that publishes it.
 
 ### The craft
 
@@ -445,16 +500,18 @@ That check is the following change's to design.
 
 Three layers.
 
-**The rules.** The mark's checks, the laying of links over text, the opening
-check's rule, the sealing, the record's files and the clock's order are
+**The rules.** The mark's checks, the works' second reading of every filing,
+the laying of links over text, the opening check's rule, the sealing, the
+record's files and the clock's order are
 proved by tests that launch no confined harness. `cargo` run from Babbie
 lands on a compute host that has no `bwrap`, so the works' tests that confine
 a harness cannot reach a result there, while the rendering tests pass. This
 change's tests of the copy desk's rules and of the press are written to need
 no confinement, so the press's change is proved on the host the city has.
 
-**The shift.** The copy desk's run through a harness, its one repair and its
-ways of failing without stopping the day are proved by tests that confine a
+**The shift.** The copy desk's run through a harness, its one repair, its
+time limit and its ways of failing without stopping the day are proved by
+tests that confine a
 harness, which need a host with `bwrap`. Until the compute host has it, those
 tests run where `bwrap` is, and are not counted as passed on the compute
 host.
@@ -504,13 +561,14 @@ leads and what the reader finds there. The conditions:
 
 - every link opens, and leads to the thing its words name;
 - each full story whose subject has a page of its own among the sources the
-  story cites links that page where the subject is first named in the
-  running text;
-- each mention of another Gazette story by its headline, or as the day's
-  lead or long view, is linked to that story;
-- every article's text is byte for byte the text sealed by the finish;
-- the copy desk report reached the reader's editor, and the note is in the
-  record beside the edition.
+  story cites links that page where its running text first names the
+  subject;
+- each other Gazette story that an article's running text names, by its
+  headline or as the day's lead or long view, is linked to that story where
+  the running text first names it;
+- every article in the record is the file the finish sealed, hash for hash;
+- the copy desk report reached the reader's editor, and the same page is in
+  the record beside the edition.
 
 A condition the edition fails that the works could have held is repaired
 before the change closes. One that is the copy desk's judgment goes to its
@@ -548,10 +606,18 @@ section, and are the operator's to overrule:
 - The copy desk is bound to Claude Haiku 5.5 at medium effort.
 - A mark names words and an address, and lands on the first place the words
   appear unless it names an occurrence.
-- An address is used once in an article, and a link stands only in running
-  text.
+- An address is used once in an article, a link stands only in running
+  text, and a link lies within one paragraph, item, cell or caption.
+- A link may lead to any source its article cites, not only to those the
+  passage holding the words cites. The narrower rule would tie each link to
+  the sources standards read that passage against, and would leave a thing
+  unlinked wherever its page is cited further down.
+- The copy desk's step has a time limit of thirty minutes, and the works
+  checks every mark again itself when the step settles.
+- The record holds the compiled report, the copy desk's note within it.
 - The opening check drops a link only on 404, 410 or a host that cannot be
-  found, and keeps it on every other answer.
+  found, keeps it on every other answer, and governs the press's own
+  source-line links as it governs the copy desk's.
 - The press links the source lines under tables and figures by itself.
 - The copy desk works corrected pages with the rest of the edition.
 - The reporter, the observer and the writer are told now to retain and cite
@@ -559,7 +625,7 @@ section, and are the operator's to overrule:
 - A trial day precedes the works part's merge.
 - The two stale passages in the works' documents are corrected in this
   change.
-- The names: the role `copy-desk`, the file `marks.json`, the note at
+- The names: the role `copy-desk`, the file `marks.json`, the report at
   `editions/<date>/copy-desk.md` and the reader's editor's
   `copy desk report`.
 
@@ -571,7 +637,10 @@ section, and are the operator's to overrule:
 - A link in the snapshot's line of prose, should the observer's line come to
   name things a reader would go to.
 - Checking, when a source is recorded, that its public address opens, so a
-  mistyped address is caught by the reporter who typed it.
+  mistyped address is caught by the reporter who typed it, and the notebook
+  prints no address the works knows to be dead.
+- A time limit for every shift. This design gives one to the copy desk
+  alone.
 
 ## Left to the builder
 
@@ -581,8 +650,11 @@ section, and are the operator's to overrule:
   still leaves the press next, and how a resumed day reads it.
 - The layout of the pages compiled for the shift, within what this design
   says they hold, and the sentence that introduces each.
-- The opening check's time limit and how many redirects it follows.
-- How the press treats a mark that no longer matches its article.
+- The opening check's time limit for each address and how many redirects it
+  follows.
+- How the works stops a copy desk at its limit, and how the limit is kept
+  across an interrupted run.
+- Which attempt's filing stands for an article when more than one holds one.
 - The markup of a link, and which preview command, if any, takes marks.
 - The fake harness's modes for the copy desk, and which tests change.
 - The wording of every skill and the examples in the linking technique.
