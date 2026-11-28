@@ -132,7 +132,7 @@ fn check(
             None,
             None,
             render::Footer::Preview,
-            &[],
+            render::Links::default(),
         )
         .map_err(|problem| vec![problem])?;
         Ok(())

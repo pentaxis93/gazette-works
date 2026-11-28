@@ -208,7 +208,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         input.base_url,
         &earlier_editions,
         &counts,
-        &BTreeMap::new(),
+        render::edition::EditionLinks::default(),
     )
     .map_err(Error::new)?;
     let mut replaceable = BTreeSet::new();
@@ -224,7 +224,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
                 &correction.story,
                 article,
                 &correction.notice,
-                &[],
+                render::Links::default(),
             )
             .map_err(Error::new)?;
             files.insert(path, page);
@@ -254,7 +254,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
                 &correction.story,
                 article,
                 &correction.notice,
-                &[],
+                render::Links::default(),
             )
             .map_err(Error::new)?;
             files.insert(path, page);
@@ -270,7 +270,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             }),
             Some(parse_date(&published)?),
             render::Footer::Counts(counts[&correction.story]),
-            &[],
+            render::Links::default(),
         )
         .map_err(Error::new)?;
         replaceable.insert(story.page);

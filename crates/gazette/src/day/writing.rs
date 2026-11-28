@@ -211,7 +211,7 @@ pub(crate) fn check_brief(
         None,
         None,
         render::Footer::Preview,
-        &[],
+        render::Links::default(),
     )
     .map_err(|problem| format!("{label}: {problem}"))?;
     Ok(())

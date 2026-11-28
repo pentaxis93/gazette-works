@@ -3,8 +3,8 @@
 pub use super::Rendered;
 use super::notebook::Counts;
 use super::{
-    Footer, Notice, article_blocks, edition_date, instant, long_date, render, resolve_figures,
-    resolve_sources, stylesheet_name,
+    Footer, Links, NO_ADDRESSES, Notice, article_blocks, edition_date, instant, long_date, render,
+    resolve_figures, resolve_sources, stylesheet_name,
 };
 use crate::article::Article;
 use crate::collect::Statistics;
@@ -15,7 +15,7 @@ use crate::marks::Resolved;
 use crate::publish::candidate::{Edition, Placed, Snapshot};
 use crate::store::Store;
 use maud::{DOCTYPE, Markup, html};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The front page, the dated edition page, the archive and the lead's,
 /// talker's or long view's, and additional stories' pages. Corrected stories' pages are the
@@ -31,9 +31,8 @@ pub fn render_edition(
     base_url: &str,
     earlier_editions: &[EditionDate],
     counts: &BTreeMap<StoryId, Counts>,
-    marks: &BTreeMap<StoryId, Vec<Resolved>>,
+    links: EditionLinks,
 ) -> Result<Rendered, String> {
-    let links = |story: &StoryId| marks.get(story).map_or(&[][..], Vec::as_slice);
     edition.validate().map_err(|error| error.to_string())?;
     let mut files = BTreeMap::new();
     let mut source_urls = Vec::new();
@@ -54,7 +53,7 @@ pub fn render_edition(
                 .get(&placed.story)
                 .copied()
                 .map_or(Footer::Preview, Footer::Counts),
-            links(&placed.story),
+            links.of(&placed.story),
         )?;
         if placed == &edition.lead {
             source_urls = rendered.source_urls;
@@ -69,7 +68,7 @@ pub fn render_edition(
         edition.date,
         Place::Lead,
         None,
-        links(&edition.lead.story),
+        links.of(&edition.lead.story),
     )?;
     // The talker and the long view are one place on the page; an edition
     // has one or the other.
@@ -92,7 +91,7 @@ pub fn render_edition(
                 edition.date,
                 place,
                 None,
-                links(&placed.story),
+                links.of(&placed.story),
             )
         })
         .transpose()?;
@@ -105,7 +104,7 @@ pub fn render_edition(
             &placed.story,
             article,
             None,
-            links(&placed.story),
+            links.of(&placed.story),
         )?);
     }
     let mut stories = Vec::new();
@@ -132,7 +131,7 @@ pub fn render_edition(
                     @for brief in &briefs { (brief) }
                 }
             }
-            @if let Some(snapshot) = &edition.snapshot { (snapshot_place(snapshot)) }
+            @if let Some(snapshot) = &edition.snapshot { (snapshot_place(snapshot, links.statistics)) }
             @if !edition.corrections.is_empty() {
                 section class="corrections" { h2 { "Corrections" }
                     @for correction in &edition.corrections {
@@ -241,7 +240,7 @@ pub fn correct_edition_page(
     story: &StoryId,
     article: &Article,
     notice: &str,
-    links: &[Resolved],
+    links: Links,
 ) -> Result<Vec<u8>, String> {
     let notice = Notice {
         text: notice,
@@ -301,6 +300,39 @@ pub fn correct_edition_page(
     ))
 }
 
+/// What the press lays over an edition's pages: each article's links by its
+/// story, the outside addresses found dead, and the address the statistics
+/// were read from, which links the snapshot's source line. The default
+/// carries none of them.
+#[derive(Clone, Copy, Debug)]
+pub struct EditionLinks<'a> {
+    pub marks: &'a BTreeMap<StoryId, Vec<Resolved>>,
+    pub dead: &'a BTreeSet<String>,
+    pub statistics: Option<&'a str>,
+}
+
+static NO_MARKS: BTreeMap<StoryId, Vec<Resolved>> = BTreeMap::new();
+
+impl Default for EditionLinks<'_> {
+    fn default() -> Self {
+        EditionLinks {
+            marks: &NO_MARKS,
+            dead: &NO_ADDRESSES,
+            statistics: None,
+        }
+    }
+}
+
+impl<'a> EditionLinks<'a> {
+    /// What the press lays over one story's page or block.
+    pub fn of(&self, story: &StoryId) -> Links<'a> {
+        Links {
+            marks: self.marks.get(story).map_or(&[], Vec::as_slice),
+            dead: self.dead,
+        }
+    }
+}
+
 fn article_for<'a>(
     articles: &'a BTreeMap<Slug, Article>,
     placed: &Placed,
@@ -316,7 +348,7 @@ fn brief(
     story: &StoryId,
     article: &Article,
     notice: Option<Notice>,
-    links: &[Resolved],
+    links: Links,
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let blocks = article_blocks(article, &sources, links);
@@ -375,7 +407,7 @@ fn full_story(
     date: EditionDate,
     place: Place,
     notice: Option<Notice>,
-    links: &[Resolved],
+    links: Links,
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let blocks = article_blocks(article, &sources, links);
@@ -451,7 +483,10 @@ fn plain(line: &str) -> String {
     out.replace(['*', '`'], "").replace("__", "")
 }
 
-fn snapshot_place(snapshot: &Snapshot) -> Markup {
+/// The snapshot's place. Its source line links the statistics' name to the
+/// address they were read from, when there is one; its line of prose takes
+/// no link.
+fn snapshot_place(snapshot: &Snapshot, statistics: Option<&str>) -> Markup {
     let previous = snapshot
         .previous
         .as_ref()
@@ -472,7 +507,12 @@ fn snapshot_place(snapshot: &Snapshot) -> Markup {
                 } }
             }
             @if !plain(&snapshot.line).is_empty() { p { (plain(&snapshot.line)) } }
-            p class="source-line" { "Source: WeForge’s published statistics, " (instant(&snapshot.current.generated_at)) }
+            p class="source-line" {
+                "Source: "
+                @if let Some(address) = statistics { a href=(address) { "WeForge’s published statistics" } }
+                @else { "WeForge’s published statistics" }
+                ", " (instant(&snapshot.current.generated_at))
+            }
         }
     }
 }
@@ -654,7 +694,10 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &news_marks(&edition, &articles),
+            EditionLinks {
+                marks: &news_marks(&edition, &articles),
+                ..EditionLinks::default()
+            },
         )
         .unwrap();
         for file in ["index.html", "editions/2026-10-15/index.html"] {
@@ -687,7 +730,10 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &news_marks(&edition, &articles),
+            EditionLinks {
+                marks: &news_marks(&edition, &articles),
+                ..EditionLinks::default()
+            },
         )
         .unwrap();
         for file in ["index.html", "editions/2026-10-15/index.html"] {
@@ -713,7 +759,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let corrected = corrected_article();
@@ -735,7 +781,10 @@ mod tests {
                     story,
                     &corrected,
                     "The page misnamed the <host>.",
-                    &links,
+                    Links {
+                        marks: &links,
+                        ..Links::default()
+                    },
                 )
                 .unwrap(),
             )
@@ -762,7 +811,7 @@ mod tests {
                 "https://g.invalid",
                 &[],
                 &BTreeMap::new(),
-                &BTreeMap::new(),
+                EditionLinks::default(),
             )
             .unwrap();
             let dated =
@@ -782,7 +831,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -795,7 +844,7 @@ mod tests {
                 &edition.lead.story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
-                &[],
+                Links::default(),
             )
             .unwrap(),
         )
@@ -844,7 +893,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         assert!(
@@ -888,7 +937,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -912,7 +961,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -925,7 +974,7 @@ mod tests {
                 &edition.long_view.as_ref().unwrap().story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
-                &[],
+                Links::default(),
             )
             .unwrap(),
         )
@@ -961,7 +1010,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         for file in ["index.html", "editions/2026-10-15/index.html"] {
@@ -989,7 +1038,7 @@ mod tests {
                 "https://gazette.example.invalid",
                 &[],
                 &BTreeMap::new(),
-                &BTreeMap::new(),
+                EditionLinks::default(),
             )
             .unwrap();
             let page = String::from_utf8(
@@ -1001,7 +1050,7 @@ mod tests {
                     &story,
                     &corrected_article(),
                     "The page misnamed the <host>.",
-                    &[],
+                    Links::default(),
                 )
                 .unwrap(),
             )
@@ -1037,7 +1086,7 @@ mod tests {
                 &edition.lead.story,
                 &article,
                 "The page misnamed the <host>.",
-                &[],
+                Links::default(),
             )
             .unwrap(),
         )
@@ -1071,7 +1120,7 @@ mod tests {
                 &edition.lead.story,
                 &article,
                 "The page misnamed the <host>.",
-                &[],
+                Links::default(),
             )
             .unwrap(),
         )
@@ -1103,7 +1152,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let mut page = rendered.files["editions/2026-10-15/index.html"].clone();
@@ -1119,7 +1168,7 @@ mod tests {
                 &edition.lead.story,
                 &corrected_article(),
                 notice,
-                &[],
+                Links::default(),
             )
             .unwrap();
         }
@@ -1149,7 +1198,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -1162,7 +1211,7 @@ mod tests {
                 &edition.talker.as_ref().unwrap().story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
-                &[],
+                Links::default(),
             )
             .unwrap(),
         )
@@ -1194,7 +1243,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let problem = correct_edition_page(
@@ -1205,7 +1254,7 @@ mod tests {
             &"2026-10-14-absent".parse().unwrap(),
             &corrected_article(),
             "The page misnamed the <host>.",
-            &[],
+            Links::default(),
         )
         .unwrap_err();
         assert!(problem.contains("2026-10-14-absent"), "{problem}");
@@ -1239,7 +1288,7 @@ mod tests {
                 "https://gazette.example.invalid",
                 &[],
                 &BTreeMap::new(),
-                &BTreeMap::new(),
+                EditionLinks::default(),
             );
             match result {
                 Err(error)
@@ -1263,7 +1312,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let mut expected = vec![
@@ -1370,7 +1419,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         for path in ["index.html", "editions/2026-10-15/index.html"] {
@@ -1414,7 +1463,7 @@ mod tests {
                     text: "The host was <misnamed>.\n",
                     corrected: Some(time::macros::date!(2026 - 10 - 16)),
                 }),
-                &[],
+                Links::default(),
             )
             .unwrap()
             .into_string();
@@ -1439,7 +1488,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let archive = String::from_utf8(rendered.files["editions/index.html"].clone()).unwrap();
@@ -1468,7 +1517,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1493,7 +1542,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1518,7 +1567,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1545,7 +1594,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         assert!(
@@ -1571,7 +1620,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -1592,7 +1641,7 @@ mod tests {
                 brief,
                 &corrected_article(),
                 "The brief misnamed the <host>.",
-                &[],
+                Links::default(),
             )
             .unwrap(),
         )
@@ -1644,7 +1693,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1683,11 +1732,63 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
         assert!(page.contains("<p>3 repositories</p>"), "{page}");
+    }
+
+    fn snapshot_of(links: EditionLinks) -> String {
+        let (_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+            links,
+        )
+        .unwrap();
+        let page = std::str::from_utf8(&rendered.files["index.html"]).unwrap();
+        page_part(page, r#"<section class="snapshot">"#, "</section>").to_string()
+    }
+
+    #[test]
+    fn the_snapshots_source_line_links_the_statistics_address() {
+        let snapshot = snapshot_of(EditionLinks {
+            statistics: Some("https://seed.example.invalid/stats.json"),
+            ..EditionLinks::default()
+        });
+        assert!(
+            snapshot.contains(r#"<p class="source-line">Source: <a href="https://seed.example.invalid/stats.json">WeForge’s published statistics</a>, October 15, 2026, 12:00 UTC</p>"#),
+            "{snapshot}"
+        );
+    }
+
+    #[test]
+    fn the_snapshots_source_line_prints_as_before_with_no_address() {
+        let snapshot = snapshot_of(EditionLinks::default());
+        assert!(
+            snapshot.contains(r#"<p class="source-line">Source: WeForge’s published statistics, October 15, 2026, 12:00 UTC</p>"#),
+            "{snapshot}"
+        );
+        assert!(!snapshot.contains("<a "), "{snapshot}");
+    }
+
+    #[test]
+    fn the_snapshots_prose_takes_no_link() {
+        let snapshot = snapshot_of(EditionLinks {
+            statistics: Some("https://seed.example.invalid/stats.json"),
+            ..EditionLinks::default()
+        });
+        assert!(
+            snapshot.contains("<p>Three repositories, no releases yet.</p>"),
+            "{snapshot}"
+        );
+        assert_eq!(snapshot.matches("<a ").count(), 1, "{snapshot}");
     }
 
     #[test]
@@ -1702,7 +1803,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks::default(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1718,7 +1819,53 @@ mod tests {
             );
             return;
         };
-        let (_store_dir, store, edition, articles) = fixture();
+        let (_store_dir, store, edition, mut articles) = fixture();
+        // The preview shows a link in running text, under a table, under a
+        // figure and under the snapshot.
+        let lead = articles.get_mut(&edition.lead.slug).unwrap();
+        lead.body.insert(
+            1,
+            serde_json::from_value(serde_json::json!({
+                "type": "comparison",
+                "headers": [{"text": "Client"}, {"text": "Arrives"}],
+                "rows": [[{"text": "The first client"}, {"text": "Today"}]],
+                "citations": ["evidence/sources/one.json"]
+            }))
+            .unwrap(),
+        );
+        if let Some(crate::article::Element::Figure { citations, .. }) = lead.body.last_mut() {
+            citations.push("evidence/sources/two.json".into());
+        }
+        let mark = |article: &Article, address: &str, name: &str| {
+            let allowed =
+                crate::marks::Allowed::new([(address.to_string(), name.to_string())], [], "");
+            let marks = crate::marks::ArticleMarks {
+                links: vec![crate::marks::Link {
+                    words: "News".into(),
+                    address: address.into(),
+                    occurrence: None,
+                }],
+            };
+            crate::marks::check(article, &marks, &allowed).passed
+        };
+        let marks = BTreeMap::from([
+            (
+                edition.lead.story.clone(),
+                mark(
+                    &articles[&edition.lead.slug],
+                    "https://example.org/one",
+                    "Source one",
+                ),
+            ),
+            (
+                edition.briefs[0].story.clone(),
+                mark(
+                    &articles[&edition.briefs[0].slug],
+                    "/stories/2026-10-15-client-arrives/",
+                    "A client arrives",
+                ),
+            ),
+        ]);
         let rendered = render_edition(
             &store,
             &edition,
@@ -1727,7 +1874,11 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            EditionLinks {
+                marks: &marks,
+                statistics: Some("https://seed.example.invalid/stats.json"),
+                ..EditionLinks::default()
+            },
         )
         .unwrap();
         // Cargo runs tests from the package directory; a relative directory

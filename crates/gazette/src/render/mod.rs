@@ -14,7 +14,7 @@ use crate::marks::{self, Resolved};
 use crate::png_check;
 use crate::store::{Ref, Store};
 use maud::{DOCTYPE, Markup, html};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::ops::Range;
@@ -116,6 +116,27 @@ pub struct Notice<'a> {
     pub corrected: Option<Date>,
 }
 
+/// What the press lays over one article's page beyond its words: the links
+/// of its running text, and the outside addresses the opening check found
+/// dead, which the source lines under its tables and figures name in plain
+/// text. The default carries no link and no dead address.
+#[derive(Clone, Copy, Debug)]
+pub struct Links<'a> {
+    pub marks: &'a [Resolved],
+    pub dead: &'a BTreeSet<String>,
+}
+
+pub(crate) static NO_ADDRESSES: BTreeSet<String> = BTreeSet::new();
+
+impl Default for Links<'_> {
+    fn default() -> Self {
+        Links {
+            marks: &[],
+            dead: &NO_ADDRESSES,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Footer {
     Preview,
@@ -131,7 +152,7 @@ pub fn render(
     notice: Option<Notice>,
     published: Option<Date>,
     footer: Footer,
-    links: &[Resolved],
+    links: Links,
 ) -> Result<Rendered, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let figures = resolve_figures(store, article)?;
@@ -256,7 +277,7 @@ pub fn render_bytes_to_directory(
         notice,
         None,
         Footer::Preview,
-        &[],
+        Links::default(),
     )?;
     install(output, &rendered.files, bytes)?;
     Ok(rendered)
@@ -282,24 +303,26 @@ pub fn evidence_problems(store: &Store, article: &Article) -> Vec<String> {
 /// The blocks of an article's body, each text of its running text carrying
 /// the links laid over it. A link that does not resolve against the article
 /// is not printed.
-fn article_blocks(
-    article: &Article,
-    sources: &[SourceDescriptor],
-    links: &[Resolved],
-) -> Vec<Markup> {
+fn article_blocks(article: &Article, sources: &[SourceDescriptor], links: Links) -> Vec<Markup> {
     let order = article.citations();
-    let descriptions: BTreeMap<&str, &str> = order
-        .iter()
-        .copied()
-        .zip(sources.iter().map(|source| source.description.as_str()))
-        .collect();
-    let laid = laid(article, links);
+    let sources = Sources {
+        cited: order.iter().copied().zip(sources).collect(),
+        dead: links.dead,
+    };
+    let laid = laid(article, links.marks);
     article
         .body
         .iter()
         .enumerate()
-        .map(|(index, element)| block(element, index, &descriptions, &laid))
+        .map(|(index, element)| block(element, index, &sources, &laid))
         .collect()
+}
+
+/// The held sources an article cites, by citation, and the addresses found
+/// dead.
+struct Sources<'a> {
+    cited: BTreeMap<&'a str, &'a SourceDescriptor>,
+    dead: &'a BTreeSet<String>,
 }
 
 /// Each link's span and address, by the place of the text it stands in.
@@ -334,28 +357,29 @@ fn linked(text: &str, place: marks::Place, laid: &Laid) -> Markup {
     }
 }
 
-fn source_line<'a>(
-    citations: impl Iterator<Item = &'a String>,
-    descriptions: &BTreeMap<&str, &str>,
-) -> Markup {
+/// The line under a table or a figure naming each source it cites once, each
+/// linked to its public address unless the address was found dead.
+fn source_line<'a>(citations: impl Iterator<Item = &'a String>, sources: &Sources) -> Markup {
     let mut seen = HashSet::new();
-    let names: Vec<&str> = citations
+    let named: Vec<&SourceDescriptor> = citations
         .filter(|citation| seen.insert(citation.as_str()))
-        .map(|citation| descriptions[citation.as_str()])
+        .map(|citation| sources.cited[citation.as_str()])
         .collect();
     html! {
-        @if !names.is_empty() {
-            p class="source-line" { "Source: " (names.join("; ")) }
+        @if !named.is_empty() {
+            p class="source-line" {
+                "Source: "
+                @for (index, source) in named.iter().enumerate() {
+                    @if index > 0 { "; " }
+                    @if sources.dead.contains(&source.public_url) { (source.description) }
+                    @else { a href=(source.public_url) { (source.description) } }
+                }
+            }
         }
     }
 }
 
-fn block(
-    element: &Element,
-    index: usize,
-    descriptions: &BTreeMap<&str, &str>,
-    laid: &Laid,
-) -> Markup {
+fn block(element: &Element, index: usize, sources: &Sources, laid: &Laid) -> Markup {
     use marks::Place;
     match element {
         Element::Paragraph { text, .. } => {
@@ -388,7 +412,7 @@ fn block(
                     .chain(rows.iter().flatten())
                     .flat_map(|cell| &cell.citations)
                     .chain(citations),
-                descriptions,
+                sources,
             );
             html! {
                 div class="comparison" {
@@ -410,7 +434,7 @@ fn block(
             caption,
             citations,
         } => {
-            let trailing = source_line(citations.iter(), descriptions);
+            let trailing = source_line(citations.iter(), sources);
             html! {
                 figure {
                     img src={ "/" (asset) } alt=(alt);
@@ -653,7 +677,10 @@ mod tests {
                 None,
                 None,
                 Footer::Preview,
-                links,
+                Links {
+                    marks: links,
+                    ..Links::default()
+                },
             )
             .unwrap(),
         )
@@ -799,7 +826,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         let html = page(&rendered);
@@ -830,7 +857,7 @@ mod tests {
                     sources,
                     interviews,
                 }),
-                &[],
+                Links::default(),
             )
             .unwrap();
             let page = page(&rendered);
@@ -854,7 +881,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         let html = page(&rendered);
@@ -896,7 +923,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         let html = page(&rendered);
@@ -918,7 +945,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         let html = page(&rendered);
@@ -947,7 +974,7 @@ mod tests {
     }
 
     #[test]
-    fn a_table_or_figure_names_its_sources_beneath_it_once_each() {
+    fn a_table_or_figure_links_each_source_it_names_once() {
         let (_dir, store) = newsroom();
         let body = r#"[
             {"type":"comparison","headers":[{"text":"Header","citations":["evidence/sources/one.json"]}],
@@ -963,12 +990,12 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         let html = page(&rendered);
-        let table_line = r#"<p class="source-line">Source: Source one; Source two</p>"#;
-        let figure_line = r#"<p class="source-line">Source: Source two</p>"#;
+        let table_line = r#"<p class="source-line">Source: <a href="https://example.org/one">Source one</a>; <a href="https://example.org/two">Source two</a></p>"#;
+        let figure_line = r#"<p class="source-line">Source: <a href="https://example.org/two">Source two</a></p>"#;
         assert_eq!(html.matches(table_line).count(), 1, "{html}");
         assert_eq!(html.matches(figure_line).count(), 1, "{html}");
         assert!(html.contains(&format!("</table></div>{table_line}")));
@@ -983,10 +1010,79 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         assert!(!page(&rendered).contains("source-line"));
+    }
+
+    #[test]
+    fn a_dead_source_is_named_in_plain_text_under_its_table() {
+        let (_dir, store) = newsroom();
+        let body = r#"[
+            {"type":"comparison","headers":[{"text":"Header"}],
+             "rows":[[{"text":"Cell","citations":["evidence/sources/one.json","evidence/sources/two.json"]}]]},
+            {"type":"figure","asset":"evidence/assets/pixel.png","alt":"A pixel","caption":"One pixel.",
+             "citations":["evidence/sources/one.json"]}
+        ]"#;
+        let dead = BTreeSet::from(["https://example.org/one".to_string()]);
+        let rendered = render(
+            &store,
+            &article(body),
+            &story(),
+            "https://g.invalid",
+            None,
+            None,
+            Footer::Preview,
+            Links {
+                dead: &dead,
+                ..Links::default()
+            },
+        )
+        .unwrap();
+        let html = page(&rendered);
+        assert!(
+            html.contains(r#"</table></div><p class="source-line">Source: Source one; <a href="https://example.org/two">Source two</a></p>"#),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"</figure><p class="source-line">Source: Source one</p>"#),
+            "{html}"
+        );
+        assert!(
+            !html.contains(r#"href="https://example.org/one""#),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn a_page_with_no_marks_no_table_and_no_figure_is_the_page_before() {
+        let (_dir, store) = newsroom();
+        let body = r#"[
+          {"type":"paragraph","text":"First <one> & more.","citations":["evidence/sources/one.json"]},
+          {"type":"heading","level":3,"text":"A heading","citations":["evidence/sources/two.json"]},
+          {"type":"list","style":"unordered","items":[{"text":"Item","citations":["evidence/sources/one.json"]}],"citations":["evidence/sources/two.json"]}
+        ]"#;
+        let html = page(
+            &render(
+                &store,
+                &article(body),
+                &story(),
+                "https://g.invalid",
+                None,
+                None,
+                Footer::Preview,
+                Links::default(),
+            )
+            .unwrap(),
+        );
+        let start = html.find("<article>").unwrap();
+        let end = html.find("</article>").unwrap() + "</article>".len();
+        assert_eq!(
+            &html[start..end],
+            r#"<article><h1>The code moves &lt;house&gt;</h1><p class="standfirst">S</p><p class="byline">By Gazette</p><p>First &lt;one&gt; &amp; more.</p><h3>A heading</h3><ul><li>Item</li></ul><p class="disclosure">D</p></article>"#
+        );
+        assert!(!html.contains(r#"<a href="https"#), "{html}");
     }
 
     #[test]
@@ -1005,7 +1101,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         assert!(!page(&rendered).contains("Uncertainty"));
@@ -1043,7 +1139,7 @@ mod tests {
             }),
             Some(date!(2026 - 10 - 01)),
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap();
         let html = page(&rendered);
@@ -1091,7 +1187,7 @@ mod tests {
                 None,
                 None,
                 Footer::Preview,
-                &[],
+                Links::default(),
             )
             .unwrap_err();
             assert!(problem.contains(named), "{body}: {problem}");
@@ -1120,7 +1216,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap_err();
         assert!(problem.contains("outside evidence"), "{problem}");
@@ -1135,7 +1231,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap_err();
         assert!(problem.contains("not a PNG"), "{problem}");
@@ -1156,7 +1252,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap_err();
         assert!(problem.contains("symlink"), "{problem}");
@@ -1174,7 +1270,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap_err();
         assert!(problem.contains("not a regular file"), "{problem}");
@@ -1194,7 +1290,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
-            &[],
+            Links::default(),
         )
         .unwrap_err();
         assert!(problem.contains("not a regular file"), "{problem}");
