@@ -270,3 +270,10 @@ the operator's covers:
   following change. The brief's wording that the rest follows later was the
   liaison's. Reason: the brief makes the linked edition the outcome, and the
   other three touch a story's text in a way links do not.
+- That the snapshot's source line links to the address the statistics were
+  read from. The operator's decision names a story's retained sources and
+  Gazette's own pages, and this address is neither. Reason: the decision's
+  reason is that a link points only to what has passed Gazette's own
+  reading; the statistics' address is the source the works itself read for
+  the snapshot, and the press makes the link with no judgment, so the reason
+  holds.
