@@ -30,7 +30,8 @@ pub fn next(day: &ActiveDay, pending: &[String]) -> Option<Work> {
     let sequence = first_round(day, pending).chain(second_round(day)).chain([
         closing,
         make_up,
-        day.edition().map(|_| Work::Press),
+        day.edition().map(|_| Work::CopyDesk),
+        day.copy_desk().map(|_| Work::Press),
         day.pressed().map(|_| Work::Memo),
     ]);
     sequence.flatten().find_map(undone)
@@ -246,6 +247,10 @@ mod tests {
                     revised: vec![],
                 },
             },
+            Work::CopyDesk => Done::CopyDesk {
+                marks: None,
+                undone: None,
+            },
             Work::Press => Done::Press {
                 receipt: r("publications/a/receipt.json"),
             },
@@ -317,6 +322,7 @@ mod tests {
                 Work::WriteBriefs(Round::Second),
                 Work::Check(Round::Second),
                 Work::Finish(Round::Second),
+                Work::CopyDesk,
                 Work::Press,
                 Work::Memo,
             ]
@@ -347,6 +353,7 @@ mod tests {
             [
                 write("registration-delay", Round::First),
                 Work::Check(Round::First),
+                Work::CopyDesk,
                 Work::Press,
                 Work::Memo
             ]
@@ -358,8 +365,8 @@ mod tests {
         let mut day = day();
         let order = run_with_revised(&mut day, &["client-arrives"], &[]);
         assert_eq!(
-            order[order.len() - 3..],
-            [Work::ClosingCheck, Work::Press, Work::Memo]
+            order[order.len() - 4..],
+            [Work::ClosingCheck, Work::CopyDesk, Work::Press, Work::Memo]
         );
         assert_eq!(day.sealed_by(), Some("finish-2"));
     }
@@ -369,8 +376,14 @@ mod tests {
         let mut day = day();
         let order = run_with_revised(&mut day, &["client-arrives"], &["client-arrives"]);
         assert_eq!(
-            order[order.len() - 4..],
-            [Work::ClosingCheck, Work::MakeUp, Work::Press, Work::Memo]
+            order[order.len() - 5..],
+            [
+                Work::ClosingCheck,
+                Work::MakeUp,
+                Work::CopyDesk,
+                Work::Press,
+                Work::Memo
+            ]
         );
         assert_eq!(day.sealed_by(), Some("make-up"));
         assert_eq!(
@@ -382,6 +395,61 @@ mod tests {
             Some("m/finish.md")
         );
         assert_eq!(day.revised(), Some(&[slug("client-arrives")][..]));
+    }
+
+    #[test]
+    fn the_copy_desk_follows_the_sealed_edition_and_the_press_follows_the_copy_desk() {
+        let mut day = day();
+        let order = run(&mut day, &[]);
+        let at = |work: &Work| order.iter().position(|seen| seen == work).unwrap();
+        assert_eq!(at(&Work::CopyDesk) + 1, at(&Work::Press));
+        assert_eq!(at(&Work::Finish(Round::Second)) + 1, at(&Work::CopyDesk));
+        day.done.remove("press");
+        day.done.remove("memo");
+        day.done.remove("copy-desk");
+        assert_eq!(next(&day, &[]), Some(Work::CopyDesk));
+        day.done
+            .insert("copy-desk".into(), outcome(&Work::CopyDesk));
+        assert_eq!(next(&day, &[]), Some(Work::Press));
+        // A failed copy desk task leaves the press next.
+        day.done.remove("copy-desk");
+        day.tasks.insert(
+            crate::record::COPY_DESK_TASK.into(),
+            TaskResult::Failed {
+                attempt: 2,
+                problem: "note.md is missing".into(),
+            },
+        );
+        assert_eq!(next(&day, &[]), Some(Work::CopyDesk));
+    }
+
+    #[test]
+    fn the_copy_desk_waits_for_the_closing_check_and_the_make_up() {
+        let mut day = day();
+        let mut seen = Vec::new();
+        while let Some(work) = next(&day, &[]) {
+            let mut done = outcome(&work);
+            match (&work, &mut done) {
+                (
+                    Work::Finish(Round::Second),
+                    Done::Finish {
+                        decision: FinishOutcome::Makeup { revised, .. },
+                        ..
+                    },
+                ) => *revised = vec![slug("client-arrives")],
+                (Work::ClosingCheck, Done::ClosingCheck { held, .. }) => {
+                    *held = vec![slug("client-arrives")];
+                }
+                _ => {}
+            }
+            if work == Work::CopyDesk {
+                assert!(day.done.contains_key("closing-check"));
+                assert!(day.done.contains_key("make-up"));
+            }
+            day.done.insert(work.name(), done);
+            seen.push(work);
+        }
+        assert!(seen.contains(&Work::CopyDesk));
     }
 
     #[test]
@@ -478,6 +546,7 @@ mod tests {
             Work::Finish(Round::First),
             Work::ClosingCheck,
             Work::MakeUp,
+            Work::CopyDesk,
             Work::Press,
             Work::Memo,
         ];
@@ -493,6 +562,7 @@ mod tests {
         assert_eq!(Work::Correct("0a1b".into()).name(), "correct-0a1b");
         assert_eq!(Work::ClosingCheck.name(), "closing-check");
         assert_eq!(Work::MakeUp.name(), "make-up");
+        assert_eq!(Work::CopyDesk.name(), "copy-desk");
         for name in [
             "finish-3",
             "correct-",

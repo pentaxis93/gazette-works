@@ -9,6 +9,7 @@ pub mod clock;
 mod closing;
 mod collecting;
 pub(crate) mod conference;
+mod copy_desk;
 mod corrections;
 pub(crate) mod finishing;
 pub(crate) mod introductions;
@@ -176,6 +177,7 @@ fn dispatch(day: &mut Day, work: &Work) -> Result<Step> {
         Work::Finish(round) => finishing::run(day, *round),
         Work::ClosingCheck => closing::run(day),
         Work::MakeUp => finishing::run_make_up(day),
+        Work::CopyDesk => copy_desk::run(day),
         Work::Press => press::run(day),
         Work::Memo => memo::run(day),
     }
@@ -349,30 +351,42 @@ fn conclude(day: &mut Day) -> Result<Outcome> {
     } else {
         Outcome::Published
     };
-    let result = DayResult {
-        date: active.date,
-        outcome,
-        baseline: active.collected().map(|collected| collected.baseline),
-        receipt: active.pressed().cloned(),
-        memo: memo.flatten().is_some(),
-        failure,
-        memo_failure: active.memo_failure().map(String::from),
-        correction_failures: active.correction_failures(),
-        reason: None,
-        craft_note: active.craft_note.clone(),
-        craft: active.craft_push().cloned(),
-    };
+    let result = result(&active, outcome);
     close(&mut day.newsroom, &result)?;
     announce(&result);
     Ok(outcome)
 }
 
+/// The result of a day the clock has finished with `outcome`.
+pub(crate) fn result(active: &ActiveDay, outcome: Outcome) -> DayResult {
+    DayResult {
+        date: active.date,
+        outcome,
+        baseline: active.collected().map(|collected| collected.baseline),
+        receipt: active.pressed().cloned(),
+        memo: active.memo().flatten().is_some(),
+        failure: active.failure().map(String::from),
+        memo_failure: active.memo_failure().map(String::from),
+        correction_failures: active.correction_failures(),
+        reason: None,
+        craft_note: active.craft_note.clone(),
+        craft: active.craft_push().cloned(),
+        copy_desk: active
+            .copy_desk()
+            .and_then(|(_, undone)| undone)
+            .map(String::from),
+    }
+}
+
 /// Says on standard error what a closed day left undone without failing:
-/// what it could not do to the craft checkout, and each correction
-/// that failed, whose notice waits for the next day.
+/// what it could not do to the craft checkout, what the copy desk did not
+/// do, and each correction that failed, whose notice waits for the next day.
 fn announce(result: &DayResult) {
     if let Some(note) = &result.craft_note {
         eprintln!("gazette: {note}");
+    }
+    if let Some(copy_desk) = &result.copy_desk {
+        eprintln!("gazette: the copy desk: {copy_desk}");
     }
     for (notice, problem) in &result.correction_failures {
         eprintln!(

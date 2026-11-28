@@ -18,6 +18,10 @@ use std::path::PathBuf;
 /// day published.
 pub const MEMO_TASK: &str = "readers-editor";
 
+/// The task name of the copy desk's shift, whose failure leaves the day
+/// running: the step settles with the marks that pass and the press follows.
+pub const COPY_DESK_TASK: &str = "copy-desk";
+
 /// The task name of the desk's correction of a notice. A failed correction
 /// leaves the day running and the notice pending for the next day.
 pub fn correction_task(notice: &str) -> String {
@@ -385,6 +389,15 @@ impl ActiveDay {
         }
     }
 
+    /// The copy desk's step, once it is recorded: the sealed marks, absent
+    /// when none could be sealed, and what the step did not do.
+    pub fn copy_desk(&self) -> Option<(Option<&Sealed>, Option<&str>)> {
+        match self.get("copy-desk")? {
+            Done::CopyDesk { marks, undone } => Some((marks.as_ref(), undone.as_deref())),
+            _ => None,
+        }
+    }
+
     /// The receipt of the published edition.
     pub fn pressed(&self) -> Option<&Ref> {
         match self.get("press")? {
@@ -415,7 +428,9 @@ impl ActiveDay {
     pub fn failure(&self) -> Option<&str> {
         self.tasks.iter().find_map(|(task, result)| match result {
             TaskResult::Failed { problem, .. }
-                if task != MEMO_TASK && !task.starts_with(&correction_task("")) =>
+                if task != MEMO_TASK
+                    && task != COPY_DESK_TASK
+                    && !task.starts_with(&correction_task("")) =>
             {
                 Some(problem.as_str())
             }
@@ -492,6 +507,15 @@ pub enum Done {
     /// `closing-check`: the output's `findings/` directory, one file per
     /// revised story or brief read again, and the ones it held.
     ClosingCheck { findings: Ref, held: Vec<Slug> },
+    /// `copy-desk`: the sealed marks file, absent when none could be sealed,
+    /// and what the copy desk's step and the opening check did not do and
+    /// why, absent when both ran whole.
+    CopyDesk {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        marks: Option<Sealed>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        undone: Option<String>,
+    },
     /// `press`: the receipt of the published edition.
     Press { receipt: Ref },
     /// `memo`: the reader's editor's memo, absent when the hand-over failed,
@@ -678,6 +702,11 @@ pub struct DayResult {
     /// reached the network.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft: Option<CraftPush>,
+    /// What the copy desk's step, the opening check and the press's reading
+    /// of the marks did not do and why; absent when all ran whole. The day
+    /// published either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_desk: Option<String>,
 }
 
 #[cfg(test)]
@@ -867,6 +896,50 @@ mod tests {
         assert!(day.returned_to(Shift::Report, "late-release"));
         assert!(!day.returned_to(Shift::Write, "late-release"));
         assert_eq!(day.edition(), None);
+    }
+
+    #[test]
+    fn a_failed_copy_desk_task_does_not_fail_the_day() {
+        let mut day = ActiveDay::new("2026-10-15".parse().unwrap(), None, None);
+        day.tasks.insert(
+            COPY_DESK_TASK.into(),
+            TaskResult::Failed {
+                attempt: 2,
+                problem: "note.md is missing".into(),
+            },
+        );
+        assert_eq!(day.failure(), None);
+        day.done.insert(
+            "copy-desk".into(),
+            Done::CopyDesk {
+                marks: None,
+                undone: Some("the harness failed twice".into()),
+            },
+        );
+        assert_eq!(
+            day.copy_desk(),
+            Some((None, Some("the harness failed twice")))
+        );
+    }
+
+    #[test]
+    fn a_result_without_the_copy_desks_field_reads_and_writes_none_back() {
+        let earlier = r#"{"date":"2026-10-15","outcome":"published","baseline":null,"receipt":null,"memo":true,"failure":null,"memo_failure":null,"correction_failures":{},"reason":null}"#;
+        let result: DayResult = serde_json::from_str(earlier).unwrap();
+        assert_eq!(result.copy_desk, None);
+        assert_eq!(serde_json::to_string(&result).unwrap(), earlier);
+        let done: Done = serde_json::from_str(r#"{"work":"copy_desk"}"#).unwrap();
+        assert_eq!(
+            done,
+            Done::CopyDesk {
+                marks: None,
+                undone: None
+            }
+        );
+        assert_eq!(
+            serde_json::to_string(&done).unwrap(),
+            r#"{"work":"copy_desk"}"#
+        );
     }
 
     #[test]

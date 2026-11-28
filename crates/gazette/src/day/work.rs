@@ -27,6 +27,9 @@ pub enum Work {
     ClosingCheck,
     /// The desk makes up the edition again without what the closing check held.
     MakeUp,
+    /// The copy desk links the sealed edition's running text; the press
+    /// follows it whatever it does.
+    CopyDesk,
     Press,
     /// The reader's editor reads the published edition and writes the memo.
     Memo,
@@ -48,6 +51,7 @@ impl Work {
             Work::Finish(round) => format!("finish-{}", round.number()),
             Work::ClosingCheck => "closing-check".into(),
             Work::MakeUp => "make-up".into(),
+            Work::CopyDesk => "copy-desk".into(),
             Work::Press => "press".into(),
             Work::Memo => "memo".into(),
         }
@@ -61,6 +65,7 @@ impl Work {
             "conference" => return Some(Work::Conference),
             "closing-check" => return Some(Work::ClosingCheck),
             "make-up" => return Some(Work::MakeUp),
+            "copy-desk" => return Some(Work::CopyDesk),
             "press" => return Some(Work::Press),
             "memo" => return Some(Work::Memo),
             _ => {}

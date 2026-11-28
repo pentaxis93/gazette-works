@@ -65,6 +65,7 @@ pub fn abandon(config: Config, date: EditionDate, reason: &str) -> Result<u8> {
         reason: Some(reason.to_string()),
         craft_note: active.craft_note.clone(),
         craft: None,
+        copy_desk: None,
     };
     close(&mut newsroom, &result)?;
     Ok(0)

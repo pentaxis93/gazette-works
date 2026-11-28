@@ -8,12 +8,15 @@ use crate::coverage::Coverage;
 use crate::error::{Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
-use crate::marks::{self, Allowed};
+use crate::marks::{self, Allowed, ArticleMarks, Check, Link};
 use crate::publish::candidate::Edition;
 use crate::publish::release::Feed;
+use crate::record::{COPY_DESK_TASK, Sealed};
 use crate::render::{long_date, resolve_source};
 use crate::store::{Ref, Store};
-use std::collections::BTreeSet;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 /// How many days before the edition's date the page of Gazette's own pages
 /// reaches back.
@@ -385,6 +388,185 @@ fn line(own: &OwnPage) -> String {
         PageKind::Edition => own.name.clone(),
     };
     format!("- {what}: {}\n", own.path)
+}
+
+/// The copy desk's note, prose, in each attempt's output directory.
+pub const NOTE: &str = "note.md";
+
+/// The output directory of each attempt of the copy desk's task, in attempt
+/// order: `days/<date>/tasks/copy-desk/attempt-<n>/output`.
+pub fn attempts(store: &Store, date: EditionDate) -> Result<Vec<(u32, PathBuf)>> {
+    let dir = store.path(&crate::tasks::task_dir(&date, COPY_DESK_TASK)?);
+    let mut attempts = Vec::new();
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(attempts),
+        Err(error) => {
+            return Err(Error::new(format!(
+                "cannot list {}: {error}",
+                dir.display()
+            )));
+        }
+    };
+    for entry in entries {
+        let entry =
+            entry.map_err(|error| Error::new(format!("cannot list {}: {error}", dir.display())))?;
+        if let Some(number) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.strip_prefix("attempt-"))
+            .and_then(|number| number.parse::<u32>().ok())
+        {
+            attempts.push((number, entry.path().join("output")));
+        }
+    }
+    attempts.sort();
+    Ok(attempts)
+}
+
+/// A mark the works dropped when it settled the step, with the check it
+/// failed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dropped {
+    pub link: Link,
+    pub check: Check,
+    pub sentence: String,
+}
+
+/// One article's filing as the works read it: the attempt it came from, the
+/// marks that passed and the marks dropped.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Filed {
+    pub attempt: u32,
+    pub marks: ArticleMarks,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped: Vec<Dropped>,
+}
+
+/// The works' own reading of the copy desk's step, saved at
+/// `days/<date>/copy-desk/settled.json` when the step is recorded.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settled {
+    /// Each article with a readable filing, by key.
+    pub filed: BTreeMap<StoryId, Filed>,
+    /// The articles with no readable filing, in reading order; each prints
+    /// as sealed.
+    pub undone: Vec<StoryId>,
+    /// The latest readable note, with the attempt it came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<Ref>,
+}
+
+/// Reads, outside any confinement, each article's latest filing that can be
+/// read and parsed, falling back through earlier attempts, and puts every
+/// mark through every check again. The note is read the same way.
+pub fn settle(
+    store: &Store,
+    edition: &Edition,
+    attempts: &[(u32, PathBuf)],
+    published: &[EditionDate],
+) -> Result<Settled> {
+    let articles = articles(store, edition)?;
+    let own_pages = own_pages(store, edition, published)?;
+    let mut settled = Settled::default();
+    for article in &articles {
+        let filing = attempts.iter().rev().find_map(|(attempt, output)| {
+            let path = output
+                .join(crate::tools::marks::MARKS)
+                .join(format!("{}.json", article.key));
+            let bytes = std::fs::read(path).ok()?;
+            let marks: ArticleMarks = serde_json::from_slice(&bytes).ok()?;
+            Some((*attempt, marks))
+        });
+        let Some((attempt, filing)) = filing else {
+            settled.undone.push(article.key.clone());
+            continue;
+        };
+        let checked = marks::check(&article.article, &filing, &allowed(article, &own_pages));
+        let dropped = checked
+            .problems
+            .into_iter()
+            .map(|problem| Dropped {
+                link: filing.links[problem.mark].clone(),
+                check: problem.check,
+                sentence: problem.sentence,
+            })
+            .collect();
+        settled.filed.insert(
+            article.key.clone(),
+            Filed {
+                attempt,
+                marks: ArticleMarks {
+                    links: checked
+                        .passed
+                        .into_iter()
+                        .map(|resolved| resolved.link)
+                        .collect(),
+                },
+                dropped,
+            },
+        );
+    }
+    settled.note = attempts.iter().rev().find_map(|(_, output)| {
+        let path = output.join(NOTE);
+        std::fs::read_to_string(&path).ok()?;
+        store.reference(&path).ok()
+    });
+    Ok(settled)
+}
+
+/// The marks the press will print, sealed beside the edition's candidate:
+/// each article the copy desk filed for, by key, with the marks that
+/// passed, and the addresses the opening check found dead.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SealedMarks {
+    pub articles: BTreeMap<StoryId, ArticleMarks>,
+    pub dead: BTreeSet<String>,
+}
+
+impl SealedMarks {
+    pub fn of(settled: &Settled, dead: BTreeSet<String>) -> Self {
+        SealedMarks {
+            articles: settled
+                .filed
+                .iter()
+                .map(|(key, filed)| (key.clone(), filed.marks.clone()))
+                .collect(),
+            dead,
+        }
+    }
+}
+
+/// `publications/candidates/<name>/marks.json`, beside the sealed edition's
+/// `edition.json`.
+pub fn marks_ref(edition: &Sealed) -> Result<Ref> {
+    let (folder, _) = edition
+        .reference
+        .as_str()
+        .rsplit_once('/')
+        .ok_or_else(|| Error::new(format!("{} names no candidate", edition.reference)))?;
+    Ref::new(format!("{folder}/marks.json"))
+}
+
+/// Writes the sealed marks once beside the edition's candidate and returns
+/// their reference and hash.
+pub fn seal(store: &Store, edition: &Sealed, marks: &SealedMarks) -> Result<Sealed> {
+    let reference = marks_ref(edition)?;
+    let bytes = json::to_bytes(marks);
+    store.write_once(&reference, &bytes)?;
+    Ok(Sealed {
+        reference,
+        sha256: json::sha256_hex(&bytes),
+    })
+}
+
+/// `days/<date>/copy-desk/settled.json`.
+pub fn settled_ref(date: EditionDate) -> Result<Ref> {
+    Ref::new(format!("days/{date}/copy-desk/settled.json"))
 }
 
 #[cfg(test)]
@@ -774,6 +956,162 @@ mod tests {
         let oldest = page.find("/stories/2026-10-29-thirty/").unwrap();
         assert!(newest < oldest);
         assert!(page.contains("An older page Gazette published is accepted too"));
+    }
+
+    fn write_filing(dir: &std::path::Path, key: &str, bytes: &[u8]) {
+        let marks = dir.join(crate::tools::marks::MARKS);
+        std::fs::create_dir_all(&marks).unwrap();
+        std::fs::write(marks.join(format!("{key}.json")), bytes).unwrap();
+    }
+
+    fn filing(links: &[(&str, &str)]) -> Vec<u8> {
+        json::to_bytes(&ArticleMarks {
+            links: links
+                .iter()
+                .map(|(words, address)| Link {
+                    words: words.to_string(),
+                    address: address.to_string(),
+                    occurrence: None,
+                })
+                .collect(),
+        })
+    }
+
+    fn attempt_dirs(fixture: &Fixture, count: u32) -> Vec<(u32, PathBuf)> {
+        (1..=count)
+            .map(|attempt| {
+                let output = fixture._dir.path().join(format!(
+                    "days/2026-11-28/tasks/copy-desk/attempt-{attempt}/output"
+                ));
+                std::fs::create_dir_all(&output).unwrap();
+                (attempt, output)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_works_reads_each_articles_latest_readable_filing() {
+        let fixture = fixture();
+        let attempts = attempt_dirs(&fixture, 2);
+        let lead = "2026-11-28-lead-story";
+        let brief = "2026-11-28-a-brief";
+        write_filing(
+            &attempts[0].1,
+            lead,
+            &filing(&[("The lead", "/stories/2026-11-28-long-view/")]),
+        );
+        write_filing(&attempts[0].1, brief, &filing(&[]));
+        let whole = filing(&[("A brief", "https://example.org/a-brief-one")]);
+        write_filing(&attempts[1].1, lead, &whole[..whole.len() / 2]);
+        write_filing(&attempts[1].1, brief, &whole);
+        std::fs::write(attempts[0].1.join(NOTE), "Pujie has no page.\n").unwrap();
+        let settled = settle(&fixture.store, &fixture.edition, &attempts, &[]).unwrap();
+        let lead = &settled.filed[&lead.parse::<StoryId>().unwrap()];
+        assert_eq!(lead.attempt, 1);
+        assert_eq!(
+            lead.marks.links[0].address,
+            "/stories/2026-11-28-long-view/"
+        );
+        let brief = &settled.filed[&brief.parse::<StoryId>().unwrap()];
+        assert_eq!(brief.attempt, 2);
+        assert_eq!(brief.marks.links.len(), 1);
+        assert_eq!(
+            settled.note.unwrap().as_str(),
+            "days/2026-11-28/tasks/copy-desk/attempt-1/output/note.md"
+        );
+        assert_eq!(
+            attempts,
+            super::attempts(&fixture.store, fixture.edition.date).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_filing_written_past_the_tool_is_checked_and_its_bad_mark_dropped() {
+        let fixture = fixture();
+        let attempts = attempt_dirs(&fixture, 1);
+        write_filing(
+            &attempts[0].1,
+            "2026-11-28-lead-story",
+            &filing(&[
+                ("The lead", "https://example.org/lead-story-one"),
+                ("Again", "https://elsewhere.invalid/"),
+            ]),
+        );
+        let settled = settle(&fixture.store, &fixture.edition, &attempts, &[]).unwrap();
+        let filed = &settled.filed[&"2026-11-28-lead-story".parse::<StoryId>().unwrap()];
+        assert_eq!(filed.marks.links.len(), 1);
+        assert_eq!(filed.marks.links[0].words, "The lead");
+        assert_eq!(filed.dropped.len(), 1);
+        assert_eq!(filed.dropped[0].check, Check::OutsideTheSet);
+        assert!(
+            filed.dropped[0]
+                .sentence
+                .contains("https://elsewhere.invalid/")
+        );
+    }
+
+    #[test]
+    fn an_article_with_no_filing_is_left_undone_and_has_no_entry() {
+        let fixture = fixture();
+        let attempts = attempt_dirs(&fixture, 1);
+        write_filing(&attempts[0].1, "2026-11-28-lead-story", &filing(&[]));
+        let settled = settle(&fixture.store, &fixture.edition, &attempts, &[]).unwrap();
+        assert_eq!(settled.filed.len(), 1);
+        assert_eq!(
+            settled
+                .undone
+                .iter()
+                .map(StoryId::as_str)
+                .collect::<Vec<_>>(),
+            [
+                "2026-11-28-long-view",
+                "2026-11-28-also-today",
+                "2026-11-28-a-brief",
+                "2026-11-20-old-story",
+                "2026-11-20-old-brief",
+            ]
+        );
+        let sealed = SealedMarks::of(&settled, BTreeSet::new());
+        assert_eq!(sealed.articles.len(), 1);
+        assert_eq!(settled.note, None);
+    }
+
+    #[test]
+    fn the_sealed_marks_hold_what_passed_and_are_written_once() {
+        let fixture = fixture();
+        let attempts = attempt_dirs(&fixture, 1);
+        write_filing(
+            &attempts[0].1,
+            "2026-11-28-lead-story",
+            &filing(&[
+                ("The lead", "https://example.org/lead-story-one"),
+                ("Again", "https://elsewhere.invalid/"),
+            ]),
+        );
+        let settled = settle(&fixture.store, &fixture.edition, &attempts, &[]).unwrap();
+        let marks = SealedMarks::of(&settled, BTreeSet::new());
+        let edition = Sealed {
+            reference: r("publications/candidates/edition-2026-11-28/edition.json"),
+            sha256: String::new(),
+        };
+        let sealed = seal(&fixture.store, &edition, &marks).unwrap();
+        assert_eq!(
+            sealed.reference.as_str(),
+            "publications/candidates/edition-2026-11-28/marks.json"
+        );
+        let bytes = fixture.store.read(&sealed.reference).unwrap();
+        assert_eq!(json::sha256_hex(&bytes), sealed.sha256);
+        let read: SealedMarks = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            read.articles[&"2026-11-28-lead-story".parse::<StoryId>().unwrap()]
+                .links
+                .iter()
+                .map(|link| link.words.as_str())
+                .collect::<Vec<_>>(),
+            ["The lead"]
+        );
+        assert_eq!(seal(&fixture.store, &edition, &marks).unwrap(), sealed);
+        assert!(seal(&fixture.store, &edition, &SealedMarks::default()).is_err());
     }
 
     #[test]

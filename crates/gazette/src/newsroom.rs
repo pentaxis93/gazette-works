@@ -189,7 +189,7 @@ fn require_marker(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn found(target: &Path) -> Result<()> {
+pub(crate) fn found(target: &Path) -> Result<()> {
     let parent = target
         .parent()
         .ok_or_else(|| Error::new("the newsroom path has no parent directory"))?;
