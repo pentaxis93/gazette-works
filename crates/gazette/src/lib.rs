@@ -6,6 +6,7 @@ pub mod budget;
 pub mod cli;
 pub mod collect;
 pub mod config;
+pub mod copy_desk;
 pub mod corrections;
 pub mod coverage;
 pub mod craft;

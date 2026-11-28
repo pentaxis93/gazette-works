@@ -1265,7 +1265,7 @@ fn receipted(store: &Store, receipt_ref: &Ref) -> Result<Receipted> {
 }
 
 /// The release a receipt verified, checked against the receipt.
-fn receipted_release(store: &Store, receipt_ref: &Ref) -> Result<Release> {
+pub(crate) fn receipted_release(store: &Store, receipt_ref: &Ref) -> Result<Release> {
     let receipt: Receipt = store.read_json(receipt_ref)?;
     check_release(
         load_release(store, &receipt.action)?,

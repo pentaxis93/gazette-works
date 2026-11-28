@@ -453,7 +453,7 @@ fn resolve_sources(store: &Store, order: &[&str]) -> Result<Vec<SourceDescriptor
         .collect()
 }
 
-fn resolve_source(store: &Store, reference: &str) -> Result<SourceDescriptor, String> {
+pub(crate) fn resolve_source(store: &Store, reference: &str) -> Result<SourceDescriptor, String> {
     if !reference.starts_with("evidence/") || !reference.ends_with(".json") {
         return Err(format!(
             "citation {reference} is not a held source descriptor under evidence/"
