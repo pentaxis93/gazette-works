@@ -21,8 +21,8 @@ the story's reporting retained and cites, or to one of Gazette's own pages.
 A thing the reporting retained no source for stays plain, and the copy desk
 says so.
 
-The copy desk does form and nothing else. It never changes what a story
-says, and it never holds the paper back.
+The copy desk does form and nothing else. It can change no word of a story,
+and it never holds the paper back.
 
 ## Why
 
@@ -95,9 +95,11 @@ They are under [Answered from silence](#answered-from-silence).
   carry links in its running text.
 - A link's address is one of the sources that article cites or one of
   Gazette's own pages, and the works refuses any other.
-- The copy desk's step rewrites no sealed file. The edition and the articles
-  the press prints and the record keeps are the files the finish sealed,
-  hash for hash.
+- The copy desk's step rewrites no sealed file. The press prints from the
+  edition the finish sealed, and each article the record keeps is the file
+  the finish sealed, hash for hash. The record's own `edition.json` is the
+  public form the press already writes from the sealed edition, and is
+  unchanged by this design.
 - The copy desk runs on a cheap-tier model from skills of its own.
 - The reader's editor learns, the same day, what the copy desk could not link
   and anything it met that looked like a factual discrepancy.
@@ -417,11 +419,22 @@ and a link says something: that these words name that page. A story that
 cites two projects' pages could have one project's name linked to the
 other's page, and every check would pass. The design does not pretend
 otherwise. It bounds the harm, since the worst link still leads to a page
-the story's own reporting retained, and it puts every link before the
+the story's own reporting retained or a page Gazette itself published, and
+it puts every link before the
 reader's editor the same day, in the report, each with its words and where
 it leads. A link that misleads is a published error, and the reader's editor
 files a correction notice for it as for any other; the corrected page is
 marked again by the copy desk of the day that publishes it.
+
+This is how the design reads the operator's principle that the copy desk
+never changes what a story says. For the story's words the principle holds
+without exception, by the shape of the filing. A link is the form work the
+operator gave the copy desk to do, on the ground that links to retained
+sources are work a cheap tier can do honestly. For the link the principle
+is held by a rule as far as a rule reaches, the allowed set, and past that
+by the copy desk's skill and the reader's editor's reading of every link.
+The copy desk is answerable for one question of fact and no other: whether
+the words it links name the page it links them to.
 
 ### The craft
 
@@ -654,7 +667,6 @@ section, and are the operator's to overrule:
   follows.
 - How the works stops a copy desk at its limit, and how the limit is kept
   across an interrupted run.
-- Which attempt's filing stands for an article when more than one holds one.
 - The markup of a link, and which preview command, if any, takes marks.
 - The fake harness's modes for the copy desk, and which tests change.
 - The wording of every skill and the examples in the linking technique.
