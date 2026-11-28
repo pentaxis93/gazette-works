@@ -79,6 +79,13 @@ The operator decided these on November 28, 2026. The reasons are theirs.
   will be rare, while a cheap tier's false alarms will not; and form never
   holds the paper back. The accepted cost: a real discrepancy is published
   and corrected openly the next day.
+- **Which page a link's words name is the copy desk's judgment, under two
+  guards.** The operator read the design's account of this, under [What the
+  works holds, and what it leaves to
+  judgment](#what-the-works-holds-and-what-it-leaves-to-judgment), and
+  decided that it stands: a link's words are a name or a headline and never
+  a clause, and a link to a source its own passage does not cite is marked
+  in the report.
 
 The liaison, as the operator's envoy, answered these in the brainstorm from
 the decisions above:
@@ -429,9 +436,9 @@ filing included, and is absent for an article it left undone and for every
 edition published before the copy desk. On a correction the marks first
 published are kept beside the article first published, under
 `corrections/<date>/`, and the marks filed for the corrected article become
-the live ones beside it.
-`schemas/` gains a schema for the file, and the record's README says what it
-holds, so a clone can rebuild a page as the site shows it.
+the live ones beside it. `schemas/` gains a schema for the file, and the
+record's README says what it holds, so a clone can rebuild a page as the
+site shows it.
 
 `notebook.json` names the copy desk's harness and model among the roles
 whose work entered the story, and the notebook page prints the copy desk on
@@ -477,11 +484,11 @@ cites two projects' pages could have one project's name linked to the
 other's page, and every check would pass. The design does not pretend
 otherwise. It bounds the harm, since the worst link still leads to a page
 the story's own reporting retained or a page Gazette itself published, and
-it puts every link before the
-reader's editor the same day, in the report, each with its words and where
-it leads. A link that misleads is a published error, and the reader's editor
-files a correction notice for it as for any other; the corrected page is
-marked again by the copy desk of the day that publishes it.
+it puts every link before the reader's editor the same day, in the report,
+each with its words and where it leads. A link that misleads is a published
+error, and the reader's editor files a correction notice for it as for any
+other; the corrected page is marked again by the copy desk of the day that
+publishes it.
 
 This is how the design reads the operator's principle that the copy desk
 never changes what a story says. For the story's words the principle holds
@@ -520,9 +527,9 @@ upstream of it.
   and which is only a record that mentions it, taught by pairs: wff_web's
   README, which is that project's own page, against Panthera's manifest
   file, which is a record about the face, and like pairs from other
-  editions. The words a link stands on:
-  the thing's name or a story's headline, never an address and never “here”,
-  so a reader knows what to expect before following it. How many links a
+  editions. The words a link stands on: the thing's name or a story's
+  headline, never an address and never “here”, so a reader knows what to
+  expect before following it. How many links a
   page carries before they stop helping. The skill gives the reason for
   each rule, from the two published guides under [Sources](#sources): a
   reader decides from a link's words whether to follow it, and a page with
@@ -586,21 +593,23 @@ That check is the following change's to design.
 
 Three layers.
 
-**The rules.** The mark's checks, the works' second reading of every filing,
-the laying of links over text, the opening check's rule, the sealing, the
-record's files and the clock's order are
-proved by tests that launch no confined harness. `cargo` run from Babbie
+**The rules.** The mark's checks, the works' second reading of every filing
+and its fall back to the latest readable one, the laying of links over
+text, the opening check's rule, the sealing, the record's files and the
+clock's order are proved by tests that launch no confined harness. So is
+the rule that the copy desk never stops the press: an error of a kind no
+case names, put in at the step's boundary, leaves the press next and its
+reason in the day's result. `cargo` run from Babbie
 lands on a compute host that has no `bwrap`, so the works' tests that confine
 a harness cannot reach a result there, while the rendering tests pass. This
 change's tests of the copy desk's rules and of the press are written to need
 no confinement, so the press's change is proved on the host the city has.
 
 **The shift.** The copy desk's run through a harness, its one repair, its
-time limit and its ways of failing without stopping the day are proved by
-tests that confine a
-harness, which need a host with `bwrap`. Until the compute host has it, those
-tests run where `bwrap` is, and are not counted as passed on the compute
-host.
+time limits and its ways of failing without stopping the day are proved by
+tests that confine a harness, which need a host with `bwrap`. Until the
+compute host has it, those tests run where `bwrap` is, and are not counted
+as passed on the compute host.
 
 **The journalism.** A trial day from a capture, run on a build of this
 change's branch before the works part merges, since the Gazette guest adopts
@@ -683,8 +692,8 @@ or principle of the operator's covers. The operator reads these.
 
 ## Calls made in the writing
 
-These were settled in writing the design, approved by the envoy section by
-section, and are the operator's to overrule:
+These were settled in writing the design and in applying its reviews, read
+by the envoy, and are the operator's to overrule:
 
 - On a failure the press prints the marks the works had already accepted,
   where the envoy's first answer had the edition print with none. Each
