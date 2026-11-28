@@ -186,14 +186,19 @@ Like every role, the copy desk receives the charter, the reader page, its
 skills and yesterday's memo, so the reader's editor can speak to it. Its
 concrete paths are two kinds of page, which the works compiles:
 
-- for each article, a page holding the article's running text in reading
-  order, as the marks will be matched against it, and under it the addresses
-  that article may link to among its sources: each source the article cites,
-  by the name its notebook prints, with its public address;
+- for each article, a page headed by the article's key, holding the
+  article's running text in reading order, character for character as the
+  marks will be matched against it, and under it the addresses that article
+  may link to among its sources: each source the article cites, by the name
+  its notebook prints, with its public address;
 - one page of Gazette's own pages: the stories and briefs of the day's
-  edition in their places, then every story and brief Gazette has published,
-  each with its headline, its date and its address, and the editions' own
-  addresses.
+  edition in their places, then the stories, briefs and editions of a recent
+  window of days, each with its headline, its date and its path on the site.
+
+The page of Gazette's own pages lists a window and not everything Gazette
+has published, since that list grows without end and the copy desk reads it
+whole. The allowed set is not narrowed with it: an older page the copy desk
+names by its path is accepted. The plan sets the window's length.
 
 It files each article's marks through one tool and writes one note in prose.
 
@@ -207,24 +212,36 @@ every other.
 A link mark is three things: the words to link, exactly as they stand in the
 article; the address; and, only when the words occur more than once, which
 occurrence. The copy desk files an article's marks together, naming the
-article by its slug, or a corrected page by its story id. A later filing for
-the same article replaces the earlier one. An empty filing says the copy desk
-read the article and linked nothing.
+article by its key. Every article has one key of one kind, a story, a brief
+and a corrected page alike, and the article's compiled page prints it at its
+head. A later filing for the same article replaces the earlier one. An empty
+filing says the copy desk read the article and linked nothing.
 
 The article's running text is its paragraphs, its list items, the cells of
 its tables' rows and its figure captions, each a text of its own, taken in
 reading order. The headline, the standfirst, headings inside the body, a
 table's column headers and the disclosure sentence take no link. A mark's
 words lie within one text: a link never runs from one paragraph, item, cell
-or caption into the next. Occurrences are counted through the texts in
+or caption into the next. Matching is exact and case-sensitive, against the
+characters the article holds and its compiled page prints, a curly
+apostrophe included. A match is whole at both ends: it neither begins nor
+ends inside a word, with a letter or a digit on the other side. Only whole
+matches count as occurrences, and they are counted through the texts in
 reading order. Without an occurrence the mark lands on the first place the
 words appear, which is the house rule: a thing is linked where the reader
 first meets it.
 
+A link's words are a name or a headline, never a clause. The operator
+decided this on November 28, 2026, as a guard on the copy desk's judgment:
+the works refuses words that run across the end of a sentence. How the works
+tells a sentence's end is the plan's, tested against the names and headlines
+in Gazette's published editions so that it refuses none of them. A ceiling
+on the number of words is added only if it survives the same test.
+
 The tool answers at once. It refuses, with one sentence for each problem:
 
-- words that are not in the article's running text, or that begin or end
-  inside a word, with a letter or a digit on the other side of either end;
+- words with no whole match in the article's running text;
+- words that run across the end of a sentence;
 - an occurrence the article does not have;
 - two marks that overlap;
 - an address that two marks of one article share;
@@ -239,6 +256,11 @@ The allowed set is exact:
 - a brief's place on its dated page, for a brief Gazette has published or
   publishes that day;
 - the page of an edition Gazette has published, or of the day's edition.
+
+An address is matched exactly against the set, character for character. One
+of Gazette's own pages is a path on the site in every place this design
+names it: on the compiled page, in the allowed set, in the tool, in the
+sealed marks and in the printed link.
 
 An article never links to its own page. A story the day's makeup held or
 folded has no page to link to.
