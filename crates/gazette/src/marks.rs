@@ -47,7 +47,7 @@ pub struct Passage<'a> {
 }
 
 /// Where a text of the running text stands in the article's body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Place {
     Paragraph {
         element: usize,

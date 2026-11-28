@@ -11,6 +11,7 @@ use crate::collect::Statistics;
 use crate::doctrine;
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::look;
+use crate::marks::Resolved;
 use crate::publish::candidate::{Edition, Placed, Snapshot};
 use crate::store::Store;
 use maud::{DOCTYPE, Markup, html};
@@ -19,7 +20,9 @@ use std::collections::BTreeMap;
 /// The front page, the dated edition page, the archive and the lead's,
 /// talker's or long view's, and additional stories' pages. Corrected stories' pages are the
 /// release's to render, with their first publication dates;
-/// `corrected_briefs` names the dated page that carries each corrected brief.
+/// `corrected_briefs` names the dated page that carries each corrected brief,
+/// and `marks` the links laid over each article's running text, by story.
+#[allow(clippy::too_many_arguments)]
 pub fn render_edition(
     store: &Store,
     edition: &Edition,
@@ -28,7 +31,9 @@ pub fn render_edition(
     base_url: &str,
     earlier_editions: &[EditionDate],
     counts: &BTreeMap<StoryId, Counts>,
+    marks: &BTreeMap<StoryId, Vec<Resolved>>,
 ) -> Result<Rendered, String> {
+    let links = |story: &StoryId| marks.get(story).map_or(&[][..], Vec::as_slice);
     edition.validate().map_err(|error| error.to_string())?;
     let mut files = BTreeMap::new();
     let mut source_urls = Vec::new();
@@ -49,6 +54,7 @@ pub fn render_edition(
                 .get(&placed.story)
                 .copied()
                 .map_or(Footer::Preview, Footer::Counts),
+            links(&placed.story),
         )?;
         if placed == &edition.lead {
             source_urls = rendered.source_urls;
@@ -63,6 +69,7 @@ pub fn render_edition(
         edition.date,
         Place::Lead,
         None,
+        links(&edition.lead.story),
     )?;
     // The talker and the long view are one place on the page; an edition
     // has one or the other.
@@ -78,14 +85,28 @@ pub fn render_edition(
         })
         .map(|(placed, place)| {
             let article = article_for(articles, placed)?;
-            full_story(store, &placed.story, article, edition.date, place, None)
+            full_story(
+                store,
+                &placed.story,
+                article,
+                edition.date,
+                place,
+                None,
+                links(&placed.story),
+            )
         })
         .transpose()?;
     let mut briefs = Vec::new();
     for placed in &edition.briefs {
         let article = article_for(articles, placed)?;
         files.extend(resolve_figures(store, article)?);
-        briefs.push(brief(store, &placed.story, article, None)?);
+        briefs.push(brief(
+            store,
+            &placed.story,
+            article,
+            None,
+            links(&placed.story),
+        )?);
     }
     let mut stories = Vec::new();
     for placed in &edition.stories {
@@ -208,8 +229,10 @@ pub fn render_edition(
 }
 
 /// The dated page of `date` with the story corrected in the edition of
-/// `corrected_on`, its notice, the current stylesheet link and the standing
-/// disclosure as its footer's one disclosure.
+/// `corrected_on`, its notice, the links laid over its running text, the
+/// current stylesheet link and the standing disclosure as its footer's one
+/// disclosure.
+#[allow(clippy::too_many_arguments)]
 pub fn correct_edition_page(
     store: &Store,
     page: &[u8],
@@ -218,6 +241,7 @@ pub fn correct_edition_page(
     story: &StoryId,
     article: &Article,
     notice: &str,
+    links: &[Resolved],
 ) -> Result<Vec<u8>, String> {
     let notice = Notice {
         text: notice,
@@ -242,9 +266,9 @@ pub fn correct_edition_page(
                     block.starts_with(&format!(r#"<article class="{}">"#, place.class()))
                 });
             let replacement = if block.starts_with(&brief_marker) {
-                brief(store, story, article, Some(notice))?
+                brief(store, story, article, Some(notice), links)?
             } else if let Some(place) = place {
-                full_story(store, story, article, date, place, Some(notice))?
+                full_story(store, story, article, date, place, Some(notice), links)?
             } else {
                 teaser(story, article, Some(notice))
             };
@@ -292,9 +316,10 @@ fn brief(
     story: &StoryId,
     article: &Article,
     notice: Option<Notice>,
+    links: &[Resolved],
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
-    let blocks = article_blocks(article, &sources);
+    let blocks = article_blocks(article, &sources, links);
     Ok(html! {
         article class="brief" id=(story) {
             h3 { (article.title) }
@@ -350,9 +375,10 @@ fn full_story(
     date: EditionDate,
     place: Place,
     notice: Option<Notice>,
+    links: &[Resolved],
 ) -> Result<Markup, String> {
     let sources = resolve_sources(store, &article.citations())?;
-    let blocks = article_blocks(article, &sources);
+    let blocks = article_blocks(article, &sources, links);
     let lead = place == Place::Lead;
     Ok(html! {
         article class=(place.class()) {
@@ -576,6 +602,150 @@ mod tests {
         &page[start..end]
     }
 
+    /// The marks that pass for `words` linked to the fixture's first source.
+    fn linked(article: &Article, words: &str) -> Vec<Resolved> {
+        let address = "https://example.org/one";
+        let allowed = crate::marks::Allowed::new(
+            [(address.to_string(), "Source one".to_string())],
+            [],
+            "/stories/none/",
+        );
+        let marks = crate::marks::ArticleMarks {
+            links: vec![crate::marks::Link {
+                words: words.into(),
+                address: address.into(),
+                occurrence: None,
+            }],
+        };
+        let checked = crate::marks::check(article, &marks, &allowed);
+        assert!(checked.problems.is_empty(), "{:#?}", checked.problems);
+        checked.passed
+    }
+
+    /// "News" linked in every placed article of the edition.
+    fn news_marks(
+        edition: &Edition,
+        articles: &BTreeMap<Slug, Article>,
+    ) -> BTreeMap<StoryId, Vec<Resolved>> {
+        std::iter::once(&edition.lead)
+            .chain(edition.talker.iter())
+            .chain(edition.long_view.iter())
+            .chain(&edition.stories)
+            .chain(&edition.briefs)
+            .map(|placed| {
+                (
+                    placed.story.clone(),
+                    linked(&articles[&placed.slug], "News"),
+                )
+            })
+            .collect()
+    }
+
+    const NEWS: &str = r#"<p><a href="https://example.org/one">News</a> &lt;today&gt;.</p>"#;
+
+    #[test]
+    fn the_lead_the_long_view_and_each_brief_carry_their_links_on_the_front_and_dated_pages() {
+        let (_dir, store, edition, articles) = long_view_fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+            &news_marks(&edition, &articles),
+        )
+        .unwrap();
+        for file in ["index.html", "editions/2026-10-15/index.html"] {
+            let page = std::str::from_utf8(&rendered.files[file]).unwrap();
+            for opening in [
+                r#"<article class="lead">"#,
+                r#"<article class="long-view">"#,
+                r#"<article class="brief" id="2026-10-15-cache-rules">"#,
+            ] {
+                let block = page_part(page, opening, "</article>");
+                assert!(block.contains(NEWS), "{file} {opening}\n{block}");
+            }
+        }
+        for story in ["2026-10-15-client-arrives", "2026-10-15-registration-delay"] {
+            let page = std::str::from_utf8(&rendered.files[&format!("stories/{story}/index.html")])
+                .unwrap();
+            assert!(page.contains(NEWS), "{story}\n{page}");
+        }
+    }
+
+    #[test]
+    fn a_teaser_carries_no_link() {
+        let (_dir, store, mut edition, articles) = fixture();
+        edition.stories.extend(edition.talker.take());
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+            &news_marks(&edition, &articles),
+        )
+        .unwrap();
+        for file in ["index.html", "editions/2026-10-15/index.html"] {
+            let page = std::str::from_utf8(&rendered.files[file]).unwrap();
+            let stories = page_part(page, r#"<section class="stories">"#, "</section>");
+            assert!(!stories.contains("example.org"), "{stories}");
+        }
+        let page = std::str::from_utf8(
+            &rendered.files["stories/2026-10-15-registration-delay/index.html"],
+        )
+        .unwrap();
+        assert!(page.contains(NEWS), "{page}");
+    }
+
+    #[test]
+    fn a_corrected_story_and_a_corrected_brief_carry_their_links_in_their_blocks() {
+        let (_dir, store, edition, articles) = fixture();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        let corrected = corrected_article();
+        let links = linked(&corrected, "Corrected");
+        let expected = r#"<p><a href="https://example.org/one">Corrected</a> &lt;text&gt;.</p>"#;
+        for (story, opening) in [
+            (&edition.lead.story, r#"<article class="lead">"#),
+            (
+                &edition.briefs[0].story,
+                r#"<article class="brief" id="2026-10-15-cache-rules">"#,
+            ),
+        ] {
+            let page = String::from_utf8(
+                correct_edition_page(
+                    &store,
+                    &rendered.files["editions/2026-10-15/index.html"],
+                    edition.date,
+                    "2026-10-16".parse().unwrap(),
+                    story,
+                    &corrected,
+                    "The page misnamed the <host>.",
+                    &links,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            let block = page_part(&page, opening, "</article>");
+            assert!(block.contains(expected), "{block}");
+            assert!(block.starts_with(opening), "{block}");
+        }
+    }
+
     #[test]
     fn the_dated_page_links_the_briefs_notebook_only_when_it_prints_briefs() {
         let (_dir, store, mut edition, articles) = fixture();
@@ -591,6 +761,7 @@ mod tests {
                 &BTreeMap::new(),
                 "https://g.invalid",
                 &[],
+                &BTreeMap::new(),
                 &BTreeMap::new(),
             )
             .unwrap();
@@ -611,6 +782,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -623,6 +795,7 @@ mod tests {
                 &edition.lead.story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
+                &[],
             )
             .unwrap(),
         )
@@ -671,6 +844,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         assert!(
@@ -714,6 +888,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -737,6 +912,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -749,6 +925,7 @@ mod tests {
                 &edition.long_view.as_ref().unwrap().story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
+                &[],
             )
             .unwrap(),
         )
@@ -784,6 +961,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         for file in ["index.html", "editions/2026-10-15/index.html"] {
@@ -811,6 +989,7 @@ mod tests {
                 "https://gazette.example.invalid",
                 &[],
                 &BTreeMap::new(),
+                &BTreeMap::new(),
             )
             .unwrap();
             let page = String::from_utf8(
@@ -822,6 +1001,7 @@ mod tests {
                     &story,
                     &corrected_article(),
                     "The page misnamed the <host>.",
+                    &[],
                 )
                 .unwrap(),
             )
@@ -857,6 +1037,7 @@ mod tests {
                 &edition.lead.story,
                 &article,
                 "The page misnamed the <host>.",
+                &[],
             )
             .unwrap(),
         )
@@ -890,6 +1071,7 @@ mod tests {
                 &edition.lead.story,
                 &article,
                 "The page misnamed the <host>.",
+                &[],
             )
             .unwrap(),
         )
@@ -921,6 +1103,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let mut page = rendered.files["editions/2026-10-15/index.html"].clone();
@@ -936,6 +1119,7 @@ mod tests {
                 &edition.lead.story,
                 &corrected_article(),
                 notice,
+                &[],
             )
             .unwrap();
         }
@@ -965,6 +1149,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -977,6 +1162,7 @@ mod tests {
                 &edition.talker.as_ref().unwrap().story,
                 &corrected_article(),
                 "The page misnamed the <host>.",
+                &[],
             )
             .unwrap(),
         )
@@ -1008,6 +1194,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let problem = correct_edition_page(
@@ -1018,6 +1205,7 @@ mod tests {
             &"2026-10-14-absent".parse().unwrap(),
             &corrected_article(),
             "The page misnamed the <host>.",
+            &[],
         )
         .unwrap_err();
         assert!(problem.contains("2026-10-14-absent"), "{problem}");
@@ -1051,6 +1239,7 @@ mod tests {
                 "https://gazette.example.invalid",
                 &[],
                 &BTreeMap::new(),
+                &BTreeMap::new(),
             );
             match result {
                 Err(error)
@@ -1073,6 +1262,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
             &BTreeMap::new(),
         )
         .unwrap();
@@ -1180,6 +1370,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         for path in ["index.html", "editions/2026-10-15/index.html"] {
@@ -1223,6 +1414,7 @@ mod tests {
                     text: "The host was <misnamed>.\n",
                     corrected: Some(time::macros::date!(2026 - 10 - 16)),
                 }),
+                &[],
             )
             .unwrap()
             .into_string();
@@ -1246,6 +1438,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
             &BTreeMap::new(),
         )
         .unwrap();
@@ -1275,6 +1468,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1299,6 +1493,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1322,6 +1517,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
             &BTreeMap::new(),
         )
         .unwrap();
@@ -1349,6 +1545,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         assert!(
@@ -1374,6 +1571,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let original = &rendered.files["editions/2026-10-15/index.html"];
@@ -1394,6 +1592,7 @@ mod tests {
                 brief,
                 &corrected_article(),
                 "The brief misnamed the <host>.",
+                &[],
             )
             .unwrap(),
         )
@@ -1445,6 +1644,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1483,6 +1683,7 @@ mod tests {
             "https://gazette.example.invalid",
             &[],
             &BTreeMap::new(),
+            &BTreeMap::new(),
         )
         .unwrap();
         let page = String::from_utf8(rendered.files["index.html"].clone()).unwrap();
@@ -1500,6 +1701,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
             &BTreeMap::new(),
         )
         .unwrap();
@@ -1524,6 +1726,7 @@ mod tests {
             &BTreeMap::new(),
             "https://gazette.example.invalid",
             &[],
+            &BTreeMap::new(),
             &BTreeMap::new(),
         )
         .unwrap();

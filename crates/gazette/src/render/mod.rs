@@ -10,12 +10,14 @@ use crate::doctrine;
 use crate::handover::SourceDescriptor;
 use crate::ids::StoryId;
 use crate::look;
+use crate::marks::{self, Resolved};
 use crate::png_check;
 use crate::store::{Ref, Store};
 use maud::{DOCTYPE, Markup, html};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
+use std::ops::Range;
 use std::path::Path;
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime, UtcOffset};
@@ -120,6 +122,7 @@ pub enum Footer {
     Counts(notebook::Counts),
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render(
     store: &Store,
     article: &Article,
@@ -128,10 +131,11 @@ pub fn render(
     notice: Option<Notice>,
     published: Option<Date>,
     footer: Footer,
+    links: &[Resolved],
 ) -> Result<Rendered, String> {
     let sources = resolve_sources(store, &article.citations())?;
     let figures = resolve_figures(store, article)?;
-    let blocks = article_blocks(article, &sources);
+    let blocks = article_blocks(article, &sources, links);
     let stylesheet = stylesheet_name();
     let head = head(&format!("{} — Gazette", article.title));
     let page = html! {
@@ -252,6 +256,7 @@ pub fn render_bytes_to_directory(
         notice,
         None,
         Footer::Preview,
+        &[],
     )?;
     install(output, &rendered.files, bytes)?;
     Ok(rendered)
@@ -274,18 +279,59 @@ pub fn evidence_problems(store: &Store, article: &Article) -> Vec<String> {
     citations.chain(figures).collect()
 }
 
-fn article_blocks(article: &Article, sources: &[SourceDescriptor]) -> Vec<Markup> {
+/// The blocks of an article's body, each text of its running text carrying
+/// the links laid over it. A link that does not resolve against the article
+/// is not printed.
+fn article_blocks(
+    article: &Article,
+    sources: &[SourceDescriptor],
+    links: &[Resolved],
+) -> Vec<Markup> {
     let order = article.citations();
     let descriptions: BTreeMap<&str, &str> = order
         .iter()
         .copied()
         .zip(sources.iter().map(|source| source.description.as_str()))
         .collect();
+    let laid = laid(article, links);
     article
         .body
         .iter()
-        .map(|element| block(element, &descriptions))
+        .enumerate()
+        .map(|(index, element)| block(element, index, &descriptions, &laid))
         .collect()
+}
+
+/// Each link's span and address, by the place of the text it stands in.
+type Laid<'a> = BTreeMap<marks::Place, Vec<(Range<usize>, &'a str)>>;
+
+fn laid<'a>(article: &Article, links: &'a [Resolved]) -> Laid<'a> {
+    let texts = marks::running_text(article);
+    let mut laid = Laid::new();
+    for link in links {
+        let Some(passage) = texts.get(link.text) else {
+            continue;
+        };
+        if passage.text.get(link.span.clone()) != Some(link.link.words.as_str()) {
+            continue;
+        }
+        laid.entry(passage.place)
+            .or_default()
+            .push((link.span.clone(), link.link.address.as_str()));
+    }
+    laid
+}
+
+/// A text of the running text as its plain runs and its linked runs, every
+/// run escaped.
+fn linked(text: &str, place: marks::Place, laid: &Laid) -> Markup {
+    let spans = laid.get(&place).map_or(&[][..], Vec::as_slice);
+    html! {
+        @for run in marks::lay(text, spans) {
+            @if let Some(address) = run.link { a href=(address) { (run.text) } }
+            @else { (run.text) }
+        }
+    }
 }
 
 fn source_line<'a>(
@@ -304,16 +350,28 @@ fn source_line<'a>(
     }
 }
 
-fn block(element: &Element, descriptions: &BTreeMap<&str, &str>) -> Markup {
+fn block(
+    element: &Element,
+    index: usize,
+    descriptions: &BTreeMap<&str, &str>,
+    laid: &Laid,
+) -> Markup {
+    use marks::Place;
     match element {
-        Element::Paragraph { text, .. } => html! { p { (text) } },
+        Element::Paragraph { text, .. } => {
+            html! { p { (linked(text, Place::Paragraph { element: index }, laid)) } }
+        }
         Element::Heading { text, level, .. } => match level {
             2 => html! { h2 { (text) } },
             3 => html! { h3 { (text) } },
             _ => html! { h4 { (text) } },
         },
         Element::List { style, items, .. } => {
-            let items = html! { @for item in items { li { (item.text) } } };
+            let items = html! {
+                @for (item, cell) in items.iter().enumerate() {
+                    li { (linked(&cell.text, Place::Item { element: index, item }, laid)) }
+                }
+            };
             match style {
                 ListStyle::Ordered => html! { ol { (items) } },
                 ListStyle::Unordered => html! { ul { (items) } },
@@ -336,7 +394,11 @@ fn block(element: &Element, descriptions: &BTreeMap<&str, &str>) -> Markup {
                 div class="comparison" {
                     table {
                         thead { tr { @for header in headers { th { (header.text) } } } }
-                        tbody { @for row in rows { tr { @for item in row { td { (item.text) } } } } }
+                        tbody { @for (row, cells) in rows.iter().enumerate() { tr {
+                            @for (column, cell) in cells.iter().enumerate() {
+                                td { (linked(&cell.text, Place::Cell { element: index, row, column }, laid)) }
+                            }
+                        } } }
                     }
                 }
                 (trailing)
@@ -350,7 +412,10 @@ fn block(element: &Element, descriptions: &BTreeMap<&str, &str>) -> Markup {
         } => {
             let trailing = source_line(citations.iter(), descriptions);
             html! {
-                figure { img src={ "/" (asset) } alt=(alt); figcaption { (caption) } }
+                figure {
+                    img src={ "/" (asset) } alt=(alt);
+                    figcaption { (linked(caption, Place::Caption { element: index }, laid)) }
+                }
                 (trailing)
             }
         }
@@ -487,6 +552,7 @@ fn install(output: &Path, files: &BTreeMap<String, Vec<u8>>, article: &[u8]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::marks::{self, Allowed, ArticleMarks, Link};
     use crate::store::Ref;
     use time::macros::date;
 
@@ -555,6 +621,196 @@ mod tests {
         String::from_utf8(rendered.files[&rendered.page].clone()).unwrap()
     }
 
+    /// The marks that pass for `links`, every address allowed.
+    fn checked(article: &Article, links: &[(&str, &str)]) -> Vec<Resolved> {
+        let links: Vec<Link> = links
+            .iter()
+            .map(|(words, address)| Link {
+                words: words.to_string(),
+                address: address.to_string(),
+                occurrence: None,
+            })
+            .collect();
+        let allowed = Allowed::new(
+            links
+                .iter()
+                .map(|link| (link.address.clone(), link.words.clone())),
+            [],
+            "/stories/story-1/",
+        );
+        let checked = marks::check(article, &ArticleMarks { links }, &allowed);
+        assert!(checked.problems.is_empty(), "{:#?}", checked.problems);
+        checked.passed
+    }
+
+    fn render_with(store: &Store, article: &Article, links: &[Resolved]) -> String {
+        page(
+            &render(
+                store,
+                article,
+                &story(),
+                "https://g.invalid",
+                None,
+                None,
+                Footer::Preview,
+                links,
+            )
+            .unwrap(),
+        )
+    }
+
+    const LINKED: &str = r#"[
+      {"type":"paragraph","text":"Escape Wheel ships faces."},
+      {"type":"list","style":"unordered","items":[{"text":"Cupel ticks"}]},
+      {"type":"comparison","headers":[{"text":"Face"}],"rows":[[{"text":"Panthera waits"}]]},
+      {"type":"figure","asset":"evidence/assets/pixel.png","alt":"A pixel","caption":"Pujie in one pixel."}
+    ]"#;
+
+    #[test]
+    fn a_story_page_carries_its_links_over_its_words() {
+        let (_dir, store) = newsroom();
+        let article = article(LINKED);
+        let pairs = [
+            ("Escape Wheel", "https://example.org/one"),
+            ("Cupel", "https://example.org/two"),
+            ("Panthera", "/stories/story-2/"),
+            ("Pujie", "/editions/2026-11-28/"),
+        ];
+        let html = render_with(&store, &article, &checked(&article, &pairs));
+        for expected in [
+            r#"<p><a href="https://example.org/one">Escape Wheel</a> ships faces.</p>"#,
+            r#"<li><a href="https://example.org/two">Cupel</a> ticks</li>"#,
+            r#"<td><a href="/stories/story-2/">Panthera</a> waits</td>"#,
+            r#"<figcaption><a href="/editions/2026-11-28/">Pujie</a> in one pixel.</figcaption>"#,
+        ] {
+            assert!(html.contains(expected), "{expected}\n{html}");
+        }
+        let mut unlinked = html.clone();
+        for (words, address) in pairs {
+            unlinked = unlinked.replace(&format!(r#"<a href="{address}">{words}</a>"#), words);
+        }
+        assert_eq!(unlinked, render_with(&store, &article, &[]));
+    }
+
+    #[test]
+    fn a_linked_text_is_still_escaped() {
+        let (_dir, store) = newsroom();
+        let article = article(r#"[{"type":"paragraph","text":"Use <b> & Co, then <i> & more."}]"#);
+        let html = render_with(
+            &store,
+            &article,
+            &checked(
+                &article,
+                &[("<b> & Co", "https://example.org/one?a=1&b=2\"")],
+            ),
+        );
+        assert!(
+            html.contains(r#"<p>Use <a href="https://example.org/one?a=1&amp;b=2&quot;">&lt;b&gt; &amp; Co</a>, then &lt;i&gt; &amp; more.</p>"#),
+            "{html}"
+        );
+        assert!(!html.contains("<b>") && !html.contains("<i>"), "{html}");
+    }
+
+    #[test]
+    fn one_of_gazettes_own_pages_is_linked_as_a_path() {
+        let (_dir, store) = newsroom();
+        let article = article(
+            r#"[{"type":"paragraph","text":"It follows today’s lead and a brief of the day before."}]"#,
+        );
+        let html = render_with(
+            &store,
+            &article,
+            &checked(
+                &article,
+                &[
+                    ("today’s lead", "/stories/2026-11-28-lead/"),
+                    ("a brief", "/editions/2026-11-27/#2026-11-27-a-brief"),
+                ],
+            ),
+        );
+        assert!(
+            html.contains(r#"<p>It follows <a href="/stories/2026-11-28-lead/">today’s lead</a> and <a href="/editions/2026-11-27/#2026-11-27-a-brief">a brief</a> of the day before.</p>"#),
+            "{html}"
+        );
+        assert!(!html.contains("https://g.invalid/stories/2026-11-28-lead/"));
+    }
+
+    #[test]
+    fn a_heading_a_column_header_and_the_disclosure_take_no_link() {
+        let (_dir, store) = newsroom();
+        let text = r#"{"title":"Cupel","standfirst":"Cupel","body":[
+          {"type":"heading","level":2,"text":"Cupel"},
+          {"type":"comparison","headers":[{"text":"Cupel"}],"rows":[[{"text":"A cell"}]]},
+          {"type":"paragraph","text":"Cupel ticks."}
+        ],"disclosure":"Cupel"}"#;
+        let article = Article::parse(text.as_bytes()).unwrap();
+        let mut links = checked(&article, &[("Cupel", "https://example.org/one")]);
+        // A mark that does not resolve against the article is not printed.
+        links.push(Resolved {
+            mark: 1,
+            link: Link {
+                words: "Other".into(),
+                address: "https://example.org/two".into(),
+                occurrence: None,
+            },
+            text: 0,
+            span: 0..5,
+        });
+        links.push(Resolved {
+            mark: 2,
+            link: Link {
+                words: "A cell".into(),
+                address: "https://example.org/two".into(),
+                occurrence: None,
+            },
+            text: 7,
+            span: 0..6,
+        });
+        let html = render_with(&store, &article, &links);
+        for expected in [
+            "<h1>Cupel</h1>",
+            r#"<p class="standfirst">Cupel</p>"#,
+            "<h2>Cupel</h2>",
+            "<th>Cupel</th>",
+            "<td>A cell</td>",
+            r#"<p><a href="https://example.org/one">Cupel</a> ticks.</p>"#,
+            r#"<p class="disclosure">Cupel</p>"#,
+        ] {
+            assert!(html.contains(expected), "{expected}\n{html}");
+        }
+        assert_eq!(html.matches("<a href=\"https://example.org").count(), 1);
+    }
+
+    #[test]
+    fn a_page_with_no_marks_is_byte_for_byte_the_page_before() {
+        let (_dir, store) = newsroom();
+        let body = r#"[
+          {"type":"paragraph","text":"First <one> & more.","citations":["evidence/sources/one.json"]},
+          {"type":"heading","level":2,"text":"A heading"},
+          {"type":"list","style":"ordered","items":[{"text":"Item"}],"citations":["evidence/sources/two.json"]},
+          {"type":"comparison","headers":[{"text":"Header"}],"rows":[[{"text":"Cell"}]]},
+          {"type":"figure","asset":"evidence/assets/pixel.png","alt":"A pixel","caption":"One pixel."}
+        ]"#;
+        let rendered = render(
+            &store,
+            &article(body),
+            &story(),
+            "https://g.invalid",
+            None,
+            None,
+            Footer::Preview,
+            &[],
+        )
+        .unwrap();
+        let html = page(&rendered);
+        let start = html.find("<article>").unwrap();
+        let end = html.find("</article>").unwrap() + "</article>".len();
+        assert_eq!(
+            &html[start..end],
+            r#"<article><h1>The code moves &lt;house&gt;</h1><p class="standfirst">S</p><p class="byline">By Gazette</p><p>First &lt;one&gt; &amp; more.</p><h2>A heading</h2><ol><li>Item</li></ol><div class="comparison"><table><thead><tr><th>Header</th></tr></thead><tbody><tr><td>Cell</td></tr></tbody></table></div><figure><img src="/evidence/assets/pixel.png" alt="A pixel"><figcaption>One pixel.</figcaption></figure><p class="disclosure">D</p></article>"#
+        );
+    }
+
     #[test]
     fn the_notebook_footer_uses_the_folders_counts_and_pluralizes_them() {
         let (_dir, store) = newsroom();
@@ -574,6 +830,7 @@ mod tests {
                     sources,
                     interviews,
                 }),
+                &[],
             )
             .unwrap();
             let page = page(&rendered);
@@ -597,6 +854,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap();
         let html = page(&rendered);
@@ -638,6 +896,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap();
         let html = page(&rendered);
@@ -659,6 +918,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap();
         let html = page(&rendered);
@@ -703,6 +963,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap();
         let html = page(&rendered);
@@ -722,6 +983,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap();
         assert!(!page(&rendered).contains("source-line"));
@@ -743,6 +1005,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap();
         assert!(!page(&rendered).contains("Uncertainty"));
@@ -780,6 +1043,7 @@ mod tests {
             }),
             Some(date!(2026 - 10 - 01)),
             Footer::Preview,
+            &[],
         )
         .unwrap();
         let html = page(&rendered);
@@ -827,6 +1091,7 @@ mod tests {
                 None,
                 None,
                 Footer::Preview,
+                &[],
             )
             .unwrap_err();
             assert!(problem.contains(named), "{body}: {problem}");
@@ -855,6 +1120,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap_err();
         assert!(problem.contains("outside evidence"), "{problem}");
@@ -869,6 +1135,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap_err();
         assert!(problem.contains("not a PNG"), "{problem}");
@@ -889,6 +1156,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap_err();
         assert!(problem.contains("symlink"), "{problem}");
@@ -906,6 +1174,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap_err();
         assert!(problem.contains("not a regular file"), "{problem}");
@@ -925,6 +1194,7 @@ mod tests {
             None,
             None,
             Footer::Preview,
+            &[],
         )
         .unwrap_err();
         assert!(problem.contains("not a regular file"), "{problem}");
