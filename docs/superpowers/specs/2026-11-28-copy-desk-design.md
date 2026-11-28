@@ -154,12 +154,12 @@ refused besides:
 
 - **A. Marks beside the sealed article (chosen).** The copy desk files marks
   through a tool: the words to link and the address. The works checks each
-  mark as it is filed. The sealed article is never rewritten, the marks are
-  sealed in a file of their own, and the press lays them over the text. No
-  word of a story can change. The writers' and the
-  desk's tools stay as they are, and later form work attaches as further
-  kinds of mark. Its cost is one more small file for each story in the record
-  and a renderer that lays marks over text.
+  mark as it is filed and again when the step settles. The sealed article
+  is never rewritten, the marks are sealed in a file of their own, and the
+  press lays them over the text. The writers' and the desk's tools stay as
+  they are, and later form work attaches as further kinds of mark. Its cost
+  is one more small file for each story in the record and a renderer that
+  lays marks over text.
 - **B. Links inside the article.** The article's type gains a list of links
   on each text; the copy desk files each article again, whole, and the works
   compares every text with the sealed one. One file holds all the page
@@ -328,11 +328,12 @@ hold the press. The plan sets the attempt's limit. No other shift has such
 limits today.
 
 The day's result gains a field that names what the copy desk's step and the
-opening check did not do and why, absent when both ran whole. `gazette day` prints one `gazette:`
-line for it on standard error, on the run that closed the day and on every
-rerun for the date, and exits as a published day does, with 0.
+opening check did not do and why, absent when both ran whole. `gazette day`
+prints one `gazette:` line for it on standard error, on the run that closed
+the day and on every rerun for the date, and exits as a published day does,
+with 0.
 
-Within the limit, interruption and recovery follow the rules every shift
+Within the limits, interruption and recovery follow the rules every shift
 has: a live saved process prevents a second launch, a settled process with a
 usable filing is accepted, and an attempt without exit facts runs again in a
 fresh attempt directory.
@@ -346,11 +347,11 @@ source a source line names under a table or a figure. It asks each once,
 following redirects, within a time limit for each address and a bound on
 the whole run.
 
-The works first sends the light request, HEAD, which asks for no page. A
-server that answers it with anything but a success is asked again with an
-ordinary GET, of which the works reads the status and no more of the body
-than that needs. Only the answer to the ordinary request can cost a link,
-so a server that refuses the light request never loses one for it.
+The works first sends the light request, HEAD, which asks for no page. An
+address whose light request brings anything but a success is asked again
+with an ordinary GET, of which the works reads the status and no more of
+the body than that needs. Only the outcome of the ordinary request can cost
+a link, so a server that refuses the light request never loses one for it.
 
 - An address that answers that there is no such page, with status 404 or
   410, or whose host cannot be found, is linked nowhere on the day's pages:
@@ -368,10 +369,10 @@ its sources are served locally.
 The check is made once for a day, whether or not the copy desk filed
 anything, and a resumed day reads its saved result. A check that fails as a
 whole drops nothing: every link is kept, and the day's result and the
-report say the check did not run. The statistics' address
-is not asked: the collector read it that day. The check is new work: the
-works has never opened the address a reporter records, and the notebook
-prints that address unchecked, as it will go on doing.
+report say the check did not run. The statistics' address is not asked: the
+collector read it that day. The check is new work: the works has never
+opened the address a reporter records, and the notebook prints that address
+unchecked, as it will go on doing.
 
 ### Sealing and the press
 
