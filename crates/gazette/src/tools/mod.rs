@@ -6,6 +6,7 @@ pub mod args;
 pub mod articles;
 pub mod budget;
 pub mod finish;
+pub mod marks;
 pub mod protocol;
 pub mod sources;
 
@@ -15,8 +16,11 @@ pub(crate) mod test_support;
 use crate::budget::Material;
 use crate::error::{Context, Result};
 use crate::ids::{EditionDate, Slug, StoryId};
+use crate::record::Sealed;
 use crate::store::Store;
-use args::{FileArticle, FileBrief, FileBudget, MakeUp, RecordSource, ReturnWork, ReviseArticle};
+use args::{
+    FileArticle, FileBrief, FileBudget, FileMarks, MakeUp, RecordSource, ReturnWork, ReviseArticle,
+};
 use protocol::{CallResult, Handler, Tool};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -45,6 +49,7 @@ pub enum ShiftKind {
     WriteBriefs,
     Finish,
     Correct,
+    CopyDesk,
 }
 
 /// Everything one shift's server needs: the tools it offers, where it writes,
@@ -74,6 +79,13 @@ pub struct ToolContext {
     pub stories: Vec<Slug>,
     pub briefs: Vec<Slug>,
     pub assignments: Vec<Slug>,
+    /// For the copy desk, the sealed edition it links; absent for every
+    /// other shift.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<Sealed>,
+    /// For the copy desk, the dates of the editions Gazette has published.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub published: Vec<EditionDate>,
 }
 
 /// Every problem a tool found, one sentence each.
@@ -119,6 +131,7 @@ impl Server {
             "revise_article" => args::schema_for::<ReviseArticle>(),
             "make_up" => args::schema_for::<MakeUp>(),
             "return_work" => args::schema_for::<ReturnWork>(),
+            "file_marks" => args::schema_for::<FileMarks>(),
             _ => return None,
         };
         Some(Tool {
@@ -178,6 +191,9 @@ impl Handler for Server {
                 }
                 "return_work" => {
                     Self::parse(name, arguments).and_then(|args| finish::return_work(context, args))
+                }
+                "file_marks" => {
+                    Self::parse(name, arguments).and_then(|args| marks::file_marks(context, args))
                 }
                 other => Err(vec![format!("no tool named {other} in this shift")]),
             };
@@ -324,6 +340,45 @@ mod tests {
                 "{field}: {candidate}"
             );
         }
+        drop(dir);
+    }
+
+    #[test]
+    fn the_copy_desk_is_offered_file_marks_and_nothing_else() {
+        let (dir, context) = context(ShiftKind::CopyDesk);
+        let invocation = context.output.parent().unwrap().to_path_buf();
+        let mut server = Server::new(context, &invocation);
+        let replies = drive(
+            &mut server,
+            &[json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})],
+        );
+        let tools = replies[0]["result"]["tools"].as_array().unwrap();
+        assert_eq!(
+            tools.iter().map(|tool| &tool["name"]).collect::<Vec<_>>(),
+            ["file_marks"]
+        );
+        let schema = &tools[0]["inputSchema"];
+        assert_eq!(schema["additionalProperties"], false);
+        let link = &schema["properties"]["links"]["items"];
+        for field in ["words", "address", "occurrence"] {
+            assert!(
+                link["properties"][field]["description"]
+                    .as_str()
+                    .is_some_and(|text| !text.trim().is_empty()),
+                "{field}: {link}"
+            );
+        }
+        assert_eq!(link["additionalProperties"], false);
+        let replies = drive(
+            &mut server,
+            &[
+                json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "file_article", "arguments": {}}}),
+            ],
+        );
+        assert_eq!(
+            replies[0]["result"]["content"][0]["text"],
+            "no tool named file_article in this shift"
+        );
         drop(dir);
     }
 

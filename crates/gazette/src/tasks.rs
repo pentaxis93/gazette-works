@@ -636,6 +636,17 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
                 stories: active.stories(),
                 briefs: active.briefs(),
                 assignments: active.assignments(),
+                edition: (shift.kind == ShiftKind::CopyDesk)
+                    .then(|| active.edition().cloned())
+                    .flatten(),
+                published: if shift.kind == ShiftKind::CopyDesk {
+                    crate::copy_desk::published_editions(
+                        &store,
+                        day.newsroom.record().last_receipt.as_ref(),
+                    )?
+                } else {
+                    Vec::new()
+                },
             };
             fs::write(dir.join(tools::CONTEXT), json::to_bytes(&context))
                 .context(|| format!("cannot write the tool context for {task}"))?;

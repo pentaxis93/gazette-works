@@ -22,6 +22,7 @@ pub(crate) fn context(shift: ShiftKind) -> (tempfile::TempDir, ToolContext) {
         ShiftKind::Write | ShiftKind::Correct => vec!["file_article"],
         ShiftKind::WriteBriefs => vec!["file_brief"],
         ShiftKind::Finish => vec!["revise_article", "make_up", "return_work"],
+        ShiftKind::CopyDesk => vec!["file_marks"],
     };
     let context = ToolContext {
         shift,
@@ -37,6 +38,8 @@ pub(crate) fn context(shift: ShiftKind) -> (tempfile::TempDir, ToolContext) {
         stories: Vec::new(),
         briefs: Vec::new(),
         assignments: Vec::new(),
+        edition: None,
+        published: Vec::new(),
     };
     (dir, context)
 }

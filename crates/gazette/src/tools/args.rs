@@ -6,6 +6,7 @@ use crate::article::Article;
 use crate::budget::Budget;
 use crate::handover::{Makeup, Pointer, Returns, SourceDescriptor};
 use crate::ids::Slug;
+use crate::marks::Link;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -138,6 +139,21 @@ pub type MakeUp = Makeup;
 /// the argument type.
 pub type ReturnWork = Returns;
 
+/// File one article's links. Name the article by the key at the head of its
+/// page and give every link it carries; filing the same article again
+/// replaces its earlier filing. File an article with nothing to link with no
+/// links: that says it was read and nothing in it linked. The answer names
+/// each link as a reader would and the articles still to file, or every
+/// problem with the filing, which saves nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileMarks {
+    /// The article's key, exactly as its page prints it at its head.
+    pub article: String,
+    /// The article's links, each address at most once.
+    pub links: Vec<Link>,
+}
+
 /// A type's JSON Schema as a value, without the `$schema` line and with every
 /// nested type written out in place, so a harness that reads no references
 /// still sees the whole shape.
@@ -210,6 +226,7 @@ mod tests {
             schema_for::<Makeup>(),
             schema_for::<Returns>(),
             schema_for::<Budget>(),
+            schema_for::<FileMarks>(),
         ] {
             assert_eq!(
                 schema["additionalProperties"],
@@ -246,6 +263,7 @@ mod tests {
             schema_for::<Makeup>(),
             schema_for::<Returns>(),
             schema_for::<Budget>(),
+            schema_for::<FileMarks>(),
         ] {
             let text = schema.to_string();
             assert!(!text.contains("\"$ref\""), "{text}");
