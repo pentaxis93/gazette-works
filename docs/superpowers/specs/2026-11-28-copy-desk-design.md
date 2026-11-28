@@ -16,13 +16,21 @@ every mark, and the copy desk can change no word of any story.
 
 A reader who meets a project, a document or an earlier story in Gazette's
 pages should be able to go to it from the words that name it. The copy desk
-gives the paper that, and gives it honestly: a link leads only to a source
-the story's reporting retained and cites, or to one of Gazette's own pages.
-A thing the reporting retained no source for stays plain, and the copy desk
-says so.
+gives the paper that with links alone, under three rules. They are stated
+here once, and the rest of the design says how each is held.
 
-The copy desk does form and nothing else. It can change no word of a story,
-and it never holds the paper back.
+1. **No word of a story changes.** The copy desk files marks beside the
+   sealed article and never the article. Its step rewrites no sealed file:
+   the press prints from the edition the finish sealed, and each article the
+   record keeps is the file the finish sealed, hash for hash. The record's
+   own `edition.json` is the public form the press already writes from the
+   sealed edition, and is unchanged by this design.
+2. **A link leads only to a source its article cites or to one of Gazette's
+   own pages.** The set is exact, the works holds it, and a plausible
+   address outside it is refused. A thing the reporting retained no source
+   for stays plain, and the copy desk says so.
+3. **The copy desk never stops the press.** No failure of its step, and
+   nothing it reports, delays an edition, fails a day or sends a story back.
 
 ## Why
 
@@ -91,18 +99,13 @@ They are under [Answered from silence](#answered-from-silence).
 
 ## Goals
 
+Within the three rules of the [Intent](#intent):
+
 - Every article the press prints on a day, a corrected one included, can
   carry links in its running text.
-- A link's address is one of the sources that article cites or one of
-  Gazette's own pages, and the works refuses any other.
-- The copy desk's step rewrites no sealed file. The press prints from the
-  edition the finish sealed, and each article the record keeps is the file
-  the finish sealed, hash for hash. The record's own `edition.json` is the
-  public form the press already writes from the sealed edition, and is
-  unchanged by this design.
 - The copy desk runs on a cheap-tier model from skills of its own.
 - The reader's editor learns, the same day, what the copy desk could not link
-  and anything it met that looked like a factual discrepancy.
+  and any clear contradiction it happened to see.
 - The reporting retains, as a source, the page of each thing a story will
   name that a reader can go to, so the copy desk has it to link.
 
@@ -119,16 +122,15 @@ They are under [Answered from silence](#answered-from-silence).
 
 ## Anti-goals
 
+Each rule of the Intent names what it refuses. Two shapes of the work are
+refused besides:
+
 - **A copy desk that rewrites the article.** A shift that files the article
   again, even to add three links, makes every sentence something a cheap
   model can change and the works must compare.
 - **Markup in the text.** Brackets that print as written today would become
   syntax in every text of the paper, and a link written upstream would reach
   the page with nobody checking where it leads.
-- **A link to an address the reporting never retained.** A plausible address
-  is not a source. The allowed set is exact, and the works holds it.
-- **Form that stops the news.** No failure of the copy desk, and nothing it
-  reports, delays an edition, fails a day or sends a story back.
 
 ## Constraints
 
@@ -373,9 +375,7 @@ prints that address unchecked, as it will go on doing.
 
 The marks the press will print, with the addresses the opening check found
 dead, are sealed in a file of their own beside the edition's candidate, with
-its hash in the day's record, when the copy desk's step is recorded. The
-sealed edition and its articles are not rewritten: their files and hashes
-are the ones the finish sealed.
+its hash in the day's record, when the copy desk's step is recorded.
 
 The press reads the marks through that hash. A mark that does not match the
 sealed article it names is not printed, and the day's result says so. A
@@ -463,10 +463,10 @@ desk's skills as it revises any role's.
 
 ### What the works holds, and what it leaves to judgment
 
-The works holds three things, and no filing can get past them. No word of an
-article changes. A link stands only in running text. A link leads only to an
-address in the allowed set, each of which is a source standards checked that
-story against or a page Gazette itself published.
+The works holds the first two rules of the Intent, and that a link stands
+only in running text. No filing can get past them. Every address in the
+allowed set is a source standards checked that story against or a page
+Gazette itself published.
 
 Which of those addresses belongs to which words is the copy desk's judgment,
 and a link says something: that these words name that page. A story that
