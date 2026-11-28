@@ -393,8 +393,9 @@ text is printed:
 - in the block of a corrected story or brief on the dated page that printed
   it.
 
-The front page's teasers under “Also today” carry no links: a teaser is the
-start of a story cut short, and its story's page carries the links.
+A teaser carries no marks, on the front page under “Also today” or in a
+corrected story's block on a dated page: it prints a headline and a
+standfirst, which take no link, and its story's page carries the links.
 
 An outside address is printed as the source records it. One of Gazette's own
 pages is printed as a path on the site, so a trial's pages lead to the
@@ -489,6 +490,14 @@ by the copy desk's skill and the reader's editor's reading of every link.
 The copy desk is answerable for one question of fact and no other: whether
 the words it links name the page it links them to.
 
+The operator read this on November 28, 2026 and decided that it stands,
+with two guards. A link's words are a name or a headline and never a
+clause, which the works holds by refusing words that run across a
+sentence's end. And a link whose source the passage holding its words does
+not cite is marked cross-passage in the report, so the reader's editor sees
+at once which links standards did not read that passage against. Nothing is
+blocked by the second guard.
+
 ### The craft
 
 gazette-craft gains the copy desk's two skills and changes a few sentences
@@ -497,13 +506,18 @@ upstream of it.
 - **`skills/copy-desk/SKILL.md`, the shift.** Read each article as its reader
   will. Link what a reader would go to. File each article's marks. Write the
   note: each thing a story names that could not be linked because the story
-  cites no source that is that thing's own page, and any factual discrepancy
-  met while reading, stated and left alone.
+  cites no source that is that thing's own page, and any clear contradiction
+  the copy desk happens to see while reading, stated and left alone. The
+  copy desk does not audit facts or go looking for discrepancies; that is
+  standards' work, done before it.
 - **`skills/copy-desk-link/SKILL.md`, the technique.** What earns a link: a
   thing a reader can go and see, such as the subject's own site, a project,
   a document, a proposal, a release, an earlier Gazette story the text
   names, or the day's companion story. Which source is a thing's own page
-  and which is only a record that mentions it. The words a link stands on:
+  and which is only a record that mentions it, taught by pairs: wff_web's
+  README, which is that project's own page, against Panthera's manifest
+  file, which is a record about the face, and like pairs from other
+  editions. The words a link stands on:
   the thing's name or a story's headline, never an address and never “here”,
   so a reader knows what to expect before following it. How many links a
   page carries before they stop helping. Its examples come from real
@@ -677,7 +691,9 @@ section, and are the operator's to overrule:
 - A link may lead to any source its article cites, not only to those the
   passage holding the words cites. The narrower rule would tie each link to
   the sources standards read that passage against, and would leave a thing
-  unlinked wherever its page is cited further down.
+  unlinked wherever its page is cited further down. The operator decided on
+  November 28, 2026 that the wider rule stands, with such a link marked
+  cross-passage in the report.
 - The copy desk's step has a time limit of thirty minutes, and the works
   checks every mark again itself when the step settles.
 - The record holds the compiled report, the copy desk's note within it.
@@ -707,6 +723,8 @@ section, and are the operator's to overrule:
   prints no address the works knows to be dead.
 - A time limit for every shift. This design gives one to the copy desk
   alone.
+- A lookup by which the copy desk finds a page of Gazette's older than the
+  window its page lists.
 
 ## Left to the builder
 
@@ -716,10 +734,15 @@ section, and are the operator's to overrule:
   still leaves the press next, and how a resumed day reads it.
 - The layout of the pages compiled for the shift, within what this design
   says they hold, and the sentence that introduces each.
-- The opening check's time limit for each address and how many redirects it
-  follows.
-- How the works stops a copy desk at its limit, and how the limit is kept
-  across an interrupted run.
+- The opening check's time limit for each address, the bound on its whole
+  run and how many redirects it follows.
+- The limit for each attempt inside the step's thirty minutes, how the
+  works stops a copy desk at a limit, and how the limits are kept across an
+  interrupted run.
+- The length of the window of Gazette's own pages the copy desk is shown.
+- How the works tells a sentence's end, and whether a ceiling on a link's
+  words survives the test against Gazette's names and headlines.
+- The form of an article's key.
 - The markup of a link, and which preview command, if any, takes marks.
 - The fake harness's modes for the copy desk, and which tests change.
 - The wording of every skill and the examples in the linking technique.
