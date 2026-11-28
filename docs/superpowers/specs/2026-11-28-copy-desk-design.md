@@ -292,22 +292,38 @@ works trusts none of it unread. The tool runs inside the role's confinement
 and its saved filings lie where the role can write, so the tool's answer is
 the copy desk's guide and not the works' proof. When the step settles,
 however it ended, the works itself, outside the confinement, reads each
-article's filing from the latest attempt that holds one and puts every mark
-through every check above again. A mark that passes is printed. A mark that
-fails is dropped and named in the report. An article with no filing prints
-as sealed. Marks filed before a failure are therefore printed because the
-works checked them, and for no other reason.
+article's filing and puts every mark through every check above again. A
+mark that passes is printed. A mark that fails is dropped and named in the
+report. An article with no filing prints as sealed. Marks filed before a
+failure are therefore printed because the works checked them, and for no
+other reason.
 
-The day never fails for the copy desk, and never waits for it past a limit.
-Each of these leaves the day running and the press next: a filing still
-incomplete after its repair, a second failure of the harness, and a shift
-that ran without its tool server. The step as a whole has a time limit of
-thirty minutes, counted from its first launch and kept in the day's record.
-When it runs out, the works stops any attempt still running, as it stops a
-harness on a signal, and settles the step with what stands. A rerun of the
-day that finds the limit passed does the same, so a copy desk that hangs, or
-a process that outlives an interrupted run, cannot hold the press. No other
-shift has such a limit today.
+The filing that stands for an article is the latest one the works can read.
+A filing that cannot be read counts as no filing, so a second attempt
+stopped in the middle of writing never displaces a good filing of the
+first: the works falls back to the latest readable filing from an earlier
+attempt.
+
+**The copy desk never stops the press.** This is one rule and not a list of
+cases. Any error in the copy desk's step or in the opening check settles
+the step with the marks that pass, down to none, records why in the day's
+result and in the report, and leaves the press next. A missing skill, a bad
+binding, a shift without its tool server, a filing still incomplete after
+its repair, a second failure of the harness, a filing that cannot be read,
+a failure of the opening check and anything nobody foresaw all end the same
+way. The plan proves the rule at the step's boundary, where every error of
+the step arrives, and not case by case.
+
+Time is under the same rule. The step as a whole has a time limit of thirty
+minutes, counted from its first launch and kept in the day's record, and
+each attempt has a limit of its own inside it, short enough that a first
+attempt that hangs is stopped with room left for its one relaunch. When
+either runs out, the works stops the attempt, as it stops a harness on a
+signal; when the step's runs out, it settles the step with what stands. A
+rerun of the day that finds the step's limit passed does the same, so a
+copy desk that hangs, or a process that outlives an interrupted run, cannot
+hold the press. The plan sets the attempt's limit. No other shift has such
+limits today.
 
 The day's result gains a field that names what the copy desk did not do and
 why, absent when its filing was complete. `gazette day` prints one `gazette:`
@@ -325,15 +341,23 @@ Once the copy desk's step is settled, and before its marks are sealed, the
 works asks each distinct outside address the day's pages would link whether
 it opens: the address of every mark that passed, and the address of every
 source a source line names under a table or a figure. It asks each once,
-following redirects, within a time limit.
+following redirects, within a time limit for each address and a bound on
+the whole run.
+
+The works first sends the light request, HEAD, which asks for no page. A
+server that answers it with anything but a success is asked again with an
+ordinary GET, of which the works reads the status and no more of the body
+than that needs. Only the answer to the ordinary request can cost a link,
+so a server that refuses the light request never loses one for it.
 
 - An address that answers that there is no such page, with status 404 or
   410, or whose host cannot be found, is linked nowhere on the day's pages:
   a mark on it is dropped and its words print as they were, and a source
   line names that source in plain text.
 - Any other answer keeps the link: a success, a refusal to an automated
-  client, a server's error or no answer in time. The works lists each address
-  it could not settle.
+  client, a server's error or no answer in time. An address the check has
+  not reached when the run's bound passes keeps its link too. The works
+  lists each address it could not settle.
 
 Gazette's own pages need no request: the works knows which stories, briefs
 and editions the release holds. A day run from a capture asks nothing, since
@@ -369,6 +393,9 @@ text is printed:
 - in the block of a corrected story or brief on the dated page that printed
   it.
 
+The front page's teasers under “Also today” carry no links: a teaser is the
+start of a story cut short, and its story's page carries the links.
+
 An outside address is printed as the source records it. One of Gazette's own
 pages is printed as a path on the site, so a trial's pages lead to the
 trial's site. A link takes the color the stylesheet already gives a link,
@@ -395,8 +422,10 @@ A story's folder in the record gains `marks.json`, the marks printed with
 the article, beside `article.json`; a brief's gains it beside `brief.json`.
 The file is written when the copy desk filed for the article, an empty
 filing included, and is absent for an article it left undone and for every
-edition published before the copy desk. A correction keeps the marks first
-published beside the article first published, under `corrections/<date>/`.
+edition published before the copy desk. On a correction the marks first
+published are kept beside the article first published, under
+`corrections/<date>/`, and the marks filed for the corrected article become
+the live ones beside it.
 `schemas/` gains a schema for the file, and the record's README says what it
 holds, so a clone can rebuild a page as the site shows it.
 
@@ -413,7 +442,9 @@ The works compiles one page, the copy desk report, from the copy desk's note
 and its own saved results, so a rerun compiles the same page:
 
 - the copy desk's note as written;
-- the links printed in each article, each with its words and where it leads;
+- the links printed in each article, each with its words and where it
+  leads, and each marked cross-passage where it leads to a source that the
+  passage holding its words does not cite;
 - the marks the works dropped when it settled the step, each with the check
   it failed;
 - the links the opening check dropped, and the addresses it could not
