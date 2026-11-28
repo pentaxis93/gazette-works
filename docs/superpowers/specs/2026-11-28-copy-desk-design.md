@@ -327,8 +327,8 @@ copy desk that hangs, or a process that outlives an interrupted run, cannot
 hold the press. The plan sets the attempt's limit. No other shift has such
 limits today.
 
-The day's result gains a field that names what the copy desk did not do and
-why, absent when its filing was complete. `gazette day` prints one `gazette:`
+The day's result gains a field that names what the copy desk's step and the
+opening check did not do and why, absent when both ran whole. `gazette day` prints one `gazette:`
 line for it on standard error, on the run that closed the day and on every
 rerun for the date, and exits as a published day does, with 0.
 
@@ -366,7 +366,9 @@ and editions the release holds. A day run from a capture asks nothing, since
 its sources are served locally.
 
 The check is made once for a day, whether or not the copy desk filed
-anything, and a resumed day reads its saved result. The statistics' address
+anything, and a resumed day reads its saved result. A check that fails as a
+whole drops nothing: every link is kept, and the day's result and the
+report say the check did not run. The statistics' address
 is not asked: the collector read it that day. The check is new work: the
 works has never opened the address a reporter records, and the notebook
 prints that address unchecked, as it will go on doing.
@@ -520,7 +522,10 @@ upstream of it.
   editions. The words a link stands on:
   the thing's name or a story's headline, never an address and never “here”,
   so a reader knows what to expect before following it. How many links a
-  page carries before they stop helping. Its examples come from real
+  page carries before they stop helping. The skill gives the reason for
+  each rule, from the two published guides under [Sources](#sources): a
+  reader decides from a link's words whether to follow it, and a page with
+  too many links hides the ones that help. Its examples come from real
   journalism and from Gazette's own editions, the Escape Wheel story among
   them, as the craft's rules require.
 - **`desk-finish`** stops telling the desk to give an address in plain words
@@ -694,8 +699,14 @@ section, and are the operator's to overrule:
   unlinked wherever its page is cited further down. The operator decided on
   November 28, 2026 that the wider rule stands, with such a link marked
   cross-passage in the report.
-- The copy desk's step has a time limit of thirty minutes, and the works
-  checks every mark again itself when the step settles.
+- The copy desk's step has a time limit of thirty minutes, with a limit for
+  each attempt inside it, and the works checks every mark again itself when
+  the step settles, reading the latest filing it can read.
+- The copy desk's page of Gazette's own pages lists a recent window, while
+  the allowed set holds every page Gazette has published.
+- Every article has one key of one kind, printed on its compiled page.
+- The opening check sends the light request first, and only the answer to
+  an ordinary request can cost a link.
 - The record holds the compiled report, the copy desk's note within it.
 - The opening check drops a link only on 404, 410 or a host that cannot be
   found, keeps it on every other answer, and governs the press's own
@@ -762,18 +773,14 @@ Read in full unless marked.
   Wheel puts seven watch faces on the web as running code” and that story's
   notebook, with the reader's editor's passage on it.
 - W3C, *Understanding Success Criterion 2.4.4: Link Purpose (In Context)*,
-  WCAG 2.2. The criterion and its Intent, read through a fetched rendering:
-  link text should let a reader decide whether to follow the link, and
-  should identify the link's purpose without further context wherever it
-  can. It supports the rule that a link stands on the thing's name.
-- Wikipedia, *Manual of Style/Linking*. The passages on overlinking,
+  WCAG 2.2: the criterion and its Intent, read through a fetched rendering.
+  It supports the rule that a link stands on the thing's name.
+- Wikipedia, *Manual of Style/Linking*: the passages on overlinking,
   repeated links and link clarity, read through a fetched rendering of the
-  page's first 100,000 characters: an article is overlinked when its links
-  make it hard to find the ones that help; a term is linked at most once in
-  a section, at its first occurrence; and the page linked should correspond
-  as closely as possible to the words shown. It supports the rules of one
-  link for an address and the first mention.
-- The pentaxis93 reference library (`rad:z3CKpnsm2h5Vp9QC15NMWMfdTUVTS`) was
-  searched, every card, for hyperlink, hypertext, copy edit, editing and
-  journalism. It holds books on software and nothing on copy editing or
-  linking, so nothing is cited from it.
+  page's first 100,000 characters. It supports one link for an address, at
+  the first mention.
+- The pentaxis93 reference library (`rad:z3CKpnsm2h5Vp9QC15NMWMfdTUVTS`),
+  searched and holding nothing on copy editing or linking.
+
+The link skill carries the reasoning of the last two for the copy desk,
+which is where a reader of it works.
