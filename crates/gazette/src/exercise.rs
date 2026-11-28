@@ -105,7 +105,7 @@ pub fn run(
         &conference::FILING,
         None,
     );
-    let binding = bindings.for_role(Role::Desk);
+    let binding = bindings.for_role(Role::Desk)?;
     let facts = tasks::launch_standalone(
         gazette,
         binding,

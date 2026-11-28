@@ -28,6 +28,11 @@ harness = "claude"
 model = "claude-opus-5-5"
 effort = "high"
 
+[copy-desk]
+harness = "claude"
+model = "claude-haiku-5-5"
+effort = "medium"
+
 [interview]
 harness = "codex"
 model = "gpt-6-astra"

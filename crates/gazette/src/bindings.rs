@@ -53,8 +53,11 @@ pub struct Binding {
     pub effort: Effort,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+/// The bindings of every role but the copy desk and of the interview agent,
+/// and the copy desk's, read apart: a bindings file whose copy desk
+/// table is missing or refused still binds the rest, and gives the copy desk
+/// no binding with the reason.
+#[derive(Clone, Debug)]
 pub struct Bindings {
     observer: Binding,
     desk: Binding,
@@ -63,22 +66,59 @@ pub struct Bindings {
     standards: Binding,
     readers_editor: Binding,
     interview: Binding,
+    copy_desk: std::result::Result<Binding, String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct File {
+    observer: Binding,
+    desk: Binding,
+    reporter: Binding,
+    writer: Binding,
+    standards: Binding,
+    readers_editor: Binding,
+    interview: Binding,
+    #[serde(default)]
+    copy_desk: Option<toml::Value>,
+}
+
+/// The problem with a binding's model, if it is not one safe model name.
+fn unsafe_model(name: &str, binding: &Binding) -> Option<String> {
+    let model = &binding.model;
+    (model.is_empty()
+        || model.starts_with('-')
+        || model.chars().any(|c| c.is_whitespace() || c.is_control()))
+    .then(|| format!("the {name} binding's model must be one safe model name"))
 }
 
 impl Bindings {
     pub fn parse(text: &str) -> Result<Self> {
-        let bindings: Bindings =
+        let file: File =
             toml::from_str(text).map_err(|error| Error::new(error.message().to_string()))?;
-        for (name, binding) in bindings.all() {
-            let model = &binding.model;
-            if model.is_empty()
-                || model.starts_with('-')
-                || model.chars().any(|c| c.is_whitespace() || c.is_control())
-            {
-                return Err(Error::new(format!(
-                    "the {} binding's model must be one safe model name",
-                    name
-                )));
+        let copy_desk = match file.copy_desk {
+            None => Err("the bindings hold no copy-desk table".to_string()),
+            Some(table) => table
+                .try_into::<Binding>()
+                .map_err(|error| format!("the copy-desk binding: {}", error.message()))
+                .and_then(|binding| match unsafe_model("copy-desk", &binding) {
+                    Some(problem) => Err(problem),
+                    None => Ok(binding),
+                }),
+        };
+        let bindings = Bindings {
+            observer: file.observer,
+            desk: file.desk,
+            reporter: file.reporter,
+            writer: file.writer,
+            standards: file.standards,
+            readers_editor: file.readers_editor,
+            interview: file.interview,
+            copy_desk,
+        };
+        for (name, binding) in bindings.required() {
+            if let Some(problem) = unsafe_model(name, binding) {
+                return Err(Error::new(problem));
             }
         }
         Ok(bindings)
@@ -90,31 +130,48 @@ impl Bindings {
             .map_err(|error| Error::new(format!("the compiled role bindings: {error}")))
     }
 
-    pub fn for_role(&self, role: Role) -> &Binding {
-        match role {
+    /// A role's binding. The copy desk's fails with the reason it has none.
+    pub fn for_role(&self, role: Role) -> Result<&Binding> {
+        Ok(match role {
             Role::Observer => &self.observer,
             Role::Desk => &self.desk,
             Role::Reporter => &self.reporter,
             Role::Writer => &self.writer,
             Role::Standards => &self.standards,
             Role::ReadersEditor => &self.readers_editor,
-        }
+            Role::CopyDesk => return self.copy_desk().map_err(Error::new),
+        })
+    }
+
+    /// The copy desk's binding, or why it has none.
+    pub fn copy_desk(&self) -> std::result::Result<&Binding, &str> {
+        self.copy_desk.as_ref().map_err(String::as_str)
     }
 
     pub fn interview(&self) -> &Binding {
         &self.interview
     }
 
-    fn all(&self) -> impl Iterator<Item = (&'static str, &Binding)> {
-        Role::ALL
-            .into_iter()
-            .map(|role| (role.name(), self.for_role(role)))
-            .chain(std::iter::once(("interview", self.interview())))
+    /// The bindings a day cannot start without: every role's but the copy
+    /// desk's, and the interview agent's.
+    fn required(&self) -> impl Iterator<Item = (&'static str, &Binding)> {
+        [
+            (Role::Observer.name(), &self.observer),
+            (Role::Desk.name(), &self.desk),
+            (Role::Reporter.name(), &self.reporter),
+            (Role::Writer.name(), &self.writer),
+            (Role::Standards.name(), &self.standards),
+            (Role::ReadersEditor.name(), &self.readers_editor),
+            ("interview", &self.interview),
+        ]
+        .into_iter()
     }
 
-    /// Fails unless every bound harness is an executable on `path`.
+    /// Fails unless the harness of every binding a day cannot start without
+    /// is an executable on `path`. The copy desk's harness is its step's to
+    /// find.
     pub fn require_harnesses(&self, path: Option<&OsStr>) -> Result<()> {
-        for (name, binding) in self.all() {
+        for (name, binding) in self.required() {
             let program = binding.harness.program();
             if find_on_path(program, path).is_none() {
                 return Err(Error::new(format!(
@@ -275,19 +332,95 @@ effort = "high"
 "#;
 
     #[test]
-    fn the_compiled_bindings_bind_all_six_roles() {
+    fn the_compiled_bindings_bind_all_seven_roles() {
         let bindings = Bindings::compiled().unwrap();
         assert!(!bindings.interview().model.is_empty());
         for role in Role::ALL {
-            assert!(!bindings.for_role(role).model.is_empty());
+            assert!(!bindings.for_role(role).unwrap().model.is_empty());
         }
+        assert_eq!(
+            bindings.for_role(Role::CopyDesk).unwrap(),
+            &Binding {
+                harness: Harness::Claude,
+                model: "claude-haiku-5-5".into(),
+                effort: Effort::Medium,
+            }
+        );
+    }
+
+    const COPY_DESK: &str =
+        "[copy-desk]\nharness = \"claude\"\nmodel = \"claude-haiku-5-5\"\neffort = \"medium\"\n";
+
+    #[test]
+    fn a_bindings_file_without_the_copy_desk_still_binds_the_six_and_says_why_it_binds_no_copy_desk()
+     {
+        let bindings = Bindings::parse(SIX).unwrap();
+        for role in Role::ALL.into_iter().filter(|role| *role != Role::CopyDesk) {
+            bindings.for_role(role).unwrap();
+        }
+        assert_eq!(
+            bindings.copy_desk().unwrap_err(),
+            "the bindings hold no copy-desk table"
+        );
+        let error = bindings.for_role(Role::CopyDesk).unwrap_err().to_string();
+        assert_eq!(error, "the bindings hold no copy-desk table");
+        let with = Bindings::parse(&format!("{SIX}{COPY_DESK}")).unwrap();
+        assert_eq!(with.copy_desk().unwrap().model, "claude-haiku-5-5");
+        for (table, named) in [
+            (COPY_DESK.replace("\"claude\"", "\"gemini\""), "gemini"),
+            (COPY_DESK.replace("effort = \"medium\"\n", ""), "effort"),
+            (format!("{COPY_DESK}extra = 1\n"), "extra"),
+        ] {
+            let bindings = Bindings::parse(&format!("{SIX}{table}")).unwrap();
+            let problem = bindings.copy_desk().unwrap_err();
+            assert!(problem.starts_with("the copy-desk binding"), "{problem}");
+            assert!(problem.contains(named), "{named}: {problem}");
+            bindings.for_role(Role::Standards).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_copy_desk_bound_to_an_unsafe_model_name_binds_the_six_and_no_copy_desk() {
+        for model in ["haiku 5", "-x", ""] {
+            let table = COPY_DESK.replace("claude-haiku-5-5", model);
+            let bindings = Bindings::parse(&format!("{SIX}{table}")).unwrap();
+            assert_eq!(
+                bindings.copy_desk().unwrap_err(),
+                "the copy-desk binding's model must be one safe model name"
+            );
+            bindings.for_role(Role::Writer).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_harnesses_required_before_a_day_are_the_six_roles_and_the_interviews() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("codex"), "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(
+            dir.path().join("codex"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let path = dir.path().as_os_str();
+        let codex = SIX.replace("\"claude\"", "\"codex\"");
+        let bindings = Bindings::parse(&format!("{codex}{COPY_DESK}")).unwrap();
+        assert_eq!(bindings.copy_desk().unwrap().harness, Harness::Claude);
+        bindings.require_harnesses(Some(path)).unwrap();
+        let error = Bindings::parse(&format!("{SIX}{COPY_DESK}"))
+            .unwrap()
+            .require_harnesses(Some(path))
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("claude, bound to the standards"),
+            "{error}"
+        );
     }
 
     #[test]
     fn the_desk_and_the_readers_editor_run_on_different_families() {
         let bindings = Bindings::compiled().unwrap();
-        let desk = bindings.for_role(Role::Desk);
-        let readers_editor = bindings.for_role(Role::ReadersEditor);
+        let desk = bindings.for_role(Role::Desk).unwrap();
+        let readers_editor = bindings.for_role(Role::ReadersEditor).unwrap();
         assert_ne!(desk.harness, readers_editor.harness);
         let family = |model: &str| model.split('-').take(2).collect::<Vec<_>>().join("-");
         assert_ne!(family(&desk.model), family(&readers_editor.model));
@@ -296,8 +429,14 @@ effort = "high"
     #[test]
     fn each_role_binds_exactly_a_harness_a_model_and_an_effort() {
         let bindings = Bindings::parse(SIX).unwrap();
-        assert_eq!(bindings.for_role(Role::Standards).harness, Harness::Claude);
-        assert_eq!(bindings.for_role(Role::ReadersEditor).effort, Effort::Low);
+        assert_eq!(
+            bindings.for_role(Role::Standards).unwrap().harness,
+            Harness::Claude
+        );
+        assert_eq!(
+            bindings.for_role(Role::ReadersEditor).unwrap().effort,
+            Effort::Low
+        );
         let refusals = [
             (SIX.replace("[writer]", "[boss]"), "boss"),
             (SIX.replace("[desk]", "[editor]"), "editor"),
@@ -332,7 +471,7 @@ effort = "high"
     fn the_harness_argv_follows_the_documented_shape() {
         let bindings = Bindings::parse(SIX).unwrap();
         let dir = Path::new("/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1");
-        let codex: Vec<_> = bindings.for_role(Role::Writer).argv(dir, None);
+        let codex: Vec<_> = bindings.for_role(Role::Writer).unwrap().argv(dir, None);
         assert_eq!(
             codex,
             [
@@ -348,7 +487,7 @@ effort = "high"
                 "/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1/last-message.txt",
             ]
         );
-        let claude: Vec<_> = bindings.for_role(Role::Standards).argv(dir, None);
+        let claude: Vec<_> = bindings.for_role(Role::Standards).unwrap().argv(dir, None);
         assert_eq!(
             claude,
             [
@@ -375,7 +514,10 @@ effort = "high"
             Path::new("/n"),
             dir,
         );
-        let codex: Vec<_> = bindings.for_role(Role::Writer).argv(dir, Some(&server));
+        let codex: Vec<_> = bindings
+            .for_role(Role::Writer)
+            .unwrap()
+            .argv(dir, Some(&server));
         assert_eq!(
             &codex[codex.len() - 6..],
             [
@@ -389,9 +531,12 @@ effort = "high"
         );
         assert_eq!(
             codex[..codex.len() - 6],
-            bindings.for_role(Role::Writer).argv(dir, None)
+            bindings.for_role(Role::Writer).unwrap().argv(dir, None)
         );
-        let claude: Vec<_> = bindings.for_role(Role::Standards).argv(dir, Some(&server));
+        let claude: Vec<_> = bindings
+            .for_role(Role::Standards)
+            .unwrap()
+            .argv(dir, Some(&server));
         assert_eq!(
             &claude[claude.len() - 3..],
             [

@@ -1122,6 +1122,39 @@ mod tests {
     }
 
     #[test]
+    fn the_copy_desks_skills_are_its_own_and_none_of_the_desks() {
+        let (_dir, craft) = checkout();
+        for (plugin, file) in [
+            ("desk-finish", "skills/desk-finish/SKILL.md"),
+            ("copy-desk", "skills/copy-desk/SKILL.md"),
+            ("copy-desk-link", "skills/copy-desk-link/SKILL.md"),
+        ] {
+            commit(
+                &craft,
+                file,
+                &format!("---\nname: {plugin}\ndescription: Read it.\n---\n\n# Skill\n\nDo it.\n"),
+            );
+        }
+        let at = craft.at(None);
+        let names = |role| {
+            at.skills(role)
+                .unwrap()
+                .into_iter()
+                .map(|skill| skill.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(Role::CopyDesk), ["shift", "link"]);
+        let desk = names(Role::Desk);
+        assert!(desk.contains(&"finish".to_string()), "{desk:?}");
+        assert!(
+            !desk
+                .iter()
+                .any(|name| name.contains("link") || name.contains("copy")),
+            "{desk:?}"
+        );
+    }
+
+    #[test]
     fn checkout_skill_names_preserve_characters_git_quotes() {
         let (_dir, craft) = checkout();
         git(craft.path(), &["config", "core.quotePath", "true"]).unwrap();

@@ -518,6 +518,7 @@ fn harness_name(harness: Harness) -> &'static str {
 fn role_name(role: Role) -> &'static str {
     match role {
         Role::ReadersEditor => "reader’s editor",
+        Role::CopyDesk => "copy desk",
         _ => role.name(),
     }
 }

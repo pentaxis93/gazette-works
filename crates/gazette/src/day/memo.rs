@@ -553,9 +553,15 @@ fn accept_skills(
     filing: &Filing,
 ) -> std::result::Result<BTreeMap<(Role, String), PathBuf>, Vec<Problem>> {
     let Some(role) = Role::parse(role_name) else {
-        return Err(vec![filing.broke(Rule::RoleDirectory, format!(
-            "skills/{role_name}/ names no role; the roles are observer, desk, reporter, writer, standards and readers-editor"
-        ))]);
+        let names: Vec<&str> = Role::ALL.iter().map(|role| role.name()).collect();
+        let (last, rest) = names.split_last().expect("there are roles");
+        return Err(vec![filing.broke(
+            Rule::RoleDirectory,
+            format!(
+                "skills/{role_name}/ names no role; the roles are {} and {last}",
+                rest.join(", ")
+            ),
+        )]);
     };
     let names = entries(
         &output.join("skills").join(role_name),
@@ -1200,6 +1206,42 @@ mod tests {
                 [problem]
             );
         }
+    }
+
+    #[test]
+    fn the_readers_editor_may_revise_the_copy_desks_skills_and_a_stray_directory_hears_the_seven_roles()
+     {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("newsroom")).unwrap();
+        let store = Store::new(dir.path().join("newsroom"));
+        store
+            .replace_json(
+                &Ref::new("coverage.json").unwrap(),
+                &serde_json::json!({"stories": []}),
+            )
+            .unwrap();
+        let output = dir.path().join("output");
+        write(&output, "memo.md", "The links helped.\n");
+        write(
+            &output,
+            "skills/copy-desk/link/SKILL.md",
+            "---\nname: copy-desk-link\ndescription: Read before linking a name.\n---\n\n# Link\n\nLink the thing's own page.\n",
+        );
+        let filed = accept(&store, &output, &FILING).unwrap();
+        assert_eq!(
+            filed.skills.keys().collect::<Vec<_>>(),
+            [&(Role::CopyDesk, "link".to_string())]
+        );
+        let stray = dir.path().join("stray");
+        write(&stray, "memo.md", "A memo.\n");
+        write(&stray, "skills/copy/x/SKILL.md", "# X\n\nY.\n");
+        let refused = accept(&store, &stray, &FILING).err().unwrap();
+        assert_eq!(
+            refused.iter().map(Problem::text).collect::<Vec<_>>(),
+            [
+                "skills/copy/ names no role; the roles are observer, desk, reporter, writer, standards, readers-editor and copy-desk"
+            ]
+        );
     }
 
     #[test]

@@ -285,7 +285,7 @@ pub fn run_task_prepared<T>(
             TaskResult::Failed { problem, .. } => Ok(Handed::Failed(problem.clone())),
         };
     }
-    let harness = day.bindings.for_role(role).harness;
+    let harness = day.bindings.for_role(role)?.harness;
     let had_tools = tools.is_some();
     let mut attempt = 0;
     let mut retry = Retry::default();
@@ -618,7 +618,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
         ),
     )
     .context(|| format!("cannot write the prompt for {task}"))?;
-    let binding = day.bindings.for_role(role).clone();
+    let binding = day.bindings.for_role(role)?.clone();
     let server = match tools {
         Some(shift) => {
             let active = day.newsroom.active()?;

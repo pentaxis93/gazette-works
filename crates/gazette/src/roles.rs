@@ -1,4 +1,4 @@
-//! The six newsroom roles and the day's two rounds.
+//! The seven newsroom roles and the day's two rounds.
 
 use serde::{Deserialize, Serialize};
 
@@ -23,16 +23,18 @@ pub enum Role {
     Writer,
     Standards,
     ReadersEditor,
+    CopyDesk,
 }
 
 impl Role {
-    pub const ALL: [Role; 6] = [
+    pub const ALL: [Role; 7] = [
         Role::Observer,
         Role::Desk,
         Role::Reporter,
         Role::Writer,
         Role::Standards,
         Role::ReadersEditor,
+        Role::CopyDesk,
     ];
 
     pub fn name(self) -> &'static str {
@@ -43,6 +45,7 @@ impl Role {
             Role::Writer => "writer",
             Role::Standards => "standards",
             Role::ReadersEditor => "readers-editor",
+            Role::CopyDesk => "copy-desk",
         }
     }
 
@@ -61,6 +64,7 @@ impl Role {
             Role::Writer => "the writer's",
             Role::Standards => "standards'",
             Role::ReadersEditor => "the reader's editor's",
+            Role::CopyDesk => "the copy desk's",
         }
     }
 }
@@ -106,9 +110,11 @@ mod tests {
                 "reporter",
                 "writer",
                 "standards",
-                "readers-editor"
+                "readers-editor",
+                "copy-desk"
             ]
         );
+        assert_eq!(Role::CopyDesk.possessive(), "the copy desk's");
         for role in Role::ALL {
             assert_eq!(Role::parse(role.name()), Some(role));
             assert_eq!(

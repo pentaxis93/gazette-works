@@ -460,7 +460,8 @@ mod tests {
                 "reporter",
                 "writer",
                 "standards",
-                "readers-editor"
+                "readers-editor",
+                "copy-desk"
             ])
         );
         assert!(
