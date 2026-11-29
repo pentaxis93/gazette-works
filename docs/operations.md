@@ -1,7 +1,7 @@
 # Running the Gazette newsroom
 
 `gazette day` runs one dated newspaper day. It collects the seed and public
-site, launches the six newsroom roles in order and delivers the edition as
+site, launches the seven newsroom roles in order and delivers the edition as
 signed commits to [the record](#the-record), the `gazette` repository, whose
 `pages` branch is the site. The newsroom keeps its sources and notebook
 between days. The roles' craft, the charter, reader page, skills and
@@ -58,6 +58,15 @@ agent to a harness, model and effort. A binding change requires rebuilding
 the binary. Agents reach providers through the installed `claude` and `codex`
 harnesses, launched through the agent gate.
 
+The copy desk is bound to Claude Code, `claude`, with the model
+`claude-haiku-5-5` at medium effort, and the installed harness, with the
+login it runs under, must serve that model. Its binding is read apart from
+the others: a bindings file whose copy desk table is missing or refused still
+binds every other role. A copy desk with no usable binding, whether the
+table is refused, its harness is not on `PATH` or the harness fails at both
+its launches, leaves the edition unlinked, and the day publishes and names the
+cause in its result.
+
 ## Configure and run
 
 Copy [the example configuration](../config/gazette.example.toml) and fill in
@@ -90,9 +99,9 @@ claiming a day, Gazette checks the identity with `rad self --did` and
 `rad self --alias` using the configured `RAD_HOME`, checks that
 `rad node status` reports Gazette's node running, and checks that the socket
 at `record.agent` exists and that `ssh-add -L` lists the key
-`rad self --ssh-key` names. It also checks that all bound harnesses,
-including the interview's, are on `PATH`, that `bwrap` can confine them,
-and opens the clone at
+`rad self --ssh-key` names. It also checks that every bound harness but the
+copy desk's, the interview's included, is on `PATH`, that `bwrap` can confine
+them, and opens the clone at
 `record.path`, which must be a Git repository root with a `rad` remote. A
 date whose day has closed reports its outcome before these checks run.
 
@@ -123,16 +132,22 @@ while a day is active. A new day must come after every day the newsroom has
 closed and after its published edition, because the newest edition is the
 site's front page; an earlier or equal date is refused.
 
-Exit 0 means the day closed as `published` or `abandoned`, or already has
-such a result. Exit 3 means the day's outcome is `failed`, on the run that
-closed it and on every rerun for that date, so a timer unit stays red until
-the date changes. Exit 1 means the edition's or the memo's delivery is
-pending, uncertain or blocked, and prints why; the next run of
-the same date resumes it from its recorded intent, as
-[Delivery invariants](#delivery-invariants) describes. A refused input or
-execution error prints `gazette:` with a reason and exits 2. Read the result's
-`outcome` and `failure` for the detail. A published day whose correction
-failed exits 0 and names the correction on standard error and in its result.
+Exit 0 means the day closed as `published` or `abandoned`, or already has such
+a result. Exit 3 means the day's outcome is `failed`, on the run that closed it
+and on every rerun for that date, so a timer unit stays red until the date
+changes. Exit 1 means the edition's or the memo's delivery is pending,
+uncertain or blocked, and prints why; the next run of the same date resumes it
+from its recorded intent, as [Delivery invariants](#delivery-invariants)
+describes. Exit 1 also means a rerun found the copy desk still working inside
+its time; run the date again once it has finished. A refused input or execution
+error prints `gazette:` with a reason and exits 2. Read the result's `outcome`
+and `failure` for the detail. A published day whose correction failed exits 0
+and names the correction on standard error and in its result. A published day
+whose copy desk did not finish, or whose links the works or the press could not
+take whole, exits 0 too: `gazette day` prints one `gazette: the copy desk:
+<what was not done>` line on standard error, on the run that closed the day and
+on every rerun for the date, and the result holds the same words under
+`copy_desk`.
 
 Inspect the newsroom's `record.json` or a finished day's result:
 
@@ -141,19 +156,18 @@ gazette inspect --config /absolute/path/gazette.toml
 gazette inspect --config /absolute/path/gazette.toml --date 2026-10-15
 ```
 
-Inspection takes no newsroom lock. `record.json` holds the active `day`,
-with the `works` revision that claimed it, the day's accepted or failed
-`tasks` and its completed work in `done`, and publication state. A newsroom
-path that does not exist yet, or is an empty directory, holds no record:
-`gazette inspect` without `--date` prints an empty one, whose `day` is null,
-and founds nothing, so a step that asks whether a day is active gets its
-answer before the first `gazette day` founds the newsroom. With `--date` on
-such a path it refuses, since no day has a result there. The dated result
-records the outcome, receipt, memo status, any failure and each correction
-that failed. Each day names its craft revision, `craft`, in the active
-day, and its result says how the memo shift left the craft checkout's
-`main`, as
-[The craft](#the-craft) describes.
+Inspection takes no newsroom lock. `record.json` holds the active `day`, with
+the `works` revision that claimed it, the day's accepted or failed `tasks` and
+its completed work in `done`, and publication state. A newsroom path that does
+not exist yet, or is an empty directory, holds no record: `gazette inspect`
+without `--date` prints an empty one, whose `day` is null, and founds nothing,
+so a step that asks whether a day is active gets its answer before the first
+`gazette day` founds the newsroom. With `--date` on such a path it refuses,
+since no day has a result there. The dated result records the outcome, receipt,
+memo status, any failure, each correction that failed and what the copy desk
+left undone. Each day names its craft revision, `craft`, in the active day, and
+its result says how the memo shift left the craft checkout's `main`, as [The
+craft](#the-craft) describes.
 
 ## Captures and trial sites
 
@@ -254,21 +268,22 @@ refused.
 | `coverage.json` | Verified published stories and briefs, their retained versions and the page that prints each. |
 | `corrections/` | Queued notices, their resolutions and the notices newer ones replaced. |
 | `days/<date>/` | Collection, task inputs, attempts, outputs, held work and result, with the pages collection compiles for the roles: `published.md`, `world.md` and `counts.md`, and `observed.json`, which names the observer's accepted output. |
-| `publications/candidates/edition-<date>/` | Sealed edition and article JSON. |
+| `days/<date>/copy-desk/` | The copy desk's step: the pages it reads, `articles/<key>.md` for each article and `own-pages.md` for Gazette's own pages; `settled.json`, the works' own reading of each article's filing, with the marks it dropped and why; and `opening.json`, the opening check's answers. The report the reader's editor receives is `days/<date>/copy-desk-report.md`. |
+| `publications/candidates/edition-<date>/` | Sealed edition and article JSON, and `marks.json`, the marks the copy desk's step sealed, with the addresses found dead; the day's record holds its hash. |
 | `publications/<action>/` | One delivery: the release's files under `release/` for an edition, the delivery intent `intent.json` and, once delivered, `receipt.json`. The folder of the release the import committed to `pages` also holds the `import-intent.json` and `import-receipt.json` that `gazette import` writes. |
 | `publications/import/intent.json` | The import's intent, recording each step `gazette import` has completed. |
 
-The craft is the checkout `craft.path` names, outside the newsroom, as
-[The craft](#the-craft) describes. Standards' edition
-index is written just before each launch of its shift.
-A role’s attempt lives at `days/<date>/tasks/<task>/attempt-<n>/`, with its
-filing in `output/`. The day retains `held/<slug>/` for work the desk carries
-forward: its commission, latest reporting, article and `sources.json`, which
-lists the descriptors of the sources behind it by their paths within the
-newsroom. The next day's observer holds those sources again, and so does a
-reporter assigned the same slug, so the writer and standards receive them
-with the story.
-Completed and abandoned day folders stay in the newsroom.
+The craft is the checkout `craft.path` names, outside the newsroom, as [The
+craft](#the-craft) describes. Standards' edition index is written just before
+each launch of its shift. A role’s attempt lives at
+`days/<date>/tasks/<task>/attempt-<n>/`, with its filing in `output/`; the copy
+desk's holds `marks/<key>.json` for each article it filed and `note.md`. The
+day retains `held/<slug>/` for work the desk carries forward: its commission,
+latest reporting, article and `sources.json`, which lists the descriptors of
+the sources behind it by their paths within the newsroom. The next day's
+observer holds those sources again, and so does a reporter assigned the same
+slug, so the writer and standards receive them with the story. Completed and
+abandoned day folders stay in the newsroom.
 
 ## The craft
 
@@ -463,6 +478,15 @@ reconciliation.
 `craft` is absent for a day whose memo shift failed or did not reach its
 reconciliation, and for one whose reconciliation an error stopped.
 
+`copy_desk` says what the copy desk's step, the opening check and the
+press's reading of the marks did not do, and why, one clause for each,
+joined by semicolons: a copy desk without its skill or binding, a filing
+still incomplete after its repair with the articles left unfiled, a step
+past its thirty minutes, an opening check that did not run, sealed marks the
+press could not read or a mark it left out. It is absent when all of them
+ran whole. The day published either way, and a mark the works dropped as it
+settled the step is named in the copy desk report, not here.
+
 ## The record
 
 The record is the `gazette` repository on Radicle, registered under
@@ -474,8 +498,9 @@ pushes to the node, which announces the commits to the seed.
 
 `main` holds the paper: `README.md`; each edition's folder under
 `editions/<date>/`, with its `edition.json`, a folder per story holding its
-article, sources, interviews and corrections, a folder per brief under
-`briefs/` holding the brief, its sources and corrections, and the reader's
+article, the marks printed with it, sources, interviews and corrections, a
+folder per brief under `briefs/` holding the brief, its marks, sources and
+corrections, the copy desk report as `copy-desk.md`, and the reader's
 editor's `memo.md`; and the statistics record under `statistics/`. `pages`
 holds the built site and nothing else. `main` begins with the import's
 commit: `Import the editions of <first date> to <last date> as published`
@@ -488,11 +513,23 @@ after that, each on the current tip of `main`, so the archive is one line:
   statistics record as the collector left it, and `README.md` written from
   the works' current text;
 - a correction, `Correct <story-id>`, made just before the edition commit of
-  the day that publishes it, carrying the corrected article and the sources
-  it cites into the story's or brief's folder, and the notice and the
-  article as first published under its `corrections/<date>/`;
+  the day that publishes it, carrying the corrected article, the marks the
+  press prints with it and the sources it cites into the story's or brief's
+  folder, and the notice, the article as first published and the marks first
+  published with it under its `corrections/<date>/`;
 - a memo, `Memo on the edition of <date>`, made once the reader's editor's
   memo is accepted, adding `memo.md` to that edition's folder.
+
+Each folder's `marks.json` holds the links the press printed with the
+article, an empty list where the copy desk linked nothing; it is absent for an
+article the copy desk left undone and for every edition published before the
+copy desk. A page is rebuilt as the site shows it by laying those links over
+the article's running text, and `schemas/marks.schema.json` states the file.
+A correction that the press prints no marks for removes the folder's
+`marks.json`. A second correction keeps under its date the marks first
+published, not the first correction's, and an article first published
+unlinked never gains first-published marks. `copy-desk.md` is the copy desk
+report the reader's editor received, byte for byte.
 
 Corrections and memos carry `README.md` as their parent holds it. The README
 names the public base URL and, when the record holds imported editions, the
@@ -644,6 +681,21 @@ Recovery uses those facts:
   carries; the day's result then quotes it in place of the missing server.
 - A reader's-editor failure after repair leaves the day `published`, with
   `memo` false and a diagnostic in `days/<date>/memo-failure.txt`.
+- The copy desk's failures never end the day. A second launch failure, a
+  filing still incomplete after its repair and a shift without its tool
+  server each settle its step with the marks that pass, down to none, and
+  the press follows.
+
+The copy desk's step has thirty minutes from its first launch, which the
+day's record keeps as `copy_desk_started`, and each attempt ten minutes
+inside them. The works stops an attempt at its limit and relaunches it once,
+as for a harness that never finished. A rerun that finds a live copy desk
+inside both limits exits 1 at once and says to run the day again once it
+has finished; one that finds it past either limit stops it first. Once the
+thirty minutes have passed, the rerun launches nothing and settles the step
+with what stands, so a copy desk that hangs cannot hold the press. The
+opening check runs once for a day: a rerun reads its saved answers from
+`days/<date>/copy-desk/opening.json` and asks nothing again.
 
 SIGTERM or SIGINT stops a running role's process group and records exit facts.
 The day command exits 2. It also checks for a signal before dispatching work.
@@ -664,7 +716,11 @@ parent a step expects, with that step's subject, is the step's commit when it
 holds the tree the rerun builds or verifies as Gazette's, so a commit the works
 made before an upgrade and before its intent recorded it is reused as well.
 A later works that words a step's subject differently does not recognise its
-commit, so the works that began a delivery or an import finishes it.
+commit, so the works that began a delivery or an import finishes it. An
+edition's intent also holds what the press settled to print of the copy
+desk's work, the marks and the report among it, so a resumed delivery prints
+what it began with even when the sealed marks have since been lost, and an
+intent written before the copy desk prints none of it.
 However often it stops, a day ends with one edition commit, one release and
 one receipt.
 
@@ -767,8 +823,8 @@ refuses one that does not rebuild identically, and writes it to
 recorded in the intent before the next begins:
 
 1. The intent names the edition, the corrections it carries, the site's
-   origin, the clone's `rad` remote and the tips of `main` and `pages` it
-   builds on.
+   origin, the clone's `rad` remote, the tips of `main` and `pages` it
+   builds on, and what the press prints of the copy desk's work.
 2. Each correction commit, then the edition commit, is made on `main`, each
    with the commit before it as parent, and the edition commit is verified
    as Gazette's.
@@ -796,8 +852,9 @@ The memo's delivery commits `memo.md` on the tip of `main`, verifies the
 commit as Gazette's and pushes `main`; its receipt is recorded once the push
 succeeds. It leaves `pages` as it is.
 
-Each release carries earlier story pages, sources pages, edition pages and
-assets forward and links every carried page to the release's own stylesheet
+Each release carries earlier story pages, their notebook pages, the sources
+pages of stories published before the notebook, edition pages and assets
+forward and links every carried page to the release's own stylesheet
 and fonts, leaving out the previous ones. Only named corrections change the
 text of existing story pages and the dated pages that printed them. The
 homepage, archive index, feed and release

@@ -11,7 +11,10 @@ full: the lead is the day's top news, and the long view steps back from the
 day to tell what no single day shows. Other full stories run under “Also
 today”. A quiet edition still has its lead and a modest long view, with the
 snapshot when statistics are available. Corrections have a standing place. The homepage carries the current edition; `/editions/`
-lists the dated archive. Full stories have permanent pages and sources pages.
+lists the dated archive. Full stories have permanent pages, and each has a
+notebook page that tells how it was reported. Where a story names a thing a
+reader would want to go to, such as a project, a document or an earlier
+Gazette story, the name on the page is a link to it.
 
 This repository is the works: the newsroom runtime, the renderer and the
 press that builds and delivers the site. The newsroom runs from a configured
@@ -38,13 +41,14 @@ GitHub holds a read-only mirror of its main branch and tags at
 repository is developed with: it takes no issues or pull requests. Propose a
 change, or report a problem, with a patch or an issue on Radicle.
 
-## Six roles make the paper
+## Seven roles make the paper
 
 Each role works from its own skills. The observer walks the beat and files a
 budget of stories. The desk chooses the front page and commissions reporting.
 The reporter establishes the story. The writer tells it. Standards checks the
-facts. The desk finishes the edition, and the reader's editor reads the
-published paper and writes a memo for the next day.
+facts. The desk finishes the edition. The copy desk links what a reader would
+go to, and the reader's editor reads the published paper and writes a memo
+for the next day.
 
 The fixed charter governs their journalism, and the reader page describes
 whom they write for. Both live with the skills in
@@ -76,12 +80,18 @@ Every newsroom role invocation receives six sections in this order:
 A shift files its structured hand-overs through tools the `gazette` binary
 serves to the harness for that shift: `record_source` for the observer and
 reporter, `file_article` and `file_brief` for the writer, `revise_article`,
-`make_up` and `return_work` for the desk's finish, and `file_article` for a
-correction. Each tool's signature is generated from the type the runtime
-parses, so the role sees the shape where its harness shows tool signatures,
+`make_up` and `return_work` for the desk's finish, `file_article` for a
+correction, and `file_marks` for the copy desk. Each tool's signature is
+generated from the type the runtime parses, so the role sees the shape where
+its harness shows tool signatures,
 and each answers at once with what it filed or with every problem it found.
 The article supports paragraphs, headings, lists, comparisons and PNG figures.
-Citations name retained source descriptors. The runtime checks the files and
+Citations name retained source descriptors. An article's running text can
+carry links: the copy desk files each article's links as marks, words of the
+text and the address they lead to, and the press lays each mark over its words
+on every page that prints the text. The works checks every mark again before
+the press prints it, and a mark may lead only to a source the article cites or
+to one of Gazette's own pages. The runtime checks the files and
 the rendering; the roles judge the journalism. A hand-over that is still
 unusable when the shift ends receives one repair attempt listing every
 problem with the rule it broke or the tool that files it.
@@ -171,8 +181,10 @@ gazette render \
   --base-url https://gazette.example.invalid
 ```
 
-The output contains `stories/story-id/index.html`, its `sources/index.html`,
-the stylesheet, its fonts and any figures. The command prints the rendered
+The output contains `stories/story-id/index.html`, the stylesheet, its fonts
+and any figures. The preview links the sources named under tables and
+figures, as the press does, and lays none of the copy desk's marks over the
+text: only the press prints those. The command prints the rendered
 files' hashes.
 
 ## Development

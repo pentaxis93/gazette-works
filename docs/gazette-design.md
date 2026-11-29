@@ -6,7 +6,7 @@ of: what appeared, what it enables, what went wrong and what it cost.
 
 The [charter](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
 is the paper's fixed editorial foundation.
-The [newsroom design](gazette-newsroom-design.md) explains the six roles that
+The [newsroom design](gazette-newsroom-design.md) explains the seven roles that
 make it. [Operations](operations.md) covers running the newspaper day.
 
 ## The reader
@@ -85,7 +85,8 @@ and a correction to one reprints its talker as the talker it was.
 The snapshot uses the configured site's `/stats.json`. It shows the change
 since the latest earlier day with usable published statistics in the
 newsroom's statistics record and names that date. Its source line gives the
-time the statistics were generated, in UTC.
+time the statistics were generated, in UTC, and links to the address they were
+read from.
 
 Dates a reader sees follow one house style: `October 16, 2026`, with the
 weekday added where a page names an edition's day, as in `Friday, October 16,
@@ -139,18 +140,55 @@ for the talker of an earlier edition. Each edition entry has `date` and
 then URL. Edition entries sort by date, newest first. Feed changes add fields
 without renaming or removing the four established story fields.
 
-Each story page carries a Gazette byline, its publication date and one Sources
-link at the foot. Every page the press renders prints Gazette's standing
-disclosure once in its footer: “Gazette is WeForge’s own newspaper and a
-project on the forge it covers.” An article carries a disclosure sentence of
-its own only for a particular stake, such as a story about Gazette's own
-repository, runtime or publication, and the page prints that sentence once
-with the story, after its body. Filing refuses a blank stake and one that
-repeats the standing sentence. The article's fields are `title`, `standfirst`,
-`body` and the optional `disclosure`. Body elements hold paragraphs, headings,
-lists, comparisons and captured PNG figures. Attribution belongs in the
-sentence where the reader needs to know who recorded, released, wrote or
-reported a thing, and for claims, allegations and theories.
+Each story page carries a Gazette byline, its publication date and, at its
+foot, “How this story was reported”, a link to the story's notebook page with
+the count of its sources and interviews beside it. Every page the press renders
+prints Gazette's standing disclosure once in its footer: “Gazette is WeForge’s
+own newspaper and a project on the forge it covers.” An article carries a
+disclosure sentence of its own only for a particular stake, such as a story
+about Gazette's own repository, runtime or publication, and the page prints
+that sentence once with the story, after its body. Filing refuses a blank stake
+and one that repeats the standing sentence. The article's fields are `title`,
+`standfirst`, `body` and the optional `disclosure`. Body elements hold
+paragraphs, headings, lists, comparisons and captured PNG figures. Attribution
+belongs in the sentence where the reader needs to know who recorded, released,
+wrote or reported a thing, and for claims, allegations and theories.
+
+## Links
+
+A story links each thing it names that a reader would want to go to: a
+project's home, a document the reporting read, an earlier Gazette story or
+edition. The copy desk chooses the links once the edition is sealed, and the
+press prints them. The words of a link are a name or a headline, never a
+clause, and the link stands where the reader first meets the thing. A link
+adds no words, so it changes no story's length.
+
+Links stand in an article's running text: its paragraphs, list items, table
+row cells and figure captions. They appear wherever that text is printed: on
+the story's page, on the front page and the dated page, where the lead and
+the long view run in full and each brief is told whole, and in the block of
+a corrected story or brief on the dated page that printed it. A headline, a
+standfirst, a heading inside the body, a table's column header and a
+disclosure take none, and neither does a teaser under “Also today”, which
+prints a headline and a standfirst; its story's page carries the links. The
+snapshot's own line of prose is not an article and takes none.
+
+A link leads only to an address the article may link to: the public address
+of a source the article cites, as its notebook prints it, or one of
+Gazette's own pages, a story Gazette has published or publishes that day, a
+brief's place on its dated page, or an edition's page. An article never
+links to its own page, and a story the desk held or folded has no page to
+link to. Gazette's own pages are printed as paths on the site, so a trial's
+pages lead to the trial's site. The works checks every link before the
+press prints it, and asks each outside address whether it opens: an address
+that answers that the page does not exist, or whose host cannot be found,
+is linked nowhere, and its words print plainly.
+
+The press makes two kinds of link by itself, since each already names its
+target. Under a table or a figure, each source the source line names is
+linked to its public address, unless that address was found not to open. The
+snapshot's source line is linked to the address the statistics were read
+from. A link takes the colour the stylesheet gives every link.
 
 ## Corrections
 
@@ -200,20 +238,20 @@ inactivity. Retained repository history lets a reporter distinguish old work
 from a new event.
 
 The observer and reporter record each source with the shift's `record_source`
-tool, giving the public HTTPS address and the source as a reader would name
-it. The tool keeps the copy under `sources/`, one copy for each file and
-address, derives the revision when the file is committed unchanged in a git
-checkout, stamps the capture time and answers at once with the descriptor it
-wrote or with every problem it found. The observer files its budget, writers
-file articles and briefs, and the desk files its revisions, the makeup and the
-returns the same way: through tools the `gazette` binary serves to the shift's
-harness over standard input and output, each tool's schema generated from the
-type the runtime parses. The observer's `file_budget` accepts an item from the
-world's reporting only with a source whose public address lies outside the
-seed, the site and the publication hosts. Every structured file a role reads
-is introduced in a sentence under its path. The runtime keeps the captured
-bytes under `evidence/`, and article citations name the durable descriptors.
-Standards judges what those sources establish.
+tool, giving the public HTTPS address and the source as a reader would name it.
+The tool keeps the copy under `sources/`, one copy for each file and address,
+derives the revision when the file is committed unchanged in a git checkout,
+stamps the capture time and answers at once with the descriptor it wrote or
+with every problem it found. The observer files its budget, writers file
+articles and briefs, the desk files its revisions, the makeup and the returns,
+and the copy desk files its marks the same way: through tools the `gazette`
+binary serves to the shift's harness over standard input and output, each
+tool's schema generated from the type the runtime parses. The observer's
+`file_budget` accepts an item from the world's reporting only with a source
+whose public address lies outside the seed, the site and the publication hosts.
+Every structured file a role reads is introduced in a sentence under its path.
+The runtime keeps the captured bytes under `evidence/`, and article citations
+name the durable descriptors. Standards judges what those sources establish.
 
 A shift that ends with an unacceptable hand-over gets one repair whose prompt
 lists every problem and names the tool that files what is missing. A harness
@@ -221,13 +259,20 @@ that never finished is relaunched once with the same prompt, the repair's
 included. A shift that ran without its tool server, a second unacceptable
 hand-over or a second launch failure of the same prompt fails the day,
 and `gazette day` then exits 3, on that run and on every rerun for the date.
-A correction's failure is the exception: its notice waits for the next day
-while the day publishes.
+A correction's failure is one exception: its notice waits for the next day
+while the day publishes. The copy desk's is the other: whatever ends its
+shift, the edition publishes with the links that pass, or none.
 
-The story body prints no citation marks. Cited comparisons and figures carry
-source lines. `/stories/<story-id>/sources/` lists cited sources in reading
-order, with descriptions, URLs, capture times and revisions when supplied. The
-press carries that page and figure assets with the story.
+The story body prints no citation marks; its only links are the ones
+[Links](#links) describes. Cited comparisons and figures carry source lines.
+The press publishes each story's notebook at `/stories/<story-id>/notebook/`:
+its sources in the order the story cites them, each with where it lives and
+what Gazette kept of it, its interviews, standards' findings, the reader's
+editor's passages on it, its corrections, and the newsroom's roles whose
+work entered it. The briefs of an edition share the edition's notebook at
+`/editions/<date>/notebook/`. The press carries the notebook and figure
+assets with the story; a story published before the notebook keeps the
+sources page it was published with and gains a notebook page.
 
 Interviews with agents inside copies of repositories help the observer and
 reporter understand the material. Their transcripts are notes, never sources.
