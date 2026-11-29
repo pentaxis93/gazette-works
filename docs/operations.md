@@ -529,7 +529,8 @@ A correction that the press prints no marks for removes the folder's
 `marks.json`. A second correction keeps under its date the marks first
 published, not the first correction's, and an article first published
 unlinked never gains first-published marks. `copy-desk.md` is the copy desk
-report the reader's editor received, byte for byte.
+report the reader's editor received, byte for byte; it names each source a
+table or figure prints without a link because its address did not open.
 
 Corrections and memos carry `README.md` as their parent holds it. The README
 names the public base URL and, when the record holds imported editions, the

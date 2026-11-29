@@ -1004,6 +1004,24 @@ fn report(
                 })
         })
         .collect();
+    // Under a table or a figure the press names a source plainly when its
+    // address was found dead, so the report says which sources it named so.
+    let mut dead_sources: Vec<String> = Vec::new();
+    for article in articles(store, edition).unwrap_or_default() {
+        let headline = headline(&article.key);
+        for citation in source_line_citations(&article.article) {
+            let Ok(source) = resolve_source(store, citation) else {
+                continue;
+            };
+            let line = format!(
+                "- Under a table or figure in “{headline}”, {} at {}\n",
+                source.description, source.public_url
+            );
+            if printed.dead.contains(&source.public_url) && !dead_sources.contains(&line) {
+                dead_sources.push(line);
+            }
+        }
+    }
     let unsettled = opening.unsettled();
     let account = match &opening {
         Opening::FromCapture => {
@@ -1014,7 +1032,11 @@ fn report(
         )),
         Opening::Asked { .. } => None,
     };
-    if account.is_some() || !dead_links.is_empty() || !unsettled.is_empty() {
+    if account.is_some()
+        || !dead_links.is_empty()
+        || !dead_sources.is_empty()
+        || !unsettled.is_empty()
+    {
         page.push_str("## What the opening check found\n\n");
         if let Some(account) = account {
             page.push_str(&account);
@@ -1023,6 +1045,13 @@ fn report(
         if !dead_links.is_empty() {
             page.push_str("It dropped these links, whose addresses do not exist:\n\n");
             page.push_str(&dead_links.concat());
+            page.push('\n');
+        }
+        if !dead_sources.is_empty() {
+            page.push_str(
+                "These sources are named without a link, since their addresses do not exist:\n\n",
+            );
+            page.push_str(&dead_sources.concat());
             page.push('\n');
         }
         if !unsettled.is_empty() {
@@ -2323,6 +2352,35 @@ mod tests {
         ] {
             assert!(links.contains(line), "{line:?} not in:\n{links}");
         }
+    }
+
+    #[test]
+    fn a_source_named_without_a_link_under_a_table_is_in_the_report() {
+        let mut fixture = fixture();
+        let table = source(&fixture.store, "table-source");
+        let article = write_article(
+            &fixture.store,
+            "publications/candidates/edition-2026-11-28/articles/with-a-table.json",
+            "With a table",
+            serde_json::json!([
+                {"type": "paragraph", "text": "A table follows."},
+                {"type": "comparison", "headers": [{"text": "Face"}], "rows": [[{"text": "Cupel", "citations": [table]}]]},
+            ]),
+        );
+        fixture.edition.stories[0].article = article;
+        let mut marks = sound_marks();
+        marks
+            .dead
+            .insert("https://example.org/table-source".to_string());
+        let active = sealed_day(&fixture, &marks);
+        let page = report(&fixture, &active);
+        let opening = section(&page, "What the opening check found");
+        assert!(
+            opening.contains(
+                "- Under a table or figure in “With a table”, Source table-source at https://example.org/table-source\n"
+            ),
+            "{page}"
+        );
     }
 
     #[test]
