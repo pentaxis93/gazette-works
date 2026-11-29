@@ -258,7 +258,17 @@ pub fn correct_edition_page(
         };
         let end = start + offset + "</article>".len();
         let block = &page[start..end];
-        if block.starts_with(&brief_marker) || block.contains(&target) {
+        // A brief is known by its marker. Any other block's first link to a
+        // story is its headline's, since the copy desk's links to other
+        // stories stand in the running text below it.
+        let own = if block.starts_with(r#"<article class="brief""#) {
+            block.starts_with(&brief_marker)
+        } else {
+            block
+                .find(r#"<a href="/stories/"#)
+                .is_some_and(|offset| block[offset..].starts_with(&target))
+        };
+        if own {
             let place = [Place::Lead, Place::Talker, Place::LongView]
                 .into_iter()
                 .find(|place| {
@@ -793,6 +803,91 @@ mod tests {
             assert!(block.contains(expected), "{block}");
             assert!(block.starts_with(opening), "{block}");
         }
+    }
+
+    /// The marks that pass for `words` linked to the page of `story`.
+    fn linked_to_story(article: &Article, words: &str, story: &StoryId) -> Vec<Resolved> {
+        let page = format!("/stories/{story}/");
+        let allowed =
+            crate::marks::Allowed::new([], [(page.clone(), "A story".into())], "/stories/none/");
+        let marks = crate::marks::ArticleMarks {
+            links: vec![crate::marks::Link {
+                words: words.into(),
+                address: page,
+                occurrence: None,
+            }],
+        };
+        let checked = crate::marks::check(article, &marks, &allowed);
+        assert!(checked.problems.is_empty(), "{:#?}", checked.problems);
+        checked.passed
+    }
+
+    #[test]
+    fn a_corrected_story_replaces_its_own_block_not_one_that_links_to_it() {
+        let (_dir, store, edition, articles) = fixture();
+        let talker = edition.talker.clone().unwrap();
+        let marks: BTreeMap<StoryId, Vec<Resolved>> = [&edition.lead, &edition.briefs[0]]
+            .into_iter()
+            .map(|placed| {
+                (
+                    placed.story.clone(),
+                    linked_to_story(&articles[&placed.slug], "News", &talker.story),
+                )
+            })
+            .collect();
+        let rendered = render_edition(
+            &store,
+            &edition,
+            &articles,
+            &BTreeMap::new(),
+            "https://gazette.example.invalid",
+            &[],
+            &BTreeMap::new(),
+            EditionLinks {
+                marks: &marks,
+                ..EditionLinks::default()
+            },
+        )
+        .unwrap();
+        let original =
+            std::str::from_utf8(&rendered.files["editions/2026-10-15/index.html"]).unwrap();
+        let link = format!(r#"<a href="/stories/{}/">News</a>"#, talker.story);
+        let lead = page_part(original, r#"<article class="lead">"#, "</article>");
+        let brief = page_part(
+            original,
+            r#"<article class="brief" id="2026-10-15-cache-rules">"#,
+            "</article>",
+        );
+        assert!(lead.contains(&link), "{lead}");
+        assert!(brief.contains(&link), "{brief}");
+        let page = String::from_utf8(
+            correct_edition_page(
+                &store,
+                original.as_bytes(),
+                edition.date,
+                "2026-10-16".parse().unwrap(),
+                &talker.story,
+                &corrected_article(),
+                "The page misnamed the <host>.",
+                Links::default(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            page_part(&page, r#"<article class="lead">"#, "</article>"),
+            lead
+        );
+        assert_eq!(
+            page_part(
+                &page,
+                r#"<article class="brief" id="2026-10-15-cache-rules">"#,
+                "</article>"
+            ),
+            brief
+        );
+        let corrected = page_part(&page, r#"<article class="talker">"#, "</article>");
+        assert!(corrected.contains("Corrected &lt;title&gt;"), "{corrected}");
     }
 
     #[test]
