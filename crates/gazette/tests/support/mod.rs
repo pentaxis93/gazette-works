@@ -788,3 +788,45 @@ fn fakes() -> PathBuf {
         })
         .clone()
 }
+
+/// The candidate of the edition of `date` that the copy desk's marks were
+/// sealed beside.
+pub fn sealed_candidate(world: &World, date: &str) -> PathBuf {
+    let candidates = world.newsroom.join("publications/candidates");
+    let mut found: Vec<PathBuf> = fs::read_dir(&candidates)
+        .expect("the candidates")
+        .map(|entry| entry.expect("a candidate").path())
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().contains(date))
+                && path.join("marks.json").exists()
+        })
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    found.remove(0)
+}
+
+/// The sealed marks of the edition of `date`.
+pub fn sealed_marks(world: &World, date: &str) -> Value {
+    serde_json::from_slice(
+        &fs::read(sealed_candidate(world, date).join("marks.json")).expect("the sealed marks"),
+    )
+    .expect("the sealed marks are JSON")
+}
+
+/// A link as the press lays it over its words.
+pub fn anchor(link: &Value) -> String {
+    let escape = |text: &str| text.replace('&', "&amp;");
+    format!(
+        r#"<a href="{}">{}</a>"#,
+        escape(link["address"].as_str().expect("an address")),
+        escape(link["words"].as_str().expect("words"))
+    )
+}
+
+/// A public page's text, which the site serves.
+pub fn page(world: &World, path: &str) -> String {
+    let (status, body) = world.public(path);
+    assert_eq!(status, 200, "{path}");
+    String::from_utf8(body).expect("a page is text")
+}

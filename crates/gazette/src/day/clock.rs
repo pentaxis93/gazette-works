@@ -30,7 +30,10 @@ pub fn next(day: &ActiveDay, pending: &[String]) -> Option<Work> {
     let sequence = first_round(day, pending).chain(second_round(day)).chain([
         closing,
         make_up,
-        day.edition().map(|_| Work::CopyDesk),
+        // A day pressed before the copy desk was a step goes on to its memo.
+        day.edition()
+            .filter(|_| day.pressed().is_none())
+            .map(|_| Work::CopyDesk),
         day.copy_desk().map(|_| Work::Press),
         day.pressed().map(|_| Work::Memo),
     ]);
@@ -422,6 +425,15 @@ mod tests {
             },
         );
         assert_eq!(next(&day, &[]), Some(Work::CopyDesk));
+    }
+
+    #[test]
+    fn a_day_pressed_before_the_copy_desk_was_a_step_goes_on_to_its_memo() {
+        let mut day = day();
+        run(&mut day, &[]);
+        day.done.remove("memo");
+        day.done.remove("copy-desk");
+        assert_eq!(next(&day, &[]), Some(Work::Memo));
     }
 
     #[test]

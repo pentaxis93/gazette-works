@@ -239,7 +239,14 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
             .keys()
             .map(String::as_str)
             .collect::<Vec<_>>(),
-        ["observer", "desk", "reporter", "writer", "standards"]
+        [
+            "observer",
+            "desk",
+            "reporter",
+            "writer",
+            "standards",
+            "copy-desk"
+        ]
     );
     assert_eq!(notebook["works"], gazette::works_revision());
     assert_eq!(notebook["key"], support::DID);

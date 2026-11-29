@@ -10,7 +10,10 @@ use std::fs;
 use std::io::Read;
 use std::process::Output;
 use std::time::Duration;
-use support::{World, kill, save_record, stderr, succeeded, wait_exit, wait_gone};
+use support::{
+    World, anchor, kill, page, save_record, sealed_candidate, sealed_marks, stderr, succeeded,
+    wait_exit, wait_gone,
+};
 
 const DATE: &str = "2026-10-01";
 const NEXT: &str = "2026-10-02";
@@ -695,4 +698,104 @@ fn a_memo_committed_before_its_step_is_saved_is_adopted() {
     );
     assert_eq!(world.prompts("readers-editor").len(), 1);
     assert_eq!(world.result(DATE)["memo"], true);
+}
+
+const LEAD: &str = "2026-10-01-client-arrives";
+
+#[test]
+fn a_day_whose_delivery_was_stopped_and_whose_sealed_marks_were_then_lost_publishes_the_release_it_began()
+ {
+    let world = World::new();
+    world.plan(json!({"copy-desk": "links"}));
+    world.target.refuse_push(true);
+    let stopped = world.day(DATE);
+    assert_eq!(stopped.status.code(), Some(1), "{}", stderr(&stopped));
+    assert_eq!(world.record_log("main")[0], format!("Edition of {DATE}"));
+    assert_eq!(world.releases(), 0);
+    let commit = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&world.record)
+        .args(["rev-parse", "refs/heads/main"])
+        .output()
+        .unwrap();
+    let commit = String::from_utf8(succeeded(&commit).stdout.clone())
+        .unwrap()
+        .trim()
+        .to_string();
+    // The delivery's intent holds what it began to print; the sealed marks
+    // it was settled from are lost.
+    let links = sealed_marks(&world, DATE)["articles"][LEAD]["links"].clone();
+    assert_eq!(links.as_array().unwrap().len(), 1, "{links}");
+    fs::remove_file(sealed_candidate(&world, DATE).join("marks.json")).unwrap();
+    world.target.refuse_push(false);
+    succeeded(&world.day(DATE));
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "published", "{result}");
+    assert!(result.get("copy_desk").is_none(), "{result}");
+    // The edition commit made before the stop is the one delivered, and the
+    // site holds its release and the memo's.
+    assert!(world.target.commits("main").contains(&commit), "{commit}");
+    assert_eq!(
+        world
+            .main_log()
+            .iter()
+            .filter(|subject| **subject == format!("Edition of {DATE}"))
+            .count(),
+        1
+    );
+    assert_eq!(world.releases(), 2);
+    let story = page(&world, &format!("stories/{LEAD}/index.html"));
+    assert!(story.contains(&anchor(&links[0])), "{story}");
+    let report = world
+        .newsroom
+        .join(format!("days/{DATE}/copy-desk-report.md"));
+    assert_eq!(
+        world.record_file("main", &format!("editions/{DATE}/copy-desk.md")),
+        fs::read(&report).unwrap()
+    );
+    let prompt = world.prompt("readers-editor");
+    assert!(
+        prompt.contains(&format!("- copy desk report: {}", report.display())),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn sealed_marks_lost_before_the_press_leave_the_edition_published_unlinked_and_say_so() {
+    let world = World::new();
+    world.plan(json!({"copy-desk": "links"}));
+    // A `pages` tip that holds no release stops the press before its
+    // delivery begins, after the copy desk's step.
+    world.stray_pages(true);
+    let stopped = world.day(DATE);
+    assert_eq!(stopped.status.code(), Some(2), "{}", stderr(&stopped));
+    assert!(world.record()["day"]["done"]["copy-desk"].is_object());
+    assert!(world.record()["publication"].is_null());
+    let links = sealed_marks(&world, DATE)["articles"][LEAD]["links"].clone();
+    assert_eq!(links.as_array().unwrap().len(), 1, "{links}");
+    fs::remove_file(sealed_candidate(&world, DATE).join("marks.json")).unwrap();
+    world.stray_pages(false);
+    let output = world.day(DATE);
+    succeeded(&output);
+    let result = world.result(DATE);
+    assert_eq!(result["outcome"], "published", "{result}");
+    assert_eq!(result["memo"], true, "{result}");
+    let reason = result["copy_desk"].as_str().unwrap_or_default();
+    assert!(reason.contains("sealed marks"), "{result}");
+    assert!(
+        stderr(&output).contains(&format!("gazette: the copy desk: {reason}\n")),
+        "{}",
+        stderr(&output)
+    );
+    let story = page(&world, &format!("stories/{LEAD}/index.html"));
+    assert!(!story.contains(&anchor(&links[0])), "{story}");
+    assert!(
+        world
+            .target
+            .show(
+                "main",
+                &format!("editions/{DATE}/client-arrives/marks.json")
+            )
+            .is_none()
+    );
 }

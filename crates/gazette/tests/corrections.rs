@@ -6,7 +6,7 @@ use gazette_fakes::harness::{LONG_VIEW, PUBLIC_NOTICE, value};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
-use support::{World, save_record, stderr, succeeded};
+use support::{World, anchor, page, save_record, sealed_marks, stderr, succeeded};
 
 const DATE: &str = "2026-10-15";
 const NEXT: &str = "2026-10-16";
@@ -595,5 +595,105 @@ fn a_long_view_corrected_on_a_later_day_is_reprinted_in_its_block() {
             r#"<article class="long-view"><p class="label">The long view</p><h2><a href="/stories/{DATE}-{LONG_VIEW}/">"#
         )),
         "{block}"
+    );
+}
+
+/// The JSON file at `path` on the record's `main`.
+fn recorded(world: &World, path: &str) -> Value {
+    serde_json::from_slice(&world.record_file("main", path)).unwrap()
+}
+
+#[test]
+fn a_corrected_story_is_marked_again_on_the_day_that_republishes_it() {
+    let world = World::new();
+    world.plan(json!({
+        "readers-editor": ["correct", "default"],
+        "copy-desk": ["default", "links"]
+    }));
+    succeeded(&world.day(DATE));
+    let folder = format!("editions/{DATE}/client-arrives");
+    let first = world.record_file("main", &format!("{folder}/marks.json"));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&first).unwrap(),
+        json!({"links": []})
+    );
+    succeeded(&world.day(NEXT));
+    assert_eq!(world.result(NEXT)["outcome"], "published");
+    assert!(world.result(NEXT).get("copy_desk").is_none());
+    // The day that republishes the story marks the corrected article.
+    let corrected = sealed_marks(&world, NEXT)["articles"][STORY].clone();
+    let links = corrected["links"].as_array().unwrap();
+    assert!(!links.is_empty(), "{corrected}");
+    let story = page(&world, &format!("stories/{STORY}/index.html"));
+    let block = corrected_block(&world, r#"<article class="lead">"#);
+    for link in links {
+        assert!(story.contains(&anchor(link)), "{link}\n{story}");
+        assert!(block.contains(&anchor(link)), "{link}\n{block}");
+    }
+    assert_eq!(recorded(&world, &format!("{folder}/marks.json")), corrected);
+    // The marks first published go beside the article first published.
+    assert_eq!(
+        world.record_file("main", &format!("{folder}/corrections/{NEXT}/marks.json")),
+        first
+    );
+}
+
+#[test]
+fn a_story_corrected_twice_keeps_the_marks_it_was_first_published_with() {
+    const THIRD: &str = "2026-10-17";
+    let world = World::new();
+    world.plan(json!({
+        "readers-editor": ["single-out+correct", "correct", "default"],
+        "copy-desk": ["links", "default", "links"]
+    }));
+    succeeded(&world.day(DATE));
+    let folder = format!("editions/{DATE}/client-arrives");
+    let first = world.record_file("main", &format!("{folder}/marks.json"));
+    let first_links = serde_json::from_slice::<Value>(&first).unwrap()["links"].clone();
+    assert_eq!(first_links.as_array().unwrap().len(), 1, "{first_links}");
+    let notebook = recorded(&world, &format!("{folder}/notebook.json"));
+    assert!(
+        !notebook["memos"].as_array().unwrap().is_empty(),
+        "{notebook}"
+    );
+    for role in ["reporter", "writer"] {
+        assert!(notebook["roles"][role].is_object(), "{role}: {notebook}");
+    }
+    succeeded(&world.day(NEXT));
+    assert_eq!(
+        recorded(&world, &format!("{folder}/marks.json")),
+        json!({"links": []})
+    );
+    succeeded(&world.day(THIRD));
+    assert_eq!(world.result(THIRD)["outcome"], "published");
+    // Each correction keeps beside the article first published the marks
+    // first published with it, not the first correction's.
+    for date in [NEXT, THIRD] {
+        assert_eq!(
+            world.record_file("main", &format!("{folder}/corrections/{date}/marks.json")),
+            first,
+            "{date}"
+        );
+    }
+    assert_eq!(
+        recorded(&world, &format!("{folder}/marks.json")),
+        sealed_marks(&world, THIRD)["articles"][STORY]
+    );
+    // The notebook names the last correcting day's copy desk and keeps every
+    // other role and every memo as first published.
+    let corrected = recorded(&world, &format!("{folder}/notebook.json"));
+    assert!(corrected["roles"]["copy-desk"].is_object(), "{corrected}");
+    let others = |notebook: &Value| {
+        let mut roles = notebook["roles"].as_object().unwrap().clone();
+        roles.remove("copy-desk");
+        roles
+    };
+    assert_eq!(others(&corrected), others(&notebook));
+    assert_eq!(corrected["memos"], notebook["memos"]);
+    let bindings = gazette::bindings::Bindings::compiled().unwrap();
+    assert_eq!(
+        corrected["roles"]["copy-desk"]["model"],
+        bindings.copy_desk().unwrap().model.as_str(),
+        "{corrected}"
     );
 }

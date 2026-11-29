@@ -1443,6 +1443,13 @@ fn memo(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
     if mode != "missing-memo" {
         out.write("memo.md", MEMO)?;
     }
+    // `<mode>+<mode>` does what each of them does.
+    mode.split('+')
+        .try_for_each(|mode| memo_mode(out, prompt, mode))
+}
+
+/// What one memo mode writes beside the memo.
+fn memo_mode(out: &Out, prompt: &str, mode: &str) -> Result<(), String> {
     match mode {
         "single-out" => {
             let makeup = read_json(Path::new(value(prompt, "makeup").ok_or("no makeup")?))?;
