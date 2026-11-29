@@ -5,6 +5,7 @@
 
 pub mod craft;
 pub mod edition;
+pub mod press;
 
 pub use craft::FixtureCraft;
 
