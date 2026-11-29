@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How long one request or lookup may take.
@@ -181,8 +182,21 @@ pub fn check(
     }
     let started = Instant::now();
     let deadline = started + bounds.run;
+    // The address each request was last redirected to, since a failed
+    // request's error names only the address it began at.
+    let redirected: Arc<Mutex<Option<reqwest::Url>>> = Arc::default();
+    let followed = Arc::clone(&redirected);
+    let policy = reqwest::redirect::Policy::custom(move |attempt| {
+        if attempt.previous().len() > REDIRECTS {
+            return attempt.error("more than ten redirects");
+        }
+        if let Ok(mut last) = followed.lock() {
+            *last = Some(attempt.url().clone());
+        }
+        attempt.follow()
+    });
     let client = match reqwest::blocking::Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(REDIRECTS))
+        .redirect(policy)
         .user_agent(format!("Gazette ({own})"))
         .timeout(None)
         .build()
@@ -227,6 +241,9 @@ pub fn check(
             );
             continue;
         }
+        if let Ok(mut last) = redirected.lock() {
+            *last = None;
+        }
         let answer = match client.get(url.clone()).timeout(within()).send() {
             Ok(response) => {
                 let status = response.status().as_u16();
@@ -241,7 +258,14 @@ pub fn check(
                 }
             }
             Err(error) if error.is_connect() => {
-                let Some(host) = url.host_str() else {
+                // After a redirect, the host that could not be reached is
+                // the one the request was last sent to.
+                let failed = redirected
+                    .lock()
+                    .ok()
+                    .and_then(|last| last.clone())
+                    .unwrap_or_else(|| url.clone());
+                let Some(host) = failed.host_str() else {
                     answers.insert(address.clone(), unsettled("the address names no host"));
                     continue;
                 };
@@ -485,6 +509,21 @@ mod tests {
             &resolver,
         );
         assert_eq!(outcome(&opening, &address), Outcome::Dead);
+    }
+
+    #[test]
+    fn a_redirect_to_a_host_that_does_not_exist_is_dead() {
+        let (server, _) = server(|request| match request.path.as_str() {
+            "/moved" => Response::redirect("http://nowhere.invalid/page"),
+            _ => Response::status(404),
+        });
+        let resolver = Fixed {
+            answers: BTreeMap::from([("nowhere.invalid", Resolution::NoSuchName)]),
+            delay: Duration::ZERO,
+        };
+        let moved = at(&server, "/moved");
+        let opening = ask(std::slice::from_ref(&moved), bounds(3000, 10000), &resolver);
+        assert_eq!(outcome(&opening, &moved), Outcome::Dead);
     }
 
     #[test]
