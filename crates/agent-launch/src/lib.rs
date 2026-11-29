@@ -310,11 +310,13 @@ pub fn liveness(dir: &Path) -> Option<String> {
     }
 }
 
-/// Stops the still-running process of the invocation in `dir`: its group is
-/// sent SIGTERM, then SIGKILL, as on an interrupt. A saved pid is stopped only
-/// while it has the saved start token, so a reused pid is never signalled;
-/// members left in the group after the leader exits are stopped too.
-/// Returns whether anything was running.
+/// Stops the still-running process of an invocation in `dir`, because it has
+/// passed its limit: its group is sent SIGTERM, then SIGKILL, as on an
+/// interrupt. A saved pid is stopped only while it has the saved start
+/// token, so a reused pid is never signalled; members left in the group
+/// after the leader exits are stopped too. Where no exit facts are saved,
+/// facts saying the agent was stopped at its limit are saved. Returns
+/// whether anything was running.
 pub fn stop(dir: &Path) -> Result<bool, LaunchError> {
     let Some(bytes) = std::fs::read(dir.join(PROCESS)).ok() else {
         return Ok(false);
@@ -330,14 +332,31 @@ pub fn stop(dir: &Path) -> Result<bool, LaunchError> {
         return Ok(false);
     }
     let _ = sys::signal_group(process.pgid, libc::SIGTERM);
-    if wait_until_empty(process.pgid, SIGNALLED_GRACE) {
-        return Ok(true);
+    let mut group_killed = false;
+    if !wait_until_empty(process.pgid, SIGNALLED_GRACE) {
+        let _ = sys::signal_group(process.pgid, libc::SIGKILL);
+        group_killed = true;
+        if !wait_until_empty(process.pgid, ESCALATION_WAIT) {
+            return Err(LaunchError::GroupSurvived(process.pgid));
+        }
     }
-    let _ = sys::signal_group(process.pgid, libc::SIGKILL);
-    if wait_until_empty(process.pgid, ESCALATION_WAIT) {
-        return Ok(true);
+    if !dir.join(EXIT).exists() {
+        write_json(
+            &dir.join(EXIT),
+            &ExitFacts {
+                code: None,
+                signal: Some(if group_killed {
+                    libc::SIGKILL
+                } else {
+                    libc::SIGTERM
+                }),
+                group_killed,
+                interrupted_by: None,
+                stopped_at_limit: true,
+            },
+        )?;
     }
-    Err(LaunchError::GroupSurvived(process.pgid))
+    Ok(true)
 }
 
 /// Waits for the group to empty, then escalates to SIGTERM and SIGKILL.

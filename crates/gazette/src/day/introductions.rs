@@ -14,6 +14,14 @@ pub(crate) fn introduce(label: &str) -> Option<&'static str> {
 
 const INTRODUCTIONS: &[(&str, &str)] = &[
     (
+        "article",
+        "One article the press prints today, headed by its key: its headline, its running text one text to a block exactly as a link's words are matched against it, and the sources it cites, each by its name with the address a link to it gives.",
+    ),
+    (
+        "Gazette's own pages",
+        "Gazette's own pages as paths on the site: the day's edition with each story and brief in its place, then the stories, briefs and editions of the thirty days before, newest first.",
+    ),
+    (
         "capture",
         "The seed as Gazette retained it today, as JSON: which repositories answered, what was fetched and where the retained copies and the source checkout live.",
     ),

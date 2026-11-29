@@ -48,6 +48,7 @@ pub enum Rule {
         tool: &'static str,
         file: &'static str,
     },
+    MayBeEmpty,
 }
 
 /// The rules of two slices in order, in an array of their combined length.
@@ -100,6 +101,9 @@ impl Rule {
             Self::PluginName => "The frontmatter's name is the plugin's name for the skill: <role> for skills/<role>/shift/SKILL.md, <role>-<name> for any other.".into(),
             Self::NoFilingForm => "A skill states no label or section title the works checks; the works states the form of a filing, a skill states the judgment.".into(),
             Self::ToolFiled { tool, file } => format!("{file} is filed with the {tool} tool."),
+            Self::MayBeEmpty => {
+                "The file is there; it is empty when there is nothing to report.".into()
+            }
         }
     }
 }

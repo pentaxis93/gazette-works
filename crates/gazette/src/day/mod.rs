@@ -9,7 +9,7 @@ pub mod clock;
 mod closing;
 mod collecting;
 pub(crate) mod conference;
-mod copy_desk;
+pub mod copy_desk;
 mod corrections;
 pub(crate) mod finishing;
 pub(crate) mod introductions;

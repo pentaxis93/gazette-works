@@ -668,6 +668,7 @@ impl World {
                 client: self.https_client(),
                 settle: Duration::from_secs(1),
             },
+            copy_desk: gazette::day::copy_desk::LIMITS,
         }
     }
 

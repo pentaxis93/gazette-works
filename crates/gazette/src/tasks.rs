@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+use time::OffsetDateTime;
 
 /// What the day reaches beyond the newsroom.
 pub struct Edges {
@@ -31,6 +33,8 @@ pub struct Edges {
     /// The client for the seed.
     pub client: reqwest::blocking::Client,
     pub publisher: Publisher,
+    /// How long the copy desk's step may run and each of its attempts.
+    pub copy_desk: StepLimits,
 }
 
 impl Edges {
@@ -41,8 +45,17 @@ impl Edges {
             env: Vec::new(),
             client: http::client()?,
             publisher: Publisher::new(config)?,
+            copy_desk: crate::day::copy_desk::LIMITS,
         })
     }
+}
+
+/// How long a step may run, counted from its first launch, and each attempt
+/// inside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepLimits {
+    pub step: Duration,
+    pub attempt: Duration,
 }
 
 /// What a role is asked once in a repair: rebuild the hand-over in the new
@@ -126,6 +139,25 @@ pub struct ToolShift {
     /// For a finish, the story the long view's place belongs to, which the
     /// makeup may leave the place empty only by holding or leading with.
     pub long_view: Option<Slug>,
+}
+
+/// Limits on a task's attempts: how long each attempt may run, and the time
+/// by which the task ends. An attempt runs for its own limit or until the
+/// task ends, whichever comes first, and none starts once the task has
+/// ended.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub attempt: Duration,
+    pub ends: OffsetDateTime,
+}
+
+impl Limits {
+    /// How long an attempt launched now may run, or `None` once the task
+    /// has ended.
+    fn remaining(&self, now: OffsetDateTime) -> Option<Duration> {
+        let left = Duration::try_from(self.ends - now).ok()?;
+        (!left.is_zero()).then(|| left.min(self.attempt))
+    }
 }
 
 /// Adapts an acceptance that stops at its first problem.
@@ -253,6 +285,50 @@ pub fn run_task_prepared<T>(
     prepare: impl Fn(&Day) -> Result<()>,
     accept: impl Fn(&Path) -> std::result::Result<T, Vec<Problem>>,
 ) -> Result<Handed<T>> {
+    run_task_within(
+        day, role, task, inputs, filing, tools, prepare, None, accept,
+    )
+}
+
+/// Runs one hand-over like [`run_task`] within `limits`. Each attempt is
+/// stopped at its limit and counts as one whose harness never finished, and
+/// no attempt starts once the task has ended, which is an error.
+#[allow(clippy::too_many_arguments)]
+pub fn run_task_limited<T>(
+    day: &mut Day,
+    role: Role,
+    task: &str,
+    inputs: &Inputs,
+    filing: &Filing,
+    tools: Option<ToolShift>,
+    limits: Limits,
+    accept: impl Fn(&Path) -> std::result::Result<T, Vec<Problem>>,
+) -> Result<Handed<T>> {
+    run_task_within(
+        day,
+        role,
+        task,
+        inputs,
+        filing,
+        tools,
+        |_| Ok(()),
+        Some(limits),
+        accept,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_task_within<T>(
+    day: &mut Day,
+    role: Role,
+    task: &str,
+    inputs: &Inputs,
+    filing: &Filing,
+    tools: Option<ToolShift>,
+    prepare: impl Fn(&Day) -> Result<()>,
+    limits: Option<Limits>,
+    accept: impl Fn(&Path) -> std::result::Result<T, Vec<Problem>>,
+) -> Result<Handed<T>> {
     let active = day.newsroom.active()?.clone();
     let store = day.newsroom.store().clone();
     let task_dir = task_dir(&day.date, task)?;
@@ -335,6 +411,14 @@ pub fn run_task_prepared<T>(
     }
     loop {
         attempt += 1;
+        let limit = match limits {
+            Some(limits) => Some(limits.remaining(OffsetDateTime::now_utc()).ok_or_else(|| {
+                Error::new(format!(
+                    "{task}'s time ran out before attempt {attempt} could start"
+                ))
+            })?),
+            None => None,
+        };
         prepare(day)?;
         let (dir, facts) = launch_attempt(
             day,
@@ -347,6 +431,7 @@ pub fn run_task_prepared<T>(
                 inputs,
                 filing,
                 tools: tools.as_ref(),
+                limit,
             },
         )?;
         let judged = judge(&facts, &dir, had_tools, harness, &accept);
@@ -455,6 +540,9 @@ fn judge<T>(
     harness: Harness,
     accept: &impl Fn(&Path) -> std::result::Result<T, Vec<Problem>>,
 ) -> Judged<T> {
+    if facts.stopped_at_limit {
+        return Judged::LaunchFailed("the agent was stopped at its time limit".to_string());
+    }
     match (facts.code, facts.signal) {
         (Some(0), _) => {
             if had_tools {
@@ -566,6 +654,8 @@ struct Launch<'a> {
     inputs: &'a Inputs,
     filing: &'a Filing,
     tools: Option<&'a ToolShift>,
+    /// How long the attempt may run, for a task with limits.
+    limit: Option<Duration>,
 }
 
 /// The hosts whose addresses belong to the seed, the site and the publication.
@@ -588,6 +678,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
         inputs,
         filing,
         tools,
+        limit,
     } = launch;
     let store = day.newsroom.store().clone();
     let dir_ref = task_dir.join(&format!("attempt-{attempt}"))?;
@@ -670,6 +761,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
                 dir: dir_ref.clone(),
                 repair: retry.repair.clone(),
                 relaunched: retry.relaunched,
+                started: limit.map(|_| OffsetDateTime::now_utc()),
             });
         }
     })?;
@@ -690,6 +782,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
         server.as_ref(),
     );
     spec.env = day.edges.env.clone();
+    spec.limit = limit;
     let facts = launch_bound(&spec, &binding, &day.interrupt)
         .map_err(|error| Error::new(format!("{task}: {error}")))?;
     Ok((dir, facts))
@@ -785,8 +878,25 @@ fn copy_last_result(dir: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SERVER_MISSING, claude_server_failed, copy_last_result, unstarted};
+    use super::{
+        Duration, Limits, OffsetDateTime, SERVER_MISSING, claude_server_failed, copy_last_result,
+        unstarted,
+    };
     use std::fs;
+
+    #[test]
+    fn an_attempt_runs_for_its_own_limit_or_what_is_left_of_the_tasks_time() {
+        let now = OffsetDateTime::now_utc();
+        let limits = Limits {
+            attempt: Duration::from_secs(600),
+            ends: now + Duration::from_secs(1800),
+        };
+        assert_eq!(limits.remaining(now), Some(Duration::from_secs(600)));
+        let late = now + Duration::from_secs(1500);
+        assert_eq!(limits.remaining(late), Some(Duration::from_secs(300)));
+        assert_eq!(limits.remaining(now + Duration::from_secs(1800)), None);
+        assert_eq!(limits.remaining(now + Duration::from_secs(1900)), None);
+    }
 
     #[test]
     fn the_seed_site_and_publication_supply_gazettes_own_hosts() {

@@ -302,6 +302,10 @@ fn a_saved_live_process_is_stopped_only_under_its_own_start_token() {
     assert!(stop(dir.path()).unwrap());
     assert!(!reaper.join().unwrap().success());
     assert_eq!(liveness(dir.path()), None);
+    let exit: ExitFacts =
+        serde_json::from_slice(&fs::read(dir.path().join("exit.json")).unwrap()).unwrap();
+    assert!(exit.stopped_at_limit);
+    assert_eq!(exit.signal, Some(15));
     assert!(!stop(dir.path()).unwrap());
     assert!(!stop(&dir.path().join("absent")).unwrap());
 }

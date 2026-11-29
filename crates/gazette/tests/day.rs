@@ -136,6 +136,7 @@ fn a_day_collects_observes_confers_reports_writes_checks_finishes_presses_and_re
             "writer-briefs-1",
             "standards-1",
             "desk-finish-1",
+            "copy-desk",
             "readers-editor",
         ])
     );
@@ -390,6 +391,7 @@ fn a_return_to_the_reporter_reruns_reporting_writing_and_standards_before_a_seco
             "writer-client-arrives-2",
             "standards-2",
             "desk-finish-2",
+            "copy-desk",
             "readers-editor",
         ])
     );
@@ -478,7 +480,13 @@ fn a_return_to_the_writer_and_the_briefs_skips_reporting() {
         succeeded(&world.day(DATE));
         assert_eq!(
             world.tasks()[10..],
-            names(&[rerun, "standards-2", "desk-finish-2", "readers-editor"]),
+            names(&[
+                rerun,
+                "standards-2",
+                "desk-finish-2",
+                "copy-desk",
+                "readers-editor"
+            ]),
             "{mode}"
         );
         let prompt = world.prompt(rerun);
@@ -572,6 +580,7 @@ fn a_brief_the_first_finish_commissions_is_written_with_the_others() {
             "writer-briefs-2",
             "standards-2",
             "desk-finish-2",
+            "copy-desk",
             "readers-editor"
         ])
     );

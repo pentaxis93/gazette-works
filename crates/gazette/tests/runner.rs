@@ -332,6 +332,7 @@ fn an_interrupted_relaunch_resumes_as_a_relaunch() {
                 dir: Ref::new(format!("{OBSERVER}/attempt-2")).unwrap(),
                 repair: None,
                 relaunched: true,
+                started: None,
             });
         })
         .unwrap();
@@ -405,6 +406,7 @@ fn a_settled_claude_return_recovered_without_relaunch_keeps_its_closing_message(
                 dir: Ref::new("days/2026-10-15/tasks/standards-1/attempt-1").unwrap(),
                 repair: None,
                 relaunched: false,
+                started: None,
             });
         })
         .unwrap();
@@ -468,6 +470,7 @@ fn a_recorded_invocation_without_exit_facts_is_rerun() {
                 dir: Ref::new(format!("{OBSERVER}/attempt-1")).unwrap(),
                 repair: None,
                 relaunched: false,
+                started: None,
             });
         })
         .unwrap();

@@ -70,6 +70,14 @@ pub struct ActiveDay {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft_note: Option<String>,
     pub invocation: Option<Invocation>,
+    /// When the copy desk's step first launched its shift; its time limit
+    /// counts from here.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub copy_desk_started: Option<time::OffsetDateTime>,
     /// Each settled task's accepted output or failure.
     pub tasks: BTreeMap<String, TaskResult>,
     /// What each completed piece of work produced, keyed by the work's name.
@@ -85,6 +93,7 @@ impl ActiveDay {
             craft,
             craft_note: None,
             invocation: None,
+            copy_desk_started: None,
             tasks: BTreeMap::new(),
             done: BTreeMap::new(),
         }
@@ -573,6 +582,14 @@ pub struct Invocation {
     /// is the one relaunch.
     #[serde(default)]
     pub relaunched: bool,
+    /// When the attempt was launched, for a task whose attempts have a time
+    /// limit.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub started: Option<time::OffsetDateTime>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

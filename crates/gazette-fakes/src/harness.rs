@@ -12,8 +12,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Task families, matched longest prefix first.
-const FAMILIES: [&str; 11] = [
+const FAMILIES: [&str; 12] = [
     "desk-conference",
+    "copy-desk",
     "readers-editor",
     "writer-briefs",
     "desk-make-up",
@@ -281,6 +282,7 @@ fn run(
             | "desk-finish"
             | "desk-make-up"
             | "correction"
+            | "copy-desk"
     );
     let mode = if mode == "no-tools" || (files_through_tools && tools.client.is_none()) {
         "by-hand"
@@ -302,9 +304,147 @@ fn run(
         "desk-make-up" => make_up(&out, prompt, mode, tools)?,
         "correction" => correction(&out, prompt, mode, tools)?,
         "readers-editor" => memo(&out, prompt, mode)?,
+        "copy-desk" => {
+            copy_desk(&out, prompt, mode, tools)?;
+            if mode == "links-crash" {
+                return Ok(7);
+            }
+        }
         other => return Err(format!("unknown task family {other}")),
     }
     Ok(0)
+}
+
+/// An address no article's page lists, which the copy desk's checks refuse.
+pub const OUTSIDE_ADDRESS: &str = "https://outside.invalid/";
+/// The note the copy desk writes in the modes that link.
+pub const COPY_DESK_NOTE: &str = "Nothing a story names lacks a page of its own.\n";
+
+/// One article's page as the copy desk reads it: its key, its texts and the
+/// addresses it lists.
+struct ArticlePage {
+    key: String,
+    texts: Vec<String>,
+    addresses: Vec<String>,
+}
+
+/// Each article page the prompt lists, in order.
+fn article_pages(prompt: &str) -> Result<Vec<ArticlePage>, String> {
+    let mut pages = Vec::new();
+    for line in prompt.lines() {
+        let Some(rest) = line.strip_prefix("- article (") else {
+            continue;
+        };
+        let (key, path) = rest
+            .split_once("): ")
+            .ok_or("an article line names no path")?;
+        let page = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+        let mut parts: Vec<&str> = page.split("\n---\n").collect();
+        let sources = parts.pop().unwrap_or_default();
+        let texts = parts
+            .iter()
+            .skip(1)
+            .map(|text| text.trim_matches('\n').to_string())
+            .collect();
+        let addresses = sources
+            .lines()
+            .filter_map(|line| line.strip_prefix("- "))
+            .filter_map(|line| {
+                line.rsplit_once(": ")
+                    .map(|(_, address)| address.to_string())
+            })
+            .collect();
+        pages.push(ArticlePage {
+            key: key.to_string(),
+            texts,
+            addresses,
+        });
+    }
+    Ok(pages)
+}
+
+/// The first whole word of four letters or more in a page's running text.
+fn first_word(page: &ArticlePage) -> Option<String> {
+    page.texts.iter().find_map(|text| {
+        text.split(|c: char| !c.is_alphanumeric())
+            .find(|word| word.chars().count() >= 4)
+            .map(String::from)
+    })
+}
+
+/// One link from the first long word to the first address the page lists,
+/// or none where the page lists no address.
+fn first_link(page: &ArticlePage) -> Vec<Value> {
+    match (first_word(page), page.addresses.first()) {
+        (Some(words), Some(address)) => vec![json!({"words": words, "address": address})],
+        _ => vec![],
+    }
+}
+
+/// The copy desk: by default every article is filed with no links and the
+/// note is empty. `links` links each article's first long word to the first
+/// address its page lists; `one-article` files the first article alone;
+/// `outside-address` files an address no page lists and stops;
+/// `past-the-tool` writes the first article's filing by hand with such an
+/// address; `cut-short` files as `links` and then cuts the first article's
+/// file in half; `links-crash` files as `links` and exits 7; `hang` never
+/// files and never exits; `by-hand` writes every filing by hand.
+fn copy_desk(out: &Out, prompt: &str, mode: &str, tools: &mut Tools) -> Result<(), String> {
+    let pages = article_pages(prompt)?;
+    let marks = |key: &str| format!("marks/{key}.json");
+    match mode {
+        "hang" => loop {
+            std::thread::sleep(Duration::from_secs(1));
+        },
+        "outside-address" => {
+            let page = pages.first().ok_or("no article to link")?;
+            let words = first_word(page).unwrap_or_else(|| "the".into());
+            tools.call(
+                "file_marks",
+                json!({"article": page.key, "links": [{"words": words, "address": OUTSIDE_ADDRESS}]}),
+            )?;
+            return Ok(());
+        }
+        "by-hand" => {
+            for page in &pages {
+                out.json(&marks(&page.key), &json!({"links": []}))?;
+            }
+            return out.write("note.md", "");
+        }
+        _ => {}
+    }
+    for (index, page) in pages.iter().enumerate() {
+        if mode == "one-article" && index > 0 {
+            break;
+        }
+        if mode == "past-the-tool" && index == 0 {
+            let words = first_word(page).unwrap_or_else(|| "the".into());
+            out.json(
+                &marks(&page.key),
+                &json!({"links": [{"words": words, "address": OUTSIDE_ADDRESS}]}),
+            )?;
+            continue;
+        }
+        let links = if matches!(mode, "links" | "cut-short" | "links-crash") {
+            first_link(page)
+        } else {
+            vec![]
+        };
+        tools.file("file_marks", json!({"article": page.key, "links": links}))?;
+    }
+    if mode == "cut-short"
+        && let Some(page) = pages.first()
+    {
+        let path = out.0.join(marks(&page.key));
+        let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+        fs::write(&path, &bytes[..bytes.len() / 2]).map_err(|error| error.to_string())?;
+    }
+    let note = if matches!(mode, "links" | "cut-short" | "links-crash") {
+        COPY_DESK_NOTE
+    } else {
+        ""
+    };
+    out.write("note.md", note)
 }
 
 /// A standards round: a clean findings file for each story, brief,
