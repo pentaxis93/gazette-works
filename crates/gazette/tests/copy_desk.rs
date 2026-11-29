@@ -152,6 +152,28 @@ fn the_copy_desk_files_marks_for_every_article_and_the_day_publishes() {
         gazette::json::sha256_hex(&article),
         edition["lead"]["article_sha256"].as_str().unwrap()
     );
+    // The reader's editor received the copy desk report, which lists each
+    // link the fake filed.
+    let prompt = world.prompt("readers-editor");
+    let report = world
+        .newsroom
+        .join(format!("days/{DATE}/copy-desk-report.md"));
+    assert!(
+        prompt.contains(&format!("- copy desk report: {}", report.display())),
+        "{prompt}"
+    );
+    let report = fs::read_to_string(report).unwrap();
+    for links in articles.values() {
+        for link in links["links"].as_array().unwrap() {
+            assert!(
+                report.contains(&format!(
+                    "- “{}” leads to ",
+                    link["words"].as_str().unwrap()
+                )),
+                "{link}\n{report}"
+            );
+        }
+    }
 }
 
 #[test]

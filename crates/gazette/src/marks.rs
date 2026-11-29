@@ -211,6 +211,20 @@ pub enum Check {
     OutsideTheSet,
 }
 
+impl Check {
+    /// The check's name, as the saved results spell it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Check::NoWholeMatch => "no-whole-match",
+            Check::CrossesASentence => "crosses-a-sentence",
+            Check::NoSuchOccurrence => "no-such-occurrence",
+            Check::Overlap => "overlap",
+            Check::SharedAddress => "shared-address",
+            Check::OutsideTheSet => "outside-the-set",
+        }
+    }
+}
+
 /// A mark refused, with the sentence that says why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {

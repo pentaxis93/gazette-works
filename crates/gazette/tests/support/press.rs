@@ -153,8 +153,9 @@ impl Press {
     }
 
     /// Seals `marks` beside the edition at `selection`, records the copy
-    /// desk's step with their hash in `day`, and names attempt 1 of the
-    /// copy desk, run on Claude Code, as the filing of each article.
+    /// desk's step with their hash in `day`, names attempt 1 of the copy
+    /// desk, run on Claude Code, as the filing of each article, and saves
+    /// the opening check's result of a day run from a capture.
     pub fn seal(&self, day: &mut ActiveDay, selection: &Ref, marks: &SealedMarks) {
         let store = self.store();
         let edition = Sealed {
@@ -183,6 +184,12 @@ impl Press {
         store
             .replace_json(&copy_desk::settled_ref(day.date).unwrap(), &settled)
             .expect("the settling is written");
+        store
+            .replace_json(
+                &copy_desk::opening_ref(day.date).unwrap(),
+                &gazette::opening::Opening::FromCapture,
+            )
+            .expect("the opening check's result is written");
         store
             .replace_json(
                 &Ref::new(format!(

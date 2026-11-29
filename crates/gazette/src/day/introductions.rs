@@ -193,6 +193,7 @@ mod tests {
             "earlier findings",
             "craft repository",
             "interview command",
+            "copy desk report",
         ] {
             assert_eq!(introduce(label), None, "{label}");
         }

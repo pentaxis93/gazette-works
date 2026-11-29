@@ -16,7 +16,7 @@ use crate::publish;
 use crate::published;
 use crate::record::{ActiveDay, Done, MEMO_TASK, TaskResult, correction_task};
 use crate::roles::Role;
-use crate::store::Store;
+use crate::store::{Ref, Store};
 use crate::tasks::{Day, Filing, Handed, Inputs, run_task_prepared, task_dir};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -122,12 +122,8 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let work = Work::Memo;
     let store = day.newsroom.store().clone();
     let active = day.newsroom.active()?.clone();
-    let collected = need(active.collected(), &work, "the collection")?;
-    let observed = need(active.observed(), &work, "the observer's budget")?;
-    let conference = need(active.conference(), &work, "the conference")?;
-    let (_, makeup) = need(active.made_up(), &work, "the makeup")?;
-    let receipt = need(active.pressed().cloned(), &work, "the published edition")?;
     let craft = Craft::open(&day.config)?;
+    let gathered = gather(&store, &active, &day.config.public_base_url, craft.path())?;
     let directory = day_dir(&day.date)?;
     let outcome_ref = directory.join("memo-outcome.json")?;
     let unmerged_ref = directory.join("unmerged-revision.diff")?;
@@ -156,37 +152,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         store.replace_json(&outcome_ref, &fresh)?;
         fresh
     };
-    let page = publish::edition_page(&store, &receipt)?
-        .ok_or_else(|| Error::new(format!("{receipt} published no edition page")))?;
-    let mut inputs = Inputs::default()
-        .text(
-            "edition address",
-            format!("{}/editions/{}/", day.config.public_base_url, day.date),
-        )
-        .path("edition page", &page)
-        .path("day folder", &store.path(&directory))
-        .path("budget", &day.at(&observed.output).join("budget.md"))
-        .path(
-            "front page",
-            &day.at(&conference.output).join("front-page.md"),
-        )
-        .path("makeup", &day.at(makeup))
-        .path("capture", &day.at(&collected.baseline))
-        .path("changes", &day.at(&collected.changes))
-        .path("craft repository", craft.path())
-        .path(
-            "published stories",
-            &day.at(&directory.join(published::PAGE)?),
-        )
-        .path(
-            "world reading",
-            &day.at(&directory.join(crate::world::PAGE)?),
-        )
-        .path("delivered coverage", &day.root().join("coverage.json"));
-    let failed = failed_corrections(day, &active)?;
-    if let Some((path, _)) = &failed {
-        inputs = inputs.path("failed corrections", path);
-    }
+    let mut inputs = gathered.inputs;
     if saved.unmerged.is_some() {
         inputs = inputs.path("unmerged revision", &store.path(&unmerged_ref));
     }
@@ -209,11 +175,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
             // Each attempt starts from the base commit with a clean worktree,
             // so an attempt is never charged with its predecessor's edits.
             craft::restore(&craft, &base)?;
-            if let Some((path, listed)) = &failed {
-                let reference = day.reference(path)?;
-                day.newsroom.store().replace_json(&reference, listed)?;
-            }
-            Ok(())
+            prepare(day.newsroom.store(), &gathered.copies)
         },
         |output| {
             // An attempt that moved the craft away from its base is repaired
@@ -360,33 +322,103 @@ fn settle(
     Ok(outcome)
 }
 
-/// The path of `days/<date>/failed-corrections.json` and what it lists: each
-/// correction that failed today. `None` when every correction succeeded.
-fn failed_corrections(
-    day: &Day,
+/// The copy of the copy desk report made for the shift, in the day's folder.
+const COPY_DESK_REPORT: &str = "copy-desk-report.md";
+
+/// The reader's editor's inputs, in prompt order, but for the unmerged
+/// revision the shift's run adds, and the copies the works makes for the
+/// shift: each file with its bytes, written before every attempt over
+/// whatever stands there.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Gathered {
+    pub inputs: Inputs,
+    pub copies: Vec<(Ref, Vec<u8>)>,
+}
+
+/// Gathers the reader's editor's inputs from the active day and the store,
+/// with the site's address and the craft checkout, so the same day gathers
+/// the same inputs on a rerun.
+pub(crate) fn gather(
+    store: &Store,
     active: &ActiveDay,
-) -> Result<Option<(PathBuf, Vec<serde_json::Value>)>> {
+    public_base_url: &str,
+    craft: &Path,
+) -> Result<Gathered> {
+    let work = Work::Memo;
+    let collected = need(active.collected(), &work, "the collection")?;
+    let observed = need(active.observed(), &work, "the observer's budget")?;
+    let conference = need(active.conference(), &work, "the conference")?;
+    let (_, makeup) = need(active.made_up(), &work, "the makeup")?;
+    let receipt = need(active.pressed(), &work, "the published edition")?;
+    let directory = day_dir(&active.date)?;
+    let at = |reference: &Ref| store.path(reference);
+    let page = publish::edition_page(store, receipt)?
+        .ok_or_else(|| Error::new(format!("{receipt} published no edition page")))?;
+    let mut inputs = Inputs::default()
+        .text(
+            "edition address",
+            format!("{public_base_url}/editions/{}/", active.date),
+        )
+        .path("edition page", &page)
+        .path("day folder", &at(&directory))
+        .path("budget", &at(&observed.output).join("budget.md"))
+        .path("front page", &at(&conference.output).join("front-page.md"))
+        .path("makeup", &at(makeup))
+        .path("capture", &at(&collected.baseline))
+        .path("changes", &at(&collected.changes))
+        .path("craft repository", craft)
+        .path("published stories", &at(&directory.join(published::PAGE)?))
+        .path("world reading", &at(&directory.join(crate::world::PAGE)?))
+        .path("delivered coverage", &at(&Ref::new("coverage.json")?));
+    let mut copies = Vec::new();
+    if let Some((reference, listed)) = failed_corrections(store, active)? {
+        inputs = inputs.path("failed corrections", &at(&reference));
+        copies.push((reference, crate::json::to_bytes(&listed)));
+    }
+    // The report the published delivery began with, or none: the intent
+    // alone decides, so a rerun gathers what the first run did.
+    if let Some(report) = publish::printed_by(store, receipt).report {
+        let reference = directory.join(COPY_DESK_REPORT)?;
+        inputs = inputs.path("copy desk report", &at(&reference));
+        copies.push((reference, report.into_bytes()));
+    }
+    Ok(Gathered { inputs, copies })
+}
+
+/// Writes each copy made for the shift, replacing whatever stands there.
+pub(crate) fn prepare(store: &Store, copies: &[(Ref, Vec<u8>)]) -> Result<()> {
+    for (reference, bytes) in copies {
+        store.replace(reference, bytes)?;
+    }
+    Ok(())
+}
+
+/// `days/<date>/failed-corrections.json` and what it lists: each correction
+/// that failed today. `None` when every correction succeeded.
+fn failed_corrections(
+    store: &Store,
+    active: &ActiveDay,
+) -> Result<Option<(Ref, Vec<serde_json::Value>)>> {
     let failures = active.correction_failures();
     if failures.is_empty() {
         return Ok(None);
     }
-    let store = day.newsroom.store();
     let mut listed = Vec::new();
     for (notice, problem) in failures {
         let queued = corrections::queued(store, &notice)?;
         listed.push(serde_json::json!({
             "notice": notice,
             "story": queued.story_id,
-            "notice_file": day.at(&queued.notice).display().to_string(),
+            "notice_file": store.path(&queued.notice).display().to_string(),
             "problem": problem,
-            "task": day
-                .at(&task_dir(&day.date, &correction_task(&notice))?)
+            "task": store
+                .path(&task_dir(&active.date, &correction_task(&notice))?)
                 .display()
                 .to_string(),
         }));
     }
-    let reference = day_dir(&day.date)?.join("failed-corrections.json")?;
-    Ok(Some((day.at(&reference), listed)))
+    let reference = day_dir(&active.date)?.join("failed-corrections.json")?;
+    Ok(Some((reference, listed)))
 }
 
 /// `memo.md` is prose; each `skills/<role>/<name>/SKILL.md` names a role
@@ -1320,5 +1352,170 @@ mod tests {
         let refused = accept(&store, &attempt, &FILING).err().unwrap();
         assert_eq!(refused.len(), 4, "{refused:?}");
         assert_eq!(refused[0].text(), "memo.md is missing");
+    }
+
+    /// A day pressed on November 28, 2026, by a delivery whose intent holds
+    /// `printed`, as the reader's editor's shift finds it.
+    fn pressed_day(
+        printed: Option<crate::copy_desk::Printed>,
+    ) -> (tempfile::TempDir, Store, ActiveDay) {
+        use crate::record::{FinishOutcome, Sealed};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        let r = |value: &str| Ref::new(value).unwrap();
+        let receipt = crate::publish::testing::delivered(&store, printed);
+        let mut active = ActiveDay::new("2026-11-28".parse().unwrap(), None, None);
+        for (work, done) in [
+            (
+                "collect",
+                Done::Collect {
+                    baseline: r("baselines/b.json"),
+                    changes: r("days/2026-11-28/changes.json"),
+                    site: None,
+                    statistics: None,
+                },
+            ),
+            (
+                "observe",
+                Done::Observe {
+                    output: r("days/2026-11-28/tasks/observe/attempt-1/output"),
+                    sources: vec![],
+                },
+            ),
+            (
+                "conference",
+                Done::Conference {
+                    output: r("days/2026-11-28/tasks/conference/attempt-1/output"),
+                    assignments: vec![],
+                    long_view: None,
+                    budget_stories: vec![],
+                    briefs: vec![],
+                },
+            ),
+            (
+                "finish-1",
+                Done::Finish {
+                    note: r("days/2026-11-28/tasks/finish-1/attempt-1/output/finish.md"),
+                    decision: FinishOutcome::Makeup {
+                        makeup: r("days/2026-11-28/tasks/finish-1/attempt-1/output/makeup.json"),
+                        candidate: Sealed {
+                            reference: r("publications/candidates/edition-2026-11-28/edition.json"),
+                            sha256: String::new(),
+                        },
+                        held: vec![],
+                        revised: vec![],
+                    },
+                },
+            ),
+            (
+                "press",
+                Done::Press {
+                    receipt,
+                    unprinted: None,
+                },
+            ),
+        ] {
+            active.done.insert(work.into(), done);
+        }
+        (dir, store, active)
+    }
+
+    fn gathered(store: &Store, active: &ActiveDay) -> Gathered {
+        gather(
+            store,
+            active,
+            "https://gazette.example",
+            Path::new("/craft"),
+        )
+        .unwrap()
+    }
+
+    const REPORT: &str = "# The copy desk report for the edition of November 28, 2026\n\n## The copy desk's note\n\nThe copy desk wrote no note.\n";
+
+    fn with_report() -> crate::copy_desk::Printed {
+        crate::copy_desk::Printed {
+            report: Some(REPORT.into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_readers_editor_receives_the_report_the_deliverys_intent_holds() {
+        let (_dir, store, active) = pressed_day(Some(with_report()));
+        let gathered = gathered(&store, &active);
+        let reference = Ref::new("days/2026-11-28/copy-desk-report.md").unwrap();
+        assert_eq!(
+            gathered.inputs.get("copy desk report"),
+            Some(store.path(&reference).display().to_string().as_str())
+        );
+        assert_eq!(
+            gathered.copies,
+            [(reference.clone(), REPORT.as_bytes().to_vec())]
+        );
+        assert_eq!(
+            crate::day::introductions::introduce("copy desk report"),
+            None
+        );
+        // The same intent gathers the same inputs on a rerun.
+        assert_eq!(super::tests::gathered(&store, &active), gathered);
+        prepare(&store, &gathered.copies).unwrap();
+        assert_eq!(store.read(&reference).unwrap(), REPORT.as_bytes());
+    }
+
+    #[test]
+    fn a_delivery_that_began_without_a_report_gives_the_readers_editor_none_though_one_could_now_be_compiled()
+     {
+        let (_dir, store, active) = pressed_day(Some(crate::copy_desk::Printed::default()));
+        // The saved results a report is compiled from stand in the day now.
+        store
+            .write_json_once(
+                &crate::copy_desk::settled_ref(active.date).unwrap(),
+                &crate::copy_desk::Settled::default(),
+            )
+            .unwrap();
+        store
+            .write_json_once(
+                &crate::copy_desk::opening_ref(active.date).unwrap(),
+                &crate::opening::Opening::FromCapture,
+            )
+            .unwrap();
+        let gathered = gathered(&store, &active);
+        assert_eq!(gathered.inputs.get("copy desk report"), None);
+        assert!(gathered.copies.is_empty());
+
+        // An intent written before the copy desk holds nothing it printed.
+        let (_dir, store, active) = pressed_day(None);
+        let gathered = super::tests::gathered(&store, &active);
+        assert_eq!(gathered.inputs.get("copy desk report"), None);
+        assert!(gathered.copies.is_empty());
+    }
+
+    #[test]
+    fn a_report_file_that_differs_from_the_intents_is_replaced_before_the_attempt() {
+        let (_dir, store, active) = pressed_day(Some(with_report()));
+        let reference = Ref::new("days/2026-11-28/copy-desk-report.md").unwrap();
+        store
+            .write_once(&reference, b"A report an earlier run left.\n")
+            .unwrap();
+        prepare(&store, &gathered(&store, &active).copies).unwrap();
+        assert_eq!(store.read(&reference).unwrap(), REPORT.as_bytes());
+    }
+
+    #[test]
+    fn the_report_file_is_written_again_before_a_second_attempt() {
+        let (_dir, store, active) = pressed_day(Some(with_report()));
+        let reference = Ref::new("days/2026-11-28/copy-desk-report.md").unwrap();
+        let copies = gathered(&store, &active).copies;
+        prepare(&store, &copies).unwrap();
+        // A first attempt changes the copy, and then removes it.
+        store
+            .replace(&reference, b"Edited by the shift.\n")
+            .unwrap();
+        prepare(&store, &copies).unwrap();
+        assert_eq!(store.read(&reference).unwrap(), REPORT.as_bytes());
+        fs::remove_file(store.path(&reference)).unwrap();
+        prepare(&store, &copies).unwrap();
+        assert_eq!(store.read(&reference).unwrap(), REPORT.as_bytes());
     }
 }

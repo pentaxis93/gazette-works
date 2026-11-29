@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
 use crate::marks::{self, Allowed, ArticleMarks, Check, Link};
+use crate::opening::Opening;
 use crate::paper::records::Launched;
 use crate::publish::candidate::Edition;
 use crate::publish::release::Feed;
@@ -670,29 +671,78 @@ pub struct Printed {
 /// Settles what the press prints of the copy desk's work: the sealed marks,
 /// read through the hash the day's record holds, less every mark that no
 /// longer matches the sealed article it names; the dead addresses; the
-/// statistics' address; and the copy desk's harness and model for each
-/// article. It cannot fail: whatever it cannot read gives nothing to print
-/// and a sentence.
+/// statistics' address; the copy desk's harness and model for each
+/// article; and the copy desk report, compiled once the marks are settled.
+/// It cannot fail: whatever it cannot read gives nothing to print and a
+/// sentence.
 pub fn printed(store: &Store, active: &ActiveDay, edition: &Edition) -> Printed {
     let mut printed = Printed::default();
     printed.statistics = statistics_address(store, active, &mut printed.unprinted);
-    let Some((Some(sealed), _)) = active.copy_desk() else {
+    let Some((Some(sealed), undone)) = active.copy_desk() else {
         return printed;
     };
-    let marks = match sealed_marks(store, sealed) {
-        Ok(marks) => marks,
-        Err(reason) => {
-            printed.unprinted.push(reason);
-            return printed;
+    let mut listed = BTreeMap::new();
+    let mut left_out = Vec::new();
+    match sealed_marks(store, sealed) {
+        Ok(marks) => {
+            settle_printed(
+                store,
+                active.date,
+                edition,
+                marks,
+                &mut printed,
+                &mut listed,
+                &mut left_out,
+            );
         }
+        Err(reason) => {
+            printed.unprinted.push(reason.clone());
+            left_out.push(reason);
+        }
+    }
+    match report(
+        store,
+        active.date,
+        edition,
+        &printed,
+        &listed,
+        &left_out,
+        undone,
+    ) {
+        Ok(page) => printed.report = Some(page),
+        Err(error) => printed
+            .unprinted
+            .push(format!("the copy desk report cannot be compiled: {error}")),
+    }
+    printed
+}
+
+/// Puts each article's sealed marks against its sealed article, keeping
+/// those that still match, and lists each kept link for the report with
+/// where it leads. Each mark left out is named in `left_out` and among the
+/// value's sentences.
+fn settle_printed(
+    store: &Store,
+    date: EditionDate,
+    edition: &Edition,
+    marks: SealedMarks,
+    printed: &mut Printed,
+    listed: &mut BTreeMap<StoryId, Vec<Listed>>,
+    left_out: &mut Vec<String>,
+) {
+    let mut leave_out = |printed: &mut Printed, sentence: String| {
+        printed.unprinted.push(sentence.clone());
+        left_out.push(sentence);
     };
-    let mut copy_desk = CopyDeskLaunches::read(store, active.date, &mut printed.unprinted);
-    let sealed_articles = sealed_articles(edition);
+    let mut copy_desk = CopyDeskLaunches::read(store, date, &mut printed.unprinted);
+    let sealed_articles: BTreeMap<StoryId, Ref> = reading_order(edition).into_iter().collect();
+    let own = own_pages(store, edition, &[]).unwrap_or_default();
     for (key, filed) in marks.articles {
         let Some(reference) = sealed_articles.get(&key) else {
-            printed.unprinted.push(format!(
-                "the marks for {key} name no article of the edition and are not printed"
-            ));
+            leave_out(
+                printed,
+                format!("the marks for {key} name no article of the edition and are not printed"),
+            );
             continue;
         };
         let article = store
@@ -701,20 +751,27 @@ pub fn printed(store: &Store, active: &ActiveDay, edition: &Edition) -> Printed 
         let article = match article {
             Ok(article) => article,
             Err(error) => {
-                printed.unprinted.push(format!(
-                    "the sealed article of {key} cannot be read, so its marks are not printed: {error}"
-                ));
+                leave_out(
+                    printed,
+                    format!(
+                        "the sealed article of {key} cannot be read, so its marks are not printed: {error}"
+                    ),
+                );
                 continue;
             }
         };
         let checked = against_text(&article, &filed);
         for problem in &checked.problems {
             let link = &filed.links[problem.mark];
-            printed.unprinted.push(format!(
-                "the link on {:?} to {} no longer matches the sealed article of {key} and is not printed",
-                link.words, link.address
-            ));
+            leave_out(
+                printed,
+                format!(
+                    "the link on {:?} to {} no longer matches the sealed article of {key} and is not printed",
+                    link.words, link.address
+                ),
+            );
         }
+        listed.insert(key.clone(), list(store, &article, &checked.passed, &own));
         let launched = copy_desk.of(&key, &mut printed.unprinted);
         printed.articles.insert(
             key,
@@ -731,7 +788,263 @@ pub fn printed(store: &Store, active: &ActiveDay, edition: &Edition) -> Printed 
         );
     }
     printed.dead = marks.dead;
-    printed
+}
+
+/// One printed link as the report lists it.
+struct Listed {
+    words: String,
+    address: String,
+    /// The source's name or the page's headline, where it can be read.
+    leads_to: Option<String>,
+    /// Whether it leads to a source the passage holding its words does not
+    /// cite. A link to one of Gazette's own pages never does.
+    cross_passage: bool,
+}
+
+/// The printed links of one article, in filing order, each with where it
+/// leads and whether it crosses its passage.
+fn list(
+    store: &Store,
+    article: &Article,
+    passed: &[marks::Resolved],
+    own: &[OwnPage],
+) -> Vec<Listed> {
+    let texts = marks::running_text(article);
+    let address = |citation: &str| resolve_source(store, citation).ok();
+    passed
+        .iter()
+        .map(|resolved| {
+            let link = &resolved.link;
+            let own_page = link.address.starts_with('/');
+            let leads_to = if own_page {
+                own_page_name(&link.address, own).map(|name| format!("“{name}”"))
+            } else {
+                article
+                    .citations()
+                    .into_iter()
+                    .filter_map(address)
+                    .find(|source| source.public_url == link.address)
+                    .map(|source| source.description)
+            };
+            let cross_passage = !own_page
+                && !texts[resolved.text]
+                    .citations
+                    .iter()
+                    .filter_map(|citation| address(citation))
+                    .any(|source| source.public_url == link.address);
+            Listed {
+                words: link.words.clone(),
+                address: link.address.clone(),
+                leads_to,
+                cross_passage,
+            }
+        })
+        .collect()
+}
+
+/// The headline or date of one of Gazette's own pages.
+fn own_page_name(path: &str, own: &[OwnPage]) -> Option<String> {
+    if let Some(page) = own.iter().find(|page| page.path == path) {
+        return Some(page.name.clone());
+    }
+    let date: EditionDate = path
+        .strip_prefix("/editions/")?
+        .strip_suffix('/')?
+        .parse()
+        .ok()?;
+    Some(format!("The edition of {}", long_date(date.date())))
+}
+
+/// The copy desk report: one page in Markdown for the reader's editor,
+/// compiled from the copy desk's note, the settling's and the opening
+/// check's saved results and what the press will print, so the same
+/// results compile the same page. Its sections, in order: the note; the
+/// links printed, article by article; the marks dropped; what the opening
+/// check found; what the copy desk left undone. The last three appear only
+/// when they have something to say.
+fn report(
+    store: &Store,
+    date: EditionDate,
+    edition: &Edition,
+    printed: &Printed,
+    listed: &BTreeMap<StoryId, Vec<Listed>>,
+    left_out: &[String],
+    undone: Option<&str>,
+) -> Result<String> {
+    let settled: Settled = store.read_json(&settled_ref(date)?)?;
+    let opening: Opening = store.read_json(&opening_ref(date)?)?;
+    let note = match &settled.note {
+        Some(reference) => Some(
+            String::from_utf8(store.read(reference)?)
+                .map_err(|_| Error::new(format!("{reference} is not UTF-8")))?,
+        ),
+        None => None,
+    };
+    let order = reading_order(edition);
+    let headline = |key: &StoryId| -> String {
+        order
+            .iter()
+            .find(|(placed, _)| placed == key)
+            .and_then(|(_, reference)| store.read(reference).ok())
+            .and_then(|bytes| Article::parse(&bytes).ok())
+            .map_or_else(|| key.to_string(), |article| article.title)
+    };
+    let keys: Vec<&StoryId> = order.iter().map(|(key, _)| key).collect();
+
+    let mut page = format!(
+        "# The copy desk report for the edition of {}\n\n",
+        long_date(date.date())
+    );
+
+    page.push_str("## The copy desk's note\n\n");
+    match note.as_deref() {
+        None => page.push_str("The copy desk wrote no note.\n\n"),
+        Some(note) if note.trim().is_empty() => {
+            page.push_str("The copy desk's note is empty.\n\n");
+        }
+        Some(note) => {
+            page.push_str(note.trim_end());
+            page.push_str("\n\n");
+        }
+    }
+
+    page.push_str("## The links printed\n\n");
+    let printed_keys: Vec<&StoryId> = keys
+        .iter()
+        .copied()
+        .filter(|key| printed.articles.contains_key(*key))
+        .collect();
+    if printed_keys.is_empty() {
+        page.push_str("No link is printed.\n\n");
+    }
+    for key in printed_keys {
+        page.push_str(&format!("### “{}”\n\n", headline(key)));
+        let links = listed.get(key).map(Vec::as_slice).unwrap_or_default();
+        if links.is_empty() {
+            let filed_empty = settled
+                .filed
+                .get(key)
+                .is_some_and(|filed| filed.marks.links.is_empty() && filed.dropped.is_empty());
+            page.push_str(if filed_empty {
+                "The copy desk read it and linked nothing.\n\n"
+            } else {
+                "None of its links is printed.\n\n"
+            });
+            continue;
+        }
+        for link in links {
+            let leads_to = match &link.leads_to {
+                Some(name) => format!("{name}, {}", link.address),
+                None => link.address.clone(),
+            };
+            let cross = if link.cross_passage {
+                " (cross-passage)"
+            } else {
+                ""
+            };
+            page.push_str(&format!("- “{}” leads to {leads_to}{cross}\n", link.words));
+        }
+        page.push('\n');
+    }
+
+    let dropped: Vec<String> = keys
+        .iter()
+        .filter_map(|key| settled.filed.get(*key).map(|filed| (key, filed)))
+        .flat_map(|(key, filed)| {
+            let headline = headline(key);
+            filed.dropped.iter().map(move |dropped| {
+                format!(
+                    "- In “{headline}”, “{}” to {} failed {}: {}.\n",
+                    dropped.link.words,
+                    dropped.link.address,
+                    dropped.check.name(),
+                    dropped.sentence
+                )
+            })
+        })
+        .collect();
+    if !dropped.is_empty() || !left_out.is_empty() {
+        page.push_str("## The marks dropped\n\n");
+        if !dropped.is_empty() {
+            page.push_str("The works dropped these marks when it settled the step:\n\n");
+            page.push_str(&dropped.concat());
+            page.push('\n');
+        }
+        if !left_out.is_empty() {
+            page.push_str("The press left these out:\n\n");
+            for sentence in left_out {
+                page.push_str(&format!("- {sentence}\n"));
+            }
+            page.push('\n');
+        }
+    }
+
+    let dead = opening.dead();
+    let dead_links: Vec<String> = keys
+        .iter()
+        .filter_map(|key| settled.filed.get(*key).map(|filed| (key, filed)))
+        .flat_map(|(key, filed)| {
+            let headline = headline(key);
+            let dead = &dead;
+            filed
+                .marks
+                .links
+                .iter()
+                .filter(move |link| dead.contains(&link.address))
+                .map(move |link| {
+                    format!("- In “{headline}”, “{}” to {}\n", link.words, link.address)
+                })
+        })
+        .collect();
+    let unsettled = opening.unsettled();
+    let account = match &opening {
+        Opening::FromCapture => {
+            Some("The day ran from a capture, so the opening check asked no address.".to_string())
+        }
+        Opening::NotRun { reason } => Some(format!(
+            "The opening check did not run, so every link was kept: {reason}."
+        )),
+        Opening::Asked { .. } => None,
+    };
+    if account.is_some() || !dead_links.is_empty() || !unsettled.is_empty() {
+        page.push_str("## What the opening check found\n\n");
+        if let Some(account) = account {
+            page.push_str(&account);
+            page.push_str("\n\n");
+        }
+        if !dead_links.is_empty() {
+            page.push_str("It dropped these links, whose addresses do not exist:\n\n");
+            page.push_str(&dead_links.concat());
+            page.push('\n');
+        }
+        if !unsettled.is_empty() {
+            page.push_str("It could not settle these addresses, and their links were kept:\n\n");
+            for (address, detail) in unsettled {
+                page.push_str(&format!("- {address}: {detail}\n"));
+            }
+            page.push('\n');
+        }
+    }
+
+    if !settled.undone.is_empty() || undone.is_some() {
+        page.push_str("## What the copy desk left undone\n\n");
+        if !settled.undone.is_empty() {
+            for key in &settled.undone {
+                page.push_str(&format!(
+                    "- “{}” has no filing, so it prints as sealed.\n",
+                    headline(key)
+                ));
+            }
+            page.push('\n');
+        }
+        if let Some(undone) = undone {
+            page.push_str(&format!("The step's account: {undone}.\n\n"));
+        }
+    }
+
+    page.truncate(page.trim_end().len());
+    page.push('\n');
+    Ok(page)
 }
 
 /// Puts settled marks through the checks again against the article they
@@ -783,8 +1096,9 @@ fn sealed_marks(store: &Store, sealed: &Sealed) -> std::result::Result<SealedMar
         .map_err(|error| format!("the sealed marks cannot be read, so no link is printed: {error}"))
 }
 
-/// The sealed article of each article the press prints, by key.
-fn sealed_articles(edition: &Edition) -> BTreeMap<StoryId, Ref> {
+/// The sealed article of each article the press prints, by key, in
+/// reading order.
+fn reading_order(edition: &Edition) -> Vec<(StoryId, Ref)> {
     std::iter::once(&edition.lead)
         .chain(&edition.talker)
         .chain(&edition.long_view)
@@ -1554,6 +1868,15 @@ mod tests {
         fixture
             .store
             .write_json_once(
+                &opening_ref(fixture.edition.date).unwrap(),
+                &crate::opening::Opening::Asked {
+                    answers: BTreeMap::new(),
+                },
+            )
+            .unwrap();
+        fixture
+            .store
+            .write_json_once(
                 &r("days/2026-11-28/tasks/copy-desk/attempt-1/launch.json"),
                 &serde_json::json!({"argv": [], "cwd": "/", "facts": {"harness": "claude", "model": "claude-haiku-5-5"}}),
             )
@@ -1596,7 +1919,7 @@ mod tests {
             })
         );
         assert_eq!(printed.statistics, None);
-        assert_eq!(printed.report, None);
+        assert!(printed.report.is_some());
     }
 
     #[test]
@@ -1721,8 +2044,10 @@ mod tests {
         let printed = super::printed(&fixture.store, &active, &fixture.edition);
         assert_eq!(words(&printed, BRIEF), ["A brief"]);
         assert_eq!(printed.articles[&key(BRIEF)].copy_desk, None);
-        assert_eq!(printed.unprinted.len(), 1, "{:?}", printed.unprinted);
+        assert_eq!(printed.unprinted.len(), 2, "{:?}", printed.unprinted);
         assert!(printed.unprinted[0].starts_with("the copy desk's settling cannot be read"));
+        assert!(printed.unprinted[1].starts_with("the copy desk report cannot be compiled"));
+        assert_eq!(printed.report, None);
     }
 
     #[test]
@@ -1806,5 +2131,298 @@ mod tests {
         assert!(printed.articles.is_empty(), "{printed:?}");
         assert_eq!(printed.unprinted.len(), 1);
         assert!(printed.unprinted[0].starts_with("the sealed marks cannot be read"));
+    }
+
+    /// The day's saved settling, changed in place.
+    fn resettle(fixture: &Fixture, change: impl FnOnce(&mut Settled)) {
+        let reference = settled_ref(fixture.edition.date).unwrap();
+        let mut settled: Settled = fixture.store.read_json(&reference).unwrap();
+        change(&mut settled);
+        fixture.store.replace_json(&reference, &settled).unwrap();
+    }
+
+    fn report(fixture: &Fixture, active: &ActiveDay) -> String {
+        let printed = printed(&fixture.store, active, &fixture.edition);
+        printed
+            .report
+            .unwrap_or_else(|| panic!("no report: {:?}", printed.unprinted))
+    }
+
+    /// The text of one section of a report, from its heading to the next.
+    fn section<'a>(report: &'a str, heading: &str) -> &'a str {
+        let start = report
+            .find(&format!("\n## {heading}\n"))
+            .unwrap_or_else(|| panic!("no section {heading:?} in:\n{report}"));
+        let rest = &report[start + 1..];
+        let end = rest[3..].find("\n## ").map_or(rest.len(), |end| end + 4);
+        &rest[..end]
+    }
+
+    #[test]
+    fn the_report_gives_the_note_as_written() {
+        let fixture = fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        let page = report(&fixture, &active);
+        assert!(page.starts_with("# The copy desk report for the edition of November 28, 2026\n"));
+        assert!(
+            section(&page, "The copy desk's note").contains("The copy desk wrote no note."),
+            "{page}"
+        );
+
+        let note = r("days/2026-11-28/tasks/copy-desk/attempt-1/output/note.md");
+        let written = "Escape Wheel's own page was not among the lead's sources, so it is unlinked.\n\nThe brief and the lead give *different* counts of faces.\n";
+        fixture.store.write_once(&note, written.as_bytes()).unwrap();
+        resettle(&fixture, |settled| settled.note = Some(note.clone()));
+        let page = report(&fixture, &active);
+        assert!(
+            section(&page, "The copy desk's note").contains(written),
+            "{page}"
+        );
+
+        fixture.store.replace(&note, b"").unwrap();
+        let page = report(&fixture, &active);
+        assert!(
+            section(&page, "The copy desk's note").contains("The copy desk's note is empty."),
+            "{page}"
+        );
+    }
+
+    #[test]
+    fn every_printed_link_is_listed_with_its_words_and_where_it_leads() {
+        let fixture = fixture();
+        let mut marks = sound_marks();
+        marks
+            .articles
+            .insert(key("2026-11-28-also-today"), ArticleMarks::default());
+        let active = sealed_day(&fixture, &marks);
+        let page = report(&fixture, &active);
+        let links = section(&page, "The links printed");
+        let lead = links.find("### “The lead”").expect("the lead's heading");
+        let also = links.find("### “Also today”").expect("the story's heading");
+        let brief = links.find("### “A brief”").expect("the brief's heading");
+        assert!(lead < also && also < brief, "{links}");
+        for line in [
+            "- “The lead” leads to Source lead-story-one, https://example.org/lead-story-one\n",
+            "- “Again” leads to “The long view”, /stories/2026-11-28-long-view/\n",
+            "- “A brief” leads to Source a-brief-one, https://example.org/a-brief-one\n",
+            "The copy desk read it and linked nothing.\n",
+        ] {
+            assert!(links.contains(line), "{line:?} not in:\n{links}");
+        }
+        assert!(!links.contains("cross-passage"), "{links}");
+        for heading in [
+            "The marks dropped",
+            "What the opening check found",
+            "What the copy desk left undone",
+        ] {
+            assert!(!page.contains(&format!("## {heading}")), "{page}");
+        }
+    }
+
+    #[test]
+    fn a_mark_the_press_left_out_is_not_among_the_links_printed_and_is_named_below() {
+        let fixture = fixture();
+        let mut marks = sound_marks();
+        marks.articles.get_mut(&key(LEAD)).unwrap().links.push(link(
+            "Not in the lead",
+            "https://example.org/lead-story-two",
+        ));
+        let active = sealed_day(&fixture, &marks);
+        let page = report(&fixture, &active);
+        assert!(
+            !section(&page, "The links printed").contains("Not in the lead"),
+            "{page}"
+        );
+        assert!(
+            section(&page, "The marks dropped").contains(
+                "- the link on \"Not in the lead\" to https://example.org/lead-story-two no longer matches the sealed article of 2026-11-28-lead-story and is not printed\n"
+            ),
+            "{page}"
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_source_its_passage_does_not_cite_is_marked_cross_passage() {
+        let fixture = fixture();
+        let one = "evidence/sources/lead-story-one.json";
+        let two = "evidence/sources/lead-story-two.json";
+        let body = serde_json::json!({
+            "title": "The lead",
+            "standfirst": "The standfirst.",
+            "body": [
+                {"type": "paragraph", "text": "Cupel ships seven faces.", "citations": [one]},
+                {"type": "paragraph", "text": "The faces are listed.", "citations": [two]},
+            ],
+        });
+        fixture
+            .store
+            .replace_json(&fixture.edition.lead.article, &body)
+            .unwrap();
+        let mut marks = sound_marks();
+        marks.articles.insert(
+            key(LEAD),
+            ArticleMarks {
+                links: vec![
+                    link("Cupel", "https://example.org/lead-story-one"),
+                    link("seven faces", "https://example.org/lead-story-two"),
+                    link("listed", "/stories/2026-11-28-long-view/"),
+                ],
+            },
+        );
+        let active = sealed_day(&fixture, &marks);
+        let page = report(&fixture, &active);
+        let links = section(&page, "The links printed");
+        for line in [
+            "- “Cupel” leads to Source lead-story-one, https://example.org/lead-story-one\n",
+            "- “seven faces” leads to Source lead-story-two, https://example.org/lead-story-two (cross-passage)\n",
+            "- “listed” leads to “The long view”, /stories/2026-11-28-long-view/\n",
+        ] {
+            assert!(links.contains(line), "{line:?} not in:\n{links}");
+        }
+    }
+
+    #[test]
+    fn dropped_marks_dead_links_and_unsettled_addresses_each_have_their_section() {
+        let fixture = fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        resettle(&fixture, |settled| {
+            let lead = settled.filed.get_mut(&key(LEAD)).unwrap();
+            lead.marks
+                .links
+                .push(link("today", "https://example.org/gone"));
+            lead.dropped.push(Dropped {
+                link: link("Outside", "https://elsewhere.example/x"),
+                check: Check::OutsideTheSet,
+                sentence: "the link on \"Outside\" leads to \"https://elsewhere.example/x\", which is not among the addresses this article may link to".into(),
+            });
+        });
+        let answer = |outcome, detail: &str| crate::opening::Answer {
+            outcome,
+            detail: detail.into(),
+        };
+        fixture
+            .store
+            .replace_json(
+                &opening_ref(fixture.edition.date).unwrap(),
+                &crate::opening::Opening::Asked {
+                    answers: BTreeMap::from([
+                        (
+                            "https://example.org/gone".to_string(),
+                            answer(crate::opening::Outcome::Dead, "404 Not Found"),
+                        ),
+                        (
+                            "https://example.org/slow".to_string(),
+                            answer(
+                                crate::opening::Outcome::Unsettled,
+                                "no answer in ten seconds",
+                            ),
+                        ),
+                        (
+                            "https://example.org/lead-story-one".to_string(),
+                            answer(crate::opening::Outcome::Open, "200 OK"),
+                        ),
+                    ]),
+                },
+            )
+            .unwrap();
+        let page = report(&fixture, &active);
+        assert!(
+            section(&page, "The marks dropped").contains(
+                "- In “The lead”, “Outside” to https://elsewhere.example/x failed outside-the-set: the link on \"Outside\" leads to \"https://elsewhere.example/x\", which is not among the addresses this article may link to.\n"
+            ),
+            "{page}"
+        );
+        let opening = section(&page, "What the opening check found");
+        assert!(
+            opening.contains("- In “The lead”, “today” to https://example.org/gone\n"),
+            "{page}"
+        );
+        assert!(
+            opening.contains("- https://example.org/slow: no answer in ten seconds\n"),
+            "{page}"
+        );
+        assert!(!opening.contains("lead-story-one"), "{page}");
+
+        fixture
+            .store
+            .replace_json(
+                &opening_ref(fixture.edition.date).unwrap(),
+                &crate::opening::Opening::NotRun {
+                    reason: "its addresses could not be read".into(),
+                },
+            )
+            .unwrap();
+        let page = report(&fixture, &active);
+        assert!(
+            section(&page, "What the opening check found")
+                .contains("The opening check did not run, so every link was kept: its addresses could not be read.")
+        );
+    }
+
+    #[test]
+    fn what_was_left_undone_is_named_with_its_reason() {
+        let fixture = fixture();
+        let mut active = sealed_day(&fixture, &sound_marks());
+        resettle(&fixture, |settled| {
+            settled.undone = vec![key("2026-11-28-also-today")];
+        });
+        let reason = "the harness failed twice; no readable filing for 2026-11-28-also-today, which print as sealed";
+        let Some(crate::record::Done::CopyDesk { undone, .. }) = active.done.get_mut("copy-desk")
+        else {
+            panic!("the day records the copy desk's step");
+        };
+        *undone = Some(reason.into());
+        let page = report(&fixture, &active);
+        let left = section(&page, "What the copy desk left undone");
+        assert!(
+            left.contains("- “Also today” has no filing, so it prints as sealed.\n"),
+            "{page}"
+        );
+        assert!(
+            left.contains(&format!("The step's account: {reason}.\n")),
+            "{page}"
+        );
+    }
+
+    #[test]
+    fn the_same_results_compile_the_same_page() {
+        let fixture = fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        let first = report(&fixture, &active);
+        let second = report(&fixture, &active);
+        assert_eq!(first.as_bytes(), second.as_bytes());
+    }
+
+    #[test]
+    fn a_report_that_cannot_be_compiled_leaves_a_value_without_one_and_a_sentence() {
+        let fixture = fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        resettle(&fixture, |settled| {
+            settled.note = Some(r(
+                "days/2026-11-28/tasks/copy-desk/attempt-1/output/note.md",
+            ));
+        });
+        let printed = printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(printed.report, None);
+        assert_eq!(words(&printed, LEAD), ["The lead", "Again"]);
+        assert_eq!(printed.unprinted.len(), 1, "{:?}", printed.unprinted);
+        assert!(
+            printed.unprinted[0].starts_with("the copy desk report cannot be compiled"),
+            "{:?}",
+            printed.unprinted
+        );
+
+        let fixture = super::tests::fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        std::fs::remove_file(
+            fixture
+                .store
+                .path(&opening_ref(fixture.edition.date).unwrap()),
+        )
+        .unwrap();
+        let printed = super::printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(printed.report, None);
+        assert_eq!(printed.unprinted.len(), 1, "{:?}", printed.unprinted);
+        assert!(printed.unprinted[0].starts_with("the copy desk report cannot be compiled"));
     }
 }

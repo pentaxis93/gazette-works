@@ -68,6 +68,7 @@ fn a_delivery_stopped_after_its_edition_commit_resumes_with_the_marks_in_its_int
     let mut day = press.day(&selection);
     press.seal(&mut day, &selection, &marks());
     let began = press.settle(&day, &selection);
+    assert!(began.report.is_some(), "{began:?}");
     press.stop_after_the_edition_commit(&selection, &began);
     // Stopped before its release was stored: the rerun builds it afresh.
     std::fs::remove_dir_all(press.stored_release()).unwrap();
@@ -75,6 +76,7 @@ fn a_delivery_stopped_after_its_edition_commit_resumes_with_the_marks_in_its_int
     let rerun = press.settle(&day, &selection);
     assert!(rerun.articles.is_empty(), "{rerun:?}");
     assert_eq!(rerun.unprinted.len(), 1, "{:?}", rerun.unprinted);
+    assert_ne!(rerun.report, began.report);
     delivered(&press.deliver(&selection, &rerun).unwrap());
     assert_eq!(press.intent().printed, Some(began));
     assert!(press.page(LEAD).contains(LINK));
@@ -93,6 +95,7 @@ fn a_delivery_that_began_with_nothing_to_print_resumes_unlinked_though_the_marks
     press.seal(&mut day, &selection, &marks());
     let rerun = press.settle(&day, &selection);
     assert_eq!(rerun.articles.len(), 1, "{rerun:?}");
+    assert!(rerun.report.is_some(), "{rerun:?}");
     // The delivery compares its rebuild with the release it stored; built
     // from the marks the rerun settled, the two would differ and it would
     // refuse to go on.

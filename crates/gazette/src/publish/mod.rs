@@ -1283,6 +1283,21 @@ fn receipted(store: &Store, receipt_ref: &Ref) -> Result<Receipted> {
     })
 }
 
+/// What the delivery a receipt names printed of the copy desk's work, as its
+/// intent holds it. A receipt or an intent that cannot be read gives nothing
+/// and a sentence.
+pub fn printed_by(store: &Store, receipt: &Ref) -> Printed {
+    match store.read_json::<Receipt>(receipt) {
+        Ok(receipt) => printed(store, &receipt),
+        Err(error) => Printed {
+            unprinted: vec![format!(
+                "the delivery's receipt cannot be read for what it printed: {error}"
+            )],
+            ..Printed::default()
+        },
+    }
+}
+
 /// What a delivered edition printed of the copy desk's work, as its intent
 /// holds it. An intent that cannot be read gives nothing and a sentence.
 fn printed(store: &Store, receipt: &Receipt) -> Printed {
@@ -1390,6 +1405,91 @@ fn write_release(store: &Store, action: &str, release: &Release) -> Result<()> {
     sync_directory(parent)
 }
 
+/// An edition delivered into a store with no press: its intent, a release
+/// holding its front page alone and the receipt that verified it.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::*;
+
+    /// The intent of a hypothetical delivery of the edition of November 28,
+    /// 2026, holding `printed`.
+    pub(crate) fn intent(printed: Option<Printed>) -> Intent {
+        Intent {
+            action: "edition-2026-11-28-hypothetical".into(),
+            kind: Kind::Edition {
+                date: "2026-11-28".parse().unwrap(),
+            },
+            selection: Pair {
+                reference: Ref::new("publications/candidates/edition-2026-11-28/edition.json")
+                    .unwrap(),
+                sha256: "0".repeat(64),
+            },
+            corrections: vec![],
+            parent: None,
+            pages_parent: None,
+            target: Target {
+                public_base_url: "https://gazette.example".into(),
+                remote: "rad://hypothetical".into(),
+            },
+            steps: Steps::default(),
+            printed,
+        }
+    }
+
+    /// Writes the delivery whose intent holds `printed` and returns its
+    /// receipt.
+    pub(crate) fn delivered(store: &Store, printed: Option<Printed>) -> Ref {
+        let intent = intent(printed);
+        let action = intent.action.clone();
+        let intent_ref = intent_ref(&action).unwrap();
+        store.write_json_once(&intent_ref, &intent).unwrap();
+        let page = "editions/2026-11-28/index.html";
+        let front = b"<html>The edition of November 28, 2026</html>".to_vec();
+        let manifest = release::Manifest {
+            release_id: "release-2026-11-28-hypothetical".into(),
+            article: page.into(),
+            edition: Some("2026-11-28".into()),
+            files: BTreeMap::from([(page.to_string(), crate::json::sha256_hex(&front))]),
+            size_bytes: 0,
+            previous_release: None,
+        };
+        let manifest_bytes = crate::json::to_bytes(&manifest);
+        let dir = format!("publications/{action}/release");
+        store
+            .write_once(&Ref::new(format!("{dir}/{page}")).unwrap(), &front)
+            .unwrap();
+        store
+            .write_once(
+                &Ref::new(format!("{dir}/release.json")).unwrap(),
+                &manifest_bytes,
+            )
+            .unwrap();
+        let receipt = Ref::new(format!("publications/{action}/receipt.json")).unwrap();
+        store
+            .write_json_once(
+                &receipt,
+                &Receipt {
+                    action,
+                    kind: intent.kind,
+                    release_id: Some(manifest.release_id),
+                    manifest_sha256: Some(crate::json::sha256_hex(&manifest_bytes)),
+                    verified_at: OffsetDateTime::UNIX_EPOCH,
+                    intent: intent_ref,
+                    main_commit: String::new(),
+                    pages_commit: None,
+                    public: Public {
+                        article_url: String::new(),
+                        edition_url: None,
+                        manifest_url: String::new(),
+                        source_urls: vec![],
+                    },
+                },
+            )
+            .unwrap();
+        receipt
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1418,28 +1518,7 @@ mod tests {
         assert_eq!(first_sentence("No full stop"), "No full stop");
     }
 
-    fn intent(printed: Option<Printed>) -> Intent {
-        Intent {
-            action: "edition-2026-11-28-hypothetical".into(),
-            kind: Kind::Edition {
-                date: "2026-11-28".parse().unwrap(),
-            },
-            selection: Pair {
-                reference: Ref::new("publications/candidates/edition-2026-11-28/edition.json")
-                    .unwrap(),
-                sha256: "0".repeat(64),
-            },
-            corrections: vec![],
-            parent: None,
-            pages_parent: None,
-            target: Target {
-                public_base_url: "https://gazette.example".into(),
-                remote: "rad://hypothetical".into(),
-            },
-            steps: Steps::default(),
-            printed,
-        }
-    }
+    use testing::intent;
 
     #[test]
     fn an_intent_records_what_the_press_settled_and_one_without_it_reads_as_before() {
