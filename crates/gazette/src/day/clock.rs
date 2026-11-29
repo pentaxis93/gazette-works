@@ -415,7 +415,8 @@ mod tests {
         day.done
             .insert("copy-desk".into(), outcome(&Work::CopyDesk));
         assert_eq!(next(&day, &[]), Some(Work::Press));
-        // A failed copy desk task leaves the press next.
+        // A failed copy desk task still leaves the step to settle it, and
+        // the press follows the step.
         day.done.remove("copy-desk");
         day.tasks.insert(
             crate::record::COPY_DESK_TASK.into(),
