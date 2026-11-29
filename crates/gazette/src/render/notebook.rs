@@ -431,12 +431,13 @@ impl<'a> Held<'a> {
         })
     }
 
+    /// The roles a notebook names, then the works, the craft and the key
+    /// that made the story. A notebook that names no works revision, kept
+    /// for a story published before the notebook or imported, prints each
+    /// role it names, such as the copy desk that linked a corrected page,
+    /// before the sentence that says so.
     fn newsroom(&self) -> Markup {
-        let Some(notebook) = self
-            .notebook
-            .as_ref()
-            .filter(|notebook| !notebook.predates())
-        else {
+        let Some(notebook) = self.notebook.as_ref() else {
             return html! { p { "Published before the notebook." } };
         };
         let roles: Vec<_> = notebook
@@ -452,6 +453,12 @@ impl<'a> Held<'a> {
                 )
             })
             .collect();
+        if notebook.predates() {
+            return html! {
+                @if !roles.is_empty() { p { (roles.join(" · ")) } }
+                p { "Published before the notebook." }
+            };
+        }
         html! {
             p {
                 (roles.join(" · ")) " · gazette-works " (short(notebook.works.as_deref().unwrap_or_default(), 7))
@@ -617,6 +624,7 @@ mod tests {
         InterviewKind, InterviewLabel, Launched, MemoEntry, NotebookRecord,
     };
     use crate::roles::Role;
+    use std::collections::BTreeMap;
 
     const COMMIT: &str = "0123456789abcdef";
     const EXPLORER: &str = "https://explorer.example.invalid/nodes/seed/rad:zGazette";
@@ -861,6 +869,94 @@ mod tests {
         };
         let page = text(story_notebook(&unnamed, &story("2026-10-25-lead")).unwrap());
         assert!(!page.contains("gazette-craft"), "{page}");
+    }
+
+    /// The Newsroom section of a notebook page.
+    fn newsroom(page: &str) -> &str {
+        let start = page.find("id=\"newsroom\"").unwrap();
+        let end = start + page[start..].find("</section>").unwrap();
+        &page[start..end]
+    }
+
+    fn haiku() -> Launched {
+        Launched {
+            harness: Harness::Claude,
+            model: "claude-haiku-5-5".into(),
+        }
+    }
+
+    #[test]
+    fn the_newsroom_line_names_the_copy_desk() {
+        let mut tree = full();
+        let mut notebook = full_record();
+        notebook
+            .roles
+            .as_mut()
+            .unwrap()
+            .insert(Role::CopyDesk, haiku());
+        tree.insert(
+            "editions/2026-10-25/lead/notebook.json".into(),
+            json::to_bytes(&notebook),
+        );
+        let page = text(story_notebook(&record(&tree), &story("2026-10-25-lead")).unwrap());
+        assert!(
+            newsroom(&page).contains(
+                "Standards, gpt-6-astra in Codex · Copy desk, claude-haiku-5-5 in Claude Code · gazette-works 071312b · signed by"
+            ),
+            "{page}"
+        );
+    }
+
+    #[test]
+    fn a_notebook_that_names_a_role_and_no_works_revision_prints_the_role() {
+        let mut tree = full();
+        tree.insert(
+            "editions/2026-10-17/earlier/notebook.json".into(),
+            json::to_bytes(&NotebookRecord {
+                roles: Some(BTreeMap::from([(Role::CopyDesk, haiku())])),
+                ..NotebookRecord::default()
+            }),
+        );
+        let page = text(story_notebook(&record(&tree), &story("2026-10-17-earlier")).unwrap());
+        assert_eq!(
+            newsroom(&page)
+                .split_once('>')
+                .unwrap()
+                .1
+                .split("</h2>")
+                .nth(1)
+                .unwrap(),
+            "<p>Copy desk, claude-haiku-5-5 in Claude Code</p><p>Published before the notebook.</p>"
+        );
+        assert!(!newsroom(&page).contains("gazette-works"), "{page}");
+        // The rest of the page says what it said of the story before.
+        assert_eq!(page.matches("Published before the notebook.").count(), 5);
+    }
+
+    #[test]
+    fn a_notebook_without_the_copy_desk_reads_and_prints_as_before() {
+        let earlier = br#"{"roles":{"writer":{"harness":"codex","model":"gpt-6-astra"}},"works":"071312b0123456789","key":"did:key:zGazette","memos":[]}"#;
+        let record_read: NotebookRecord = json::parse(earlier, "notebook.json").unwrap();
+        assert!(
+            !record_read
+                .roles
+                .as_ref()
+                .unwrap()
+                .contains_key(&Role::CopyDesk)
+        );
+        let mut tree = full();
+        tree.insert(
+            "editions/2026-10-25/lead/notebook.json".into(),
+            earlier.to_vec(),
+        );
+        let page = text(story_notebook(&record(&tree), &story("2026-10-25-lead")).unwrap());
+        assert!(
+            newsroom(&page).contains(
+                "<p>Writer, gpt-6-astra in Codex · gazette-works 071312b · signed by did:key:zGazette</p>"
+            ),
+            "{page}"
+        );
+        assert!(!page.contains("Copy desk"), "{page}");
     }
 
     #[test]

@@ -4,6 +4,7 @@ use crate::bindings::Harness;
 use crate::handover::{Pointer, SourceDescriptor};
 use crate::ids::EditionDate;
 use crate::json;
+use crate::marks::ArticleMarks;
 use crate::roles::Role;
 use crate::tools::args;
 use schemars::JsonSchema;
@@ -245,7 +246,8 @@ impl NotebookRecord {
     }
 }
 
-/// Schemas carried by every commit that writes the paper's README.
+/// Schemas carried by every commit that writes the paper's README: the
+/// source, interview, notebook and marks records.
 pub fn schema_files() -> crate::paper::Tree {
     BTreeMap::from([
         (
@@ -259,6 +261,10 @@ pub fn schema_files() -> crate::paper::Tree {
         (
             "schemas/notebook.schema.json".into(),
             json::to_bytes(&args::schema_for::<NotebookRecord>()),
+        ),
+        (
+            "schemas/marks.schema.json".into(),
+            json::to_bytes(&args::schema_for::<ArticleMarks>()),
         ),
     ])
 }
@@ -334,12 +340,13 @@ mod tests {
     }
 
     #[test]
-    fn the_schema_files_state_three_records() {
+    fn the_schema_files_state_four_records() {
         let files = schema_files();
         assert_eq!(
             files.keys().collect::<Vec<_>>(),
             [
                 "schemas/interview.schema.json",
+                "schemas/marks.schema.json",
                 "schemas/notebook.schema.json",
                 "schemas/source.schema.json"
             ]
@@ -347,6 +354,24 @@ mod tests {
         for bytes in files.values() {
             let _: serde_json::Value = serde_json::from_slice(bytes).unwrap();
         }
+        // The marks schema states the file the record holds, and refuses a
+        // field it does not name, as the works' reading of the file does.
+        let marks: serde_json::Value =
+            serde_json::from_slice(&files["schemas/marks.schema.json"]).unwrap();
+        assert_eq!(marks["additionalProperties"], false, "{marks}");
+        let link = &marks["properties"]["links"]["items"];
+        assert_eq!(link["additionalProperties"], false, "{marks}");
+        assert_eq!(
+            link["required"],
+            serde_json::json!(["words", "address"]),
+            "{marks}"
+        );
+        assert!(link["properties"]["occurrence"].is_object(), "{marks}");
+        assert!(
+            serde_json::from_value::<ArticleMarks>(serde_json::json!({"links": [], "extra": 1}))
+                .is_err()
+        );
+        assert!(serde_json::from_value::<ArticleMarks>(serde_json::json!({"links": [{"words": "Radicle", "address": "https://radicle.example", "kind": "source"}]})).is_err());
     }
 
     #[test]

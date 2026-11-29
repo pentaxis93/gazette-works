@@ -8,7 +8,7 @@ pub mod candidate;
 pub mod readback;
 pub mod release;
 
-use self::candidate::Edition;
+use self::candidate::{Corrected, Edition};
 use self::readback::{Await, Readback};
 use self::release::Release;
 use crate::config::Config;
@@ -747,6 +747,13 @@ fn run(
             prepared.action
         )));
     }
+    // Everything the delivery exports and builds takes the copy desk's work
+    // from the value it began with, never the material's: a resumed
+    // delivery's material holds what its rerun settled afresh.
+    let material = &Material {
+        printed: intent.printed.clone().unwrap_or_default(),
+        ..material.clone()
+    };
     let paper = &publisher.paper;
     let store = newsroom.store().clone();
     let intent_ref = prepared.intent_ref()?;
@@ -759,14 +766,15 @@ fn run(
         let commit = match recorded(paper, intent.steps.corrections.get(notice))? {
             Some(commit) => commit,
             None => {
-                let mut tree = files(paper, previous.as_deref())?;
-                tree.extend(export::correction_files(
+                let tree = correction_tree(
                     &store,
                     &coverage,
                     correction,
                     &date,
                     material.findings.get(&correction.story).map(Vec::as_slice),
-                )?);
+                    &material.printed,
+                    files(paper, previous.as_deref())?,
+                )?;
                 let message = format!(
                     "Correct {}\n\n{}\n",
                     correction.story,
@@ -840,9 +848,7 @@ fn run(
             links: &links,
             craft: Some(&craft),
         },
-        // What the delivery began with, never the material's: a resumed
-        // delivery's material holds what its rerun settled afresh.
-        &intent.printed.clone().unwrap_or_default(),
+        &material.printed,
     )?;
     let message = release_message(prepared, &release, &intent.steps, &edition_commit);
     let base = &config.public_base_url;
@@ -865,6 +871,23 @@ fn run(
         },
         prior,
     )
+}
+
+/// The tree of a correction's commit on `main`: the record at its `parent`,
+/// less the paths the correction removes, with the files it writes.
+fn correction_tree(
+    store: &Store,
+    coverage: &Coverage,
+    correction: &Corrected,
+    date: &EditionDate,
+    findings: Option<&[u8]>,
+    printed: &Printed,
+    parent: Tree,
+) -> Result<Tree> {
+    let files = export::correction_files(
+        store, coverage, correction, date, findings, &parent, printed,
+    )?;
+    Ok(files.onto(parent))
 }
 
 /// A built release and what its receipt records once the site serves it.
@@ -1502,6 +1525,45 @@ mod tests {
         assert_eq!(
             rejected("pages", "abc", "needs force"),
             "the node refused pages at abc (needs force)"
+        );
+    }
+
+    #[test]
+    fn a_correction_the_press_prints_no_marks_for_removes_the_marks_beside_the_corrected_article() {
+        use crate::paper::export::testing::*;
+        let newsroom = Newsroom::new();
+        let lead = newsroom.placed("2026-11-20", "lead-story");
+        let edition = newsroom.edition("2026-11-20", lead, vec![]);
+        let story = &edition.lead.story;
+        let parent = export::edition_files(&material(
+            &newsroom.store,
+            &edition,
+            printed(&[(story, marks("the first words"), None)]),
+        ))
+        .unwrap();
+        let folder = "editions/2026-11-20/lead-story";
+        let live = format!("{folder}/marks.json");
+        assert!(parent.contains_key(&live));
+        let corrected = newsroom.corrected(story, "2026-11-28");
+        let tree = correction_tree(
+            &newsroom.store,
+            &coverage(&edition.lead, false),
+            &corrected,
+            &"2026-11-28".parse().unwrap(),
+            Some(b"findings"),
+            &Printed::default(),
+            parent.clone(),
+        )
+        .unwrap();
+        assert!(!tree.contains_key(&live), "{:?}", tree.keys());
+        // The marks first published stay beside the article first published.
+        assert_eq!(
+            tree[&format!("{folder}/corrections/2026-11-28/marks.json")],
+            parent[&live]
+        );
+        assert_eq!(
+            tree[&format!("{folder}/article.json")],
+            newsroom.store.read(&corrected.article).unwrap()
         );
     }
 

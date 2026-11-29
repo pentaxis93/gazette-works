@@ -1,9 +1,11 @@
 mod support;
 
+use gazette::copy_desk::{Printed, PrintedArticle};
 use gazette::coverage::{Coverage, Story, Version, VersionKind};
 use gazette::handover::{Pointer, SourceDescriptor};
 use gazette::ids::{Slug, StoryId};
 use gazette::json;
+use gazette::marks::{ArticleMarks, Link};
 use gazette::paper::export::{self, Material, PublicEdition};
 use gazette::publish::candidate::{self, Corrected};
 use gazette::store::{Ref, Store};
@@ -81,6 +83,24 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
             (edition.briefs[0].story.clone(), b"brief findings".to_vec()),
         ]),
         edition_findings: Some(b"snapshot findings".to_vec()),
+        // The copy desk linked the lead and left the brief undone.
+        printed: Printed {
+            articles: BTreeMap::from([(
+                edition.lead.story.clone(),
+                PrintedArticle {
+                    marks: ArticleMarks {
+                        links: vec![Link {
+                            words: "the project".into(),
+                            address: "https://example.org/a".into(),
+                            occurrence: None,
+                        }],
+                    },
+                    copy_desk: None,
+                },
+            )]),
+            report: Some("The copy desk report.\n".into()),
+            ..Printed::default()
+        },
         ..material_for(&store, &edition)
     };
     let tree = export::edition_files(&material).unwrap();
@@ -91,7 +111,9 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
     let expected: BTreeSet<String> = [
         "editions/2026-10-15/edition.json",
         "editions/2026-10-15/findings.md",
+        "editions/2026-10-15/copy-desk.md",
         "editions/2026-10-15/a/findings.md",
+        "editions/2026-10-15/a/marks.json",
         "editions/2026-10-15/a/notebook.json",
         "editions/2026-10-15/briefs/short/findings.md",
         "editions/2026-10-15/briefs/short/notebook.json",
@@ -152,6 +174,14 @@ fn an_edition_exports_its_record_articles_sources_interviews_and_statistics_and_
     assert_eq!(
         tree["editions/2026-10-15/findings.md"],
         b"snapshot findings"
+    );
+    assert_eq!(
+        tree["editions/2026-10-15/copy-desk.md"],
+        b"The copy desk report.\n"
+    );
+    assert_eq!(
+        tree["editions/2026-10-15/a/marks.json"],
+        json::to_bytes(&material.printed.articles[&edition.lead.story].marks)
     );
     assert!(tree.contains_key("editions/2026-10-15/a/interviews/weforge/interview.json"));
     assert!(tree.contains_key("editions/2026-10-15/briefs/short/notebook.json"));
@@ -284,6 +314,27 @@ fn coverage(story: &StoryId, versions: Vec<Version>) -> Coverage {
     }
 }
 
+/// The files a correction writes onto a record that holds nothing of the
+/// corrected story's, on a day the press prints no marks for it.
+fn corrected_files(
+    store: &Store,
+    coverage: &Coverage,
+    correction: &Corrected,
+    date: &gazette::ids::EditionDate,
+    findings: Option<&[u8]>,
+) -> gazette::Result<BTreeMap<String, Vec<u8>>> {
+    export::correction_files(
+        store,
+        coverage,
+        correction,
+        date,
+        findings,
+        &BTreeMap::new(),
+        &Default::default(),
+    )
+    .map(|correction| correction.files)
+}
+
 /// A correction of `story` whose article rewrites the paragraph of `original`.
 fn correction(
     store: &Store,
@@ -329,7 +380,7 @@ fn a_correction_replaces_the_article_and_keeps_the_story_as_first_published_besi
             version(&earlier.article, VersionKind::Correction, page),
         ],
     );
-    let tree = export::correction_files(
+    let tree = corrected_files(
         &store,
         &coverage,
         &later,
@@ -379,7 +430,7 @@ fn a_corrected_brief_is_filed_in_its_brief_folder() {
             "editions/2026-10-15/index.html",
         )],
     );
-    let tree = export::correction_files(
+    let tree = corrected_files(
         &store,
         &coverage,
         &correction,
@@ -465,7 +516,7 @@ fn a_correction_exports_its_new_figure_beside_the_corrected_article() {
             vec![version(&placed.article, VersionKind::Article, page)],
         );
         let date = "2026-10-16".parse().unwrap();
-        let tree = export::correction_files(
+        let tree = corrected_files(
             &store,
             &coverage,
             &correction,
@@ -492,8 +543,7 @@ fn a_correction_exports_its_new_figure_beside_the_corrected_article() {
 
         // An imported correction retains its article without adding figures.
         fs::remove_file(store.path(&asset)).unwrap();
-        let imported =
-            export::correction_files(&store, &coverage, &correction, &date, None).unwrap();
+        let imported = corrected_files(&store, &coverage, &correction, &date, None).unwrap();
         assert!(
             imported
                 .keys()
@@ -542,7 +592,7 @@ fn a_correction_exports_the_sources_it_cites() {
             "stories/2026-10-15-a/index.html",
         )],
     );
-    let tree = export::correction_files(
+    let tree = corrected_files(
         &store,
         &coverage,
         &correction,

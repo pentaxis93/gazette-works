@@ -383,7 +383,7 @@ fn prepare(store: &Store, intent: &Imported, config: &Config) -> Result<(Tree, P
             "publications/candidates/edition-{date}/edition.json"
         ))?;
         let (edition, sha256) = candidate::load_edition(store, &reference)?;
-        tree.extend(edition_tree(store, &coverage, &edition, &memos)?);
+        edition_tree(store, &coverage, &edition, &memos, &mut tree)?;
         selected = Some((edition, Pair { reference, sha256 }));
     }
     let (edition, selection) = selected.expect("the delivered dates include the last edition");
@@ -520,12 +520,15 @@ fn step<T>(name: &str, operation: impl FnOnce() -> Result<T>) -> Result<T> {
     operation().context(|| format!("import step {name} failed; rerun gazette import to resume"))
 }
 
+/// Adds an imported edition's files to `tree`, the record as the editions
+/// before it leave it.
 fn edition_tree(
     store: &Store,
     coverage: &Coverage,
     edition: &Edition,
     memos: &BTreeMap<EditionDate, Vec<u8>>,
-) -> Result<Tree> {
+    tree: &mut Tree,
+) -> Result<()> {
     let tasks = store.root().join(format!("days/{}/tasks", edition.date));
     let mut interviews = BTreeMap::new();
     for placed in std::iter::once(&edition.lead)
@@ -539,7 +542,7 @@ fn edition_tree(
             interviews.insert(placed.slug.clone(), vec![output]);
         }
     }
-    let mut tree = export::edition_files(&Material {
+    tree.extend(export::edition_files(&Material {
         store,
         edition,
         interviews,
@@ -548,15 +551,18 @@ fn edition_tree(
         edition_findings: None,
         notebooks: BTreeMap::new(),
         printed: Default::default(),
-    })?;
+    })?);
     for correction in &edition.corrections {
-        tree.extend(export::correction_files(
+        let files = export::correction_files(
             store,
             coverage,
             correction,
             &edition.date,
             None,
-        )?);
+            tree,
+            &Default::default(),
+        )?;
+        *tree = files.onto(std::mem::take(tree));
     }
     if let Some(bytes) = memos.get(&edition.date) {
         let text = std::str::from_utf8(bytes)
@@ -564,7 +570,7 @@ fn edition_tree(
         let (path, bytes) = export::memo_file(&edition.date, text);
         tree.insert(path, bytes);
     }
-    Ok(tree)
+    Ok(())
 }
 
 /// Memo bytes selected by a delivered memo's intent and checked against its

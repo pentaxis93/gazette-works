@@ -98,11 +98,17 @@ fn the_import_creates_the_clone_commits_the_delivered_editions_and_registers_the
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
     let record = paper.files(main).unwrap();
     assert!(record.keys().all(|path| {
-        !["notebook.json", "findings.md", "interview.json"]
-            .iter()
-            .any(|name| path.ends_with(name))
+        ![
+            "notebook.json",
+            "findings.md",
+            "interview.json",
+            "marks.json",
+            "copy-desk.md",
+        ]
+        .iter()
+        .any(|name| path.ends_with(name))
     }));
-    for schema in ["source", "interview", "notebook"] {
+    for schema in ["source", "interview", "notebook", "marks"] {
         assert!(record.contains_key(&format!("schemas/{schema}.schema.json")));
     }
     assert_eq!(
@@ -238,7 +244,7 @@ fn the_import_founds_an_empty_record_for_a_newsroom_that_published_nothing() {
         founded.keys().collect::<Vec<_>>()
     );
     assert!(founded.contains_key("statistics/codebook.md"));
-    for schema in ["source", "interview", "notebook"] {
+    for schema in ["source", "interview", "notebook", "marks"] {
         assert!(founded.contains_key(&format!("schemas/{schema}.schema.json")));
     }
     let readme = String::from_utf8(founded["README.md"].clone()).unwrap();
@@ -308,7 +314,7 @@ fn every_edition_commit_writes_the_readme_and_a_memo_leaves_it() {
     );
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
     let tree = paper.files(&commits[1]).unwrap();
-    for schema in ["source", "interview", "notebook"] {
+    for schema in ["source", "interview", "notebook", "marks"] {
         assert!(tree.contains_key(&format!("schemas/{schema}.schema.json")));
     }
 }
