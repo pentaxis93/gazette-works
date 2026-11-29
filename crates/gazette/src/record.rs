@@ -410,9 +410,21 @@ impl ActiveDay {
     /// The receipt of the published edition.
     pub fn pressed(&self) -> Option<&Ref> {
         match self.get("press")? {
-            Done::Press { receipt } => Some(receipt),
+            Done::Press { receipt, .. } => Some(receipt),
             _ => None,
         }
+    }
+
+    /// What the copy desk's step, the opening check and the press's reading
+    /// of the marks did not do and why, absent when all ran whole.
+    pub fn copy_desk_undone(&self) -> Option<String> {
+        let step = self.copy_desk().and_then(|(_, undone)| undone);
+        let press = match self.get("press") {
+            Some(Done::Press { unprinted, .. }) => unprinted.as_deref(),
+            _ => None,
+        };
+        let parts: Vec<&str> = step.into_iter().chain(press).collect();
+        (!parts.is_empty()).then(|| parts.join("; "))
     }
 
     /// The reader's editor's accepted memo, once the shift has settled.
@@ -525,8 +537,13 @@ pub enum Done {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         undone: Option<String>,
     },
-    /// `press`: the receipt of the published edition.
-    Press { receipt: Ref },
+    /// `press`: the receipt of the published edition, and what the press
+    /// could not take from the copy desk, absent when it took it whole.
+    Press {
+        receipt: Ref,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unprinted: Option<String>,
+    },
     /// `memo`: the reader's editor's memo, absent when the hand-over failed,
     /// and where the memo shift left the craft checkout's `main` with its
     /// revision.
@@ -937,6 +954,66 @@ mod tests {
             day.copy_desk(),
             Some((None, Some("the harness failed twice")))
         );
+    }
+
+    #[test]
+    fn a_press_outcome_without_the_field_reads_as_before() {
+        let before = r#"{"work":"press","receipt":"publications/a/receipt.json"}"#;
+        let done: Done = serde_json::from_str(before).unwrap();
+        assert_eq!(
+            done,
+            Done::Press {
+                receipt: r("publications/a/receipt.json"),
+                unprinted: None,
+            }
+        );
+        assert_eq!(serde_json::to_string(&done).unwrap(), before);
+        let mut day = ActiveDay::new("2026-11-28".parse().unwrap(), None, None);
+        day.done.insert("press".into(), done);
+        assert_eq!(day.pressed(), Some(&r("publications/a/receipt.json")));
+        assert_eq!(day.copy_desk_undone(), None);
+    }
+
+    #[test]
+    fn the_results_text_joins_what_the_step_and_the_press_could_not_do() {
+        let mut day = ActiveDay::new("2026-11-28".parse().unwrap(), None, None);
+        let step = |undone: Option<&str>| Done::CopyDesk {
+            marks: None,
+            undone: undone.map(String::from),
+        };
+        let press = |unprinted: Option<&str>| Done::Press {
+            receipt: r("publications/a/receipt.json"),
+            unprinted: unprinted.map(String::from),
+        };
+        day.done.insert("copy-desk".into(), step(None));
+        assert_eq!(day.copy_desk_undone(), None);
+        day.done.insert(
+            "copy-desk".into(),
+            step(Some("the copy desk crashed twice")),
+        );
+        assert_eq!(
+            day.copy_desk_undone().as_deref(),
+            Some("the copy desk crashed twice")
+        );
+        day.done.insert(
+            "press".into(),
+            press(Some(
+                "the sealed marks cannot be read, so no link is printed",
+            )),
+        );
+        assert_eq!(
+            day.copy_desk_undone().as_deref(),
+            Some(
+                "the copy desk crashed twice; the sealed marks cannot be read, so no link is printed"
+            )
+        );
+        day.done.insert("copy-desk".into(), step(None));
+        assert_eq!(
+            day.copy_desk_undone().as_deref(),
+            Some("the sealed marks cannot be read, so no link is printed")
+        );
+        day.done.insert("press".into(), press(None));
+        assert_eq!(day.copy_desk_undone(), None);
     }
 
     #[test]

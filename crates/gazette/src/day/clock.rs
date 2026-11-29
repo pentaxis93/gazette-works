@@ -253,6 +253,7 @@ mod tests {
             },
             Work::Press => Done::Press {
                 receipt: r("publications/a/receipt.json"),
+                unprinted: None,
             },
             Work::Memo => Done::Memo {
                 memo: None,

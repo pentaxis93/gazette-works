@@ -4,14 +4,16 @@
 //! nothing.
 
 use crate::article::Article;
+use crate::collect::SiteCapture;
 use crate::coverage::Coverage;
 use crate::error::{Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
 use crate::marks::{self, Allowed, ArticleMarks, Check, Link};
+use crate::paper::records::Launched;
 use crate::publish::candidate::Edition;
 use crate::publish::release::Feed;
-use crate::record::{COPY_DESK_TASK, Sealed};
+use crate::record::{ActiveDay, COPY_DESK_TASK, Sealed};
 use crate::render::{long_date, resolve_source};
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
@@ -629,6 +631,226 @@ pub fn seal(store: &Store, edition: &Sealed, marks: &SealedMarks) -> Result<Seal
 /// `days/<date>/copy-desk/settled.json`.
 pub fn settled_ref(date: EditionDate) -> Result<Ref> {
     Ref::new(format!("days/{date}/copy-desk/settled.json"))
+}
+
+/// One article's links as the press prints them, with the harness and model
+/// of the copy desk attempt whose filing stands, where they can be read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrintedArticle {
+    pub marks: ArticleMarks,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_desk: Option<Launched>,
+}
+
+/// Everything the press takes from the copy desk, settled once before its
+/// delivery begins and kept in the delivery's intent, so that every build of
+/// the delivery's release prints the same links.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Printed {
+    /// Each article whose marks the press prints, by key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub articles: BTreeMap<StoryId, PrintedArticle>,
+    /// The addresses the opening check found dead.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub dead: BTreeSet<String>,
+    /// The address the statistics were read from: `<base_url>/stats.json` of
+    /// the day's site capture, absent when the day collected no site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistics: Option<String>,
+    /// The copy desk report, absent whenever it was not compiled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    /// What the press could not take from the copy desk, one sentence each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unprinted: Vec<String>,
+}
+
+/// Settles what the press prints of the copy desk's work: the sealed marks,
+/// read through the hash the day's record holds, less every mark that no
+/// longer matches the sealed article it names; the dead addresses; the
+/// statistics' address; and the copy desk's harness and model for each
+/// article. It cannot fail: whatever it cannot read gives nothing to print
+/// and a sentence.
+pub fn printed(store: &Store, active: &ActiveDay, edition: &Edition) -> Printed {
+    let mut printed = Printed::default();
+    printed.statistics = statistics_address(store, active, &mut printed.unprinted);
+    let Some((Some(sealed), _)) = active.copy_desk() else {
+        return printed;
+    };
+    let marks = match sealed_marks(store, sealed) {
+        Ok(marks) => marks,
+        Err(reason) => {
+            printed.unprinted.push(reason);
+            return printed;
+        }
+    };
+    let mut copy_desk = CopyDeskLaunches::read(store, active.date, &mut printed.unprinted);
+    let sealed_articles = sealed_articles(edition);
+    for (key, filed) in marks.articles {
+        let Some(reference) = sealed_articles.get(&key) else {
+            printed.unprinted.push(format!(
+                "the marks for {key} name no article of the edition and are not printed"
+            ));
+            continue;
+        };
+        let article = store
+            .read(reference)
+            .and_then(|bytes| Article::parse(&bytes).map_err(Error::new));
+        let article = match article {
+            Ok(article) => article,
+            Err(error) => {
+                printed.unprinted.push(format!(
+                    "the sealed article of {key} cannot be read, so its marks are not printed: {error}"
+                ));
+                continue;
+            }
+        };
+        // The marks passed every check when they were sealed; here only the
+        // checks against the article's text can still bite.
+        let allowed = Allowed::new(
+            filed
+                .links
+                .iter()
+                .map(|link| (link.address.clone(), String::new())),
+            [],
+            "",
+        );
+        let checked = marks::check(&article, &filed, &allowed);
+        for problem in &checked.problems {
+            let link = &filed.links[problem.mark];
+            printed.unprinted.push(format!(
+                "the link on {:?} to {} no longer matches the sealed article of {key} and is not printed",
+                link.words, link.address
+            ));
+        }
+        let launched = copy_desk.of(&key, &mut printed.unprinted);
+        printed.articles.insert(
+            key,
+            PrintedArticle {
+                marks: ArticleMarks {
+                    links: checked
+                        .passed
+                        .into_iter()
+                        .map(|resolved| resolved.link)
+                        .collect(),
+                },
+                copy_desk: launched,
+            },
+        );
+    }
+    printed.dead = marks.dead;
+    printed
+}
+
+/// The address the day's statistics were read from, when the day collected
+/// a site and its capture can be read.
+fn statistics_address(
+    store: &Store,
+    active: &ActiveDay,
+    unprinted: &mut Vec<String>,
+) -> Option<String> {
+    let site = active.collected()?.site?;
+    match store.read_json::<SiteCapture>(&site) {
+        Ok(capture) => Some(format!("{}/stats.json", capture.base_url)),
+        Err(error) => {
+            unprinted.push(format!(
+                "the site capture cannot be read, so the snapshot's source line is not linked: {error}"
+            ));
+            None
+        }
+    }
+}
+
+/// The sealed marks file, read through its hash.
+fn sealed_marks(store: &Store, sealed: &Sealed) -> std::result::Result<SealedMarks, String> {
+    let bytes = store.read(&sealed.reference).map_err(|error| {
+        format!("the sealed marks cannot be read, so no link is printed: {error}")
+    })?;
+    if json::sha256_hex(&bytes) != sealed.sha256 {
+        return Err(format!(
+            "the sealed marks {} no longer match the hash the day recorded, so no link is printed",
+            sealed.reference
+        ));
+    }
+    json::parse(&bytes, sealed.reference.as_str())
+        .map_err(|error| format!("the sealed marks cannot be read, so no link is printed: {error}"))
+}
+
+/// The sealed article of each article the press prints, by key.
+fn sealed_articles(edition: &Edition) -> BTreeMap<StoryId, Ref> {
+    std::iter::once(&edition.lead)
+        .chain(&edition.talker)
+        .chain(&edition.long_view)
+        .chain(&edition.stories)
+        .chain(&edition.briefs)
+        .map(|placed| (placed.story.clone(), placed.article.clone()))
+        .chain(
+            edition
+                .corrections
+                .iter()
+                .map(|corrected| (corrected.story.clone(), corrected.article.clone())),
+        )
+        .collect()
+}
+
+/// The copy desk attempt whose filing stands for each article, from the
+/// settling's saved result, and each attempt's harness and model, read once.
+struct CopyDeskLaunches<'a> {
+    store: &'a Store,
+    date: EditionDate,
+    attempts: BTreeMap<StoryId, u32>,
+    read: BTreeMap<u32, Option<Launched>>,
+}
+
+impl<'a> CopyDeskLaunches<'a> {
+    fn read(store: &'a Store, date: EditionDate, unprinted: &mut Vec<String>) -> Self {
+        let settled =
+            settled_ref(date).and_then(|reference| store.read_json::<Settled>(&reference));
+        let attempts = match settled {
+            Ok(settled) => settled
+                .filed
+                .into_iter()
+                .map(|(key, filed)| (key, filed.attempt))
+                .collect(),
+            Err(error) => {
+                unprinted.push(format!(
+                    "the copy desk's settling cannot be read, so no notebook names the copy desk: {error}"
+                ));
+                BTreeMap::new()
+            }
+        };
+        CopyDeskLaunches {
+            store,
+            date,
+            attempts,
+            read: BTreeMap::new(),
+        }
+    }
+
+    /// The harness and model behind an article's filing, where its launch
+    /// can be read.
+    fn of(&mut self, key: &StoryId, unprinted: &mut Vec<String>) -> Option<Launched> {
+        let attempt = *self.attempts.get(key)?;
+        let (store, date) = (self.store, self.date);
+        self.read
+            .entry(attempt)
+            .or_insert_with(|| {
+                let output = crate::tasks::task_dir(&date, COPY_DESK_TASK)
+                    .and_then(|task| task.join(&format!("attempt-{attempt}/output")));
+                match output.and_then(|output| crate::day::launched::launched(store, &output)) {
+                    Ok(launched) => Some(launched),
+                    Err(error) => {
+                        unprinted.push(format!(
+                            "the copy desk's launch of attempt {attempt} cannot be read, so the notebooks of its articles do not name it: {error}"
+                        ));
+                        None
+                    }
+                }
+            })
+            .clone()
+    }
 }
 
 #[cfg(test)]
@@ -1252,5 +1474,332 @@ mod tests {
         assert_eq!(pages.len(), 5);
         let page = own_pages_page(&pages, fixture.edition.date);
         assert!(page.contains("Gazette published nothing in the thirty days before."));
+    }
+
+    fn key(value: &str) -> StoryId {
+        value.parse().unwrap()
+    }
+
+    fn link(words: &str, address: &str) -> Link {
+        Link {
+            words: words.into(),
+            address: address.into(),
+            occurrence: None,
+        }
+    }
+
+    const LEAD: &str = "2026-11-28-lead-story";
+    const BRIEF: &str = "2026-11-28-a-brief";
+
+    /// Two sound links on the lead, one on the brief, and a dead address.
+    fn sound_marks() -> SealedMarks {
+        SealedMarks {
+            articles: BTreeMap::from([
+                (
+                    key(LEAD),
+                    ArticleMarks {
+                        links: vec![
+                            link("The lead", "https://example.org/lead-story-one"),
+                            link("Again", "/stories/2026-11-28-long-view/"),
+                        ],
+                    },
+                ),
+                (
+                    key(BRIEF),
+                    ArticleMarks {
+                        links: vec![link("A brief", "https://example.org/a-brief-one")],
+                    },
+                ),
+            ]),
+            dead: BTreeSet::from(["https://example.org/gone".to_string()]),
+        }
+    }
+
+    /// The day as the press finds it: the marks sealed beside the edition's
+    /// candidate, the copy desk's step recorded with their hash, the
+    /// settling naming attempt 1 for each article and attempt 1's launch.
+    fn sealed_day(fixture: &Fixture, marks: &SealedMarks) -> ActiveDay {
+        let edition = Sealed {
+            reference: r("publications/candidates/edition-2026-11-28/edition.json"),
+            sha256: String::new(),
+        };
+        let sealed = seal(&fixture.store, &edition, marks).unwrap();
+        let settled = Settled {
+            filed: marks
+                .articles
+                .iter()
+                .map(|(key, marks)| {
+                    (
+                        key.clone(),
+                        Filed {
+                            attempt: 1,
+                            marks: marks.clone(),
+                            dropped: vec![],
+                        },
+                    )
+                })
+                .collect(),
+            undone: vec![],
+            note: None,
+        };
+        fixture
+            .store
+            .write_json_once(&settled_ref(fixture.edition.date).unwrap(), &settled)
+            .unwrap();
+        fixture
+            .store
+            .write_json_once(
+                &r("days/2026-11-28/tasks/copy-desk/attempt-1/launch.json"),
+                &serde_json::json!({"argv": [], "cwd": "/", "facts": {"harness": "claude", "model": "claude-haiku-5-5"}}),
+            )
+            .unwrap();
+        let mut active = ActiveDay::new(fixture.edition.date, None, None);
+        active.done.insert(
+            "copy-desk".into(),
+            crate::record::Done::CopyDesk {
+                marks: Some(sealed),
+                undone: None,
+            },
+        );
+        active
+    }
+
+    fn words(printed: &Printed, article: &str) -> Vec<String> {
+        printed.articles[&key(article)]
+            .marks
+            .links
+            .iter()
+            .map(|link| link.words.clone())
+            .collect()
+    }
+
+    #[test]
+    fn the_press_prints_the_sealed_marks_read_through_their_hash() {
+        let fixture = fixture();
+        let marks = sound_marks();
+        let active = sealed_day(&fixture, &marks);
+        let printed = printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(printed.unprinted, Vec::<String>::new());
+        assert_eq!(words(&printed, LEAD), ["The lead", "Again"]);
+        assert_eq!(words(&printed, BRIEF), ["A brief"]);
+        assert_eq!(printed.dead, marks.dead);
+        assert_eq!(
+            printed.articles[&key(LEAD)].copy_desk,
+            Some(Launched {
+                harness: crate::bindings::Harness::Claude,
+                model: "claude-haiku-5-5".into(),
+            })
+        );
+        assert_eq!(printed.statistics, None);
+        assert_eq!(printed.report, None);
+    }
+
+    #[test]
+    fn marks_whose_file_changed_or_is_gone_are_not_printed_and_the_reason_is_given() {
+        let fixture = fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        let Some((Some(sealed), _)) = active.copy_desk() else {
+            panic!("the day holds sealed marks");
+        };
+        let path = fixture.store.path(&sealed.reference);
+        let mut changed = sound_marks();
+        changed.dead.clear();
+        std::fs::write(&path, json::to_bytes(&changed)).unwrap();
+        let printed = printed(&fixture.store, &active, &fixture.edition);
+        assert!(printed.articles.is_empty() && printed.dead.is_empty());
+        assert_eq!(printed.unprinted.len(), 1);
+        assert!(
+            printed.unprinted[0].contains("no longer match the hash"),
+            "{:?}",
+            printed.unprinted
+        );
+
+        std::fs::remove_file(&path).unwrap();
+        let printed = super::printed(&fixture.store, &active, &fixture.edition);
+        assert!(printed.articles.is_empty() && printed.dead.is_empty());
+        assert_eq!(printed.unprinted.len(), 1);
+        assert!(printed.unprinted[0].starts_with("the sealed marks cannot be read"));
+    }
+
+    #[test]
+    fn a_mark_that_no_longer_matches_its_sealed_article_is_not_printed_and_is_named() {
+        let fixture = fixture();
+        let mut marks = sound_marks();
+        marks.articles.get_mut(&key(LEAD)).unwrap().links.push(link(
+            "Not in the lead",
+            "https://example.org/lead-story-two",
+        ));
+        marks.articles.insert(
+            key("2026-11-28-not-printed"),
+            ArticleMarks {
+                links: vec![link("Anything", "https://example.org/anything")],
+            },
+        );
+        let active = sealed_day(&fixture, &marks);
+        let printed = printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(words(&printed, LEAD), ["The lead", "Again"]);
+        assert!(
+            !printed
+                .articles
+                .contains_key(&key("2026-11-28-not-printed"))
+        );
+        assert_eq!(
+            printed.unprinted,
+            [
+                "the link on \"Not in the lead\" to https://example.org/lead-story-two no longer matches the sealed article of 2026-11-28-lead-story and is not printed",
+                "the marks for 2026-11-28-not-printed name no article of the edition and are not printed",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_day_that_collected_no_site_gives_the_snapshot_no_address() {
+        let fixture = fixture();
+        let mut active = sealed_day(&fixture, &sound_marks());
+        let collect = |site: Option<Ref>| crate::record::Done::Collect {
+            baseline: r("baselines/b.json"),
+            changes: r("days/2026-11-28/changes.json"),
+            site,
+            statistics: None,
+        };
+        active.done.insert("collect".into(), collect(None));
+        let printed = printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(printed.statistics, None);
+        assert!(printed.unprinted.is_empty());
+
+        let site = r("days/2026-11-28/site/site.json");
+        fixture
+            .store
+            .write_json_once(
+                &site,
+                &SiteCapture {
+                    base_url: "https://gazette.example".into(),
+                    captured_at: time::OffsetDateTime::UNIX_EPOCH,
+                    statistics: None,
+                    pages: vec![],
+                    problems: vec![],
+                    note: None,
+                },
+            )
+            .unwrap();
+        active.done.insert("collect".into(), collect(Some(site)));
+        let printed = super::printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(
+            printed.statistics.as_deref(),
+            Some("https://gazette.example/stats.json")
+        );
+    }
+
+    #[test]
+    fn a_launch_that_cannot_be_read_leaves_the_copy_desk_unnamed_and_the_marks_printed() {
+        let fixture = fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        std::fs::remove_file(
+            fixture
+                .store
+                .path(&r("days/2026-11-28/tasks/copy-desk/attempt-1/launch.json")),
+        )
+        .unwrap();
+        let printed = printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(words(&printed, LEAD), ["The lead", "Again"]);
+        assert_eq!(printed.articles[&key(LEAD)].copy_desk, None);
+        assert_eq!(printed.articles[&key(BRIEF)].copy_desk, None);
+        assert_eq!(printed.unprinted.len(), 1, "{:?}", printed.unprinted);
+        assert!(printed.unprinted[0].starts_with("the copy desk's launch of attempt 1"));
+
+        std::fs::remove_file(
+            fixture
+                .store
+                .path(&settled_ref(fixture.edition.date).unwrap()),
+        )
+        .unwrap();
+        let printed = super::printed(&fixture.store, &active, &fixture.edition);
+        assert_eq!(words(&printed, BRIEF), ["A brief"]);
+        assert_eq!(printed.articles[&key(BRIEF)].copy_desk, None);
+        assert_eq!(printed.unprinted.len(), 1, "{:?}", printed.unprinted);
+        assert!(printed.unprinted[0].starts_with("the copy desk's settling cannot be read"));
+    }
+
+    #[test]
+    fn a_day_recorded_without_a_copy_desk_step_gives_an_empty_value_and_fails_nothing() {
+        let fixture = fixture();
+        let active = ActiveDay::new(fixture.edition.date, None, None);
+        assert_eq!(
+            printed(&fixture.store, &active, &fixture.edition),
+            Printed::default()
+        );
+        let mut active = active;
+        active.done.insert(
+            "copy-desk".into(),
+            crate::record::Done::CopyDesk {
+                marks: None,
+                undone: Some("no marks file could be sealed".into()),
+            },
+        );
+        assert_eq!(
+            printed(&fixture.store, &active, &fixture.edition),
+            Printed::default()
+        );
+    }
+
+    #[test]
+    fn nothing_the_function_meets_makes_it_fail() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // A sealed marks file that is not JSON, its hash recorded.
+        let fixture = fixture();
+        let mut active = sealed_day(&fixture, &sound_marks());
+        let reference = r("publications/candidates/edition-2026-11-28/not-json.json");
+        fixture.store.write_once(&reference, b"{ not json").unwrap();
+        active.done.insert(
+            "copy-desk".into(),
+            crate::record::Done::CopyDesk {
+                marks: Some(Sealed {
+                    reference,
+                    sha256: json::sha256_hex(b"{ not json"),
+                }),
+                undone: None,
+            },
+        );
+        let printed = printed(&fixture.store, &active, &fixture.edition);
+        assert!(printed.articles.is_empty(), "{printed:?}");
+        assert_eq!(printed.unprinted.len(), 1);
+        assert!(printed.unprinted[0].contains("is not valid"));
+
+        // A sealed article that is gone.
+        let mut fixture = super::tests::fixture();
+        fixture.edition.corrections.clear();
+        fixture.edition.long_view = None;
+        fixture.edition.stories.clear();
+        fixture.edition.briefs.clear();
+        let marks = SealedMarks {
+            articles: BTreeMap::from([(
+                key(LEAD),
+                ArticleMarks {
+                    links: vec![link("The lead", "https://example.org/lead-story-one")],
+                },
+            )]),
+            dead: BTreeSet::new(),
+        };
+        let active = sealed_day(&fixture, &marks);
+        std::fs::remove_file(fixture.store.path(&fixture.edition.lead.article)).unwrap();
+        let printed = super::printed(&fixture.store, &active, &fixture.edition);
+        assert!(printed.articles.is_empty(), "{printed:?}");
+        assert_eq!(printed.unprinted.len(), 1);
+        assert!(printed.unprinted[0].starts_with("the sealed article of 2026-11-28-lead-story"));
+
+        // A candidate folder that cannot be read.
+        let fixture = super::tests::fixture();
+        let active = sealed_day(&fixture, &sound_marks());
+        let folder = fixture
+            .store
+            .path(&r("publications/candidates/edition-2026-11-28"));
+        let permissions = std::fs::metadata(&folder).unwrap().permissions();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let printed = super::printed(&fixture.store, &active, &fixture.edition);
+        std::fs::set_permissions(&folder, permissions).unwrap();
+        assert!(printed.articles.is_empty(), "{printed:?}");
+        assert_eq!(printed.unprinted.len(), 1);
+        assert!(printed.unprinted[0].starts_with("the sealed marks cannot be read"));
     }
 }

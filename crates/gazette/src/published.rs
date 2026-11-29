@@ -259,6 +259,7 @@ mod tests {
                 receipt: corrected.receipt,
                 release: corrected.release,
                 page: corrected.page,
+                printed: Default::default(),
             },
         )
         .unwrap();
@@ -321,6 +322,7 @@ mod tests {
                 receipt: Ref::new("publications/a/receipt.json").unwrap(),
                 release: "a".into(),
                 page: coverage.stories[0].versions[0].page.clone(),
+                printed: Default::default(),
             },
         )
         .unwrap();
@@ -340,6 +342,7 @@ mod tests {
                 receipt: Ref::new("publications/b/receipt.json").unwrap(),
                 release: "b".into(),
                 page: coverage.stories[2].versions[1].page.clone(),
+                printed: Default::default(),
             },
         )
         .unwrap();
@@ -406,6 +409,7 @@ mod tests {
                         remote: "rad://hypothetical".into(),
                     },
                     steps: Steps::default(),
+                    printed: None,
                 },
             )
             .unwrap();

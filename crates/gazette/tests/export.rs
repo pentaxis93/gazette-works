@@ -205,6 +205,7 @@ fn an_import_records_every_placement_and_the_correction_notice() {
         findings: BTreeMap::new(),
         edition_findings: None,
         notebooks: BTreeMap::new(),
+        printed: Default::default(),
     })
     .unwrap();
     let record: PublicEdition =
@@ -912,6 +913,7 @@ fn public_edition(place: impl FnOnce(&mut candidate::Edition)) -> Vec<u8> {
         findings: BTreeMap::new(),
         edition_findings: None,
         notebooks: BTreeMap::new(),
+        printed: Default::default(),
     })
     .unwrap();
     assert!(tree.contains_key("editions/2026-10-15/second/article.json"));

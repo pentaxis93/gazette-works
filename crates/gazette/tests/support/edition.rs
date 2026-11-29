@@ -143,6 +143,7 @@ pub fn material_for<'a>(
             .as_ref()
             .map(|_| gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec()),
         notebooks,
+        printed: Default::default(),
     }
 }
 

@@ -12,6 +12,7 @@ use self::candidate::Edition;
 use self::readback::{Await, Readback};
 use self::release::Release;
 use crate::config::Config;
+use crate::copy_desk::Printed;
 use crate::coverage::{Coverage, Version, VersionKind};
 use crate::error::{Context, Error, Result};
 use crate::http;
@@ -64,6 +65,9 @@ pub struct Receipted {
     /// The page the delivery published: an edition's lead story or a memo's
     /// page, empty for a memo delivered only to `main`.
     pub page: String,
+    /// What the delivery printed of the copy desk's work: the value its
+    /// intent holds, empty for a memo.
+    pub printed: Printed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,6 +160,11 @@ pub struct Intent {
     pub pages_parent: Option<String>,
     pub target: Target,
     pub steps: Steps,
+    /// What the press settled it would print of the copy desk's work when
+    /// the delivery began. Every build of the delivery's release prints from
+    /// it; an intent that holds none prints nothing of the copy desk's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printed: Option<Printed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -208,6 +217,7 @@ impl Prepared {
             pages_parent: self.pages_parent.clone(),
             target: self.target.clone(),
             steps: Steps::default(),
+            printed: None,
         }
     }
 
@@ -290,7 +300,8 @@ pub fn deliver(
         paper.tip("main")?,
         paper.tip("pages")?,
     )?;
-    let intent = prepared.intent();
+    let mut intent = prepared.intent();
+    intent.printed = Some(material.printed.clone());
     begin(newsroom, &intent)?;
     run(
         newsroom,
@@ -477,6 +488,7 @@ pub fn deliver_memo(
         pages_parent,
         target,
         steps: Steps::default(),
+        printed: None,
     };
     let Some(pages_parent) = expected.pages_parent.clone() else {
         return Err(Error::new(format!(
@@ -1250,18 +1262,34 @@ fn receipted(store: &Store, receipt_ref: &Ref) -> Result<Receipted> {
             receipt: receipt_ref.clone(),
             release: String::new(),
             page: String::new(),
+            printed: Printed::default(),
         });
     }
     let release = receipted_release(store, receipt_ref)?;
-    let page = match receipt.kind {
-        Kind::Edition { .. } => release.page().to_string(),
-        Kind::Memo { date } => crate::render::notebook::memo_path(date),
+    let (page, printed) = match receipt.kind {
+        Kind::Edition { .. } => (release.page().to_string(), printed(store, &receipt)),
+        Kind::Memo { date } => (crate::render::notebook::memo_path(date), Printed::default()),
     };
     Ok(Receipted {
         receipt: receipt_ref.clone(),
         release: release.id.clone(),
         page,
+        printed,
     })
+}
+
+/// What a delivered edition printed of the copy desk's work, as its intent
+/// holds it. An intent that cannot be read gives nothing and a sentence.
+fn printed(store: &Store, receipt: &Receipt) -> Printed {
+    match store.read_json::<Intent>(&receipt.intent) {
+        Ok(intent) => intent.printed.unwrap_or_default(),
+        Err(error) => Printed {
+            unprinted: vec![format!(
+                "the delivery's intent cannot be read for what it printed: {error}"
+            )],
+            ..Printed::default()
+        },
+    }
 }
 
 /// The release a receipt verified, checked against the receipt.
@@ -1383,5 +1411,96 @@ mod tests {
             "Version 1.2 was wrong!"
         );
         assert_eq!(first_sentence("No full stop"), "No full stop");
+    }
+
+    fn intent(printed: Option<Printed>) -> Intent {
+        Intent {
+            action: "edition-2026-11-28-hypothetical".into(),
+            kind: Kind::Edition {
+                date: "2026-11-28".parse().unwrap(),
+            },
+            selection: Pair {
+                reference: Ref::new("publications/candidates/edition-2026-11-28/edition.json")
+                    .unwrap(),
+                sha256: "0".repeat(64),
+            },
+            corrections: vec![],
+            parent: None,
+            pages_parent: None,
+            target: Target {
+                public_base_url: "https://gazette.example".into(),
+                remote: "rad://hypothetical".into(),
+            },
+            steps: Steps::default(),
+            printed,
+        }
+    }
+
+    #[test]
+    fn an_intent_records_what_the_press_settled_and_one_without_it_reads_as_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        let settled = Printed {
+            articles: BTreeMap::from([(
+                "2026-11-28-a-story".parse().unwrap(),
+                crate::copy_desk::PrintedArticle {
+                    marks: crate::marks::ArticleMarks {
+                        links: vec![crate::marks::Link {
+                            words: "Cupel".into(),
+                            address: "https://example.org/cupel".into(),
+                            occurrence: None,
+                        }],
+                    },
+                    copy_desk: None,
+                },
+            )]),
+            dead: BTreeSet::from(["https://example.org/gone".to_string()]),
+            statistics: Some("https://gazette.example/stats.json".into()),
+            report: None,
+            unprinted: vec!["the site capture cannot be read".into()],
+        };
+        let with = intent(Some(settled.clone()));
+        let bytes = crate::json::to_bytes(&with);
+        assert_eq!(serde_json::from_slice::<Intent>(&bytes).unwrap(), with);
+        let reference = Ref::new("publications/with/intent.json").unwrap();
+        store.write_once(&reference, &bytes).unwrap();
+        let receipt = |intent: Ref| Receipt {
+            action: "edition-2026-11-28-hypothetical".into(),
+            kind: Kind::Edition {
+                date: "2026-11-28".parse().unwrap(),
+            },
+            release_id: None,
+            manifest_sha256: None,
+            verified_at: OffsetDateTime::UNIX_EPOCH,
+            intent,
+            main_commit: String::new(),
+            pages_commit: None,
+            public: Public {
+                article_url: String::new(),
+                edition_url: None,
+                manifest_url: String::new(),
+                source_urls: vec![],
+            },
+        };
+        assert_eq!(printed(&store, &receipt(reference)), settled);
+
+        // An intent written before this build: the same bytes read and
+        // write back, and it prints nothing of the copy desk's.
+        let before = crate::json::to_bytes(&intent(None));
+        assert!(!String::from_utf8_lossy(&before).contains("printed"));
+        let read: Intent = serde_json::from_slice(&before).unwrap();
+        assert_eq!(read.printed, None);
+        assert_eq!(crate::json::to_bytes(&read), before);
+        let reference = Ref::new("publications/before/intent.json").unwrap();
+        store.write_once(&reference, &before).unwrap();
+        assert_eq!(printed(&store, &receipt(reference)), Printed::default());
+
+        // The delivery's intent gone: nothing printed, and a sentence.
+        let gone = printed(
+            &store,
+            &receipt(Ref::new("publications/gone/intent.json").unwrap()),
+        );
+        assert!(gone.articles.is_empty());
+        assert_eq!(gone.unprinted.len(), 1);
     }
 }

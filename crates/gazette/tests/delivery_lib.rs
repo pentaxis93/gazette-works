@@ -2069,6 +2069,7 @@ fn edition_coverage_records_every_story_under_one_receipt() {
         receipt: Ref::new("publications/action-test/receipt.json").unwrap(),
         release: "release-test".into(),
         page: "stories/2026-10-15-lead/index.html".into(),
+        printed: Default::default(),
     };
     publish::record_edition_coverage(store, &selection, &receipted).unwrap();
     publish::record_edition_coverage(store, &selection, &receipted).unwrap();
@@ -2192,6 +2193,7 @@ fn a_corrected_brief_is_reprinted_on_its_dated_page_and_stays_out_of_the_feed() 
         receipt: Ref::new("publications/action-first/receipt.json").unwrap(),
         release: first.id.clone(),
         page: "stories/2026-10-14-one/index.html".into(),
+        printed: Default::default(),
     };
     publish::record_edition_coverage(store, &first_selection, &receipted).unwrap();
     let story: StoryId = "2026-10-14-short".parse().unwrap();
@@ -2241,6 +2243,7 @@ fn a_corrected_brief_is_reprinted_on_its_dated_page_and_stays_out_of_the_feed() 
         receipt: Ref::new("publications/action-second/receipt.json").unwrap(),
         release: second.id.clone(),
         page: "stories/2026-10-15-two/index.html".into(),
+        printed: Default::default(),
     };
     publish::record_edition_coverage(store, &selection, &receipted).unwrap();
     let version = Coverage::load(store)

@@ -371,10 +371,7 @@ pub(crate) fn result(active: &ActiveDay, outcome: Outcome) -> DayResult {
         reason: None,
         craft_note: active.craft_note.clone(),
         craft: active.craft_push().cloned(),
-        copy_desk: active
-            .copy_desk()
-            .and_then(|(_, undone)| undone)
-            .map(String::from),
+        copy_desk: active.copy_desk_undone(),
     }
 }
 

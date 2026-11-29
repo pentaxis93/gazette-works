@@ -3,6 +3,7 @@
 use super::Tree;
 use super::records::{InterviewLabel, NotebookRecord, SourceRecord};
 use crate::article::Article;
+use crate::copy_desk::Printed;
 use crate::coverage::Coverage;
 use crate::error::{Context, Error, Result};
 use crate::handover::SourceDescriptor;
@@ -125,6 +126,10 @@ pub struct Material<'a> {
     pub findings: BTreeMap<StoryId, Vec<u8>>,
     pub edition_findings: Option<Vec<u8>>,
     pub notebooks: BTreeMap<StoryId, NotebookRecord>,
+    /// What the press settled it prints of the copy desk's work. A delivery
+    /// records it in its intent as it begins, and a resumed delivery prints
+    /// from its intent's instead.
+    pub printed: Printed,
 }
 
 /// Every file the edition adds or replaces on main, keyed by record path.

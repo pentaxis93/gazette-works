@@ -652,6 +652,7 @@ mod tests {
             "press".into(),
             Done::Press {
                 receipt: r("publications/a/receipt.json"),
+                unprinted: None,
             },
         );
         assert_eq!(clock::next(&active, &[]), Some(Work::Memo));

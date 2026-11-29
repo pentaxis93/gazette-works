@@ -472,6 +472,7 @@ fn finish(
                 }),
                 pushed: BTreeSet::from(["main".into(), "pages".into()]),
             },
+            printed: None,
         },
     )?;
     if store.exists(&receipt_ref)? {
@@ -546,6 +547,7 @@ fn edition_tree(
         findings: BTreeMap::new(),
         edition_findings: None,
         notebooks: BTreeMap::new(),
+        printed: Default::default(),
     })?;
     for correction in &edition.corrections {
         tree.extend(export::correction_files(

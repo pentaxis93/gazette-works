@@ -3,6 +3,7 @@
 
 use super::standards::{SNAPSHOT_FINDINGS, entering_findings};
 use super::{Step, Work, complete, launched::story_roles, need};
+use crate::copy_desk;
 use crate::corrections;
 use crate::error::Result;
 use crate::paper::export::Material;
@@ -20,6 +21,9 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let sealed = need(active.edition().cloned(), &work, "the sealed edition")?;
     let store = day.newsroom.store().clone();
     let edition = candidate::verify_edition(&store, &sealed)?;
+    // What the press prints of the copy desk's work is settled here, before
+    // the delivery; a delivery already begun prints what its intent holds.
+    let printed = copy_desk::printed(&store, &active, &edition);
     // Each full story's interviews are those of its latest reporting.
     let interviews = std::iter::once(&edition.lead)
         .chain(&edition.talker)
@@ -80,6 +84,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
         findings,
         edition_findings,
         notebooks,
+        printed,
     };
     match publish::deliver(
         &mut day.newsroom,
@@ -99,6 +104,8 @@ pub fn run(day: &mut Day) -> Result<Step> {
                 day,
                 &work,
                 Done::Press {
+                    unprinted: (!receipted.printed.unprinted.is_empty())
+                        .then(|| receipted.printed.unprinted.join("; ")),
                     receipt: receipted.receipt,
                 },
             )
