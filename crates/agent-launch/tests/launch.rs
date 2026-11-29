@@ -108,6 +108,28 @@ fn a_nonzero_exit_is_recorded() {
 }
 
 #[test]
+fn a_link_the_agent_leaves_at_the_exit_facts_temporary_is_replaced_not_followed() {
+    let dir = tempfile::tempdir().unwrap();
+    let sealed = dir.path().join("sealed.json");
+    fs::write(&sealed, "sealed\n").unwrap();
+    let script = format!(
+        r#"ln -s "{}" "$INVOCATION/exit.json.tmp""#,
+        sealed.display()
+    );
+    let spec = spec(dir.path(), &script);
+    let facts = launch(&spec, &Interrupt::new()).unwrap();
+    assert_eq!(facts.code, Some(0));
+    assert_eq!(fs::read_to_string(&sealed).unwrap(), "sealed\n");
+    assert_eq!(json(spec.dir.join("exit.json"))["code"], 0);
+    assert!(
+        !fs::symlink_metadata(spec.dir.join("exit.json"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+}
+
+#[test]
 fn a_missing_harness_is_refused_before_anything_starts() {
     let dir = tempfile::tempdir().unwrap();
     let mut spec = spec(dir.path(), "true");

@@ -19,7 +19,7 @@ use crate::render::{long_date, resolve_source};
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// How many days before the edition's date the page of Gazette's own pages
 /// reaches back.
@@ -396,6 +396,14 @@ fn line(own: &OwnPage) -> String {
 /// The copy desk's note, prose, in each attempt's output directory.
 pub const NOTE: &str = "note.md";
 
+/// Reads a file the copy desk left in its output through the store, so that
+/// a symlink, a pipe or anything else but a regular file inside the newsroom
+/// reads as none and nothing waits on it.
+pub(crate) fn read_filed(store: &Store, path: &Path) -> Option<Vec<u8>> {
+    let reference = store.reference(path).ok()?;
+    store.read_if_present(&reference).ok().flatten()
+}
+
 /// The output directory of each attempt of the copy desk's task, in attempt
 /// order: `days/<date>/tasks/copy-desk/attempt-<n>/output`.
 pub fn attempts(store: &Store, date: EditionDate) -> Result<Vec<(u32, PathBuf)>> {
@@ -480,7 +488,7 @@ pub fn settle(
             let path = output
                 .join(crate::tools::marks::MARKS)
                 .join(format!("{}.json", article.key));
-            let bytes = std::fs::read(path).ok()?;
+            let bytes = read_filed(store, &path)?;
             let marks: ArticleMarks = serde_json::from_slice(&bytes).ok()?;
             Some((*attempt, marks))
         });
@@ -515,7 +523,7 @@ pub fn settle(
     }
     settled.note = attempts.iter().rev().find_map(|(_, output)| {
         let path = output.join(NOTE);
-        std::fs::read_to_string(&path).ok()?;
+        String::from_utf8(read_filed(store, &path)?).ok()?;
         store.reference(&path).ok()
     });
     Ok(settled)
@@ -1625,6 +1633,42 @@ mod tests {
         assert_eq!(
             attempts,
             super::attempts(&fixture.store, fixture.edition.date).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_filing_or_note_that_is_not_a_regular_file_is_read_as_none_without_waiting() {
+        let fixture = fixture();
+        let attempts = attempt_dirs(&fixture, 2);
+        let lead = "2026-11-28-lead-story";
+        let brief = "2026-11-28-a-brief";
+        write_filing(
+            &attempts[0].1,
+            lead,
+            &filing(&[("The lead", "https://example.org/lead-story-one")]),
+        );
+        std::fs::write(attempts[0].1.join(NOTE), "Pujie has no page.\n").unwrap();
+        let marks = attempts[1].1.join(crate::tools::marks::MARKS);
+        std::fs::create_dir_all(&marks).unwrap();
+        // A pipe would hold a plain read open until a writer came.
+        let fifo = |path: &Path| {
+            let status = std::process::Command::new("mkfifo")
+                .arg(path)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        };
+        fifo(&marks.join(format!("{lead}.json")));
+        fifo(&attempts[1].1.join(NOTE));
+        let elsewhere = fixture._dir.path().join("elsewhere.json");
+        std::fs::write(&elsewhere, filing(&[])).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, marks.join(format!("{brief}.json"))).unwrap();
+        let settled = settle(&fixture.store, &fixture.edition, &attempts, &[]).unwrap();
+        assert_eq!(settled.filed[&lead.parse::<StoryId>().unwrap()].attempt, 1);
+        assert!(settled.undone.contains(&brief.parse::<StoryId>().unwrap()));
+        assert_eq!(
+            settled.note.unwrap().as_str(),
+            "days/2026-11-28/tasks/copy-desk/attempt-1/output/note.md"
         );
     }
 

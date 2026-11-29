@@ -383,9 +383,9 @@ fn run_task_within<T>(
             repair: invocation.repair.clone(),
             relaunched: invocation.relaunched,
         };
-        let settled: Option<ExitFacts> = fs::read(dir.join(agent_launch::EXIT))
+        let settled: Option<ExitFacts> = read_left(&dir.join(agent_launch::EXIT))
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+            .and_then(|text| serde_json::from_str(&text).ok());
         if let Some(facts) = settled.filter(|facts| facts.interrupted_by.is_none()) {
             if harness == Harness::Claude {
                 copy_last_result(&dir)?;
@@ -572,7 +572,7 @@ fn judge<T>(
 /// or, when a tool answer in the harness's stream names the failure, it ran
 /// and could not write its log.
 fn unstarted(dir: &Path) -> String {
-    let stream = fs::read_to_string(dir.join(agent_launch::STDOUT)).unwrap_or_default();
+    let stream = read_left(&dir.join(agent_launch::STDOUT)).unwrap_or_default();
     match stream.find(tools::LOG_FAILURE) {
         Some(start) => {
             let failure = &stream[start..];
@@ -590,7 +590,7 @@ fn unstarted(dir: &Path) -> String {
 /// it reports the server failed. A server still starting is no failure: the
 /// tool log then decides whether the server ever initialized.
 pub fn claude_server_failed(dir: &Path) -> Option<String> {
-    let stream = fs::read_to_string(dir.join(agent_launch::STDOUT)).ok()?;
+    let stream = read_left(&dir.join(agent_launch::STDOUT)).ok()?;
     let init = stream
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
@@ -849,7 +849,7 @@ fn launch_bound(spec: &LaunchSpec, binding: &Binding, interrupt: &Interrupt) -> 
 /// Reads the closing message recorded by the selected harness.
 pub fn last_message(dir: &Path, harness: Harness) -> Result<Option<String>> {
     if harness == Harness::Codex {
-        return match fs::read_to_string(dir.join("last-message.txt")) {
+        return match read_left(&dir.join("last-message.txt")) {
             Ok(message) => Ok(Some(message)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(Error::new(format!(
@@ -857,7 +857,7 @@ pub fn last_message(dir: &Path, harness: Harness) -> Result<Option<String>> {
             ))),
         };
     }
-    let stream = fs::read_to_string(dir.join(agent_launch::STDOUT))
+    let stream = read_left(&dir.join(agent_launch::STDOUT))
         .context(|| format!("cannot read {}", dir.join(agent_launch::STDOUT).display()))?;
     Ok(stream
         .lines()
@@ -867,10 +867,38 @@ pub fn last_message(dir: &Path, harness: Harness) -> Result<Option<String>> {
         .and_then(|event| event["result"].as_str().map(String::from)))
 }
 
-/// Keeps a `claude` role's closing message beside its invocation.
+/// Reads a file in an invocation directory, where the agent writes, only as
+/// a regular file: a link or a pipe it left there is refused, not followed
+/// or waited on.
+pub(crate) fn read_left(path: &Path) -> std::io::Result<String> {
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(std::io::Error::other(format!(
+            "{} is not a regular file",
+            path.display()
+        )));
+    }
+    fs::read_to_string(path)
+}
+
+/// Keeps a `claude` role's closing message beside its invocation. Whatever
+/// the agent left at that name is removed and the file made anew, so a link
+/// it left is never written through.
 fn copy_last_result(dir: &Path) -> Result<()> {
     if let Some(message) = last_message(dir, Harness::Claude)? {
-        fs::write(dir.join("last-message.txt"), message)
+        let path = dir.join("last-message.txt");
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Error::new(format!(
+                    "cannot keep the closing message: {error}"
+                )));
+            }
+            _ => {}
+        }
+        fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .and_then(|mut file| std::io::Write::write_all(&mut file, message.as_bytes()))
             .context(|| "cannot keep the closing message".to_string())?;
     }
     Ok(())
@@ -946,6 +974,44 @@ mod tests {
         let error = copy_last_result(dir.path()).unwrap_err();
 
         assert!(error.to_string().contains("stdout.jsonl"), "{error}");
+    }
+
+    #[test]
+    fn a_link_left_at_the_closing_message_is_replaced_not_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let sealed = dir.path().join("sealed.json");
+        fs::write(&sealed, "sealed\n").unwrap();
+        let invocation = dir.path().join("invocation");
+        fs::create_dir(&invocation).unwrap();
+        fs::write(
+            invocation.join(agent_launch::STDOUT),
+            "{\"type\":\"result\",\"result\":\"done\"}\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&sealed, invocation.join("last-message.txt")).unwrap();
+        copy_last_result(&invocation).unwrap();
+        assert_eq!(fs::read_to_string(&sealed).unwrap(), "sealed\n");
+        let kept = invocation.join("last-message.txt");
+        assert!(
+            !fs::symlink_metadata(&kept)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(fs::read_to_string(kept).unwrap(), "done");
+    }
+
+    #[test]
+    fn a_pipe_left_at_the_stream_is_refused_without_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new("mkfifo")
+            .arg(dir.path().join(agent_launch::STDOUT))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let error = copy_last_result(dir.path()).unwrap_err();
+        assert!(error.to_string().contains("not a regular file"), "{error}");
+        assert_eq!(claude_server_failed(dir.path()), None);
     }
 
     #[test]

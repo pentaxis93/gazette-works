@@ -417,7 +417,21 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<(), LaunchError> {
     let temporary = path.with_extension("json.tmp");
     let mut bytes = serde_json::to_vec_pretty(value).expect("launch facts serialize");
     bytes.push(b'\n');
-    let mut file = File::create(&temporary)
+    // The agent writes in its invocation directory, so whatever it left at
+    // the temporary name, a symlink among them, is removed and the file made
+    // anew there rather than followed.
+    match std::fs::remove_file(&temporary) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            return Err(io_error(format!("cannot clear {}", temporary.display()))(
+                error,
+            ));
+        }
+        _ => {}
+    }
+    let mut file = File::options()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
         .map_err(io_error(format!("cannot create {}", temporary.display())))?;
     file.write_all(&bytes)
         .and_then(|()| file.sync_all())

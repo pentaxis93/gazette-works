@@ -223,7 +223,7 @@ impl Handler for Server {
 
 /// Whether the server of this invocation ever received initialize.
 pub fn started(invocation: &Path) -> bool {
-    fs::read_to_string(invocation.join(LOG))
+    crate::tasks::read_left(&invocation.join(LOG))
         .map(|log| {
             log.lines()
                 .filter_map(|line| serde_json::from_str::<Value>(line).ok())

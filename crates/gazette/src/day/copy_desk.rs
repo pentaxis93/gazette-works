@@ -14,7 +14,7 @@ use crate::opening::{self, Opening};
 use crate::publish::candidate;
 use crate::record::{COPY_DESK_TASK, Done, Sealed};
 use crate::roles::Role;
-use crate::store::Ref;
+use crate::store::{Ref, Store};
 use crate::tasks::{self, Day, Handed, Inputs, Limits, StepLimits, ToolShift};
 use crate::tools::ShiftKind;
 use std::collections::BTreeSet;
@@ -167,6 +167,7 @@ fn shift(day: &mut Day, limits: StepLimits) -> Result<Ran> {
         )));
     }
     let (inputs, keys) = pages(day)?;
+    let store = day.newsroom.store().clone();
     let handed = tasks::run_task_limited(
         day,
         Role::CopyDesk,
@@ -182,7 +183,7 @@ fn shift(day: &mut Day, limits: StepLimits) -> Result<Ran> {
             attempt: limits.attempt,
             ends,
         },
-        |output| accept(output, &keys),
+        |output| accept(&store, output, &keys),
     )?;
     Ok(match handed {
         Handed::Accepted { .. } => Ran::Whole,
@@ -230,14 +231,13 @@ fn pages(day: &Day) -> Result<(Inputs, Vec<String>)> {
 /// The filing is complete when every article has a filing that can be read
 /// and the note is there. The marks themselves are judged when the step
 /// settles.
-fn accept(output: &Path, keys: &[String]) -> std::result::Result<(), Vec<Problem>> {
+fn accept(store: &Store, output: &Path, keys: &[String]) -> std::result::Result<(), Vec<Problem>> {
     let mut problems = Vec::new();
     for key in keys {
         let path = output
             .join(crate::tools::marks::MARKS)
             .join(format!("{key}.json"));
-        let readable = std::fs::read(&path)
-            .ok()
+        let readable = copy_desk::read_filed(store, &path)
             .and_then(|bytes| serde_json::from_slice::<ArticleMarks>(&bytes).ok())
             .is_some();
         if !readable {
@@ -249,7 +249,8 @@ fn accept(output: &Path, keys: &[String]) -> std::result::Result<(), Vec<Problem
             });
         }
     }
-    if std::fs::read_to_string(output.join(copy_desk::NOTE)).is_err() {
+    let note = copy_desk::read_filed(store, &output.join(copy_desk::NOTE));
+    if note.is_none_or(|bytes| String::from_utf8(bytes).is_err()) {
         problems.push(FILING.broke(
             Rule::MayBeEmpty,
             "note.md is missing; write it, empty when there is nothing to report",
@@ -588,6 +589,31 @@ mod tests {
         let bytes = newsroom.store().read(&marks.reference).unwrap();
         assert_eq!(json::sha256_hex(&bytes), marks.sha256);
         serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[test]
+    fn a_filing_or_note_that_is_not_a_regular_file_is_asked_for_again_without_waiting() {
+        let (_dir, newsroom) = newsroom();
+        let store = newsroom.store().clone();
+        let output = store.path(&r("days/2026-10-16/tasks/copy-desk/attempt-1/output"));
+        let marks = output.join(crate::tools::marks::MARKS);
+        fs::create_dir_all(&marks).unwrap();
+        let elsewhere = output.join("elsewhere.json");
+        fs::write(&elsewhere, br#"{"links":[]}"#).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, marks.join(format!("{KEY}.json"))).unwrap();
+        // A pipe would hold a plain read open until a writer came.
+        let status = std::process::Command::new("mkfifo")
+            .arg(output.join(copy_desk::NOTE))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let problems = accept(&store, &output, &[KEY.to_string()]).unwrap_err();
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        fs::remove_file(marks.join(format!("{KEY}.json"))).unwrap();
+        fs::remove_file(output.join(copy_desk::NOTE)).unwrap();
+        fs::rename(&elsewhere, marks.join(format!("{KEY}.json"))).unwrap();
+        fs::write(output.join(copy_desk::NOTE), "").unwrap();
+        assert!(accept(&store, &output, &[KEY.to_string()]).is_ok());
     }
 
     #[test]
