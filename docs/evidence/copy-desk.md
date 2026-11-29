@@ -179,8 +179,26 @@ editions, they belong to the craft, through the memo or a patch to
 
 ### What was repaired
 
-Nothing. The trial ran once, on the branch's final revision, and no
-condition failed.
+Nothing on the trial day: it ran once, on `796f1ba`, and no condition
+failed. The review before the merge then found four faults that the trial's
+one edition could not reach, and the branch repaired each after it:
+
+- a correction on a dated page replaced the first block that linked to the
+  corrected story, so a lead whose link led there would have been replaced;
+  it now replaces the corrected story's own block;
+- the works read the copy desk's filing and wrote beside its invocation as
+  plain files, so a link or a pipe the agent left could be written through
+  or waited on; it now reads only regular files and makes its own files
+  anew;
+- the copy desk report did not name a source that a table or figure prints
+  without a link because its address did not open; it now does, so the
+  record holds what the page printed;
+- after a redirect, the opening check asked whether the first host existed,
+  not the host the redirect reached; it now asks after the host reached.
+
+The works' tests prove each repair. None changes what the trial's edition
+printed: it held no correction, its agent left only regular files, and a day
+from a capture asks no address.
 
 ### What the trial could not show
 
