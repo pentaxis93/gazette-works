@@ -1083,6 +1083,7 @@ fn build(
             links: &Unrecorded::new().links,
             craft: None,
         },
+        printed: &Default::default(),
     })
     .unwrap()
 }
@@ -1387,6 +1388,7 @@ fn edition_built(store: &Store, selection: &Ref, previous: Option<&Release>) -> 
         previous,
         base_url: "https://gazette.example.invalid",
         record: &Unrecorded::new().at(),
+        printed: &Default::default(),
     })
     .unwrap()
 }
@@ -1458,6 +1460,7 @@ fn story_footers_count_the_edition_records_including_corrected_folders() {
         previous: Some(&first),
         base_url: "https://gazette.example.invalid",
         record: &record.at(),
+        printed: &Default::default(),
     })
     .unwrap();
     for (story, count) in [
@@ -1594,6 +1597,7 @@ fn an_edition_refuses_conflicting_story_addresses_on_every_publication_path() {
                     previous: Some(&previous),
                     base_url: "https://gazette.example.invalid",
                     record: &Unrecorded::new().at(),
+                    printed: &Default::default(),
                 })
                 .map(|_| ()),
             ),
@@ -1792,6 +1796,7 @@ fn a_correction_follows_its_story_path_across_base_urls() {
         previous: Some(&first),
         base_url: "https://other.example.invalid",
         record: &Unrecorded::new().at(),
+        printed: &Default::default(),
     })
     .unwrap();
     let dated = std::str::from_utf8(&second.files["editions/2026-10-14/index.html"]).unwrap();
@@ -1941,6 +1946,7 @@ fn a_correction_the_dated_page_cannot_carry_is_refused() {
             previous: Some(&carried),
             base_url: "https://gazette.example.invalid",
             record: &Unrecorded::new().at(),
+            printed: &Default::default(),
         })
         .unwrap_err()
         .to_string();
@@ -1968,6 +1974,7 @@ fn a_new_story_page_that_would_overwrite_a_carried_page_is_refused() {
         previous: Some(&first),
         base_url: "https://gazette.example.invalid",
         record: &Unrecorded::new().at(),
+        printed: &Default::default(),
     })
     .unwrap_err()
     .to_string();

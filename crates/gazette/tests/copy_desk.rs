@@ -27,18 +27,23 @@ fn copy_desk_launches(world: &World) -> usize {
         .count()
 }
 
-/// The sealed marks file of the day's edition.
-fn sealed_marks(world: &World) -> Value {
+/// The day's edition candidate, the one beside the sealed marks.
+fn sealed_candidate(world: &World) -> std::path::PathBuf {
     let candidates = world.newsroom.join("publications/candidates");
     let mut found = Vec::new();
     for entry in fs::read_dir(&candidates).unwrap() {
-        let path = entry.unwrap().path().join("marks.json");
-        if path.exists() {
+        let path = entry.unwrap().path();
+        if path.join("marks.json").exists() {
             found.push(path);
         }
     }
     assert_eq!(found.len(), 1, "{found:?}");
-    serde_json::from_slice(&fs::read(&found[0]).unwrap()).unwrap()
+    found.remove(0)
+}
+
+/// The sealed marks file of the day's edition.
+fn sealed_marks(world: &World) -> Value {
+    serde_json::from_slice(&fs::read(sealed_candidate(world).join("marks.json")).unwrap()).unwrap()
 }
 
 fn settled(world: &World) -> Value {
@@ -124,6 +129,29 @@ fn the_copy_desk_files_marks_for_every_article_and_the_day_publishes() {
         COPY_DESK_NOTE
     );
     assert_eq!(settled(&world)["undone"], json!([]));
+    // The press printed the fake's link on the lead's published page.
+    let link = &lead[0];
+    let escape = |text: &str| text.replace('&', "&amp;");
+    let (status, page) = world.public(&format!("stories/{LEAD}/index.html"));
+    assert_eq!(status, 200);
+    let page = String::from_utf8(page).unwrap();
+    assert!(
+        page.contains(&format!(
+            r#"<a href="{}">{}</a>"#,
+            escape(link["address"].as_str().unwrap()),
+            escape(link["words"].as_str().unwrap())
+        )),
+        "{link}\n{page}"
+    );
+    // The lead in the candidate is still the article the finish sealed.
+    let edition: Value =
+        serde_json::from_slice(&fs::read(sealed_candidate(&world).join("edition.json")).unwrap())
+            .unwrap();
+    let article = world.read(edition["lead"]["article"].as_str().unwrap());
+    assert_eq!(
+        gazette::json::sha256_hex(&article),
+        edition["lead"]["article_sha256"].as_str().unwrap()
+    );
 }
 
 #[test]

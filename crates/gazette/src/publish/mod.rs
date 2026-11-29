@@ -688,6 +688,7 @@ fn release_for(
     config: &Config,
     prepared: &Prepared,
     record: &RecordAt,
+    printed: &Printed,
 ) -> Result<Release> {
     built_once(store, &prepared.action, || {
         release::build_edition(&release::EditionBuild {
@@ -697,6 +698,7 @@ fn release_for(
             previous: prepared.previous.as_ref(),
             base_url: &config.public_base_url,
             record,
+            printed,
         })
     })
 }
@@ -838,6 +840,9 @@ fn run(
             links: &links,
             craft: Some(&craft),
         },
+        // What the delivery began with, never the material's: a resumed
+        // delivery's material holds what its rerun settled afresh.
+        &intent.printed.clone().unwrap_or_default(),
     )?;
     let message = release_message(prepared, &release, &intent.steps, &edition_commit);
     let base = &config.public_base_url;

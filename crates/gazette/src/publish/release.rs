@@ -5,6 +5,7 @@
 
 use super::candidate::Edition;
 use crate::article::Article;
+use crate::copy_desk::Printed;
 use crate::error::{Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
@@ -138,6 +139,9 @@ pub struct EditionBuild<'a> {
     pub base_url: &'a str,
     /// The record on `main` at the commit the release publishes.
     pub record: &'a RecordAt<'a>,
+    /// What the delivery prints of the copy desk's work: each article's
+    /// marks by key, the dead addresses and the statistics' address.
+    pub printed: &'a Printed,
 }
 
 pub fn build_edition(input: &EditionBuild) -> Result<Release> {
@@ -200,6 +204,30 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             corrected_briefs.insert(correction.story.clone(), date);
         }
     }
+    let placed = std::iter::once(&edition.lead)
+        .chain(edition.talker.iter())
+        .chain(edition.long_view.iter())
+        .chain(&edition.stories)
+        .chain(&edition.briefs)
+        .map(|placed| (&placed.story, &articles[&placed.slug]));
+    let marks = placed
+        .chain(
+            edition
+                .corrections
+                .iter()
+                .map(|correction| (&correction.story, &corrected[&correction.notice_id])),
+        )
+        .filter_map(|(story, article)| {
+            let printed = input.printed.articles.get(story)?;
+            let checked = crate::copy_desk::against_text(article, &printed.marks);
+            Some((story.clone(), checked.passed))
+        })
+        .collect();
+    let links = render::edition::EditionLinks {
+        marks: &marks,
+        dead: &input.printed.dead,
+        statistics: input.printed.statistics.as_deref(),
+    };
     let mut rendered = render::edition::render_edition(
         input.store,
         edition,
@@ -208,7 +236,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         input.base_url,
         &earlier_editions,
         &counts,
-        render::edition::EditionLinks::default(),
+        links,
     )
     .map_err(Error::new)?;
     let mut replaceable = BTreeSet::new();
@@ -224,7 +252,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
                 &correction.story,
                 article,
                 &correction.notice,
-                render::Links::default(),
+                links.of(&correction.story),
             )
             .map_err(Error::new)?;
             files.insert(path, page);
@@ -254,7 +282,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
                 &correction.story,
                 article,
                 &correction.notice,
-                render::Links::default(),
+                links.of(&correction.story),
             )
             .map_err(Error::new)?;
             files.insert(path, page);
@@ -270,7 +298,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             }),
             Some(parse_date(&published)?),
             render::Footer::Counts(counts[&correction.story]),
-            render::Links::default(),
+            links.of(&correction.story),
         )
         .map_err(Error::new)?;
         replaceable.insert(story.page);
@@ -872,6 +900,434 @@ mod tests {
             ),
             "action-528ea4301ecefbab50cc2e5f50a424a7c7fb763426f6fe0bbb0db68dbdf21eb7"
         );
+    }
+
+    mod printing {
+        use super::super::*;
+        use crate::collect::Statistics;
+        use crate::copy_desk::PrintedArticle;
+        use crate::handover::SourceDescriptor;
+        use crate::marks::{ArticleMarks, Link};
+        use crate::paper::Tree;
+        use crate::publish::candidate::{Corrected, Placed, Snapshot};
+        use crate::render::notebook::Links;
+        use crate::store::Ref;
+        use serde_json::json;
+
+        const ONE: &str = "https://example.org/one";
+        const TWO: &str = "https://example.org/two";
+        const STATISTICS: &str = "https://seed.example.invalid/stats.json";
+        const LEAD: &str = "stories/2026-10-15-a/index.html";
+        const FIRST: &str = "editions/2026-10-15/index.html";
+
+        /// A newsroom's store holding two sources and the articles the
+        /// editions below place, with an empty record to render from.
+        struct Desk {
+            _dir: tempfile::TempDir,
+            store: Store,
+            tree: Tree,
+            links: Links,
+        }
+
+        fn desk() -> Desk {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::new(dir.path());
+            for name in ["one", "two"] {
+                let file = format!("evidence/held/{name}");
+                store
+                    .write_once(&Ref::new(&file).unwrap(), b"held")
+                    .unwrap();
+                store
+                    .write_json_once(
+                        &Ref::new(format!("evidence/sources/{name}.json")).unwrap(),
+                        &SourceDescriptor {
+                            public_url: format!("https://example.org/{name}"),
+                            captured_at: "2026-10-15T00:00:00Z".into(),
+                            description: format!("Source {name}"),
+                            file,
+                            pointer: None,
+                            revision: None,
+                        },
+                    )
+                    .unwrap();
+            }
+            Desk {
+                _dir: dir,
+                store,
+                tree: Tree::new(),
+                links: Links::new(
+                    "https://explorer.example.invalid",
+                    "https://seed.example.invalid",
+                    "rad:zGazette",
+                )
+                .unwrap(),
+            }
+        }
+
+        fn source(name: &str) -> String {
+            format!("evidence/sources/{name}.json")
+        }
+
+        /// Writes an article to the store under `name`.
+        fn article(desk: &Desk, name: &str, title: &str, body: serde_json::Value) -> Ref {
+            let reference = Ref::new(format!("articles/{name}.json")).unwrap();
+            let article = json!({"title": title, "standfirst": "The standfirst.", "body": body});
+            desk.store
+                .write_once(&reference, &serde_json::to_vec(&article).unwrap())
+                .unwrap();
+            reference
+        }
+
+        fn placed(date: &str, slug: &str, article: Ref) -> Placed {
+            let date: EditionDate = date.parse().unwrap();
+            let slug = crate::ids::Slug::new(slug).unwrap();
+            Placed {
+                story: StoryId::of(&date, &slug),
+                slug,
+                article,
+                article_sha256: String::new(),
+                sources: vec![
+                    Ref::new(source("one")).unwrap(),
+                    Ref::new(source("two")).unwrap(),
+                ],
+            }
+        }
+
+        fn statistics() -> Statistics {
+            Statistics {
+                generated_at: "2026-10-15T12:00:00Z".into(),
+                identities: 10,
+                repositories: 3,
+                issues: 4,
+                commits: 2764,
+                patches: 5,
+                releases: 0,
+            }
+        }
+
+        /// The edition of October 15: lead `a`, with a paragraph and a table
+        /// citing both sources, brief `b`, and the snapshot.
+        fn first(desk: &Desk) -> Edition {
+            let lead = article(
+                desk,
+                "a",
+                "Story a",
+                json!([
+                    {"type": "paragraph", "text": "News of the day.", "citations": [source("one")]},
+                    {"type": "comparison", "headers": [{"text": "Header"}],
+                     "rows": [[{"text": "Cell", "citations": [source("one"), source("two")]}]]}
+                ]),
+            );
+            let brief = article(
+                desk,
+                "b",
+                "Brief b",
+                json!([{"type": "paragraph", "text": "A brief note.", "citations": [source("two")]}]),
+            );
+            Edition {
+                date: "2026-10-15".parse().unwrap(),
+                lead: placed("2026-10-15", "a", lead),
+                talker: None,
+                long_view: None,
+                stories: vec![],
+                briefs: vec![placed("2026-10-15", "b", brief)],
+                snapshot: Some(Snapshot {
+                    line: "Three repositories, no releases yet.".into(),
+                    current: statistics(),
+                    previous: None,
+                }),
+                corrections: vec![],
+            }
+        }
+
+        /// The edition of October 16: lead `c`, and a correction of each
+        /// article of October 15 when `corrected`.
+        fn second(desk: &Desk, corrected: bool) -> Edition {
+            let lead = article(
+                desk,
+                "c",
+                "Story c",
+                json!([{"type": "paragraph", "text": "News again.", "citations": [source("one")]}]),
+            );
+            let mut corrections = vec![];
+            if corrected {
+                for (slug, text, cited) in [
+                    ("a", "News of the day, corrected.", "one"),
+                    ("b", "A brief note, corrected.", "two"),
+                ] {
+                    let reference = article(
+                        desk,
+                        &format!("{slug}-corrected"),
+                        &format!("Corrected {slug}"),
+                        json!([{"type": "paragraph", "text": text, "citations": [source(cited)]}]),
+                    );
+                    corrections.push(Corrected {
+                        notice_id: format!("notice-{slug}"),
+                        story: format!("2026-10-15-{slug}").parse().unwrap(),
+                        article: reference,
+                        article_sha256: String::new(),
+                        sources: vec![Ref::new(source(cited)).unwrap()],
+                        notice: "An earlier version misstated the day.".into(),
+                    });
+                }
+            }
+            Edition {
+                date: "2026-10-16".parse().unwrap(),
+                lead: placed("2026-10-16", "c", lead),
+                talker: None,
+                long_view: None,
+                stories: vec![],
+                briefs: vec![],
+                snapshot: None,
+                corrections,
+            }
+        }
+
+        fn build(
+            desk: &Desk,
+            edition: &Edition,
+            previous: Option<&Release>,
+            printed: &Printed,
+        ) -> Release {
+            build_edition(&EditionBuild {
+                store: &desk.store,
+                edition,
+                selection_sha256: "selection",
+                previous,
+                base_url: "https://gazette.example.invalid",
+                record: &RecordAt {
+                    before: &desk.tree,
+                    files: &desk.tree,
+                    commit: "0000000000000000000000000000000000000000",
+                    links: &desk.links,
+                    craft: None,
+                },
+                printed,
+            })
+            .unwrap()
+        }
+
+        /// `words` linked to `address` in the article `story`.
+        fn marked(printed: &mut Printed, story: &str, words: &str, address: &str) {
+            printed
+                .articles
+                .entry(story.parse().unwrap())
+                .or_insert_with(|| PrintedArticle {
+                    marks: ArticleMarks { links: vec![] },
+                    copy_desk: None,
+                })
+                .marks
+                .links
+                .push(Link {
+                    words: words.into(),
+                    address: address.into(),
+                    occurrence: None,
+                });
+        }
+
+        /// "News" in lead `a` to source one and "note" in brief `b` to
+        /// source two.
+        fn the_days_marks() -> Printed {
+            let mut printed = Printed::default();
+            marked(&mut printed, "2026-10-15-a", "News", ONE);
+            marked(&mut printed, "2026-10-15-b", "note", TWO);
+            printed
+        }
+
+        fn page<'a>(release: &'a Release, path: &str) -> &'a str {
+            std::str::from_utf8(&release.files[path]).unwrap()
+        }
+
+        fn block<'a>(page: &'a str, opening: &str) -> &'a str {
+            let start = page
+                .find(opening)
+                .unwrap_or_else(|| panic!("{opening}\n{page}"));
+            let end = start + page[start..].find("</article>").unwrap();
+            &page[start..end]
+        }
+
+        const NEWS: &str = r#"<a href="https://example.org/one">News</a> of the day"#;
+        const NOTE: &str = r#"A brief <a href="https://example.org/two">note</a>."#;
+        const LEAD_BLOCK: &str = r#"<article class="lead">"#;
+        const BRIEF_BLOCK: &str = r#"<article class="brief" id="2026-10-15-b">"#;
+
+        #[test]
+        fn a_release_carries_each_articles_links_on_its_story_page_and_the_dated_page() {
+            let desk = desk();
+            let mut printed = the_days_marks();
+            // A mark that does not resolve against its article prints nothing.
+            marked(&mut printed, "2026-10-15-a", "Absent words", TWO);
+            let release = build(&desk, &first(&desk), None, &printed);
+            assert!(
+                page(&release, LEAD).contains(NEWS),
+                "{}",
+                page(&release, LEAD)
+            );
+            assert!(!page(&release, LEAD).contains("Absent words"));
+            for path in ["index.html", FIRST] {
+                let page = page(&release, path);
+                assert!(block(page, LEAD_BLOCK).contains(NEWS), "{path}\n{page}");
+                assert!(block(page, BRIEF_BLOCK).contains(NOTE), "{path}\n{page}");
+            }
+        }
+
+        #[test]
+        fn a_release_built_twice_from_the_same_edition_and_marks_is_identical() {
+            let desk = desk();
+            let edition = first(&desk);
+            let printed = the_days_marks();
+            let once = build(&desk, &edition, None, &printed);
+            assert_eq!(build(&desk, &edition, None, &printed.clone()), once);
+            assert_ne!(
+                build(&desk, &edition, None, &Printed::default()).id,
+                once.id
+            );
+        }
+
+        /// `page` with every link in its source lines taken out, leaving the
+        /// names.
+        fn unlinked_source_lines(page: &str) -> String {
+            let opening = r#"<p class="source-line">"#;
+            let mut out = String::new();
+            let mut rest = page;
+            while let Some(start) = rest.find(opening) {
+                let end = start + rest[start..].find("</p>").unwrap();
+                out.push_str(&rest[..start]);
+                let mut line = &rest[start..end];
+                while let Some(open) = line.find("<a href=") {
+                    let words = open + line[open..].find('>').unwrap() + 1;
+                    let close = words + line[words..].find("</a>").unwrap();
+                    out.push_str(&line[..open]);
+                    out.push_str(&line[words..close]);
+                    line = &line[close + "</a>".len()..];
+                }
+                out.push_str(line);
+                rest = &rest[end..];
+            }
+            out.push_str(rest);
+            out
+        }
+
+        #[test]
+        fn a_release_with_nothing_to_print_differs_from_the_release_before_only_in_its_source_lines()
+         {
+            let desk = desk();
+            let edition = first(&desk);
+            let release = build(&desk, &edition, None, &Printed::default());
+            // Every source dead prints each source line as the press printed
+            // it before it linked them: the names in plain text.
+            let before = build(
+                &desk,
+                &edition,
+                None,
+                &Printed {
+                    dead: [ONE, TWO].map(String::from).into(),
+                    ..Printed::default()
+                },
+            );
+            assert_ne!(page(&release, LEAD), page(&before, LEAD));
+            let paths: Vec<_> = release.files.keys().collect();
+            assert_eq!(paths, before.files.keys().collect::<Vec<_>>());
+            for path in paths.into_iter().filter(|path| *path != "release.json") {
+                let (now, then) = (&release.files[path], &before.files[path]);
+                if path.ends_with(".html") {
+                    let now = unlinked_source_lines(std::str::from_utf8(now).unwrap());
+                    assert_eq!(now, std::str::from_utf8(then).unwrap(), "{path}");
+                } else {
+                    assert_eq!(now, then, "{path}");
+                }
+            }
+        }
+
+        #[test]
+        fn a_corrected_story_page_and_its_block_on_the_carried_dated_page_carry_the_corrected_marks()
+         {
+            let desk = desk();
+            let published = build(&desk, &first(&desk), None, &the_days_marks());
+            let mut printed = Printed::default();
+            marked(&mut printed, "2026-10-15-a", "corrected", ONE);
+            marked(&mut printed, "2026-10-15-b", "corrected", TWO);
+            let release = build(&desk, &second(&desk, true), Some(&published), &printed);
+            let corrected_lead =
+                r#"News of the day, <a href="https://example.org/one">corrected</a>."#;
+            let corrected_brief =
+                r#"A brief note, <a href="https://example.org/two">corrected</a>."#;
+            let story = page(&release, LEAD);
+            assert!(story.contains(corrected_lead), "{story}");
+            assert!(!story.contains(r#">News</a>"#), "{story}");
+            let dated = page(&release, FIRST);
+            assert!(block(dated, LEAD_BLOCK).contains(corrected_lead), "{dated}");
+            assert!(
+                block(dated, BRIEF_BLOCK).contains(corrected_brief),
+                "{dated}"
+            );
+            assert!(!dated.contains(NEWS) && !dated.contains(NOTE), "{dated}");
+        }
+
+        #[test]
+        fn pages_carried_forward_keep_the_content_they_were_published_with() {
+            let desk = desk();
+            let published = build(&desk, &first(&desk), None, &the_days_marks());
+            // Marks for the articles of October 15 that the edition of
+            // October 16 neither places nor corrects print nowhere.
+            let mut printed = Printed::default();
+            marked(&mut printed, "2026-10-15-a", "day", TWO);
+            marked(&mut printed, "2026-10-16-c", "again", ONE);
+            let release = build(&desk, &second(&desk, false), Some(&published), &printed);
+            let carried = carried_files(Some(&published));
+            for path in [LEAD, FIRST] {
+                assert_eq!(release.files[path], carried[path], "{path}");
+            }
+            assert!(page(&release, LEAD).contains(NEWS));
+            assert!(
+                page(&release, "stories/2026-10-16-c/index.html")
+                    .contains(r#"News <a href="https://example.org/one">again</a>."#)
+            );
+        }
+
+        #[test]
+        fn a_dead_source_is_plain_under_its_table_in_the_release() {
+            let desk = desk();
+            let printed = Printed {
+                dead: [ONE.to_string()].into(),
+                ..the_days_marks()
+            };
+            let release = build(&desk, &first(&desk), None, &printed);
+            let line = r#"</table></div><p class="source-line">Source: Source one; <a href="https://example.org/two">Source two</a></p>"#;
+            for path in [LEAD, FIRST, "index.html"] {
+                assert!(page(&release, path).contains(line), "{path}");
+            }
+        }
+
+        #[test]
+        fn the_snapshots_source_line_is_linked_in_the_release_and_plain_without_an_address() {
+            let desk = desk();
+            let edition = first(&desk);
+            let linked = build(
+                &desk,
+                &edition,
+                None,
+                &Printed {
+                    statistics: Some(STATISTICS.into()),
+                    ..Printed::default()
+                },
+            );
+            let plain = build(&desk, &edition, None, &Printed::default());
+            for path in ["index.html", FIRST] {
+                assert!(
+                    page(&linked, path).contains(&format!(
+                        r#"Source: <a href="{STATISTICS}">WeForge’s published statistics</a>, "#
+                    )),
+                    "{path}\n{}",
+                    page(&linked, path)
+                );
+                assert!(
+                    page(&plain, path).contains("Source: WeForge’s published statistics, "),
+                    "{path}"
+                );
+                assert!(!page(&plain, path).contains(STATISTICS), "{path}");
+            }
+        }
     }
 
     #[test]

@@ -707,17 +707,7 @@ pub fn printed(store: &Store, active: &ActiveDay, edition: &Edition) -> Printed 
                 continue;
             }
         };
-        // The marks passed every check when they were sealed; here only the
-        // checks against the article's text can still bite.
-        let allowed = Allowed::new(
-            filed
-                .links
-                .iter()
-                .map(|link| (link.address.clone(), String::new())),
-            [],
-            "",
-        );
-        let checked = marks::check(&article, &filed, &allowed);
+        let checked = against_text(&article, &filed);
         for problem in &checked.problems {
             let link = &filed.links[problem.mark];
             printed.unprinted.push(format!(
@@ -742,6 +732,21 @@ pub fn printed(store: &Store, active: &ActiveDay, edition: &Edition) -> Printed 
     }
     printed.dead = marks.dead;
     printed
+}
+
+/// Puts settled marks through the checks again against the article they
+/// are printed with. They passed every check when they were sealed, so only
+/// the checks against the article's running text can still refuse one.
+pub fn against_text(article: &Article, marks: &ArticleMarks) -> marks::Checked {
+    let allowed = Allowed::new(
+        marks
+            .links
+            .iter()
+            .map(|link| (link.address.clone(), String::new())),
+        [],
+        "",
+    );
+    marks::check(article, marks, &allowed)
 }
 
 /// The address the day's statistics were read from, when the day collected
