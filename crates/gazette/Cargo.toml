@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 agent-launch.workspace = true
+libc.workspace = true
 clap.workspace = true
 maud.workspace = true
 pulldown-cmark.workspace = true

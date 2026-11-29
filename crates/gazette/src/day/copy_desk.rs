@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::filing::{Filing, Problem, Rule, Shape, Skeleton};
 use crate::marks::ArticleMarks;
 use crate::newsroom::Newsroom;
+use crate::opening::{self, Opening};
 use crate::publish::candidate;
 use crate::record::{COPY_DESK_TASK, Done, Sealed};
 use crate::roles::Role;
@@ -68,8 +69,21 @@ pub fn run(day: &mut Day) -> Result<Step> {
     let limits = day.edges.copy_desk;
     let inside = shift(day, limits);
     let signalled = day.interrupt.received().is_some();
-    boundary(&mut day.newsroom, signalled, inside)
+    let own = day.config.public_base_url.clone();
+    let ask = |addresses: &BTreeSet<String>, left: Duration| {
+        opening::check(
+            addresses,
+            &own,
+            opening::Bounds::within(left),
+            &opening::SystemResolver,
+        )
+    };
+    boundary(&mut day.newsroom, signalled, inside, limits, &ask)
 }
+
+/// How the boundary asks whether the day's outside addresses open, given
+/// the time left of the step.
+pub(crate) type Ask<'a> = dyn Fn(&BTreeSet<String>, Duration) -> Opening + 'a;
 
 /// A duration as a sentence gives it.
 fn spoken(duration: Duration) -> String {
@@ -260,6 +274,8 @@ pub(crate) fn boundary(
     newsroom: &mut Newsroom,
     signalled: bool,
     inside: Result<Ran>,
+    limits: StepLimits,
+    ask: &Ask,
 ) -> Result<Step> {
     let mut undone = Vec::new();
     match inside {
@@ -281,7 +297,7 @@ pub(crate) fn boundary(
             "the surviving copy desk could not be stopped: {error}"
         ));
     }
-    let (marks, problems) = settle_and_seal(newsroom);
+    let (marks, problems) = settle_and_seal(newsroom, limits, ask);
     undone.extend(problems);
     let undone = (!undone.is_empty()).then(|| undone.join("; "));
     newsroom.update(|record| {
@@ -301,11 +317,16 @@ pub(crate) fn boundary(
     Ok(Step::Completed)
 }
 
-/// Settles the step and seals the marks that passed, saving the settling's
-/// result; or, where that fails, seals an empty marks file; or, failing
-/// that, seals nothing. Returns the sealed marks and every problem met,
-/// one sentence each. It cannot fail.
-fn settle_and_seal(newsroom: &Newsroom) -> (Option<Sealed>, Vec<String>) {
+/// Settles the step, asks whether its outside addresses open, and seals the
+/// marks that passed less those on a dead address, saving the settling's and
+/// the check's results; or, where that fails, seals an empty marks file; or,
+/// failing that, seals nothing. Returns the sealed marks and every problem
+/// met, one sentence each. It cannot fail.
+fn settle_and_seal(
+    newsroom: &Newsroom,
+    limits: StepLimits,
+    ask: &Ask,
+) -> (Option<Sealed>, Vec<String>) {
     let mut problems = Vec::new();
     let store = newsroom.store();
     let edition = match newsroom.active().ok().and_then(|active| active.edition()) {
@@ -334,7 +355,11 @@ fn settle_and_seal(newsroom: &Newsroom) -> (Option<Sealed>, Vec<String>) {
             problems.push(format!("the settling could not be saved: {error}"));
         }
     }
-    let marks = SealedMarks::of(&settled, BTreeSet::new());
+    let opening = check_once(newsroom, &edition, &settled, limits, ask, &mut problems);
+    if let Some(reason) = opening.not_run() {
+        problems.push(format!("the opening check did not run: {reason}"));
+    }
+    let marks = SealedMarks::of(&settled, opening.dead());
     match copy_desk::seal(store, &edition, &marks) {
         Ok(sealed) => (Some(sealed), problems),
         Err(error) if marks != SealedMarks::default() => {
@@ -352,6 +377,56 @@ fn settle_and_seal(newsroom: &Newsroom) -> (Option<Sealed>, Vec<String>) {
             (None, problems)
         }
     }
+}
+
+/// The opening check, made once for a day: a saved result is read and asks
+/// nothing, a day from a capture asks nothing, and otherwise the day's
+/// outside addresses are asked within what is left of the step. The result
+/// is saved when the run ends.
+fn check_once(
+    newsroom: &Newsroom,
+    sealed: &Sealed,
+    settled: &Settled,
+    limits: StepLimits,
+    ask: &Ask,
+    problems: &mut Vec<String>,
+) -> Opening {
+    let store = newsroom.store();
+    let Ok(active) = newsroom.active() else {
+        return Opening::NotRun {
+            reason: "no day is active".into(),
+        };
+    };
+    let reference = match copy_desk::opening_ref(active.date) {
+        Ok(reference) => reference,
+        Err(error) => {
+            return Opening::NotRun {
+                reason: error.to_string(),
+            };
+        }
+    };
+    if let Ok(saved) = store.read_json::<Opening>(&reference) {
+        return saved;
+    }
+    let opening = if active.capture.is_some() {
+        Opening::FromCapture
+    } else {
+        let now = OffsetDateTime::now_utc();
+        let ends = active.copy_desk_started.unwrap_or(now) + limits.step;
+        let left = Duration::try_from(ends - now).unwrap_or(Duration::ZERO);
+        let addresses = candidate::verify_edition(store, sealed)
+            .and_then(|edition| copy_desk::addresses(store, &edition, settled));
+        match addresses {
+            Ok(addresses) => ask(&addresses, left),
+            Err(error) => Opening::NotRun {
+                reason: format!("its addresses could not be read: {error}"),
+            },
+        }
+    };
+    if let Err(error) = store.write_json_once(&reference, &opening) {
+        problems.push(format!("the opening check could not be saved: {error}"));
+    }
+    opening
 }
 
 fn edition_date(newsroom: &Newsroom) -> Option<crate::ids::EditionDate> {
@@ -383,6 +458,13 @@ mod tests {
     use std::fs;
 
     const KEY: &str = "2026-10-16-escape-wheel";
+
+    /// A check that asks no address and finds every one it was given open.
+    fn asked_nothing(_: &BTreeSet<String>, _: Duration) -> Opening {
+        Opening::Asked {
+            answers: Default::default(),
+        }
+    }
 
     fn r(value: &str) -> Ref {
         Ref::new(value).unwrap()
@@ -515,6 +597,8 @@ mod tests {
             &mut newsroom,
             false,
             Err(Error::new("an error no case names")),
+            LIMITS,
+            &asked_nothing,
         )
         .unwrap();
         assert!(matches!(step, Step::Completed));
@@ -557,6 +641,8 @@ mod tests {
             &mut newsroom,
             false,
             Err(Error::new("the harness vanished")),
+            LIMITS,
+            &asked_nothing,
         )
         .unwrap();
         assert_eq!(newsroom.active().unwrap().invocation, None);
@@ -585,14 +671,14 @@ mod tests {
         newsroom
             .update(|record| record.day.as_mut().unwrap().invocation = Some(other.clone()))
             .unwrap();
-        boundary(&mut newsroom, false, Ok(Ran::Whole)).unwrap();
+        boundary(&mut newsroom, false, Ok(Ran::Whole), LIMITS, &asked_nothing).unwrap();
         assert_eq!(newsroom.active().unwrap().invocation, Some(other));
     }
 
     #[test]
     fn a_step_with_no_filings_seals_an_empty_marks_file() {
         let (_dir, mut newsroom) = newsroom();
-        boundary(&mut newsroom, false, Ok(Ran::Whole)).unwrap();
+        boundary(&mut newsroom, false, Ok(Ran::Whole), LIMITS, &asked_nothing).unwrap();
         assert_eq!(sealed_marks(&newsroom), SealedMarks::default());
         let (marks, undone) = outcome(&newsroom);
         assert_eq!(
@@ -624,6 +710,8 @@ mod tests {
             &mut newsroom,
             false,
             Err(Error::new("the harness failed twice")),
+            LIMITS,
+            &asked_nothing,
         )
         .unwrap();
         let sealed = sealed_marks(&newsroom);
@@ -659,7 +747,7 @@ mod tests {
                 .join("publications/candidates/edition-2026-10-16/marks.json"),
         )
         .unwrap();
-        boundary(&mut newsroom, false, Ok(Ran::Whole)).unwrap();
+        boundary(&mut newsroom, false, Ok(Ran::Whole), LIMITS, &asked_nothing).unwrap();
         let (marks, undone) = outcome(&newsroom);
         assert_eq!(marks, None);
         assert!(
@@ -673,19 +761,122 @@ mod tests {
         assert_eq!(clock::next(&active, &[]), Some(Work::Press));
     }
 
+    /// A check that must not be asked.
+    fn never_asked(_: &BTreeSet<String>, _: Duration) -> Opening {
+        panic!("the opening check was asked")
+    }
+
+    fn saved_opening(newsroom: &Newsroom) -> Opening {
+        newsroom
+            .store()
+            .read_json(&copy_desk::opening_ref("2026-10-16".parse().unwrap()).unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn a_day_from_a_capture_asks_nothing() {
+        let (dir, mut newsroom) = newsroom();
+        let capture = dir.path().join("capture");
+        newsroom
+            .update(|record| record.day.as_mut().unwrap().capture = Some(capture))
+            .unwrap();
+        boundary(&mut newsroom, false, Ok(Ran::Whole), LIMITS, &never_asked).unwrap();
+        assert_eq!(saved_opening(&newsroom), Opening::FromCapture);
+        let (_, undone) = outcome(&newsroom);
+        assert!(
+            !undone.unwrap_or_default().contains("opening check"),
+            "a day from a capture records no failure of the check"
+        );
+    }
+
+    #[test]
+    fn a_resumed_day_reads_its_saved_result_and_asks_nothing() {
+        let (_dir, mut newsroom) = newsroom();
+        let filing = ArticleMarks {
+            links: vec![link("Escape Wheel", "https://source.invalid/item")],
+        };
+        file(&newsroom, 1, &json::to_bytes(&filing));
+        let saved = Opening::Asked {
+            answers: BTreeMap::from([(
+                "https://source.invalid/item".to_string(),
+                crate::opening::Answer {
+                    outcome: crate::opening::Outcome::Dead,
+                    detail: "the page answered 404".into(),
+                },
+            )]),
+        };
+        newsroom
+            .store()
+            .write_json_once(
+                &copy_desk::opening_ref("2026-10-16".parse().unwrap()).unwrap(),
+                &saved,
+            )
+            .unwrap();
+        boundary(&mut newsroom, false, Ok(Ran::Whole), LIMITS, &never_asked).unwrap();
+        let sealed = sealed_marks(&newsroom);
+        assert_eq!(
+            sealed.articles[&KEY.parse::<StoryId>().unwrap()],
+            ArticleMarks::default()
+        );
+        assert_eq!(
+            sealed.dead,
+            BTreeSet::from(["https://source.invalid/item".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_check_that_fails_whole_keeps_every_link_and_says_so_in_the_result() {
+        let (_dir, mut newsroom) = newsroom();
+        let filing = ArticleMarks {
+            links: vec![link("Escape Wheel", "https://source.invalid/item")],
+        };
+        file(&newsroom, 1, &json::to_bytes(&filing));
+        let failed = |addresses: &BTreeSet<String>, _: Duration| {
+            assert_eq!(
+                addresses.iter().map(String::as_str).collect::<Vec<_>>(),
+                ["https://source.invalid/item"]
+            );
+            Opening::NotRun {
+                reason: "the opening check could not find Gazette's own host".into(),
+            }
+        };
+        boundary(&mut newsroom, false, Ok(Ran::Whole), LIMITS, &failed).unwrap();
+        let sealed = sealed_marks(&newsroom);
+        assert_eq!(sealed.articles[&KEY.parse::<StoryId>().unwrap()], filing);
+        assert!(sealed.dead.is_empty());
+        let active = newsroom.active().unwrap().clone();
+        let result = crate::day::result(&active, Outcome::Published);
+        assert!(
+            result
+                .copy_desk
+                .as_deref()
+                .unwrap()
+                .contains("the opening check did not run"),
+            "{result:?}"
+        );
+    }
+
     #[test]
     fn a_signal_passes_through_the_boundary_unrecorded() {
         let (_dir, mut newsroom) = newsroom();
         let before = newsroom.record().clone();
-        let error = boundary(&mut newsroom, true, Err(Error::new("received signal 15")))
-            .err()
-            .unwrap();
+        let error = boundary(
+            &mut newsroom,
+            true,
+            Err(Error::new("received signal 15")),
+            LIMITS,
+            &asked_nothing,
+        )
+        .err()
+        .unwrap();
         assert_eq!(error.to_string(), "received signal 15");
         assert_eq!(newsroom.record(), &before);
         let step = boundary(
             &mut newsroom,
             false,
             Ok(Ran::Waiting("the copy desk is still running".into())),
+            LIMITS,
+            &asked_nothing,
         )
         .unwrap();
         assert!(matches!(step, Step::Waiting(_)));

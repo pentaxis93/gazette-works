@@ -1,4 +1,5 @@
-//! A minimal HTTP/1.1 server for tests: GET only, one request per connection.
+//! A minimal HTTP/1.1 server for tests: one request per connection, its
+//! method given to the handler, and a HEAD answered without a body.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -6,6 +7,8 @@ use std::sync::Arc;
 use std::thread;
 
 pub struct Request {
+    /// `GET`, `HEAD` or whatever the client sent.
+    pub method: String,
     pub path: String,
     pub query: String,
 }
@@ -14,6 +17,8 @@ pub struct Response {
     pub status: u16,
     /// The `Content-Type` header, when the response names one.
     pub content_type: Option<&'static str>,
+    /// The `Location` header of a redirect.
+    pub location: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -22,7 +27,16 @@ impl Response {
         Self {
             status: 200,
             content_type: None,
+            location: None,
             body: body.into(),
+        }
+    }
+
+    /// A 302 to `location`.
+    pub fn redirect(location: impl Into<String>) -> Self {
+        Self {
+            location: Some(location.into()),
+            ..Self::status(302)
         }
     }
 
@@ -45,6 +59,7 @@ impl Response {
         Self {
             status,
             content_type: None,
+            location: None,
             body: Vec::new(),
         }
     }
@@ -108,15 +123,22 @@ fn exchange<S: Read + Write>(mut stream: S, handler: &Handler) -> io::Result<()>
         }
     }
     drop(reader);
-    let target = line.split_whitespace().nth(1).unwrap_or("/");
+    let mut words = line.split_whitespace();
+    let method = words.next().unwrap_or("GET").to_string();
+    let target = words.next().unwrap_or("/");
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let response = handler(&Request {
+        method: method.clone(),
         path: path.to_string(),
         query: query.to_string(),
     });
     let reason = match response.status {
         200 => "OK",
+        302 => "Found",
+        403 => "Forbidden",
         404 => "Not Found",
+        405 => "Method Not Allowed",
+        410 => "Gone",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
         _ => "Status",
@@ -125,12 +147,19 @@ fn exchange<S: Read + Write>(mut stream: S, handler: &Handler) -> io::Result<()>
         .content_type
         .map(|value| format!("Content-Type: {value}\r\n"))
         .unwrap_or_default();
+    let location = response
+        .location
+        .as_ref()
+        .map(|value| format!("Location: {value}\r\n"))
+        .unwrap_or_default();
     write!(
         stream,
-        "HTTP/1.1 {} {reason}\r\n{content_type}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {} {reason}\r\n{content_type}{location}Content-Length: {}\r\nConnection: close\r\n\r\n",
         response.status,
         response.body.len()
     )?;
-    stream.write_all(&response.body)?;
+    if method != "HEAD" {
+        stream.write_all(&response.body)?;
+    }
     stream.flush()
 }

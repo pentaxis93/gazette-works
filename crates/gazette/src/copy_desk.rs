@@ -529,16 +529,78 @@ pub struct SealedMarks {
 }
 
 impl SealedMarks {
+    /// The marks that passed the settling, less every mark on an address the
+    /// opening check found dead, with those addresses.
     pub fn of(settled: &Settled, dead: BTreeSet<String>) -> Self {
         SealedMarks {
             articles: settled
                 .filed
                 .iter()
-                .map(|(key, filed)| (key.clone(), filed.marks.clone()))
+                .map(|(key, filed)| {
+                    let links = filed
+                        .marks
+                        .links
+                        .iter()
+                        .filter(|link| !dead.contains(&link.address))
+                        .cloned()
+                        .collect();
+                    (key.clone(), ArticleMarks { links })
+                })
                 .collect(),
             dead,
         }
     }
+}
+
+/// The outside addresses the day's pages would link, which the opening
+/// check asks: the address of every mark that passed and is not one of
+/// Gazette's own pages, and the public address of every source a source line
+/// names under a table or a figure of any article the press prints.
+pub fn addresses(store: &Store, edition: &Edition, settled: &Settled) -> Result<BTreeSet<String>> {
+    let mut addresses: BTreeSet<String> = settled
+        .filed
+        .values()
+        .flat_map(|filed| &filed.marks.links)
+        .map(|link| link.address.clone())
+        .filter(|address| !address.starts_with('/'))
+        .collect();
+    for article in articles(store, edition)? {
+        for citation in source_line_citations(&article.article) {
+            let source = resolve_source(store, citation).map_err(Error::new)?;
+            addresses.insert(source.public_url);
+        }
+    }
+    Ok(addresses)
+}
+
+/// The citations a source line names: those of each table, its cells
+/// included, and of each figure.
+fn source_line_citations(article: &Article) -> Vec<&str> {
+    let mut citations = Vec::new();
+    for element in &article.body {
+        match element {
+            crate::article::Element::Comparison {
+                headers,
+                rows,
+                citations: own,
+            } => {
+                for cell in headers.iter().chain(rows.iter().flatten()) {
+                    citations.extend(cell.citations.iter().map(String::as_str));
+                }
+                citations.extend(own.iter().map(String::as_str));
+            }
+            crate::article::Element::Figure { citations: own, .. } => {
+                citations.extend(own.iter().map(String::as_str));
+            }
+            _ => {}
+        }
+    }
+    citations
+}
+
+/// `days/<date>/copy-desk/opening.json`.
+pub fn opening_ref(date: EditionDate) -> Result<Ref> {
+    Ref::new(format!("days/{date}/copy-desk/opening.json"))
 }
 
 /// `publications/candidates/<name>/marks.json`, beside the sealed edition's
@@ -1112,6 +1174,71 @@ mod tests {
         );
         assert_eq!(seal(&fixture.store, &edition, &marks).unwrap(), sealed);
         assert!(seal(&fixture.store, &edition, &SealedMarks::default()).is_err());
+    }
+
+    #[test]
+    fn the_addresses_asked_are_the_passed_marks_and_the_source_lines_and_no_own_page() {
+        let mut fixture = fixture();
+        let table = source(&fixture.store, "table-source");
+        let figure = source(&fixture.store, "figure-source");
+        let pixel = "evidence/assets/pixel.png";
+        fixture.store.write_once(&r(pixel), b"png").unwrap();
+        let article = write_article(
+            &fixture.store,
+            "publications/candidates/edition-2026-11-28/articles/with-a-table.json",
+            "With a table",
+            serde_json::json!([
+                {"type": "paragraph", "text": "A table follows."},
+                {"type": "comparison", "headers": [{"text": "Face"}], "rows": [[{"text": "Cupel", "citations": [table]}]]},
+                {"type": "figure", "asset": pixel, "alt": "A face", "caption": "Cupel.", "citations": [figure]},
+            ]),
+        );
+        fixture.edition.stories[0].article = article;
+        let attempts = attempt_dirs(&fixture, 1);
+        write_filing(
+            &attempts[0].1,
+            "2026-11-28-lead-story",
+            &filing(&[
+                ("The lead", "https://example.org/lead-story-one"),
+                ("Again", "/stories/2026-11-28-long-view/"),
+            ]),
+        );
+        let settled = settle(&fixture.store, &fixture.edition, &attempts, &[]).unwrap();
+        let addresses = addresses(&fixture.store, &fixture.edition, &settled).unwrap();
+        assert_eq!(
+            addresses.into_iter().collect::<Vec<_>>(),
+            [
+                "https://example.org/figure-source",
+                "https://example.org/lead-story-one",
+                "https://example.org/table-source",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_mark_on_a_dead_address_is_not_sealed_and_the_address_is() {
+        let fixture = fixture();
+        let attempts = attempt_dirs(&fixture, 1);
+        write_filing(
+            &attempts[0].1,
+            "2026-11-28-lead-story",
+            &filing(&[
+                ("The lead", "https://example.org/lead-story-one"),
+                ("Again", "https://example.org/lead-story-two"),
+            ]),
+        );
+        let settled = settle(&fixture.store, &fixture.edition, &attempts, &[]).unwrap();
+        let dead = BTreeSet::from(["https://example.org/lead-story-one".to_string()]);
+        let sealed = SealedMarks::of(&settled, dead.clone());
+        let links = &sealed.articles[&"2026-11-28-lead-story".parse::<StoryId>().unwrap()].links;
+        assert_eq!(
+            links
+                .iter()
+                .map(|link| link.address.as_str())
+                .collect::<Vec<_>>(),
+            ["https://example.org/lead-story-two"]
+        );
+        assert_eq!(sealed.dead, dead);
     }
 
     #[test]

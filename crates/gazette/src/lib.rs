@@ -26,6 +26,7 @@ pub mod look;
 pub mod marks;
 pub mod newsroom;
 pub mod observe;
+pub mod opening;
 pub mod paper;
 pub mod png_check;
 pub mod pointers;
