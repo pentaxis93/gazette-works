@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 /// How many days before the edition's date the page of Gazette's own pages
 /// reaches back.
-pub const WINDOW_DAYS: i64 = 30;
+pub const WINDOW_DAYS: i64 = 90;
 
 /// One article the press prints on the day.
 #[derive(Clone, Debug, PartialEq)]
@@ -351,7 +351,7 @@ pub fn article_page(article: &DayArticle) -> String {
 
 /// The one page of Gazette's own pages: the day's edition with each story
 /// and brief in its place, then the stories, briefs and editions of the
-/// thirty days before the edition's date, newest first, each with its
+/// ninety days before the edition's date, newest first, each with its
 /// headline, its date and its path.
 pub fn own_pages_page(own_pages: &[OwnPage], date: EditionDate) -> String {
     let mut page = String::from("# Gazette's own pages\n\n");
@@ -371,7 +371,7 @@ pub fn own_pages_page(own_pages: &[OwnPage], date: EditionDate) -> String {
         .collect();
     page.push_str(&format!("\n## The {WINDOW_DAYS} days before\n\n"));
     if recent.is_empty() {
-        page.push_str("Gazette published nothing in the thirty days before.\n");
+        page.push_str("Gazette published nothing in the ninety days before.\n");
     }
     for own in recent {
         page.push_str(&line(own));
@@ -1293,7 +1293,7 @@ mod tests {
 
     /// The edition of November 28, 2026, with a lead, a long view, a story
     /// and a brief, which corrects a story and a brief published on November
-    /// 20; coverage also holds a story of October 29 and one of October 28.
+    /// 20; coverage also holds a story of August 30 and one of August 29.
     fn fixture() -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
@@ -1317,10 +1317,10 @@ mod tests {
             "An old brief, corrected",
             serde_json::json!([{"type": "paragraph", "text": "Corrected too."}]),
         );
-        let thirty: EditionDate = "2026-10-29".parse().unwrap();
-        let thirty_one: EditionDate = "2026-10-28".parse().unwrap();
-        let at_thirty = placed(&store, &thirty, "thirty", "Thirty days back");
-        let at_thirty_one = placed(&store, &thirty_one, "thirty-one", "Thirty-one days back");
+        let ninety: EditionDate = "2026-08-30".parse().unwrap();
+        let ninety_one: EditionDate = "2026-08-29".parse().unwrap();
+        let at_ninety = placed(&store, &ninety, "ninety", "Ninety days back");
+        let at_ninety_one = placed(&store, &ninety_one, "ninety-one", "Ninety-one days back");
         let coverage = Coverage {
             stories: vec![
                 Story {
@@ -1340,19 +1340,19 @@ mod tests {
                     )],
                 },
                 Story {
-                    story_id: at_thirty.story.clone(),
+                    story_id: at_ninety.story.clone(),
                     current: 0,
                     versions: vec![version(
-                        at_thirty.article.clone(),
-                        "stories/2026-10-29-thirty/index.html",
+                        at_ninety.article.clone(),
+                        "stories/2026-08-30-ninety/index.html",
                     )],
                 },
                 Story {
-                    story_id: at_thirty_one.story.clone(),
+                    story_id: at_ninety_one.story.clone(),
                     current: 0,
                     versions: vec![version(
-                        at_thirty_one.article.clone(),
-                        "stories/2026-10-28-thirty-one/index.html",
+                        at_ninety_one.article.clone(),
+                        "stories/2026-08-29-ninety-one/index.html",
                     )],
                 },
             ],
@@ -1457,7 +1457,7 @@ mod tests {
         own_pages(
             &fixture.store,
             &fixture.edition,
-            &["2026-11-20".parse().unwrap(), "2026-10-28".parse().unwrap()],
+            &["2026-11-20".parse().unwrap(), "2026-08-29".parse().unwrap()],
         )
         .unwrap()
     }
@@ -1477,7 +1477,7 @@ mod tests {
             "/stories/2026-11-20-old-story/",
             "/editions/2026-11-20/#2026-11-20-old-brief",
             "/editions/2026-11-20/",
-            "/stories/2026-10-28-thirty-one/",
+            "/stories/2026-08-29-ninety-one/",
         ] {
             assert!(lead.contains(address), "{address}");
         }
@@ -1544,18 +1544,18 @@ mod tests {
     }
 
     #[test]
-    fn the_own_pages_page_lists_the_day_then_thirty_days_and_no_more() {
+    fn the_own_pages_page_lists_the_day_then_ninety_days_and_no_more() {
         let fixture = fixture();
         let pages = day_pages(&fixture);
         let at = |path: &str| pages.iter().find(|page| page.path == path).unwrap();
-        assert_eq!(at("/stories/2026-10-29-thirty/").days_before, 30);
-        assert_eq!(at("/stories/2026-10-28-thirty-one/").days_before, 31);
-        assert_eq!(at("/editions/2026-10-28/").days_before, 31);
+        assert_eq!(at("/stories/2026-08-30-ninety/").days_before, 90);
+        assert_eq!(at("/stories/2026-08-29-ninety-one/").days_before, 91);
+        assert_eq!(at("/editions/2026-08-29/").days_before, 91);
         let page = own_pages_page(&pages, fixture.edition.date);
         let day = page
             .find("## The day's edition, November 28, 2026")
             .unwrap();
-        let before = page.find("## The 30 days before").unwrap();
+        let before = page.find("## The 90 days before").unwrap();
         assert!(day < before);
         for (line, place) in [
             (
@@ -1583,17 +1583,17 @@ mod tests {
                 before,
             ),
             (
-                "- “Thirty days back”, a story of October 29, 2026: /stories/2026-10-29-thirty/\n",
+                "- “Ninety days back”, a story of August 30, 2026: /stories/2026-08-30-ninety/\n",
                 before,
             ),
         ] {
             let found = page.find(line).unwrap_or_else(|| panic!("{line}\n{page}"));
             assert!(found > place, "{line}");
         }
-        assert!(!page.contains("thirty-one"), "{page}");
-        assert!(!page.contains("/editions/2026-10-28/"), "{page}");
+        assert!(!page.contains("ninety-one"), "{page}");
+        assert!(!page.contains("/editions/2026-08-29/"), "{page}");
         let newest = page.find("/editions/2026-11-20/\n").unwrap();
-        let oldest = page.find("/stories/2026-10-29-thirty/").unwrap();
+        let oldest = page.find("/stories/2026-08-30-ninety/").unwrap();
         assert!(newest < oldest);
         assert!(page.contains("An older page Gazette published is accepted too"));
     }
@@ -1865,7 +1865,7 @@ mod tests {
         assert!(pages.iter().all(|page| page.days_before == 0), "{pages:#?}");
         assert_eq!(pages.len(), 5);
         let page = own_pages_page(&pages, fixture.edition.date);
-        assert!(page.contains("Gazette published nothing in the thirty days before."));
+        assert!(page.contains("Gazette published nothing in the ninety days before."));
     }
 
     fn key(value: &str) -> StoryId {

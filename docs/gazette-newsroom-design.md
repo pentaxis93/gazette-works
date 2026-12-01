@@ -187,7 +187,7 @@ to that output unless a newsroom path is given.
    the article's key and holding its running text in reading order,
    character for character, with the addresses the article may link to among
    its sources beneath. `own-pages.md` lists Gazette's own pages: the day's
-   edition, then the stories, briefs and editions of the thirty days before
+   edition, then the stories, briefs and editions of the ninety days before
    it, each with its headline, date and path on the site.
    An article's running text is its paragraphs, list items, table row cells
    and figure captions, each a text of its own; a headline, a standfirst, a
