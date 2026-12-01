@@ -21,8 +21,8 @@ sets the conditions an edition must meet:
   the record beside the edition.
 
 The trial day below was run on a build of the works' branch before it
-merged. A reading of the first live edition with the copy desk will follow
-in its own section.
+merged. The first live edition with the copy desk, December 1, 2026, is read
+in [its own section](#the-first-live-edition).
 
 ## The trial day
 
@@ -213,3 +213,174 @@ from a capture asks no address.
 - **The guest.** The trial ran on Babbie's harness and login. Whether the
   Gazette guest's harness accepts `claude-haiku-5-5` is a separate check made
   before the merge.
+
+## The first live edition
+
+The first edition the copy desk worked live is that of December 1, 2026, on
+the Gazette guest, published to the public record and site.
+
+- **Works:** gazette-works `main` at `0f20d9a`, the merge of `copy-desk`.
+  The day's start printed that revision as the one it adopted, and the
+  release commit names it.
+- **Craft:** gazette-craft at `640df6d`, the revision the day's result
+  names.
+- **Record:** "Edition of 2026-12-01" (`57fdfdc`) and "Memo on the edition
+  of 2026-12-01" (`4303201`) on `main`; the release on `pages` at
+  `942cbf5`.
+
+### How the day ran
+
+The timer started the day at 00:00:01 UTC. It stopped at 00:00:33 in the
+works' preflight, which printed `gazette: rad node status failed:` and
+nothing after it. The guest's Radicle node was running, but its control
+socket stalled for about thirty seconds at a time, and `rad node status`
+gave up waiting. `rad` writes that reason to standard output and the
+preflight reports standard error alone, so the reason was lost. A restart of
+the node did not end the stall. Of two runs started by hand, the second
+passed the preflight at 00:09:14 and the day closed at 01:39:02. Neither the
+stall nor the lost reason belongs to the copy desk. Both are filed for the
+works.
+
+### The result
+
+`gazette inspect --date 2026-12-01` on the guest shows the day `published`,
+with its memo and no failure. The result has no `copy_desk` field, so the
+step, the opening check and the press's reading of the marks left nothing
+undone.
+
+The copy desk ran once, on `claude-haiku-5-5` at medium effort, the guest's
+own harness and login. It was launched at 01:31:27 UTC and exited 0 at
+01:33:04, 1 minute 37 seconds in all. It filed marks for all five articles
+in its one attempt. The opening check asked each of the twelve outside
+addresses the marks would print, and each answered 200, so it cost no link.
+
+The front page led with "WeForge's repaired spending guard blocks the model
+its trial let run". The long view was "Gazette lets an agent choose the
+links while keeping the words fixed", Gazette's own account of the copy
+desk's trial. One more story, "WeForge's repaired model audit catches a test
+coordinator it skipped", and two briefs completed it. The edition held no
+correction.
+
+### The links
+
+Twenty-one links were printed, all in running text. Each was read on the
+live site and followed on the live web by 02:00 UTC on December 1. Every
+address answered 200, and each link is printed on its page with the words
+and address the marks give.
+
+| Article | Words | Leads to | What the reader finds |
+| --- | --- | --- | --- |
+| Lead | Method | the WeForge explorer's page for `README.md` in WeForge Method's repository at `3c49b33` | WeForge Method's README, which introduces the pack its coding agents work by. |
+| Lead | WeForge's trial runs a model its spending guard marked refused | `/stories/2026-11-30-weforge-trial-runs-a-model-after-recording-refusal/` | The November 30 lead of that headline. |
+| Lead | WeForge repairs alarm code after warnings crowd out checks | `/stories/2026-11-29-weforge-alert-mail-leaves-checks-unwatched/` | The November 29 lead of that headline. |
+| Lead | Today's accompanying story | `/stories/2026-12-01-weforge-audit-catches-coordinator-it-used-to-skip/` | The day's story on the repaired audit. |
+| Lead | Responsible AI's Agent Hooks draft | `responsibleai.github.io/agent-hooks/spec/draft/` | "Agent Hooks Specification — Draft". |
+| Long view | Gazette Works | the WeForge explorer's page for `README.md` in gazette-works at `0f20d9a` | Gazette's README, which introduces the newspaper and the software that runs it. |
+| Long view | Escape Wheel | `escapewheel.org/` | The live site, "escapewheel.org · a horological grimoire". |
+| Long view | W3C's guidance | `w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html` | W3C's "Understanding Success Criterion 2.4.4: Link Purpose (In Context)". |
+| Long view | Gas City | `github.com/gastownhall/gascity` | Gas City's repository, "Orchestration-builder SDK for multi-agent coding workflows". |
+| Long view | Prayer Wheel | `prayer-wheel.pentaxis93.dev/` | Prayer Wheel's own site. |
+| Long view | Method | the same README of WeForge Method | As in the lead. |
+| Long view | Gazette takes the publishing key away from its editorial agents | `gazette.weforge.build/stories/2026-10-26-gazette-removes-signing-access-from-editorial-agents/` | The October 26 story of that headline, by the full address the long view cites it at. |
+| Accompanying story | Claude Code | `github.com/anthropics/claude-code` | Anthropic's Claude Code repository. |
+| Accompanying story | Codex | `github.com/openai/codex` | OpenAI's Codex repository, "Lightweight coding agent that runs in your terminal". |
+| Accompanying story | Goose's November 26 release notes | `github.com/aaif-goose/goose/releases/tag/v1.61.1` | Goose's release v1.61.1, published November 26, whose notes drop tool approvals from imported sessions. |
+| Accompanying story | November 30's long view | `/stories/2026-11-30-weforge-model-policy-meets-the-runs-it-was-built-to-control/` | "WeForge's model budget reaches a trial before daily work", the long view of November 30. |
+| Accompanying story | Today's lead | `/stories/2026-12-01-weforge-guard-sends-refusal-before-writing-log/` | The day's lead. |
+| Accompanying story | Method | the same README of WeForge Method | As in the lead. |
+| Scratch-disk brief | Gazette's November 21 brief | `/editions/2026-11-21/#2026-11-21-weforge-adds-cleanup-after-eleven-gib-of-store-debris` | "WeForge adds cleanup after task databases leave 11 GiB of debris", at its anchor on the November 21 edition page. |
+| Gemini brief | Antigravity | `antigravity.google/docs/features?tab=cli` | Google's "Feature overview" for Antigravity, at its CLI tab. |
+| Gemini brief | WeForge adds Gemini with the owner's shared skills | `/editions/2026-11-30/#2026-11-30-weforge-adds-gemini-launcher-and-shared-skills` | That brief, at its anchor on the November 30 edition page. |
+
+The press's own links are unchanged: each table's source line, the
+snapshot's source, each story's notebook, and the site's navigation.
+
+### Each condition
+
+**Every link opens and leads to the thing its words name.** Held for all
+twenty-one. The two explorer pages render in the browser, so both READMEs
+were also read through the seed's API at the commits the links name. Each
+internal link's page carries the headline its words give or the place they
+name, and each brief's anchor is on its edition page.
+
+**A full story links its subject's own page where it first names the
+subject.** Held for all three. The long view's subject is Gazette Works,
+linked to its README in the first paragraph, where the story first names
+it. The lead's subject is the spending guard and the accompanying story's
+is the audit, both parts of WeForge Method. Their running text describes
+each part and never names it. Each story links Method to its README where
+it first names Method, in the lead's second paragraph and the accompanying
+story's last. Among their sources, the nearest page of the parts' own is
+the reference for the policy command's rules, which the running text names
+by no words.
+
+**Another Gazette story named by headline or as a lead or long view is
+linked where first named.** Failed once, and repaired in the works. Eight
+are linked where first named. Four are named by headline. Three are named by
+place: the day's lead, the day's accompanying story and November 30's long
+view. The scratch-disk brief names Gazette's November 21 brief by its date.
+The long view also names October 28's brief "Gazette adds another check
+after its AI editor's final rewrites" by its headline, and that headline is
+printed plain.
+
+The copy desk's page of Gazette's own pages listed the day's edition and
+the thirty days before. That brief is 34 days back. The works accepts an
+older page named by its path, but the copy desk had no way to learn the
+brief's path. Its note says the brief was left plain because the story
+cites only the October 28 edition page. The October 26 story was linked
+only because the long view cites its page as a source. The plan had set
+thirty days on a measured farthest reach of twenty. A long view about
+Gazette's own work reaches further. The works now lists the ninety days
+before the edition's date, which on December 1 is every page Gazette has
+published. Two content callbacks, "Gazette introduced it on November 27"
+and a story "about Escape Wheel's running watch faces", name no headline,
+lead or long view, and the copy desk left them plain.
+
+**Every article in the record is the file the finish sealed.** Held. The
+bytes of each of the five `article.json` and `brief.json` files on the
+record's `main`, after the memo commit, have the SHA-256 that the guest's
+sealed `publications/candidates/edition-2026-12-01/edition.json` holds for
+that article: `d84c750b…` for the lead, `e278aedf…` for the long view,
+`103fafb0…` for the accompanying story, and `3a977754…` and `4c376632…` for
+the briefs.
+
+**The copy desk report reached the reader's editor and is in the record.**
+Held. The reader's editor's saved `inputs.json` on the guest names the copy
+desk report at `days/2026-12-01/copy-desk-report.md`. That file's bytes and
+the record's `editions/2026-12-01/copy-desk.md` share one SHA-256,
+`855969ff…`.
+
+**The report, read beside the pages.** It lists all twenty-one printed
+links, each under its article's headline, and no link the pages do not
+print. It marks no link cross-passage. It names four names left plain. Two
+are sound: Codex in the lead, which cites no page of Codex's own, and
+Gemini in the Gemini brief, which cites Antigravity's page and not
+Gemini's. A third is sound for its reason: "Git's removal command" names
+no command, so the cited Git manual is left unlinked. The fourth is the
+October 28 brief, whose stated reason is above.
+
+### What the reading noted beyond the conditions
+
+The long view's sixth paragraph reports that in the trial "'Method,
+WeForge's coding tools' stayed unlinked", and the copy desk linked Method in
+that sentence. The link leads to the right page, and the sentence about the
+trial stays true. The reader's editor's memo found that the link makes the
+sentence look false while the report said it saw no contradiction. The memo
+told the copy desk to leave plain a name in a sentence that reports what
+that name was or was not linked to. That is the copy desk's judgment. It
+reaches the craft by the memo and does not reopen the works.
+
+The trial left Method plain in its lead. On the live day the copy desk
+linked Method in all three stories that name it.
+
+### What was repaired
+
+The window of Gazette's own pages on the copy desk's page, from thirty days
+to ninety, for the failed condition above. The works' tests prove it: a
+page ninety days back is listed and one ninety-one days back is not, while
+both stay in the allowed set. The change touches only what the copy desk is
+shown. The press and the allowed set are as they were.
+
+The live day showed what the trial could not. The opening check asked its
+addresses and answered each one. The guest's harness and login ran the copy
+desk on its bound model.
