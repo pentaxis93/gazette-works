@@ -188,7 +188,10 @@ to that output unless a newsroom path is given.
    character for character, with the addresses the article may link to among
    its sources beneath. `own-pages.md` lists Gazette's own pages: the day's
    edition, then the stories, briefs and editions of the ninety days before
-   it, each with its headline, date and path on the site.
+   it, each with its headline, its place in the edition that first printed
+   it (the lead, the talker, the long view, a story under “Also today” or a
+   brief), its date and its path on the site, so that a story named by its
+   place, such as "Gazette's November 27 lead", can be linked.
    An article's running text is its paragraphs, list items, table row cells
    and figure captions, each a text of its own; a headline, a standfirst, a
    heading, a column header and a disclosure take no link. The copy desk

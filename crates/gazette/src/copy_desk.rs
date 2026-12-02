@@ -14,6 +14,7 @@ use crate::opening::Opening;
 use crate::paper::records::Launched;
 use crate::publish::candidate::Edition;
 use crate::publish::release::Feed;
+use crate::published::{Place, first_place};
 use crate::record::{ActiveDay, COPY_DESK_TASK, Sealed};
 use crate::render::{long_date, resolve_source};
 use crate::store::{Ref, Store};
@@ -156,6 +157,9 @@ pub struct OwnPage {
     /// style.
     pub name: String,
     pub kind: PageKind,
+    /// The story's or brief's place in the edition that first printed it,
+    /// where the sealed edition or its release says; `None` for an edition.
+    pub place: Option<Place>,
     pub date: EditionDate,
     /// How many days before the day's edition the page was published; 0 for
     /// the day's own.
@@ -209,18 +213,30 @@ pub fn own_pages(
         path: edition_path(day),
         name: format!("The edition of {}", long_date(day.date())),
         kind: PageKind::Edition,
+        place: None,
         date: day,
         days_before: 0,
     });
-    let full = std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(edition.long_view.iter())
-        .chain(&edition.stories);
-    for placed in full {
+    let full = std::iter::once((&edition.lead, Place::Lead))
+        .chain(edition.talker.iter().map(|placed| (placed, Place::Talker)))
+        .chain(
+            edition
+                .long_view
+                .iter()
+                .map(|placed| (placed, Place::LongView)),
+        )
+        .chain(
+            edition
+                .stories
+                .iter()
+                .map(|placed| (placed, Place::AlsoToday)),
+        );
+    for (placed, place) in full {
         pages.push(OwnPage {
             path: story_path(&placed.story),
             name: headline(&placed.article)?,
             kind: PageKind::Story,
+            place: Some(place),
             date: day,
             days_before: 0,
         });
@@ -230,6 +246,7 @@ pub fn own_pages(
             path: brief_place(day, &placed.story),
             name: headline(&placed.article)?,
             kind: PageKind::Brief,
+            place: Some(Place::Brief),
             date: day,
             days_before: 0,
         });
@@ -240,6 +257,7 @@ pub fn own_pages(
         .map(|corrected| (&corrected.story, &corrected.article))
         .collect();
     let mut published_pages = Vec::new();
+    let mut sealed = BTreeMap::new();
     for story in &coverage.stories {
         let Some(version) = story.versions.get(story.current) else {
             continue;
@@ -258,6 +276,11 @@ pub fn own_pages(
             .iter()
             .find(|(id, _)| **id == story.story_id)
             .map_or(&version.article, |(_, article)| *article);
+        // The page lists no story older than its window, so none needs its
+        // place read.
+        let place = (before(date) <= WINDOW_DAYS)
+            .then(|| first_place(store, story, &mut sealed))
+            .flatten();
         let (path, kind, date) = match brief_page_date(&version.page) {
             Some(date) => (brief_place(date, &story.story_id), PageKind::Brief, date),
             None => (story_path(&story.story_id), PageKind::Story, date),
@@ -266,6 +289,7 @@ pub fn own_pages(
             path,
             name: headline(reference)?,
             kind,
+            place,
             date,
             days_before: before(date),
         });
@@ -278,27 +302,32 @@ pub fn own_pages(
             path: edition_path(*date),
             name: format!("The edition of {}", long_date(date.date())),
             kind: PageKind::Edition,
+            place: None,
             date: *date,
             days_before: before(*date),
         });
     }
-    // Newest first; within a day, the edition, then its stories, then its
-    // briefs, each by path.
+    // Newest first; within a day, the edition, then its stories in their
+    // places as the front page runs them, then its briefs, each by path.
     published_pages.sort_by(|a, b| {
         b.date
             .cmp(&a.date)
-            .then_with(|| order(a.kind).cmp(&order(b.kind)))
+            .then_with(|| order(a).cmp(&order(b)))
             .then_with(|| a.path.cmp(&b.path))
     });
     pages.extend(published_pages);
     Ok(pages)
 }
 
-fn order(kind: PageKind) -> u8 {
-    match kind {
-        PageKind::Edition => 0,
-        PageKind::Story => 1,
-        PageKind::Brief => 2,
+fn order(page: &OwnPage) -> u8 {
+    match (page.kind, page.place) {
+        (PageKind::Edition, _) => 0,
+        (PageKind::Story, Some(Place::Lead)) => 1,
+        (PageKind::Story, Some(Place::Talker)) => 2,
+        (PageKind::Story, Some(Place::LongView)) => 3,
+        (PageKind::Story, Some(Place::AlsoToday)) => 4,
+        (PageKind::Story, _) => 5,
+        (PageKind::Brief, _) => 6,
     }
 }
 
@@ -352,11 +381,14 @@ pub fn article_page(article: &DayArticle) -> String {
 /// The one page of Gazette's own pages: the day's edition with each story
 /// and brief in its place, then the stories, briefs and editions of the
 /// ninety days before the edition's date, newest first, each with its
-/// headline, its date and its path.
+/// headline, its place in its edition, its date and its path.
 pub fn own_pages_page(own_pages: &[OwnPage], date: EditionDate) -> String {
     let mut page = String::from("# Gazette's own pages\n\n");
     page.push_str(
-        "A link to one of Gazette's own pages gives its path exactly as it stands here.\n\n",
+        "A link to one of Gazette's own pages gives its path exactly as it stands here. \
+         Each story stands with its place in the edition that first printed it, so a story \
+         named by its place, such as an edition's lead or long view, is found here by that \
+         place and its date.\n\n",
     );
     page.push_str(&format!(
         "## The day's edition, {}\n\n",
@@ -385,10 +417,18 @@ pub fn own_pages_page(own_pages: &[OwnPage], date: EditionDate) -> String {
 }
 
 fn line(own: &OwnPage) -> String {
-    let what = match own.kind {
-        PageKind::Story => format!("“{}”, a story of {}", own.name, long_date(own.date.date())),
-        PageKind::Brief => format!("“{}”, a brief of {}", own.name, long_date(own.date.date())),
-        PageKind::Edition => own.name.clone(),
+    let date = long_date(own.date.date());
+    let name = &own.name;
+    let what = match (own.kind, own.place) {
+        (PageKind::Edition, _) => own.name.clone(),
+        (PageKind::Brief, _) => format!("“{name}”, a brief of {date}"),
+        (PageKind::Story, Some(Place::Lead)) => format!("“{name}”, the lead of {date}"),
+        (PageKind::Story, Some(Place::LongView)) => format!("“{name}”, the long view of {date}"),
+        (PageKind::Story, Some(Place::Talker)) => format!("“{name}”, the talker of {date}"),
+        (PageKind::Story, Some(Place::AlsoToday)) => {
+            format!("“{name}”, a story under “Also today” on {date}")
+        }
+        (PageKind::Story, _) => format!("“{name}”, a story of {date}"),
     };
     format!("- {what}: {}\n", own.path)
 }
@@ -1293,7 +1333,8 @@ mod tests {
 
     /// The edition of November 28, 2026, with a lead, a long view, a story
     /// and a brief, which corrects a story and a brief published on November
-    /// 20; coverage also holds a story of August 30 and one of August 29.
+    /// 20; coverage also holds a second November 20 story, a story of August
+    /// 30 and one of August 29.
     fn fixture() -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path());
@@ -1305,6 +1346,7 @@ mod tests {
         let brief = placed(&store, &day, "a-brief", "A brief");
         let old_story = placed(&store, &earlier, "old-story", "An old story");
         let old_brief = placed(&store, &earlier, "old-brief", "An old brief");
+        let also_earlier = placed(&store, &earlier, "also-earlier", "Also earlier");
         let corrected_story = write_article(
             &store,
             "publications/candidates/edition-2026-11-28/corrections/n1.json",
@@ -1329,6 +1371,14 @@ mod tests {
                     versions: vec![version(
                         old_story.article.clone(),
                         "stories/2026-11-20-old-story/index.html",
+                    )],
+                },
+                Story {
+                    story_id: also_earlier.story.clone(),
+                    current: 0,
+                    versions: vec![version(
+                        also_earlier.article.clone(),
+                        "stories/2026-11-20-also-earlier/index.html",
                     )],
                 },
                 Story {
@@ -1358,6 +1408,28 @@ mod tests {
             ],
         };
         coverage.save(&store).unwrap();
+        // The release every earlier delivery names gives one November 20
+        // story the lead and the other a place under "Also today", and the
+        // August 30 story the long view.
+        let entry = |story: &StoryId, place: &str| {
+            serde_json::json!({
+                "title": "T", "standfirst": "S",
+                "url": format!("https://gazette.example/stories/{story}/"),
+                "published": story.date().unwrap().to_string(),
+                "edition": story.date().unwrap().to_string(),
+                "place": place,
+            })
+        };
+        store
+            .write_json_once(
+                &r("publications/x/release/feed.json"),
+                &serde_json::json!({"stories": [
+                    entry(&old_story.story, "lead"),
+                    entry(&also_earlier.story, "story"),
+                    entry(&at_ninety.story, "long-view"),
+                ]}),
+            )
+            .unwrap();
         let correction = |story: &StoryId, article: Ref, id: &str| Corrected {
             notice_id: id.into(),
             story: story.clone(),
@@ -1563,7 +1635,15 @@ mod tests {
                 day,
             ),
             (
-                "- “The lead”, a story of November 28, 2026: /stories/2026-11-28-lead-story/\n",
+                "- “The lead”, the lead of November 28, 2026: /stories/2026-11-28-lead-story/\n",
+                day,
+            ),
+            (
+                "- “The long view”, the long view of November 28, 2026: /stories/2026-11-28-long-view/\n",
+                day,
+            ),
+            (
+                "- “Also today”, a story under “Also today” on November 28, 2026: /stories/2026-11-28-also-today/\n",
                 day,
             ),
             (
@@ -1571,7 +1651,7 @@ mod tests {
                 day,
             ),
             (
-                "- “An old story, corrected”, a story of November 20, 2026: /stories/2026-11-20-old-story/\n",
+                "- “An old story, corrected”, the lead of November 20, 2026: /stories/2026-11-20-old-story/\n",
                 before,
             ),
             (
@@ -1583,7 +1663,7 @@ mod tests {
                 before,
             ),
             (
-                "- “Ninety days back”, a story of August 30, 2026: /stories/2026-08-30-ninety/\n",
+                "- “Ninety days back”, the long view of August 30, 2026: /stories/2026-08-30-ninety/\n",
                 before,
             ),
         ] {
@@ -1596,6 +1676,45 @@ mod tests {
         let oldest = page.find("/stories/2026-08-30-ninety/").unwrap();
         assert!(newest < oldest);
         assert!(page.contains("An older page Gazette published is accepted too"));
+    }
+
+    #[test]
+    fn each_story_names_its_place_and_a_day_lists_its_stories_in_their_places() {
+        let fixture = fixture();
+        let pages = day_pages(&fixture);
+        let at = |path: &str| pages.iter().find(|page| page.path == path).unwrap();
+        assert_eq!(
+            at("/stories/2026-11-28-lead-story/").place,
+            Some(Place::Lead)
+        );
+        assert_eq!(
+            at("/stories/2026-11-20-old-story/").place,
+            Some(Place::Lead)
+        );
+        assert_eq!(
+            at("/stories/2026-08-30-ninety/").place,
+            Some(Place::LongView)
+        );
+        let page = own_pages_page(&pages, fixture.edition.date);
+        let lead = page.find("/stories/2026-11-28-lead-story/").unwrap();
+        let long_view = page.find("/stories/2026-11-28-long-view/").unwrap();
+        let also_today = page.find("/stories/2026-11-28-also-today/").unwrap();
+        assert!(lead < long_view && long_view < also_today, "{page}");
+        // An earlier day lists its lead before a story under "Also today"
+        // whose path sorts first.
+        let earlier_lead = page.find("/stories/2026-11-20-old-story/").unwrap();
+        let earlier_also = page
+            .find("- “Also earlier”, a story under “Also today” on November 20, 2026: /stories/2026-11-20-also-earlier/\n")
+            .unwrap_or_else(|| panic!("{page}"));
+        assert!(earlier_lead < earlier_also, "{page}");
+        assert!(page.contains("with its place in the edition that first printed it"));
+        // A story whose place no record gives is named as a story of its date.
+        let mut unplaced = at("/stories/2026-11-20-old-story/").clone();
+        unplaced.place = None;
+        assert_eq!(
+            line(&unplaced),
+            "- “An old story, corrected”, a story of November 20, 2026: /stories/2026-11-20-old-story/\n"
+        );
     }
 
     fn write_filing(dir: &std::path::Path, key: &str, bytes: &[u8]) {

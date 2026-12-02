@@ -19,7 +19,7 @@ const INTRODUCTIONS: &[(&str, &str)] = &[
     ),
     (
         "Gazette's own pages",
-        "Gazette's own pages as paths on the site: the day's edition with each story and brief in its place, then the stories, briefs and editions of the ninety days before, newest first.",
+        "Gazette's own pages as paths on the site: the day's edition with each story and brief in its place, then the stories, briefs and editions of the ninety days before, newest first, each story named with its place in the edition that first printed it.",
     ),
     (
         "capture",

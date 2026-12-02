@@ -17,7 +17,7 @@ pub const PAGE: &str = "published.md";
 
 /// The place a story ran in on the front page of its edition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Place {
+pub enum Place {
     Lead,
     LongView,
     Talker,
@@ -70,7 +70,7 @@ pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
 /// intent, or, when the newsroom holds no such edition, the place the
 /// delivery's own release gave it in its feed. A correction keeps the place,
 /// since it reprints the story where it ran. `None` when neither says.
-fn first_place(
+pub(crate) fn first_place(
     store: &Store,
     story: &Story,
     editions: &mut BTreeMap<Ref, Option<Edition>>,
