@@ -421,6 +421,7 @@ effort = "high"
         let bindings = Bindings::compiled().unwrap();
         let desk = bindings.for_role(Role::Desk).unwrap();
         let readers_editor = bindings.for_role(Role::ReadersEditor).unwrap();
+        assert_ne!(desk.harness, readers_editor.harness);
         let family = |model: &str| model.split('-').take(2).collect::<Vec<_>>().join("-");
         assert_ne!(family(&desk.model), family(&readers_editor.model));
     }

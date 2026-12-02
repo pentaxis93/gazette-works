@@ -723,7 +723,7 @@ fn a_held_assignment_written_from_the_budget_names_the_reporter_of_its_first_day
     .unwrap();
     assert_eq!(
         roles,
-        json!({"reporter": {"harness": "claude", "model": "claude-fable-5-2"}, "writer": {"harness": "claude", "model": "claude-fable-5-2"}})
+        json!({"reporter": {"harness": "codex", "model": "gpt-6-astra"}, "writer": {"harness": "codex", "model": "gpt-6-astra"}})
     );
     world.plan(json!({}));
     let earlier_tasks = world.tasks().len();

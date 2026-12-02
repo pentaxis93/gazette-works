@@ -1,21 +1,21 @@
 [observer]
-harness = "claude"
-model = "claude-fable-5-2"
+harness = "codex"
+model = "gpt-6-astra"
 effort = "high"
 
 [desk]
-harness = "claude"
-model = "claude-fable-5-2"
+harness = "codex"
+model = "gpt-6-astra"
 effort = "high"
 
 [reporter]
-harness = "claude"
-model = "claude-fable-5-2"
+harness = "codex"
+model = "gpt-6-astra"
 effort = "high"
 
 [writer]
-harness = "claude"
-model = "claude-fable-5-2"
+harness = "codex"
+model = "gpt-6-astra"
 effort = "high"
 
 [standards]
@@ -34,6 +34,6 @@ model = "claude-haiku-5-5"
 effort = "medium"
 
 [interview]
-harness = "claude"
-model = "claude-fable-5-2"
+harness = "codex"
+model = "gpt-6-astra"
 effort = "high"
