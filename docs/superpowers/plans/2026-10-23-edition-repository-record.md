@@ -12,8 +12,10 @@
 
 **Library consulted (Method requirement), with depth read:**
 
-- *Building Microservices*, Newman, 2021; `buildingmicroservices2ndedition.epub`, sha256 `b5de62e5619677b0`; `OEBPS/ch06.html#ch05-sagas` "Sagas" through "Implementing Sagas" and `#idm45699528604976` "Sagas Versus Distributed Transactions", read in full; `OEBPS/ch12.html#idm45699526182976` "Idempotency", read in full. Applied: delivery is an orchestrated saga owned by one team, recovering forward; each step persists enough to be retried; each step carries an identity (the day, the notice, the edition commit) so a repeat is a no-op; the steps most likely to fail for business reasons (sealing, building) come before the ones with external effect (push), and readback is last.
-- *Designing Distributed Systems*, Burns, 2024; `designingdistributedsystems2ndedition.epub`, sha256 `512c3444b3793c13`; `OEBPS/ch02.html#id13` "Idempotency", read in full. Applied: every delivery step is written as "make the world hold X" (a commit whose parent and tree are known, a pushed ref, a served release), never "do X once more".
+The library was read for how a multi-step delivery recovers and repeats safely; the passages cited are kept privately in `pentaxis93-library: citations/gazette-works/2026-10-23-edition-repository-record.md`, which lists no corrections to the catalogue.
+
+- Applied from the reading of sagas, read in full (library record, 1): delivery is an orchestrated saga owned by one team, recovering forward; each step persists enough to be retried; the steps most likely to fail for business reasons (sealing, building) come before the ones with external effect (push), and readback is last.
+- Applied from the reading of idempotency, read in full (library record, 2 and 3): each step carries an identity (the day, the notice, the edition commit) so a repeat is a no-op; every delivery step is written as "make the world hold X" (a commit whose parent and tree are known, a pushed ref, a served release), never "do X once more".
 
 The library has nothing on git-based publication, signing-key custody or Radicle; those parts rest on the Radicle and git documentation and on the probes recorded in Task 1.
 

@@ -56,14 +56,13 @@ private as its record, while still running the code a live day runs.
 - **C. A stand-in remote for trials.** Rejected for the reasons in the
   anti-goals.
 
-B follows Percival and Gregory's separation of a "core" that decides from the
-steps that gather inputs and apply outputs, so the deciding part can be run
-and tested without the outside world (*Architecture Patterns with Python*,
-978-1-492-05220-3, `architecturepatternswithpython.epub` sha256 `619a2f68`,
-`OEBPS/ch03.html#idm45846313647096` "Implementing Our Chosen Abstractions",
-read in full). Here the deciding part is not free of effects, since it commits
-and merges in the checkout; what it leaves out is the network, which is what a
-trial must not touch.
+B follows a separation of a core that decides from the steps that gather
+inputs and apply outputs, so the deciding part can be run and tested without
+the outside world (library record, 1). What the reference library gave is kept
+privately in `pentaxis93-library:
+citations/gazette-works/2026-10-30-private-trials-design.md`. Here the deciding
+part is not free of effects, since it commits and merges in the checkout; what
+it leaves out is the network, which is what a trial must not touch.
 
 ## Design
 

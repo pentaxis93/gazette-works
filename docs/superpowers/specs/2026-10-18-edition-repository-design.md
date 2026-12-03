@@ -175,14 +175,16 @@ the developers' keys would sign the paper and a code change would sit in the
 back issues. Two repositories, the record apart from code and craft together,
 keep the paper's signature clean but leave the craft unversioned for anyone
 else. Three repositories, one per kind of thing, let each move on its own and
-be owned by its own keys. Building Microservices (Newman, 2021) describes the
-trade: one repository per component gives a straightforward mapping between a
-change and what it rebuilds and lets ownership differ per repository, at the
-price that a change spanning repositories cannot be atomic, and a shared
-library consumed across repositories means several versions exist at once,
-with the consumer in charge of when it upgrades. Both costs are wanted here:
-an edition, a craft revision and a works release are separate acts. Taken:
-three repositories.
+be owned by its own keys. The reference library describes the trade: one
+repository per component gives a straightforward mapping between a change and
+what it rebuilds and lets ownership differ per repository, at the price that a
+change spanning repositories cannot be atomic (library record, 1 and 2), and a
+shared library consumed across repositories means several versions exist at
+once, with the consumer in charge of when it upgrades (library record, 3).
+What the library gave is kept privately in `pentaxis93-library:
+citations/gazette-works/2026-10-18-edition-repository-design.md`. Both costs
+are wanted here: an edition, a craft revision and a works release are separate
+acts. Taken: three repositories.
 
 **Sources.** Holding a copy of every source a story cites gives the reader
 one place to look and survives the source's disappearance, but puts a second
@@ -194,13 +196,12 @@ source, whose observation has no other home.
 
 **How the site reaches readers.** The works can push the built site to the
 server, as it does today over SSH, or the server can pull it from the
-repository. Platform Engineering for Architects (Körbächer, Grabner and
-Lipsig, 2024) frames the choice as pushing desired state from a pipeline
-against pulling it into the target by an operator that reconciles
-continuously, and favours pull for separate targets; The Cloud DevOps
-Engineer's Guide (Maior, 2026) adds that pull removes the pipeline's need for
+repository. The reference library frames the choice as pushing desired state
+from a pipeline against pulling it into the target by an operator that
+reconciles continuously, and favours pull for separate targets (library
+record, 4 and 5); a second book adds that pull removes the pipeline's need for
 production credentials and gives a complete change log in Git, at the cost of
-the operator's polling delay. Taken: pull. The `pages` branch is the site,
+the operator's polling delay (library record, 6). Taken: pull. The `pages` branch is the site,
 the works ends at pushing it and reading the site back, and a puller in the
 guest serves each new `pages` commit from its own directory behind an atomic
 switch. When WeForge Pages serves the branch from the seed, that server is
@@ -1033,24 +1034,11 @@ Prior art read for this design:
 - Radicle Pages help; git-pages; GitHub Pages publishing sources; Netlify
   deploy management.
 
-Reference library, read for the delivery and repository decisions:
-
-- *Platform Engineering for Architects*, Körbächer, Grabner and Lipsig, 2024;
-  `platformengineeringforarchitects.epub`, sha256 `20cba576beed27df`;
-  `OEBPS/Text/B31164_05.xhtml#_idParaDest-113`, "GitOps – Moving from pushing
-  to pulling the desired state", and `#_idParaDest-116`, "Phase 3 – GitOps –
-  keeping your desired deployment state", both read in full.
-- *The Cloud DevOps Engineer's Guide*, Maior, 2026;
-  `clouddevopsengineersguide.epub`, sha256 `1866f693794c484f`;
-  `EPUB/Chapter_15.xhtml#h1_401`, "GitOps: The next evolution of CI/CD",
-  through "Understanding GitOps limitations", read in full.
-- *Building Microservices*, Newman, 2021; `buildingmicroservices2ndedition.epub`,
-  sha256 `b5de62e5619677b0`; `OEBPS/ch07.html#idm45699528459648`, "Pattern:
-  One Repository per Microservice", and `#idm45699528416944`, "Pattern:
-  Monorepo", read in full; `OEBPS/ch05.html#a50-dry`, "DRY and the Perils of
-  Code Reuse in a Microservice World", through "Client libraries", read in
-  full.
+Reference library, read for the delivery and repository decisions. The
+passages cited, six, are kept privately in `pentaxis93-library:
+citations/gazette-works/2026-10-18-edition-repository-design.md`; the record
+lists no corrections to the catalogue.
 
 The library has nothing on static-site publishing, signing-key custody or
-plugin packaging; those parts rest on the Radicle, Pages and WeForge Method
+plugin packaging, as the record notes; those parts rest on the Radicle, Pages and WeForge Method
 documentation named above.

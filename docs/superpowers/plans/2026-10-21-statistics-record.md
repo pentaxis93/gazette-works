@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust 2024 (rust-version 1.98), serde, serde_json (`preserve_order`), `time` 0.3, sha2, the existing `observe`, `store`, `git` and `collect` modules, the `gazette-fakes` seed and site for tests. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-10-21-statistics-record-design.md`. The spec's library reading (Khononov, *Learning Domain-Driven Design*, ch. 7, on append-only event stores and the evolution problem; Bellemare, *Building Event-Driven Microservices*, 2nd ed., ch. 5 and 9, on levels versus deltas and event time versus ingestion time) is the design research for this plan; the ledger's `occurred`/`observed` pair, the state table's levels and the immutable names follow it.
+**Spec:** `docs/superpowers/specs/2026-10-21-statistics-record-design.md`. The spec's library reading (on append-only event stores and the evolution problem, and on levels versus deltas and event time versus ingestion time) is the design research for this plan; the ledger's `occurred`/`observed` pair, the state table's levels and the immutable names follow it (library record, 1 and 2). What the plan cited is kept privately in `pentaxis93-library: citations/gazette-works/2026-10-21-statistics-record.md`.
 
 ## Global Constraints
 

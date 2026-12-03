@@ -304,4 +304,4 @@ The patch goes to `main` through Radicle as any gazette-works change. Its merge 
 
 ## Sources
 
-The design's sources, carried for the reader of this plan. Newman, *Building Microservices*, 2nd ed., "Separating Deployment from Release": a new version installed beside the old and switched only when it works; the works' guard is the service's side of that switch, refusing to let a day straddle two versions. Crossley, *Software Supply Chain Security*, ch. 5, "Repeatability and Reproducibility": record what was built and compare it where it arrives; the recorded `works` on the active day is that record on the newsroom's side.
+The design's sources, carried for the reader of this plan, are kept privately in `pentaxis93-library: citations/gazette-works/2026-10-26-following-main.md`. A new version is installed beside the old and switched only when it works; the works' guard is the service's side of that switch, refusing to let a day straddle two versions (library record, 1). What was built is recorded and compared where it arrives; the recorded `works` on the active day is that record on the newsroom's side (library record, 2).

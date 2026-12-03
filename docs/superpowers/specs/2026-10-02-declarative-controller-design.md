@@ -463,44 +463,35 @@ production run. Installing one is a deployment decision outside this design.
 
 ## Design research
 
-Brendan Burns, *Designing Distributed Systems*, 2nd edition (O'Reilly, 2024),
-`designingdistributedsystems2ndedition.epub`, SHA-256 `512c3444`.
-`OEBPS/ch02.html#id13`, "Idempotency", and `OEBPS/ch02.html#id17`,
-"Orchestration and Kubernetes", each read in full. Burns ties idempotency to
-recovery, "we can simply repeat it until it succeeds", and describes an
-orchestrator as "ensuring that the real state of the system matches the
-desired state that has been declared." The pass repeats on that footing: every
+The need was how a rule-driven controller recovers and derives its next step
+from recorded state, and whether to keep an orchestrator. The library was read;
+the passages cited are kept privately in `pentaxis93-library:
+citations/gazette-works/2026-10-02-declarative-controller-design.md`. The
+record lists no corrections to the catalogue.
+
+An author on distributed systems ties idempotency to recovery and describes an
+orchestrator as ensuring that the real state of the system matches the desired
+state that has been declared. The pass repeats on that footing: every
 processor's effects are safe to apply again, and work is derived from recorded
-state each time.
+state each time (library record, 1).
 
-Neal Ford, Mark Richards, Pramod Sadalage and Zhamak Dehghani, *Software
-Architecture: The Hard Parts* (O'Reilly, 2021),
-`softwarearchitecture_thehardparts.epub`, SHA-256 `d6c2b426`.
-`OEBPS/ch11.html#idm45978842569520`, "Workflow State Management", read in
-full. The authors warn that when no transient workflow state is kept,
-"rebuilding state can be complex and costly" and list as a disadvantage
-"Complexity rises swiftly with complex workflows." Their case is state rebuilt by querying services over
-a network. Gazette's state is one local record, and this design keeps the
-orchestrator: outcomes are stored, and only the next step is derived.
+Authors on workflow warn that rebuilding state when no transient workflow
+state is kept is complex and costly, and that complexity rises swiftly with
+complex workflows. Their case is state rebuilt by querying services over a
+network. Gazette's state is one local record, and this design keeps the
+orchestrator: outcomes are stored, and only the next step is derived (library
+record, 2).
 
-Sam Newman, *Building Microservices*, 2nd edition (O'Reilly, 2021), ISBN
-9781492034025, `buildingmicroservices2ndedition.epub`, SHA-256 `b5de62e5`.
-`OEBPS/ch03.html#idm45699546273776`, "Parallel Run", the chapter 3 summary
-read in full. Newman runs old and new "side by side, serving the same
-requests, and comparing the results." Step 3 is that run, with the rules'
-side kept to evaluation.
+A parallel run keeps old and new side by side, serving the same requests, and
+compares the results. Step 3 is that run, with the rules' side kept to
+evaluation (library record, 3).
 
-Vlad Khononov, *Learning Domain-Driven Design* (O'Reilly, 2021), ISBN
-978-1-098-10013-1, `learningdomain-drivendesign.epub`, SHA-256 `acad9f41`.
-`OEBPS/ch09.html#process_manager-id000115`, "Process Manager", read in full up
-to its implementation example. The day remains a process manager, "a central
-processing unit that maintains the state of the sequence and determines the
-next processing steps"; this design moves the determining into rules.
+The day remains a process manager, a central unit that maintains the state of
+the sequence and determines the next processing steps; this design moves the
+determining into rules (library record, 4).
 
-The library holds nothing on production rule systems or level-triggered
-control loops. The terms searched were "rule engine", "rules engine",
-"reconciliation loop", "level-triggered", "characterization test" and "state
-machine", across the cards, the tables of contents and the originals.
+The library holds nothing on production rule systems or level-triggered control
+loops; the terms searched are in the record.
 
 The rule engine's behaviour was measured rather than read: a test crate
 against `rust-rule-engine` 1.21.7 exercised conditional collection through an

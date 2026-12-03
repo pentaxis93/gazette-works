@@ -24,24 +24,23 @@ A shift that cannot file wrong, and hears at once when it files incompletely,
 spends its whole effort on establishing the news.
 
 The reference library's two books on the question agree on the mechanism.
-Baksh sets the rule for when a tool server earns its place: "Use an MCP
-server when multiple clients need the same tool interface", and "Add it when
-it gives you a cleaner tool contract, better reuse, and a safer path for
-multiple clients to call the same tools" (Building AI Agents for Network
-Operations, §Deciding when MCP is useful, read in full). Gazette has two
+What they gave is kept privately in `pentaxis93-library:
+citations/gazette-works/2026-10-16-typed-handovers-design.md`, which lists no
+corrections to the catalogue. The first author sets the rule for when a tool
+server earns its place: when multiple clients need the same tool interface, and
+when it gives a cleaner tool contract, better reuse and a safer path for
+multiple clients to call the same tools (library record, 1). Gazette has two
 harnesses calling the same hand-overs. He names the design faults to avoid:
-"Avoid silent failures. Return structured error dictionaries that clients can
-inspect", "Avoid unbounded arguments. Validate values before tool execution",
-and "In production, log tool name, arguments, result status, and duration"
-(§Avoiding common MCP design mistakes, read in full). On the data itself:
-"each workflow should know what it expects before the model responds. That
-expectation is what lets us validate the output instead of just hoping it
-looks right" (§Understanding why structured output matters, read in full), and
-"Valid JSON can still be wrong JSON ... Check the shape before you treat the
-data as trustworthy" (§Validating structured output before using it, read in
-full). Shahani describes what the protocol itself carries: "The protocol
-handles schema validation and error formatting" (Building Reliable AI Systems,
-§7.3 The solution: MCP, §§7.1–7.3 read in full).
+silent failures, where structured error dictionaries that clients can inspect
+should be returned; unbounded arguments, where values should be validated
+before tool execution; and unlogged calls, where the tool name, arguments,
+result status and duration should be logged in production (library record, 2).
+On the data itself, each workflow should know what it expects before the model
+responds, and that expectation is what lets the output be validated instead of
+merely hoped right (library record, 3); valid JSON can still be wrong JSON, so
+the shape is checked before the data is trusted (library record, 4). The
+second author describes what the protocol itself carries: schema validation and
+error formatting (library record, 5).
 
 ## Goals
 
@@ -328,17 +327,10 @@ hears why.
 
 ## Sources
 
-- Sif Baksh, *Building AI Agents for Network Operations* (2026),
-  `buildingaiagentsfornetworkoperations.epub`, sha256 e9b645a6…:
-  `EPUB/Chapter_8.xhtml#h1_180` Deciding when MCP is useful, `#h1_182`
-  Designing stable MCP tool contracts, `#h1_183` Avoiding common MCP design
-  mistakes, each read in full; `EPUB/Chapter_4.xhtml#h1_83` Understanding why
-  structured output matters for NetOps and `#h1_89` Validating structured
-  output before using it, each read in full.
-- Rush Shahani, *Building Reliable AI Systems* (2026),
-  `Building_Reliable_AI_Systems.epub`, sha256 f7a4a2e0…:
-  `OEBPS/Text/chapter-7.html#p10` through `#p45`, sections 7.1 to 7.3, read
-  in full.
+- The reference library, read in full on tool contracts and structured
+  output: six passages, kept privately in `pentaxis93-library:
+  citations/gazette-works/2026-10-16-typed-handovers-design.md` (library
+  record, 1 to 6).
 - Peter Prichard, *The Making of McPaper* (1987), pp. 75, 179, 308, 311.
 - Katharine Seelye, "Neuharth's technicolor baby", *Columbia Journalism
   Review*, March/April 1983.

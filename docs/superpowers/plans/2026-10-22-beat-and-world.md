@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust 2024 (rust-version 1.98), serde, schemars, reqwest's `Url`, the `gazette-fakes` harness and servers for tests, the prepared quiet day under `gazette/exercises/days/quiet`, Radicle patches through `weforge:ship`. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-10-22-beat-and-world-design.md`. The reference library at `~/.local/share/library` was consulted for how a beat paper uses outside reporting as context and what it leads with on a slow day; its catalogue holds software and AI books only (searched `journalism`, `newspaper`, `slow news`, `localis`/`localiz`, `beat` across every card and table of contents; the one hit is an approval-workflow example in Bellemare's *Building Event-Driven Microservices*), so nothing in it bears on this design. The craft tasks cite the journalism the skills already carry.
+**Spec:** `docs/superpowers/specs/2026-10-22-beat-and-world-design.md`. The reference library at `~/.local/share/library` was consulted for how a beat paper uses outside reporting as context and what it leads with on a slow day; its catalogue holds software and AI books only (searched `journalism`, `newspaper`, `slow news`, `localis`/`localiz`, `beat` across every card and table of contents; the terms and the one hit are kept privately in `pentaxis93-library: citations/gazette-works/2026-10-22-beat-and-world.md`), so nothing in it bears on this design. The craft tasks cite the journalism the skills already carry.
 
 ## Global Constraints
 

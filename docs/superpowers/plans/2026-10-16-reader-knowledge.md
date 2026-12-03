@@ -10,7 +10,22 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-16-reader-knowledge-design.md`
 
-**Design research:** Harry Percival and Bob Gregory, *Architecture Patterns with Python* (978-1-492-05220-3, `architecturepatternswithpython.epub`, sha256 `619a2f68…`), `OEBPS/app05.html#appendix_validation`, Appendix E "Validation", read in full. The authors split validation into syntax (the shape of a message, checked at the edge, on the message type), semantics (whether a well-formed message is meaningful against what the system knows, checked before the handler runs) and pragmatics (what the business rules make of it, left to the domain). This plan follows that split: the filing's shape is the schema the tool generates from the type; the tool refuses a semantic problem such as a follow-up to a story Gazette never published; whether a subject has been told, by substance, is judgment the spec leaves to the desk and the reader's editor, and no code decides it. The authors' Tolerant Reader advice (read only the fields you need, accept extra ones) is for integration between services that evolve apart; a role's hand-over to its own runtime keeps `deny_unknown_fields`, as the typed hand-overs design decided. The library holds nothing on journalism; the spec's own citations stand for the craft.
+**Design research:** The library was read for how a filed message is
+validated at a tool's edge; the passage cited is kept privately in
+`pentaxis93-library: citations/gazette-works/2026-10-16-reader-knowledge.md`. The record lists no corrections to the
+catalogue. The reading splits validation into syntax (the shape of a message,
+checked at the edge, on the message type), semantics (whether a well-formed
+message is meaningful against what the system knows, checked before the handler
+runs) and pragmatics (what the business rules make of it, left to the domain)
+(library record, 1). This plan follows that split: the filing's shape is the
+schema the tool generates from the type; the tool refuses a semantic problem
+such as a follow-up to a story Gazette never published; whether a subject has
+been told, by substance, is judgment the spec leaves to the desk and the
+reader's editor, and no code decides it. The reading's advice to accept
+fields one does not need is for integration between services that evolve
+apart; a role's hand-over to its own runtime keeps `deny_unknown_fields`, as
+the typed hand-overs design decided. The library holds nothing on journalism;
+the spec's own citations stand for the craft.
 
 ## Global Constraints
 

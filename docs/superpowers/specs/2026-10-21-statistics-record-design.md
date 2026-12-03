@@ -98,8 +98,8 @@ records its change: how many nodes seed a repository, how many repositories
 the seed lists, what WeForge's site publishes as its counts. Levels go in
 the state table, one row per metric per scope per day.
 
-Each ledger row carries two times, following Bellemare's distinction between
-event time and ingestion time: `observed` is the collection day, and
+Each ledger row carries two times, following the distinction between event
+time and ingestion time (library record, 1): `observed` is the collection day, and
 `occurred` is the item's own timestamp when its source gives one, such as a
 commit's author date or an issue's creation time. The headline history is
 told by `observed`; `occurred` lets an analyst tell a repository that
@@ -180,8 +180,8 @@ about them, with the site's `generatedAt` kept as an attribute of each row.
   applied to the record's own arrival, and the codebook says so.
 - Author name and email are recorded as git holds them, because they are the
   only contributor identity in a commit and the repositories are public.
-  Khononov's forgettable-payload pattern is the answer if a request to
-  forget ever comes: the record would be rewritten once, deliberately, under
+  The forgettable-payload pattern is the answer if a request to forget ever
+  comes (library record, 2): the record would be rewritten once, deliberately, under
   a new collector version, and the collections table would say so.
 
 ## The record
@@ -373,38 +373,26 @@ the layout would change.
 
 ## What the reference library says
 
-Two books in the reference library cover this ground and were read for it.
+The need was how an append-only record should carry time, evolve its schema
+and hold state. The library was read; the passages cited are kept privately in
+`pentaxis93-library:
+citations/gazette-works/2026-10-21-statistics-record-design.md`. The record
+lists no corrections to the catalogue.
 
-- Vlad Khononov, *Learning Domain-Driven Design* (978-1-098-10013-1,
-  `learningdomain-drivendesign.epub`, sha256 acad9f41…), chapter 7,
-  `OEBPS/ch07.html#event_sourcing`: sections Source of Truth, Event Store,
-  Advantages, Disadvantages, Performance and Why Can't I Just…? read in
-  full. The event store "should not allow modifying or deleting the events
-  since it's append-only storage"; the pattern "is nothing new. The
-  financial industry uses events to represent changes in a ledger"; its hard
-  part is evolving the model, since "events are immutable" and changing an
-  event's schema "is not as simple as changing a table's schema". Snapshots
-  of reduced state are "an optimization that has to be justified", at
-  "10,000+ events per aggregate". This design's immutable names and codebook
-  are its answer to the evolution problem, and it keeps no reduced state.
-- Adam Bellemare, *Building Event-Driven Microservices*, second edition
-  (979-8-341-62219-7, `buildingevent-drivenmicroservices2ndedition.epub`,
-  sha256 278be29e…). Chapter 9, `OEBPS/ch09.html`, sections Timestamps and
-  Processing Based on Event Time, Processing Time, and Ingestion Time, read
-  in full: event time is "the local timestamp assigned to the event by the
-  producer at the time the event occurred", ingestion time is when the
-  system took it in, and "for the most accurate depiction of events in the
-  real world, it is best to use the locally assigned event time provided you
-  can rely on its accuracy". The ledger carries both as `occurred` and
-  `observed`. Chapter 5, `OEBPS/ch05.html`, sections Introduction to Event
-  Types, Delta Events, Delta Events for Event Sourcing, Inability to
-  maintain historical data and Where Do I Use Delta and State Events?, read
-  in full: state events are "level, noun, or fact type events", deltas are
-  "edge, verb, or action type events" whose interpreting logic must travel
-  with them. The state table holds levels for that reason, and the
-  codebook travels with the ledger.
+- An append-only event store is not modified, so the hard part of the pattern
+  is evolving the model: an event's schema cannot be changed as a table's can.
+  Snapshots of reduced state need justifying. This design's immutable names
+  and codebook are its answer to the evolution problem, and it keeps no
+  reduced state (library record, 3).
+- Event time is the timestamp the producer assigned when the event occurred,
+  and ingestion time is when the system took it in; event time is the better
+  depiction of events where its accuracy can be relied on. The ledger carries
+  both as `occurred` and `observed` (library record, 1). State events record
+  levels and deltas record changes, and a delta's interpreting logic must
+  travel with it. The state table holds levels for that reason, and the
+  codebook travels with the ledger (library record, 4).
 
-Neither book addresses codebook conventions for a text record or the
+The reading does not address codebook conventions for a text record or the
 distinction between missing and zero; those parts of the design are the
 author's own, drawn from the briefing's requirements.
 

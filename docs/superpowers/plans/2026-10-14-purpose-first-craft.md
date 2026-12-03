@@ -10,7 +10,12 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-14-purpose-first-craft-design.md`
 
-**Library:** Consulted `~/.local/share/library` (cards and tables of contents for `audience`, `reader`, `purpose`). The catalogue holds software and infrastructure books only; the single "Target Audience" entry (Software Architecture Metrics, ch. 1) describes that book's own readership. Nothing covered writing to a purpose or newsroom craft, as the spec's constraints say. No citation is carried.
+**Library:** The question was what the library holds on writing to a purpose
+or newsroom craft. The library was read, and its catalogue holds software and
+infrastructure books only; nothing covered the question, as the spec's
+constraints say. The terms and books searched are kept privately in
+`pentaxis93-library: citations/gazette-works/2026-10-14-purpose-first-craft.md`, which lists no corrections to the
+catalogue. No citation is carried.
 
 ## Global Constraints
 

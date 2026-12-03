@@ -31,10 +31,9 @@ from a death toll to a miracle better than any rule about headlines could.
 An example teaches by analogy, and analogy copies what it sees. The output
 follows the examples' majority and the most recent example, an example that
 is too narrow is applied rigidly, and an ambiguous one teaches the wrong
-lesson (Lipenkova, *The Art of AI Product Development*, §6.2 and §A.6.5).
-Two or three demonstrations per task, with the reasoning shown where the
-task requires judgment, give the best results (Shahani, *Building Reliable
-AI Systems*, §2.7.2 and §2.7.3). Three consequences follow for the design.
+lesson (library record, 1 and 2). Two or three demonstrations per task, with
+the reasoning shown where the task requires judgment, give the best results
+(library record, 3 and 4). Three consequences follow for the design.
 
 The examples show the move done well, and only that. A role that reads a
 failed version beside the good one has read the failed version, and will
@@ -248,20 +247,15 @@ against.
 
 ## References
 
-- Lipenkova, *The Art of AI Product Development* (Manning, 2025),
-  `urn:isbn:9781633437050`, `The_Art_of_AI_Product_Development.epub`
-  (sha256 `da5602683288cb43`): `OEBPS/Text/chapter-6.html#p46`, §6.2
-  "Few-shot prompting: Learning by analogy", read in full;
-  `OEBPS/Text/appendix.html#p94`, §A.6.5 "Troubleshooting common issues in
-  few-shot prompts", read in full. The appendix covers majority, recency,
-  over-narrow and ambiguous examples; the library holds nothing on showing a
-  poor version beside a good one in a prompt, and that anti-goal is this
-  design's own inference from the pattern the appendix describes.
-- Shahani, *Building Reliable AI Systems* (Manning, 2026),
-  `urn:isbn:9781633436732`, `Building_Reliable_AI_Systems.epub` (sha256
-  `f7a4a2e0dadbfe6d`): `OEBPS/Text/chapter-2.html#p186`, §2.7.2 "Few-shot
-  prompting for contextual stability", read in full, and the opening of
-  §2.7.3.
+- The reference library was read on few-shot prompting, the need being how
+  examples in a skill teach a model and what they must avoid. The passages
+  cited, four, are kept privately in `pentaxis93-library:
+  citations/gazette-works/2026-10-15-worked-examples-design.md`; the record
+  lists no corrections to the catalogue. The appendix passage
+  covers majority, recency, over-narrow and ambiguous examples; the library
+  holds nothing on showing a poor version beside a good one in a prompt, and
+  that anti-goal is this design's own inference from the pattern it describes
+  (library record, 2).
 - Prichard, *The Making of McPaper* (1987), pp. 6, 177, 308, for the
   Princess Grace judgment, the Malaga headline, the bomb-threat story and
   Neuharth's memos.

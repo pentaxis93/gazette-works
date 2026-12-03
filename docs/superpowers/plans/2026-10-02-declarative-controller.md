@@ -72,21 +72,17 @@ here so reviewers judge it once.
 
 ## Design research
 
-The spec's design research stands: Burns on idempotency, Ford and others on
-workflow state, Newman on the parallel run and Khononov on the process
-manager. One passage was read for the order of the commits.
-
-Neal Ford, Rebecca Parsons, Patrick Kua and Pramod Sadalage, *Building
-Evolutionary Architectures*, 2nd edition (O'Reilly, 2022),
-`buildingevolutionaryarchitectures2ndedition.epub`, SHA-256 `c5ff5ad9`.
-`OEBPS/ch06.html#idm45887149045424`, "Shared Database Integration", read in
-full. The authors describe the Expand/Contract pattern: "developers have a
-starting state and an ending state, maintaining both the old and new states
-during the transition", and call it "a subset of a pattern called Parallel
-Change, a broad pattern used to safely implement backward-incompatible changes
-to an interface." Their case is a database column shared by several
-applications. Tasks 2 to 5 are the expanded state: the record carries both the
-cursor and the outcomes, written together. Task 6 contracts it.
+The spec's design research stands, kept privately in
+`pentaxis93-library: citations/gazette-works/2026-10-02-declarative-controller-design.md`. One passage was read for the
+order of the commits; it is kept privately in
+`pentaxis93-library: citations/gazette-works/2026-10-02-declarative-controller.md`. The reading describes the
+Expand/Contract pattern: keep the starting state and the ending state
+together during the transition, a subset of Parallel Change, the pattern for
+safely making backward-incompatible changes to an interface (library record,
+1). Its case is a database column shared by several applications. Tasks 2 to 5
+are the expanded state: the record carries both the cursor and the outcomes,
+written together. Task 6 contracts it. The record lists no corrections to the
+catalogue.
 
 ## File structure
 

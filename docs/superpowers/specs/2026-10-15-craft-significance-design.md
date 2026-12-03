@@ -53,7 +53,7 @@ commission at all: `assign` teaches the reporting assignment, and the desk
 writes `budget-stories/<slug>.md` and `briefs/<slug>.md` in a form of its own
 making. On this day that form was a list of guards against overclaiming. A
 commission works as the writer's prompt. Its instructions, context and
-quality criteria steer what comes back (Shahani, §2.6.1). A commission whose
+quality criteria steer what comes back (library record, 1). A commission whose
 criteria all guard against saying too much gets a story that says too
 little.
 
@@ -400,14 +400,14 @@ it is wrong.
 
 ## References
 
-- Shahani, *Building Reliable AI Systems* (Manning, 2026),
-  `urn:isbn:9781633436732`, `Building_Reliable_AI_Systems.epub` (sha256
-  `f7a4a2e0dadbfe6d`): `OEBPS/Text/chapter-2.html#p135`, §2.6.1 "Designing
-  components of a prompt for reliability", read in full. It lists the
-  prompt's instructions, context, focused input and explicit quality
+- The reference library was read on what steers a model's output, the need
+  being how a commission works as the writer's prompt. The passage cited is
+  kept privately in `pentaxis93-library:
+  citations/gazette-works/2026-10-15-craft-significance-design.md`. It lists
+  the prompt's instructions, context, focused input and explicit quality
   criteria as what steers the output. The inference that a commission made
-  only of guards yields an underclaimed story belongs to this design.
-- The reference library holds no journalism craft books. Searches of the
-  cards for "journalis", "newspaper", "nut graf" and "news writing" found
-  nothing. The journalism in this design rests on the cases the skills
+  only of guards yields an underclaimed story belongs to this design. The
+  record lists no corrections to the catalogue.
+- The reference library holds no journalism craft books; the searches are in
+  the record. The journalism in this design rests on the cases the skills
   already cite.

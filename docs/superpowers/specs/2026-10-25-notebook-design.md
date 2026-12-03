@@ -18,13 +18,13 @@ notebook from the records alone.
 
 ## Why
 
-The record is the source of truth and the page is a view of it. Khononov's
-account of event sourcing states the rule this design follows: the appended
-records are the system's only strongly consistent store, every representation
-is a projection derived from them, and a second copy of state kept beside the
-records is where inconsistency begins. A notebook that quotes the findings file
-cannot disagree with the findings file. A notebook assembled from a summary
-written at press time can.
+The record is the source of truth and the page is a view of it. The account of
+event sourcing in the reference library states the rule this design follows:
+the appended records are the system's only strongly consistent store, every
+representation is a projection derived from them, and a second copy of state
+kept beside the records is where inconsistency begins (library record, 1). A
+notebook that quotes the findings file cannot disagree with the findings file.
+A notebook assembled from a summary written at press time can.
 
 The same rule settles sources. A file at a commit in a Radicle repository has a
 permanent home that anyone may seed, so Gazette points at it and keeps no copy.
@@ -502,27 +502,19 @@ the forge, and the first notebooks on the live site are the news.
 
 ## Sources
 
-Reference library, read for the decision between the three approaches:
+Reference library, read for the decision between the three approaches. The
+passages cited, three, are kept privately in `pentaxis93-library:
+citations/gazette-works/2026-10-25-notebook-design.md`; the record lists no
+corrections to the catalogue.
 
-- *Learning Domain-Driven Design*, Khononov, 2021;
-  `learningdomain-drivendesign.epub`, sha256 `acad9f410b2be6917d`;
-  `OEBPS/ch07.html#event_sourcing`, "Event Sourcing", through
-  `#event_store`, "Event Store", `#advantages`, `#disadvantages`,
-  `#deleting_data` and `#why_canapostrophet_i_just_mark`, "Why Can't I
-  Just…?", all read in full. Applied: the records are the source of truth,
-  every page is a projection, and a state kept beside the records drifts.
-- *Semantic Software Design*, Hewitt, 2019; `semanticsoftwaredesign.epub`,
-  sha256 `205eef2656d7c848d1`; `OEBPS/ch07.html#idm45593312985560`, "Radical
-  Immutability", read in full. Hewitt writes of deployment artifacts, and his
-  figure of software as "a schedule of references to external references"
-  is read here as support for pointers over copies, by analogy and not as his
-  advice on records.
-- *Building Event-Driven Microservices*, Bellemare, 2025;
-  `buildingevent-drivenmicroservices2ndedition.epub`, sha256
-  `278be29e3e234a853545`; `OEBPS/ch10.html#id167`, "Event Sourcing via the
-  Durable Append-Only Log", and `#id168`, read in full. It concerns workflow
-  engines and adds nothing to this design beyond what the parent design's
-  delivery contract already applies.
+- Applied: the records are the source of truth, every page is a projection,
+  and a state kept beside the records drifts (library record, 1).
+- A passage on immutability, written of deployment artifacts, is read here as
+  support for pointers over copies, by analogy and not as advice on records
+  (library record, 2).
+- A passage on event sourcing through a durable append-only log concerns
+  workflow engines and adds nothing to this design beyond what the parent
+  design's delivery contract already applies (library record, 3).
 
 Nothing in the library covers published source records, the labelling of
 interviews or the form of a notebook page; those parts rest on the prior art

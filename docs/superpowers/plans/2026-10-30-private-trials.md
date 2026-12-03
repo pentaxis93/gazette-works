@@ -4,7 +4,7 @@
 
 **Goal:** A trial's memo shift makes every craft commit and merge a live day makes, in the trial's checkout, and writes nothing to the network.
 
-**Architecture:** `craft::reconcile_and_push` splits into `craft::reconcile`, which heals, fetches and merges in the checkout and returns where `main` stands, and `craft::publish`, which pushes and announces. The memo shift always reconciles and publishes only outside a trial; a trial records the new outcome `kept`. The split follows Percival and Gregory's separation of the part that decides from the steps that apply its outputs (*Architecture Patterns with Python*, 978-1-492-05220-3, `architecturepatternswithpython.epub` sha256 `619a2f68`, `OEBPS/ch03.html#idm45846313647096`), as the spec records.
+**Architecture:** `craft::reconcile_and_push` splits into `craft::reconcile`, which heals, fetches and merges in the checkout and returns where `main` stands, and `craft::publish`, which pushes and announces. The memo shift always reconciles and publishes only outside a trial; a trial records the new outcome `kept`. The split follows the separation of the part that decides from the steps that apply its outputs (library record, 1; kept privately in `pentaxis93-library: citations/gazette-works/2026-10-30-private-trials.md`), as the spec records.
 
 **Tech Stack:** Rust (crate `gazette`), Git and the fake `rad`/node from `gazette-fakes`.
 

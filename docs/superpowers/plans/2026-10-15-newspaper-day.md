@@ -10,10 +10,27 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-14-newspaper-day-design.md`
 
-**Design references (read for this plan):**
-- Vlad Khononov, *Learning Domain-Driven Design* (978-1-098-10013-1, `learningdomain-drivendesign.epub`, sha256 `acad9f41…`), `OEBPS/ch09.html#saga-id000122` §Saga and `#process_manager-id000115` §Process Manager, both read in full. A process manager "maintains the state of the sequence and determines the next processing steps" and must be instantiated explicitly; "if a saga contains if-else statements to choose the correct course of action, it is probably a process manager"; separating the recording of state from the execution of commands "ensures that the commands will be executed reliably, even if the process fails at any stage". The clock in Task 6 is that process manager: the record is the state, `next()` the determination, each processor the command.
-- Sam Newman, *Building Microservices*, 2nd ed. (9781492034025, `buildingmicroservices2ndedition.epub`, sha256 `b5de62e5…`), `OEBPS/ch06.html#ch05-sagas` §Sagas through §Implementing Sagas (read in full) and `OEBPS/ch12.html#idm45699526182976` §Idempotency (read in full). Forward recovery means "pick up from the point where the failure occurred and keep processing", which "implies that our system is persisting enough information to allow this retry"; a saga handles business failures, not technical ones; an operation becomes idempotent when it carries the identity of the thing it is for. The press's release id and action id are that identity, and the day only ever fails forward.
-- Neal Ford, Mark Richards, Pramod Sadalage and Zhamak Dehghani, *Software Architecture: The Hard Parts* (9781492086895, `softwarearchitecture_thehardparts.epub`, sha256 `d6c2b426…`), `OEBPS/ch12.html#sec-state-machines` §Saga State Machines, read in full. A state table of initiating state, transition state and action, with an explicit error state ("NO_SURVEY": the work is done but the last message was not sent) that the system keeps retrying. "Published but not recorded" is that state for the press, and `Done` is the table.
+**Design references (read for this plan):** The library was read for how a
+long-running process keeps its state, fails forward and repeats safely; the
+passages cited are kept privately in
+`pentaxis93-library: citations/gazette-works/2026-10-15-newspaper-day.md`. The record lists no corrections to the
+catalogue.
+
+- A process manager keeps the state of a sequence, determines the next steps,
+  and records state apart from executing commands, so the commands run
+  reliably even if the process fails at any stage. The clock in Task 6 is that
+  process manager: the record is the state, `next()` the determination, each
+  processor the command (library record, 1).
+- Forward recovery picks up from the point of failure, which requires the
+  system to persist enough information to retry; a saga handles business
+  failures, not technical ones; an operation becomes idempotent when it
+  carries the identity of the thing it is for. The press's release id and
+  action id are that identity, and the day only ever fails forward (library
+  record, 2).
+- A saga's state table pairs an initiating state, a transition state and an
+  action, with an explicit error state, kept retrying, for work done whose
+  last message was not sent. "Published but not recorded" is that state for
+  the press, and `Done` is the table (library record, 3).
 
 ## Global Constraints
 

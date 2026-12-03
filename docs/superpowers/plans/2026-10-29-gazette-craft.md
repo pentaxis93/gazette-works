@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust 2024 workspace (`crates/gazette`, `crates/gazette-fakes`), git plumbing through `crate::git`, the `World` integration harness with the fakes binary standing in for `claude`, `codex` and `rad`.
 
-**Spec:** `docs/superpowers/specs/2026-10-27-gazette-craft-design.md`, the **Contract** state ("one works patch after the guest runs from the checkout"). Its design sources stand; the step follows the Expand/Contract and Parallel Change passage of Ford, Parsons, Kua and Sadalage, *Building Evolutionary Architectures*, 2nd ed., `OEBPS/ch06.html#idm45887149045424`: the old path goes once its consumers have moved.
+**Spec:** `docs/superpowers/specs/2026-10-27-gazette-craft-design.md`, the **Contract** state ("one works patch after the guest runs from the checkout"). Its design sources stand; the step follows the Expand/Contract and Parallel Change passage the library gave (library record, 1; kept privately in `pentaxis93-library: citations/gazette-works/2026-10-29-gazette-craft.md`): the old path goes once its consumers have moved.
 
 **Slug:** `gazette-craft`
 

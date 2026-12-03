@@ -603,27 +603,22 @@ The work is done when:
 
 ## Design research
 
-Sam Newman, *Building Microservices*, 2nd edition (O'Reilly, 2021), ISBN
-9781492034025, `buildingmicroservices2ndedition.epub`, SHA-256 `b5de62e5`.
-`OEBPS/ch03.html#idm45699546012240`, "Incremental Migration", read in full;
-`OEBPS/ch03.html#idm45699546282608` and `#idm45699546273776`, "Strangler Fig
-Pattern" and "Parallel Run", read in full; `OEBPS/ch08.html#parallel-run`,
-"Parallel Run", read in full.
+The need was how to replace the Python runtime with this one without a
+big-bang cutover, and what to compare the new runtime against. The library was
+read; the passages cited are kept privately in `pentaxis93-library:
+citations/gazette-works/2026-09-27-rust-runtime-design.md`. The record lists
+no corrections to the catalogue.
 
-Newman advises against the big-bang rewrite ("the only thing you're guaranteed
-of is a big bang," quoting Fowler) and for steps that are each "carried out and
-learned from." This design takes that into the build order: the runtime arrives
-module by module behind a guarantee suite written first. His parallel run
-compares a new implementation against the one "you currently trust"; Gazette's
-roles and design documents, not the Python runtime, are what Gazette trusts, so
-the guarantees are the comparison. His warning that a parallel run must not
-repeat side effects ("pay an invoice twice") is met by delivering only to fakes
-in tests.
+An author on migration advises against the big-bang rewrite and for steps that
+are each carried out and learned from. This design takes that into the build
+order: the runtime arrives module by module behind a guarantee suite written
+first (library record, 1). A parallel run compares a new implementation against
+the one that is currently trusted; Gazette's roles and design documents, not
+the Python runtime, are what Gazette trusts, so the guarantees are the
+comparison (library record, 2). The warning that a parallel run must not repeat
+side effects is met by delivering only to fakes in tests (library record, 3).
 
-James Gough, Daniel Bryant and Matthew Auburn, *Mastering API Architecture*
-(O'Reilly, 2022), `masteringapiarchitecture.epub`, SHA-256 `20dde501`.
-`OEBPS/ch08.html#masteringapi-CHP-9-strangler-fig`, "Strangler Fig", read in
-full. The strangler fig suits consumers that reach a service out of process
-through a stable facade. Gazette's modules share one process and one record, so
-a gradual swap would need throwaway Python-to-Rust bindings; the runtime is
-replaced whole, in one patch.
+The strangler fig suits consumers that reach a service out of process through
+a stable facade. Gazette's modules share one process and one record, so a
+gradual swap would need throwaway Python-to-Rust bindings; the runtime is
+replaced whole, in one patch (library record, 4).

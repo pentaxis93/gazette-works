@@ -341,49 +341,29 @@ notice and the desk's to judge.
 ## Sources
 
 The reading below was done in full at the sections named, from the archived
-originals in pentaxis93-library.
+originals in the reference library. The passages cited, seven, are kept
+privately in `pentaxis93-library:
+citations/gazette-works/2026-10-27-gazette-craft-design.md`; the record lists
+no corrections to the catalogue.
 
-- Sam Newman, *Building Microservices*, 2nd ed., 9781492034025,
-  `buildingmicroservices2ndedition.epub` (b5de62e56196): `OEBPS/ch05.html`
-  "Schemas", "Explicit Schemas", "The Social Contract"; `OEBPS/ch09.html#CDCs`
-  "Contract Tests and Consumer-Driven Contracts". Read in full. An explicit
-  schema catches structural breakage; semantic agreement still needs tests.
-  The two tests on the filing section are that pair.
-- Adam Bellemare, *Building Event-Driven Microservices*, 2nd ed.,
-  979-8-341-62219-7, `buildingevent-drivenmicroservices2ndedition.epub`
-  (278be29e3e23): `OEBPS/ch04.html` "What Is a Schema?", "Schema Evolution",
-  "Negotiating a Breaking Schema Change", "The Role of the Schema Registry".
-  Read in full. Producer and consumer generated from one schema; embedded
-  documentation stays current where separate documentation does not. The
-  single definition behind parser and prompt follows this.
-- Ford, Parsons, Kua and Sadalage, *Building Evolutionary Architectures*, 2nd
-  ed., 978-1-491-98636-3, `buildingevolutionaryarchitectures2ndedition.epub`
-  (c5ff5ad972ff): `OEBPS/ch06.html#idm45887149045424` "Shared Database
-  Integration", the Expand/Contract states and the Parallel Change passage.
-  Read in full. Old and new paths live together until consumers have moved,
-  then the old one goes. The three states follow this.
-- Gregor Hohpe, *The Software Architect Elevator*, 978-1-492-07754-1,
-  `softwarearchitectelevator.epub` (5033c5d7aa5d): `OEBPS/ch11.html` "Code
-  Fear Not!" and `OEBPS/ch25.html` "Single Source of Truth". Read in full.
-  Configuration and code are not a boundary; both need design, tests and
+- An explicit schema catches structural breakage; semantic agreement still
+  needs tests. The two tests on the filing section are that pair (library
+  record, 1).
+- Producer and consumer generated from one schema; embedded documentation
+  stays current where separate documentation does not. The single definition
+  behind parser and prompt follows this (library record, 2).
+- Old and new paths live together until consumers have moved, then the old one
+  goes. The three states follow this (library record, 3).
+- Configuration and code are not a boundary; both need design, tests and
   version control. The line here is drawn by who reads a rule, not by which
-  form it takes.
-- Tanusree McCabe, *Fundamentals of Enterprise Architecture*, 9781098159375,
-  `fundamentalsofenterprisearchitecture.epub` (f63f8a351287):
-  `OEBPS/ch04.html` "Distribute: Single Source of Truth". Read in full. One
-  source for a particular piece of information, linked from elsewhere. Memos
-  in the record alone follow this.
-- James Urquhart, *Flow Architectures*, 9781492075899,
-  `flowarchitectures.epub` (e6a944ac744e): `OEBPS/ch04.html` "Streaming
-  Architectures and Integration Today". Read in full. A platform supplies the
-  extension mechanism and its contract; the extension supplies behaviour. The
-  works as host and the craft as content follow this analogy; the library had
-  no treatment of who versions a host-plugin contract, and that remains this
-  design's own decision.
-- Ford, Richards, Sadalage and Dehghani, *Software Architecture: The Hard
-  Parts*, 9781492086895, `softwarearchitecture_thehardparts.epub`
-  (d6c2b426fa8c): `OEBPS/ch08.html` "Shared Library", "Versioning Strategies".
-  Read in full. Consumers of a shared library should name a version rather
-  than take the latest. The craft is not a library the works links; the works
-  runs whatever Gazette's `main` is, by the decision that unattended agent
-  services follow `main`.
+  form it takes (library record, 4).
+- One source for a particular piece of information, linked from elsewhere.
+  Memos in the record alone follow this (library record, 5).
+- A platform supplies the extension mechanism and its contract; the extension
+  supplies behaviour. The works as host and the craft as content follow this
+  analogy; the library had no treatment of who versions a host-plugin
+  contract, and that remains this design's own decision (library record, 6).
+- Consumers of a shared library should name a version rather than take the
+  latest. The craft is not a library the works links; the works runs whatever
+  Gazette's `main` is, by the decision that unattended agent services follow
+  `main` (library record, 7).

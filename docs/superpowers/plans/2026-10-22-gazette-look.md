@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-22-gazette-look-design.md`
 
-**Library:** the reference library was searched for asset fingerprinting, cache busting, `@font-face`, `font-display`, `prefers-color-scheme`, design tokens, custom properties, subsetting and vendored copies, in the cards, the tables of contents and the originals. The two hits were an aside on Docker layer caching ("cache busting", *Build Financial Software with Generative AI*) and a Terraform Cloud product tier ("drift detection", *Mastering Terraform*). Nothing covered the question; this plan rests on the spec and the code.
+**Library:** the reference library was searched for asset fingerprinting, cache busting, `@font-face`, `font-display`, `prefers-color-scheme`, design tokens, custom properties, subsetting and vendored copies, in the cards, the tables of contents and the originals. The two hits, kept privately in `pentaxis93-library: citations/gazette-works/2026-10-22-gazette-look.md`, bore on nothing in this design. Nothing covered the question; this plan rests on the spec and the code. The record lists no corrections to the catalogue.
 
 ## Global Constraints
 
