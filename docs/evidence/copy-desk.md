@@ -24,7 +24,9 @@ The trial day below was run on a build of the works' branch before it
 merged. The first live edition with the copy desk, December 1, 2026, is read
 in [its own section](#the-first-live-edition). The edition of December 2,
 2026, is read for the one condition December 1 failed, in
-[the last section](#the-second-live-edition).
+[its own section](#the-second-live-edition), and the edition of December 3
+for that condition again, after the repair December 2 called for, in
+[the last section](#the-third-live-edition).
 
 ## The trial day
 
@@ -480,3 +482,113 @@ links lead where the report says". This reading did not re-check the other
 conditions: the sealed files' hashes and the reader's editor's inputs are
 read on the guest, and the subject-page condition asks for each article's
 cited sources.
+
+## The third live edition
+
+The edition of December 3, 2026, is the first made with a copy desk's page
+that names each earlier story's place in its edition. It is read here for the
+condition December 2 failed: each other Gazette story an article names, by
+its headline or as a lead or long view, is linked where the running text
+first names it. The reading was made from the public record and site by
+02:48 UTC on December 3.
+
+- **Works:** gazette-works `main` at `a6f9980`, "Name each earlier story's
+  place on the copy desk's page". The release commits "Release the edition of
+  2026-12-03" (`719b951`) and "Release the memo on the edition of 2026-12-03"
+  (`d363534`) on `pages` both name it, and the lead's link to Gazette Works
+  leads to the README at that revision.
+- **Record:** "Edition of 2026-12-03" (`c185c04`) and "Memo on the edition
+  of 2026-12-03" (`cda6a91`) on `main`.
+
+The observer, the desk, the reporters, the writers and the interview agent
+ran on GPT-6 Astra in Codex again, as `24cec1e` binds them. The copy desk
+kept `claude-haiku-5-5` at medium effort. The edition reached the record at
+01:25:20 UTC and its memo at 01:30:37.
+
+The front page led with "Gazette returns five agents to OpenAI after one
+edition on Anthropic". The long view was "How WeForge is building a reading
+room for its agents from the owner's books". Three briefs completed it:
+"Gazette's linking agent finds an old story; two missed leads bring another
+repair", "Escape Wheel keeps two watch faces together instead of replacing
+the first" and "A new WeForge proposal names Codex as reviewer again". The
+edition held no correction.
+
+### The namings
+
+Ten namings of other Gazette stories are in the edition's running text. Each
+link below was opened on the live site, and each page carries the headline
+or place its words give.
+
+| Article | Words | Linked | Leads to |
+| --- | --- | --- | --- |
+| Lead | Gazette's December 2 lead, "Gazette replaces the AI that reports and writes it, with no review and no reason on record" | on the headline | `/stories/2026-12-02-gazette-moves-five-newsroom-roles-to-claude-fable/`, the lead of December 2 |
+| Lead | the October 23 lead, "Seven of WeForge's 57 merged changes have no recorded review" | on the headline | `/stories/2026-10-23-explorer-shows-which-revision-was-reviewed/` |
+| Lead | today's brief | on the words | `/editions/2026-12-03/#2026-12-03-gazette-gives-linking-agent-the-missing-front-page-places`, the linking brief at its anchor |
+| Long view | Gazette's November 19 brief, "WeForge orders 90-book library restored after agents designed without it" | on the headline | `/editions/2026-11-19/#2026-11-19-weforge-restores-the-reference-library-its-agents-were-missing` |
+| Long view | Gazette's December 2 long view | on the words | `/stories/2026-12-02-weforge-second-opinion-from-a-rival-maker-runs-out/`, the long view of December 2 |
+| Long view | Gazette's November 19 lead | on the words | `/stories/2026-11-19-weforge-makes-removing-workers-root-a-release-gate/`, the lead of November 19 |
+| Linking brief | Gazette's November 27 and November 28 leads | no | |
+| Linking brief | Gazette's December 1 long view, "Gazette lets an agent choose the links while keeping the words fixed" | on the headline | `/stories/2026-12-01-gazette-gives-linking-agent-a-page-it-cannot-rewrite/`, the long view of December 1 |
+| Escape Wheel brief | when Gazette introduced it on November 28 | no | |
+| Codex brief | Yesterday's long view | on the words | `/stories/2026-12-02-weforge-second-opinion-from-a-rival-maker-runs-out/` |
+
+The lead's later "yesterday's lead" names the December 2 lead a second time
+and is rightly plain. The linking brief's "December 2 edition" is linked to
+that edition's page.
+
+### The condition
+
+**Another Gazette story named by headline or as a lead or long view is
+linked where first named.** Failed in this edition on one phrase, which
+names two earlier leads. Each other naming by headline or place is linked
+where first named.
+
+The repair reached the day and did what it was made for. Three callbacks
+name an earlier story by its place alone, with no headline beside it:
+"Gazette's November 19 lead", "Gazette's December 2 long view" and
+"Yesterday's long view". The copy desk linked each to the story that held
+that place. On December 2 the copy
+desk could not tell which story had led an earlier edition. On December 3 it
+could, and the November 19 lead, fourteen days back, is linked by its place.
+
+The linking brief names "Gazette's November 27 and November 28 leads" in one
+phrase, and neither lead is linked. They are the two leads December 2 left
+plain. The copy desk's note no longer says it could not tell which stories
+led. It says the phrase "names two earlier stories in one phrase, and a link
+can carry only one page", and that the reporter could name each lead by its
+headline. The cause is the copy desk's judgment; the works did not prevent
+the links. Both leads fall within the page's ninety days, and the page named
+the November 19 lead's place, so it should have named theirs; the record
+does not hold the page to show it. The works would have accepted two marks
+in the one phrase, one on "November 27" and one on "November 28", since they
+share no words and lead to different pages. The craft does not ask for that:
+`copy-desk-link` links a story on its headline or its place, and a bare date
+tells the reader nothing of where it leads. The note gives a second reason,
+that neither story is cited in the brief, which the craft does not ask of
+Gazette's own pages. The reader's editor's memo read the same miss and told
+writers to "name each earlier story in a phrase of its own". The remedy
+belongs to the craft: the memo reaches the writers, and `copy-desk-link` can
+say how a phrase that names two stories by place is linked.
+
+The Escape Wheel brief's "when Gazette introduced it on November 28" names
+earlier coverage by its content alone. It names no headline, lead or long
+view, and is left plain, as on the editions before.
+
+### Beside the condition
+
+The copy desk report lists the nineteen links the pages print, each under
+its article's headline, and no link the pages do not print. The memo found:
+"All nineteen links lead where the report says." It also found the
+linking brief's "first live linking result is still ahead" false when it
+printed, since this edition is that result, and says a correction is
+filed. No correction is on the edition's page or in its record yet. This
+reading did not re-check the sealed files' hashes, the reader's editor's
+inputs or the subject-page condition, which are read on the guest or from
+each article's cited sources.
+
+### What the next edition must show
+
+The next edition whose running text names an earlier lead or long view by its
+place must link each where first named, a phrase that names two of them
+included. Until the craft says how such a phrase is linked, that rests on
+the writing naming each story in a phrase of its own, as the memo asks.
