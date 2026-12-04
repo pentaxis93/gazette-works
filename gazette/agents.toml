@@ -1,21 +1,21 @@
 [observer]
-harness = "codex"
-model = "gpt-6-astra"
+harness = "claude"
+model = "claude-fable-5-2"
 effort = "high"
 
 [desk]
-harness = "codex"
-model = "gpt-6-astra"
+harness = "claude"
+model = "claude-fable-5-2"
 effort = "high"
 
 [reporter]
-harness = "codex"
-model = "gpt-6-astra"
+harness = "claude"
+model = "claude-fable-5-2"
 effort = "high"
 
 [writer]
-harness = "codex"
-model = "gpt-6-astra"
+harness = "claude"
+model = "claude-fable-5-2"
 effort = "high"
 
 [standards]
@@ -24,8 +24,8 @@ model = "claude-opus-5-5"
 effort = "high"
 
 [readers-editor]
-harness = "claude"
-model = "claude-opus-5-5"
+harness = "codex"
+model = "gpt-6-astra"
 effort = "high"
 
 [copy-desk]
@@ -34,6 +34,6 @@ model = "claude-haiku-5-5"
 effort = "medium"
 
 [interview]
-harness = "codex"
-model = "gpt-6-astra"
+harness = "claude"
+model = "claude-fable-5-2"
 effort = "high"

@@ -138,7 +138,7 @@ impl World {
         for name in ["codex", "claude", "rad"] {
             std::os::unix::fs::symlink(&fakes, bin.join(name)).expect("a fake on PATH");
         }
-        for name in ["git", "ssh-keygen", "ssh-add", "bwrap"] {
+        for name in ["git", "ssh-keygen", "ssh-add", "bwrap", "bash"] {
             let program =
                 gazette::bindings::find_on_path(name, std::env::var_os("PATH").as_deref())
                     .unwrap_or_else(|| panic!("{name} is installed"));

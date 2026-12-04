@@ -781,7 +781,7 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
         }),
         server.as_ref(),
     );
-    spec.env = day.edges.env.clone();
+    spec.env = harness_env(&binding, day.edges.env.clone());
     spec.limit = limit;
     let facts = launch_bound(&spec, &binding, &day.interrupt)
         .map_err(|error| Error::new(format!("{task}: {error}")))?;
@@ -828,13 +828,26 @@ fn launch_spec(
             None => binding.argv(dir, tools),
         },
         cwd: cwd.to_path_buf(),
-        env: Vec::new(),
+        env: harness_env(binding, Vec::new()),
         stdin: dir.join("prompt.txt"),
         dir: dir.to_path_buf(),
         facts,
         settle_grace: agent_launch::SETTLE_GRACE,
         limit: None,
     }
+}
+
+/// `env` with what the bound harness needs beside it, found on the `PATH`
+/// the harness will have: `env`'s own, else this process's.
+fn harness_env(binding: &Binding, mut env: Vec<(OsString, OsString)>) -> Vec<(OsString, OsString)> {
+    let path = env
+        .iter()
+        .rev()
+        .find(|(key, _)| key == "PATH")
+        .map(|(_, value)| value.clone())
+        .or_else(|| std::env::var_os("PATH"));
+    env.extend(binding.env(path.as_deref()));
+    env
 }
 
 fn launch_bound(spec: &LaunchSpec, binding: &Binding, interrupt: &Interrupt) -> Result<ExitFacts> {

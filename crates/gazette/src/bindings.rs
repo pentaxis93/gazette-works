@@ -168,9 +168,14 @@ impl Bindings {
     }
 
     /// Fails unless the harness of every binding a day cannot start without
-    /// is an executable on `path`. The copy desk's harness is its step's to
+    /// is an executable on `path`, and, where that harness is Claude Code, a
+    /// shell it accepts is one too. The copy desk's harness is its step's to
     /// find.
     pub fn require_harnesses(&self, path: Option<&OsStr>) -> Result<()> {
+        self.require_harnesses_in(path, &SHELL_DIRECTORIES)
+    }
+
+    fn require_harnesses_in(&self, path: Option<&OsStr>, directories: &[&str]) -> Result<()> {
         for (name, binding) in self.required() {
             let program = binding.harness.program();
             if find_on_path(program, path).is_none() {
@@ -179,10 +184,52 @@ impl Bindings {
                     name
                 )));
             }
+            if binding.harness == Harness::Claude && shell_in(path, directories).is_none() {
+                return Err(Error::new(format!(
+                    "{program}, bound to the {name}, would give its agent no shell: neither bash nor zsh is an executable on PATH or in {}",
+                    directories.join(", ")
+                )));
+            }
         }
         Ok(())
     }
 }
+
+/// The shells Claude Code runs its agent's commands in. Without one of them
+/// it starts with no shell at all: the agent can neither clone a repository
+/// nor start an interview, and reads the forge only through the web.
+pub const CLAUDE_SHELLS: [&str; 2] = ["bash", "zsh"];
+
+/// Where a shell for Claude Code is looked for after `PATH`: the system's
+/// own directories, which only root writes, and NixOS's system profile,
+/// since a NixOS `/bin` holds only `sh`, which Claude Code does not accept.
+pub const SHELL_DIRECTORIES: [&str; 3] = ["/bin", "/usr/bin", "/run/current-system/sw/bin"];
+
+/// The variable that names the shell Claude Code runs its agent's commands
+/// in, read before any search of its own.
+pub const CLAUDE_SHELL_VARIABLE: &str = "CLAUDE_CODE_SHELL";
+
+/// The shell Gazette hands Claude Code: bash, else zsh, on `path`, else in
+/// [`SHELL_DIRECTORIES`].
+pub fn claude_shell(path: Option<&OsStr>) -> Option<PathBuf> {
+    shell_in(path, &SHELL_DIRECTORIES)
+}
+
+fn shell_in(path: Option<&OsStr>, directories: &[&str]) -> Option<PathBuf> {
+    let fallback = std::env::join_paths(directories).ok()?;
+    [path, Some(fallback.as_os_str())]
+        .into_iter()
+        .find_map(|path| {
+            CLAUDE_SHELLS
+                .iter()
+                .find_map(|shell| find_on_path(shell, path))
+        })
+}
+
+/// Settings every Claude Code agent runs with: its own memory, which would
+/// carry notes from one shift and day to the next outside the craft, is
+/// neither read nor written.
+pub const CLAUDE_SETTINGS: &str = r#"{"autoMemoryEnabled":false}"#;
 
 /// The file in an invocation directory that tells Claude Code about the
 /// shift's tool server.
@@ -268,6 +315,8 @@ impl Binding {
                 "--output-format".into(),
                 "stream-json".into(),
                 "--verbose".into(),
+                "--settings".into(),
+                CLAUDE_SETTINGS.into(),
             ],
         };
         if let Some(server) = tools {
@@ -281,6 +330,20 @@ impl Binding {
             }
         }
         words
+    }
+}
+
+impl Binding {
+    /// What the harness needs in its environment beside the launch's own,
+    /// whose `PATH` is `path`: for Claude Code, the shell its agent runs
+    /// commands in, so the shell preflight found is the one it uses.
+    pub fn env(&self, path: Option<&OsStr>) -> Vec<(OsString, OsString)> {
+        match (self.harness, claude_shell(path)) {
+            (Harness::Claude, Some(shell)) => {
+                vec![(CLAUDE_SHELL_VARIABLE.into(), shell.into_os_string())]
+            }
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -417,6 +480,84 @@ effort = "high"
     }
 
     #[test]
+    fn claude_code_is_required_with_a_shell_it_accepts() {
+        let dir = tempfile::tempdir().unwrap();
+        let system = tempfile::tempdir().unwrap();
+        let executable = |at: &Path, name: &str| {
+            std::fs::write(at.join(name), "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(at.join(name), std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+        };
+        executable(dir.path(), "codex");
+        executable(dir.path(), "claude");
+        executable(dir.path(), "sh");
+        let path = dir.path().as_os_str();
+        let system_dir = system.path().to_str().unwrap();
+        let bindings = Bindings::parse(SIX).unwrap();
+        let error = bindings
+            .require_harnesses_in(Some(path), &[system_dir])
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("claude, bound to the standards, would give its agent no shell"),
+            "{error}"
+        );
+        for shell in CLAUDE_SHELLS {
+            executable(dir.path(), shell);
+            bindings
+                .require_harnesses_in(Some(path), &[system_dir])
+                .unwrap();
+            std::fs::remove_file(dir.path().join(shell)).unwrap();
+        }
+        executable(system.path(), "bash");
+        bindings
+            .require_harnesses_in(Some(path), &[system_dir])
+            .unwrap();
+        assert_eq!(
+            shell_in(Some(path), &[system_dir]),
+            Some(system.path().join("bash"))
+        );
+        executable(dir.path(), "zsh");
+        assert_eq!(
+            shell_in(Some(path), &[system_dir]),
+            Some(dir.path().join("zsh"))
+        );
+        std::fs::remove_file(dir.path().join("zsh")).unwrap();
+        Bindings::parse(&SIX.replace("\"claude\"", "\"codex\""))
+            .unwrap()
+            .require_harnesses_in(Some(path), &[])
+            .unwrap();
+    }
+
+    #[test]
+    fn a_claude_launch_is_told_its_shell() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("bash"), "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(
+            dir.path().join("bash"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let bindings = Bindings::parse(SIX).unwrap();
+        let path = dir.path().as_os_str();
+        assert_eq!(
+            bindings.for_role(Role::Standards).unwrap().env(Some(path)),
+            [(
+                OsString::from("CLAUDE_CODE_SHELL"),
+                dir.path().join("bash").into_os_string()
+            )]
+        );
+        assert!(
+            bindings
+                .for_role(Role::Writer)
+                .unwrap()
+                .env(Some(path))
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn the_desk_and_the_readers_editor_run_on_different_families() {
         let bindings = Bindings::compiled().unwrap();
         let desk = bindings.for_role(Role::Desk).unwrap();
@@ -501,6 +642,8 @@ effort = "high"
                 "--output-format",
                 "stream-json",
                 "--verbose",
+                "--settings",
+                r#"{"autoMemoryEnabled":false}"#,
             ]
         );
     }

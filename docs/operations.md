@@ -56,7 +56,15 @@ reporting runs without a development checkout or development tools.
 [`gazette/agents.toml`](../gazette/agents.toml) binds each role and the interview
 agent to a harness, model and effort. A binding change requires rebuilding
 the binary. Agents reach providers through the installed `claude` and `codex`
-harnesses, launched through the agent gate.
+harnesses, launched through the agent gate. Claude Code runs every agent
+with its own memory off, so no note it keeps passes from one shift or day to
+the next outside the craft. It runs its agent's commands only in `bash` or
+`zsh`; without one its agent has no shell, and can neither clone a
+repository nor start an interview. The works names the shell to it in
+`CLAUDE_CODE_SHELL`, ahead of any `SHELL`: `bash`, else `zsh`, on `PATH`,
+else in `/bin`, `/usr/bin` or `/run/current-system/sw/bin`, where NixOS keeps
+its system's `bash` while its `/bin` holds only `sh`. The copy desk, which
+preflight does not check, is launched without one where none is found.
 
 The copy desk is bound to Claude Code, `claude`, with the model
 `claude-haiku-5-5` at medium effort, and the installed harness, with the
@@ -100,7 +108,8 @@ claiming a day, Gazette checks the identity with `rad self --did` and
 `rad node status` reports Gazette's node running, and checks that the socket
 at `record.agent` exists and that `ssh-add -L` lists the key
 `rad self --ssh-key` names. It also checks that every bound harness but the
-copy desk's, the interview's included, is on `PATH`, that `bwrap` can confine
+copy desk's, the interview's included, is on `PATH`, that a `claude` among
+them has a shell to be given, that `bwrap` can confine
 them, and opens the clone at
 `record.path`, which must be a Git repository root with a `rad` remote. A
 date whose day has closed reports its outcome before these checks run.
