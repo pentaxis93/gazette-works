@@ -24,9 +24,11 @@ The trial day below was run on a build of the works' branch before it
 merged. The first live edition with the copy desk, December 1, 2026, is read
 in [its own section](#the-first-live-edition). The edition of December 2,
 2026, is read for the one condition December 1 failed, in
-[its own section](#the-second-live-edition), and the edition of December 3
+[its own section](#the-second-live-edition), the edition of December 3
 for that condition again, after the repair December 2 called for, in
-[the last section](#the-third-live-edition).
+[its own section](#the-third-live-edition), and the edition of December 4
+after the repair December 3 called for, in
+[the last section](#the-fourth-live-edition).
 
 ## The trial day
 
@@ -592,3 +594,96 @@ The next edition whose running text names an earlier lead or long view by its
 place must link each where first named, a phrase that names two of them
 included. Until the craft says how such a phrase is linked, that rests on
 the writing naming each story in a phrase of its own, as the memo asks.
+
+## The fourth live edition
+
+The edition of December 4, 2026, is the first made with a linking technique
+that says how a phrase naming two Gazette stories is linked. It is read here
+for the same condition: each other Gazette story an article names, by its
+headline or as a lead or long view, is linked where the running text first
+names it. The reading was made from the public record and site by 02:06 UTC
+on December 4.
+
+- **Works:** gazette-works `main` at `cc8a6e2`. The release commits "Release
+  the edition of 2026-12-04" (`703a4b5`) and "Release the memo on the
+  edition of 2026-12-04" (`6e8b1b2`) on `pages` both name it.
+- **Craft:** gazette-craft `main` at `8f9d8a0`, "Link each story a phrase
+  names, two in one phrase included". Each article's notebook names it on
+  its Newsroom line, so the day read the repair December 3 called for.
+- **Record:** "Edition of 2026-12-04" (`1b90128`) and "Memo on the edition
+  of 2026-12-04" (`2dcb198`) on `main`.
+
+The observer, the desk, the reporters and the writers ran on GPT-6 Astra in
+Codex. Standards ran on `claude-opus-5-5` and the copy desk on
+`claude-haiku-5-5`, both in Claude Code. The edition reached the record at
+01:23:26 UTC and its memo at 01:31:25.
+
+The front page led with "WeForge lets its go-between agent make engineering
+decisions that stand". It ran no long view: the memo says the day's long
+view, on the copy desk's linking, was held at the closing check. One more
+story, "WeForge removes book citations from 56 public documents to keep its
+owner's shelves private", and two briefs, "Escape Wheel gives twelve watch
+faces their own browser-clock pages" and "Escape Wheel offers twelve
+original watch-face packages to keep", completed it. The edition held no
+correction.
+
+### The namings
+
+Seven namings of other Gazette stories are in the edition's running text.
+Each link below was opened on the live site, and each page is the story the
+words name.
+
+| Article | Words | Linked | Leads to |
+| --- | --- | --- | --- |
+| Lead | Gazette's November 16 lead | on the words | `/stories/2026-11-16-weforge-liaison-review-catches-an-agent-answer-labelled-human/`, the lead of November 16 |
+| Lead | Its November 17 lead, "WeForge rewrites its agents' rules after small talk travelled as the owner's word" | on the headline | `/stories/2026-11-17-weforge-stops-passing-small-talk-as-the-owners-word/`, the lead of November 17 |
+| Lead | That day's memory brief | on "memory brief" | `/editions/2026-11-17/#2026-11-17-weforge-gives-its-liaison-memory-without-decision-power`, the brief at its anchor |
+| Citations story | Gazette's December 3 long view, "How WeForge is building a reading room for its agents from the owner's books" | on the headline | `/stories/2026-12-03-weforge-two-libraries-separate-readable-text-from-kept-originals/`, the long view of December 3 |
+| Citations story | Gazette's November 4 brief, "WeForge's public work list now stops at November 2" | on the headline | `/editions/2026-11-04/#2026-11-04-weforge-ends-public-work-list-during-private-trial`, the brief at its anchor |
+| Citations story | Gazette's October 29 story, "WeForge opens its rulebook after Gazette reports the barrier" | on the headline | `/stories/2026-10-29-weforge-opens-rulebook-after-gazette-report/`, the October 29 story of that headline |
+| Clock-pages brief | Gazette's November 28 story, "Escape Wheel puts seven watch faces on the web as running code" | on the headline | `/stories/2026-11-28-escape-wheel-publishes-seven-watch-faces-from-code/` |
+
+The lead's three links carry the site's full address, `gazette.weforge.build`,
+because the lead cites those three pages among its sources. The citations
+story cites its three earlier stories as the record's article files, and the
+copy desk linked each to its page on the site. The November 16 lead now
+carries the headline its correction gave it; the lead names it by its place
+alone, so the words and the page agree.
+
+The citations story's "this newspaper's notebook design" names a design
+document in gazette-works, not a story, and is linked to it on "notebook
+design". The packages brief names no other Gazette story.
+
+### The condition
+
+**Another Gazette story named by headline or as a lead or long view is
+linked where first named.** Held in this edition. Each of the seven namings
+is linked where first named, and the November 16 lead, eighteen days back,
+is linked by its place alone.
+
+No phrase in the edition names two earlier stories, so the craft's new
+rule for such a phrase reached the day and met nothing to apply to. The lead
+names the November 16 and November 17 leads in sentences of their own, as
+the December 3 memo asked of writers. The reader's editor's memo reads the
+edition the same way: "December 4 printed no phrase naming two stories, so
+the new instruction is still untested."
+
+### Beside the condition
+
+The copy desk report lists the thirty links the pages print, each under its
+article's headline. They lead to twenty-five addresses, and each but one
+answered 200 by 02:06 UTC on December 4. That one, Pujie's sharing guide,
+answers 403 to a plain client and 200 to a client that
+presents itself as a browser. The copy desk's description of it records the
+403 and a web-reader copy kept in its place. The memo says its
+December 3 correction notice for the linking brief failed at standards and
+that a replacement is filed, so that brief's "first live linking result is
+still ahead" stands uncorrected. This reading did not re-check the sealed
+files' hashes, the reader's editor's inputs or the subject-page condition,
+which are read on the guest or from each article's cited sources.
+
+### What stays untested
+
+The condition holds in this edition. The rule that a phrase naming two
+stories takes two links has not yet met such a phrase in a live edition.
+The first edition that prints one shows whether the copy desk follows it.
