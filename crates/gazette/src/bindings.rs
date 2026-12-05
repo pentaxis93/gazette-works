@@ -226,11 +226,6 @@ fn shell_in(path: Option<&OsStr>, directories: &[&str]) -> Option<PathBuf> {
         })
 }
 
-/// Settings every Claude Code agent runs with: its own memory, which would
-/// carry notes from one shift and day to the next outside the craft, is
-/// neither read nor written.
-pub const CLAUDE_SETTINGS: &str = r#"{"autoMemoryEnabled":false}"#;
-
 /// The file in an invocation directory that tells Claude Code about the
 /// shift's tool server.
 pub const CLAUDE_TOOLS_CONFIG: &str = "mcp.json";
@@ -315,8 +310,6 @@ impl Binding {
                 "--output-format".into(),
                 "stream-json".into(),
                 "--verbose".into(),
-                "--settings".into(),
-                CLAUDE_SETTINGS.into(),
             ],
         };
         if let Some(server) = tools {
@@ -642,8 +635,6 @@ effort = "high"
                 "--output-format",
                 "stream-json",
                 "--verbose",
-                "--settings",
-                r#"{"autoMemoryEnabled":false}"#,
             ]
         );
     }

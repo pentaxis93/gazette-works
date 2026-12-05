@@ -144,8 +144,8 @@ fn a_usable_return_is_accepted_on_the_first_attempt() {
         serde_json::from_slice(&fs::read(task_dir.join("attempt-1/launch.json")).unwrap()).unwrap();
     assert_eq!(launched["facts"]["role"], "observer");
     assert_eq!(launched["facts"]["task"], "observer-1");
-    assert_eq!(launched["facts"]["harness"], "claude");
-    assert_eq!(launched["facts"]["model"], "claude-fable-5-2");
+    assert_eq!(launched["facts"]["harness"], "codex");
+    assert_eq!(launched["facts"]["model"], "gpt-6-astra");
     assert_eq!(launched["facts"]["effort"], "high");
     assert_eq!(world.tasks(), ["observer-1"]);
 }
