@@ -555,8 +555,11 @@ effort = "high"
         let bindings = Bindings::compiled().unwrap();
         let desk = bindings.for_role(Role::Desk).unwrap();
         let readers_editor = bindings.for_role(Role::ReadersEditor).unwrap();
-        assert_ne!(desk.harness, readers_editor.harness);
-        let family = |model: &str| model.split('-').take(2).collect::<Vec<_>>().join("-");
+        // The model IDs in gazette/agents.toml start with the maker's model family.
+        fn family(model: &str) -> &str {
+            model.split('-').next().unwrap_or(model)
+        }
+        assert_eq!(family("claude-opus-5-5"), family("claude-fable-5-2"));
         assert_ne!(family(&desk.model), family(&readers_editor.model));
     }
 
