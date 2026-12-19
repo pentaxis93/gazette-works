@@ -5,7 +5,7 @@ software and the people making it for an interested, intelligent stranger.
 A dated edition gives that reader the day's biggest news, something worth
 telling someone, and the other discoveries worth a few minutes.
 
-The front page has a **lead**, the **long view**, **briefs** and a
+The front page has a **lead**, the **long view**, **briefs**, and a
 **snapshot** of WeForge by the numbers. The lead and the long view run in
 full: the lead is the day's top news, and the long view steps back from the
 day to tell what no single day shows. Other full stories run under “Also
@@ -13,19 +13,19 @@ today”. A quiet edition still has its lead and a modest long view, with the
 snapshot when statistics are available. Corrections have a standing place. The homepage carries the current edition; `/editions/`
 lists the dated archive. Full stories have permanent pages, and each has a
 notebook page that tells how it was reported. Where a story names a thing a
-reader would want to go to, such as a project, a document or an earlier
+reader would want to go to, such as a project, a document, or an earlier
 Gazette story, the name on the page is a link to it.
 
-This repository is the works: the newsroom runtime, the renderer and the
+This repository is the works: the newsroom runtime, the renderer, and the
 press that builds and delivers the site. The newsroom runs from a configured
 checkout of [gazette-craft](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a),
-which holds its charter, reader page and skills. The paper's record is a
+which holds its charter, reader page, and skills. The paper's record is a
 repository of its own, `gazette`, which
 [`gazette import`](docs/operations.md#the-record) creates: every edition,
-story, source, interview and memo, with the statistics record, on `main`,
+story, source, interview, and memo, with the statistics record, on `main`,
 the built site on `pages`, every commit signed by Gazette's key. The
 [repository design](docs/superpowers/specs/2026-10-18-edition-repository-design.md)
-sets out how the works, the record and the craft divide.
+sets out how the works, the record, and the craft divide.
 
 Read the [newspaper design](docs/gazette-design.md) for the publication,
 the [newsroom design](docs/gazette-newsroom-design.md) for how it is made,
@@ -35,9 +35,10 @@ and [operations](docs/operations.md) to install and run a newsroom.
 
 This repository's source is on Radicle, at `rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW`;
 read it at
-<https://weforge.build/nodes/seed.weforge.build/rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW>.
-GitHub holds a read-only mirror of its main branch and tags at
-<https://github.com/pentaxis93/gazette-works>. GitHub is not the forge this
+<https://weforge.build/nodes/seed.weforge.build/rad:z3uwKPq1r8VKRzdvFBNmyJbBouZUW>,
+or clone it without credentials from
+<https://seed.weforge.build/z3uwKPq1r8VKRzdvFBNmyJbBouZUW.git>. GitHub holds a
+read-only mirror of its main branch and tags. GitHub is not the forge this
 repository is developed with: it takes no issues or pull requests. Propose a
 change, or report a problem, with a patch or an issue on Radicle.
 
@@ -59,7 +60,7 @@ revises the reader page and skills in commits signed with Gazette's key, as
 the paper's record. A later edition shows whether the newsroom learned.
 
 The runtime collects the seed and public site, runs the shifts in a fixed
-order, carries their files and publishes the edition. One round of returns
+order, carries their files, and publishes the edition. One round of returns
 lets the desk ask for more reporting or writing before it makes up the page.
 
 ## Prompts and hand-overs
@@ -80,12 +81,12 @@ Every newsroom role invocation receives six sections in this order:
 A shift files its structured hand-overs through tools the `gazette` binary
 serves to the harness for that shift: `record_source` for the observer and
 reporter, `file_article` and `file_brief` for the writer, `revise_article`,
-`make_up` and `return_work` for the desk's finish, `file_article` for a
+`make_up`, and `return_work` for the desk's finish, `file_article` for a
 correction, and `file_marks` for the copy desk. Each tool's signature is
 generated from the type the runtime parses, so the role sees the shape where
 its harness shows tool signatures,
 and each answers at once with what it filed or with every problem it found.
-The article supports paragraphs, headings, lists, comparisons and PNG figures.
+The article supports paragraphs, headings, lists, comparisons, and PNG figures.
 Citations name retained source descriptors. An article's running text can
 carry links: the copy desk files each article's links as marks, words of the
 text and the address they lead to, and the press lays each mark over its words
@@ -110,7 +111,7 @@ gazette day --config /absolute/path/gazette.toml --date 2026-10-15
 ```
 
 The date names the edition. The same command resumes an interrupted day.
-The newsroom retains its notebook, statistics, sources, day folders and craft
+The newsroom retains its notebook, statistics, sources, day folders, and craft
 across dates.
 
 Retain a seed and site for repeated readings of the same material:
@@ -140,9 +141,9 @@ The second exercise, `silent-forge`, presents a day with no event on the
 forge, and the third, `one-example`, sets a trend resting on one example
 beside a modest measured update. Use a fresh output directory. These
 [desk exercises](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3WW7umfLXAab65pLEB5a)
-use the compiled desk binding and the configured checkout's charter, skills
+use the compiled desk binding and the configured checkout's charter, skills,
 and reader page. Read `front-page.md` and the commissions in `assignments/`,
-`long-view/`, `budget-stories/` and `briefs/` to judge what the desk found
+`long-view/`, `budget-stories/`, and `briefs/` to judge what the desk found
 worth the reader's attention.
 
 ## Interview and preview
@@ -181,7 +182,7 @@ gazette render \
   --base-url https://gazette.example.invalid
 ```
 
-The output contains `stories/story-id/index.html`, the stylesheet, its fonts
+The output contains `stories/story-id/index.html`, the stylesheet, its fonts,
 and any figures. The preview links the sources named under tables and
 figures, as the press does, and lays none of the copy desk's marks over the
 text: only the press prints those. The command prints the rendered
@@ -204,12 +205,12 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-The page's look lives in `gazette/site.css`, `gazette/palette.toml` and
+The page's look lives in `gazette/site.css`, `gazette/palette.toml`, and
 `gazette/fonts/`. The stylesheet takes every colour from a palette token, such
 as `var(--ink)`, and names each face as `/fonts/<name>.woff2`; the binary
 compiles them into one content-hashed stylesheet and refuses a colour or face
 the paper does not have. `sh gazette/fonts/subset.sh` rebuilds the faces from
-google/fonts; it needs `curl`, `uvx` and network access. To see a change,
+google/fonts; it needs `curl`, `uvx`, and network access. To see a change,
 write the fixture edition's pages to a directory and open them in a browser,
 in both colour schemes and at phone width:
 
