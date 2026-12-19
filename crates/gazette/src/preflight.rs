@@ -5,6 +5,11 @@ use crate::bindings::Bindings;
 use crate::config::Config;
 use crate::error::{Context, Error, Result};
 use std::process::Command;
+use std::thread;
+use std::time::Duration;
+
+const NODE_STATUS_ATTEMPTS: usize = 3;
+const NODE_STATUS_RETRY_DELAY: Duration = Duration::from_secs(1);
 
 pub fn check(config: &Config, bindings: &Bindings) -> Result<()> {
     identity(config)?;
@@ -19,24 +24,50 @@ pub fn check(config: &Config, bindings: &Bindings) -> Result<()> {
 }
 
 fn node(config: &Config) -> Result<()> {
-    let output = crate::git::rad()
+    let mut command = crate::git::rad();
+    command
         .args(["node", "status"])
-        .env("RAD_HOME", &config.rad_home)
-        .output()
-        .context(|| "rad cannot be started; install it on PATH".to_string())?;
-    if !output.status.success() {
-        return Err(Error::new(format!(
-            "rad node status failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
+        .env("RAD_HOME", &config.rad_home);
+
+    // Radicle can take 30 seconds to time out on a control request. Its
+    // initial liveness probe can also report a stalled socket as stopped.
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        let output = command
+            .output()
+            .context(|| "rad cannot be started; install it on PATH".to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && stdout.contains("Node is running") {
+            return Ok(());
+        }
+        if attempts < NODE_STATUS_ATTEMPTS {
+            thread::sleep(NODE_STATUS_RETRY_DELAY);
+            continue;
+        }
+        if output.status.success() {
+            return Err(Error::new(format!(
+                "Gazette's node is not running under RAD_HOME {}; start it",
+                config.rad_home.display()
+            )));
+        }
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = [stdout.trim(), stderr.trim()]
+            .into_iter()
+            .filter(|stream| !stream.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let failure = format!(
+            "rad node status failed after {attempts} attempts ({})",
+            output.status
+        );
+        return Err(Error::new(if detail.is_empty() {
+            failure
+        } else {
+            format!("{failure}: {detail}")
+        }));
     }
-    if !String::from_utf8_lossy(&output.stdout).contains("Node is running") {
-        return Err(Error::new(format!(
-            "Gazette's node is not running under RAD_HOME {}; start it",
-            config.rad_home.display()
-        )));
-    }
-    Ok(())
 }
 
 fn agent(config: &Config) -> Result<()> {

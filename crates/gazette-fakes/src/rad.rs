@@ -29,6 +29,16 @@ pub fn main(args: &[String]) -> i32 {
         ["self", "--alias"] => "fake-alias",
         ["self", "--ssh-key"] => "fake-ssh-key",
         ["node", "status"] => {
+            let timeouts = home.join("fake-node-status-timeouts");
+            if let Ok(remaining) = std::fs::read_to_string(&timeouts)
+                && let Ok(remaining) = remaining.parse::<usize>()
+                && remaining > 0
+            {
+                std::fs::write(timeouts, (remaining - 1).to_string())
+                    .expect("the status timeout count is updated");
+                println!("✗ Error: timed out reading from control socket");
+                return 1;
+            }
             if home.join("fake-node-running").exists() {
                 match std::fs::read_to_string(home.join("fake-did")) {
                     Ok(did) => println!("✓ Node is running with Node ID {}.", did.trim()),
@@ -180,6 +190,15 @@ pub fn set_node_running(rad_home: &Path, running: bool) {
     } else if marker.exists() {
         std::fs::remove_file(marker).expect("the node is stopped");
     }
+}
+
+/// Makes the next `count` status commands time out as a busy node would.
+pub fn set_node_status_timeouts(rad_home: &Path, count: usize) {
+    std::fs::write(
+        rad_home.join("fake-node-status-timeouts"),
+        count.to_string(),
+    )
+    .expect("the status timeout count is written");
 }
 
 /// Makes every `rad sync` fail, as when no seed answers before the timeout.

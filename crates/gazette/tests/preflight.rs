@@ -36,6 +36,40 @@ fn a_stopped_node_is_refused_before_a_day_is_claimed() {
 }
 
 #[test]
+fn a_node_that_recovers_after_timeouts_passes_its_check() {
+    let world = World::new();
+    gazette_fakes::rad::set_node_status_timeouts(&world.rad_home, 2);
+    let missing_agent = world.root().join("absent.sock");
+    world.write_config(&world.config_text().replace(
+        world.agent.socket.to_str().unwrap(),
+        missing_agent.to_str().unwrap(),
+    ));
+
+    let output = world.day(DATE);
+    assert!(
+        stderr(&output).contains("signing agent socket"),
+        "{}",
+        stderr(&output)
+    );
+    refused(&world, &output);
+}
+
+#[test]
+fn a_node_that_keeps_timing_out_is_refused_with_its_reason() {
+    let world = World::new();
+    gazette_fakes::rad::set_node_status_timeouts(&world.rad_home, 4);
+
+    let output = world.day(DATE);
+    let message = stderr(&output);
+    assert!(message.contains("after 3 attempts"), "{message}");
+    assert!(
+        message.contains("timed out reading from control socket"),
+        "{message}"
+    );
+    refused(&world, &output);
+}
+
+#[test]
 fn an_agent_without_gazettes_key_is_refused_naming_the_key() {
     let world = World::new();
     gazette_fakes::rad::write_ssh_key(&world.rad_home, OTHER_KEY);
