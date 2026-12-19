@@ -29,15 +29,23 @@ pub fn main(args: &[String]) -> i32 {
         ["self", "--alias"] => "fake-alias",
         ["self", "--ssh-key"] => "fake-ssh-key",
         ["node", "status"] => {
-            let timeouts = home.join("fake-node-status-timeouts");
-            if let Ok(remaining) = std::fs::read_to_string(&timeouts)
-                && let Ok(remaining) = remaining.parse::<usize>()
-                && remaining > 0
+            let failures = home.join("fake-node-status-failures");
+            if let Ok(pending) = std::fs::read_to_string(&failures)
+                && !pending.is_empty()
             {
-                std::fs::write(timeouts, (remaining - 1).to_string())
-                    .expect("the status timeout count is updated");
-                println!("✗ Error: timed out reading from control socket");
-                return 1;
+                let (failure, remaining) = pending.split_once('\n').unwrap_or((&pending, ""));
+                std::fs::write(failures, remaining).expect("the status failure is consumed");
+                return match failure {
+                    "timeout" => {
+                        println!("✗ Error: timed out reading from control socket");
+                        1
+                    }
+                    "stopped" => {
+                        println!("Node is stopped.");
+                        0
+                    }
+                    _ => panic!("unknown fake node status failure {failure:?}"),
+                };
             }
             if home.join("fake-node-running").exists() {
                 match std::fs::read_to_string(home.join("fake-did")) {
@@ -192,13 +200,13 @@ pub fn set_node_running(rad_home: &Path, running: bool) {
     }
 }
 
-/// Makes the next `count` status commands time out as a busy node would.
-pub fn set_node_status_timeouts(rad_home: &Path, count: usize) {
+/// Makes the next status commands report `timeout` or `stopped` in order.
+pub fn set_node_status_failures(rad_home: &Path, failures: &[&str]) {
     std::fs::write(
-        rad_home.join("fake-node-status-timeouts"),
-        count.to_string(),
+        rad_home.join("fake-node-status-failures"),
+        failures.join("\n"),
     )
-    .expect("the status timeout count is written");
+    .expect("the status failures are written");
 }
 
 /// Makes every `rad sync` fail, as when no seed answers before the timeout.

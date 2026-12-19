@@ -26,19 +26,16 @@ fn a_stopped_node_is_refused_before_a_day_is_claimed() {
     let world = World::new();
     gazette_fakes::rad::set_node_running(&world.rad_home, false);
     let output = world.day(DATE);
-    assert!(
-        stderr(&output).contains("node is not running"),
-        "{}",
-        stderr(&output)
-    );
-    assert!(stderr(&output).contains(world.rad_home.to_str().unwrap()));
+    let message = stderr(&output);
+    assert!(message.contains("Node is stopped"), "{message}");
+    assert!(message.contains(world.rad_home.to_str().unwrap()));
     refused(&world, &output);
 }
 
 #[test]
-fn a_node_that_recovers_after_timeouts_passes_its_check() {
+fn a_node_that_recovers_after_failed_probes_passes_its_check() {
     let world = World::new();
-    gazette_fakes::rad::set_node_status_timeouts(&world.rad_home, 2);
+    gazette_fakes::rad::set_node_status_failures(&world.rad_home, &["timeout", "stopped"]);
     let missing_agent = world.root().join("absent.sock");
     world.write_config(&world.config_text().replace(
         world.agent.socket.to_str().unwrap(),
@@ -57,7 +54,7 @@ fn a_node_that_recovers_after_timeouts_passes_its_check() {
 #[test]
 fn a_node_that_keeps_timing_out_is_refused_with_its_reason() {
     let world = World::new();
-    gazette_fakes::rad::set_node_status_timeouts(&world.rad_home, 4);
+    gazette_fakes::rad::set_node_status_failures(&world.rad_home, &["timeout"; 3]);
 
     let output = world.day(DATE);
     let message = stderr(&output);
@@ -66,6 +63,24 @@ fn a_node_that_keeps_timing_out_is_refused_with_its_reason() {
         message.contains("timed out reading from control socket"),
         "{message}"
     );
+    refused(&world, &output);
+}
+
+#[test]
+fn a_stopped_report_does_not_hide_an_earlier_timeout() {
+    let world = World::new();
+    gazette_fakes::rad::set_node_status_failures(
+        &world.rad_home,
+        &["timeout", "stopped", "stopped"],
+    );
+
+    let output = world.day(DATE);
+    let message = stderr(&output);
+    assert!(
+        message.contains("timed out reading from control socket"),
+        "{message}"
+    );
+    assert!(message.contains("Node is stopped"), "{message}");
     refused(&world, &output);
 }
 
