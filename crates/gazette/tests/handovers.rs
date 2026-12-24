@@ -535,7 +535,7 @@ fn a_server_that_never_started_fails_the_day() {
     assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
     assert_eq!(
         world.result(DATE)["failure"],
-        "the tool server did not start for this shift; the harness reports gazette as failed"
+        "the tool server did not start for this shift"
     );
     assert_eq!(world.prompts("observer-1").len(), 1);
     let world = World::new();
