@@ -560,7 +560,15 @@ effort = "high"
             model.split('-').next().unwrap_or(model)
         }
         assert_eq!(family("claude-opus-5-5"), family("claude-fable-5-2"));
-        assert_ne!(family(&desk.model), family(&readers_editor.model));
+        // For the days of 25 and 26 December 2026 both run on Claude, as two
+        // different models. From the 27th in UTC they are of different
+        // families again, and this test fails until they are.
+        assert_ne!(desk.model, readers_editor.model);
+        let families_differ_from =
+            time::Date::from_calendar_date(2026, time::Month::December, 27).unwrap();
+        if time::OffsetDateTime::now_utc().date() >= families_differ_from {
+            assert_ne!(family(&desk.model), family(&readers_editor.model));
+        }
     }
 
     #[test]

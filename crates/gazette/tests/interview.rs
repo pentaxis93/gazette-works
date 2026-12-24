@@ -588,7 +588,7 @@ fn an_interview_of_a_mirror_at_a_revision_is_labelled() {
     assert_eq!(label["asked_by"], "reporter");
     assert_eq!(label["repository"], "rad:zFixture");
     assert_eq!(label["questions"], 2);
-    assert_eq!(label["harness"], "codex");
+    assert_eq!(label["harness"], "claude");
     assert_eq!(
         label["model"],
         gazette::bindings::Bindings::compiled()
