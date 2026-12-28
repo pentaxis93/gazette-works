@@ -223,7 +223,7 @@ patch merges, the palette check compares them with that stylesheet as it is
 live:
 
 ```sh
-GAZETTE_COLORS=https://weforge.build/colors.css cargo test -p gazette --test palette
+cargo test -p gazette --test palette -- --ignored
 ```
 
 Judge craft changes by the front page and the reporting behind it. The

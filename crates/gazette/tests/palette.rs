@@ -62,22 +62,15 @@ fn resolve(scopes: &Scopes, name: &str, dark: bool) -> Result<String, String> {
     }
 }
 
-fn explorer_css(source: &str) -> Result<String, String> {
-    if source.starts_with("http://") || source.starts_with("https://") {
-        let client = gazette::http::client().map_err(|error| error.to_string())?;
-        let fetched = gazette::http::get(&client, source)?;
-        if fetched.status != 200 {
-            return Err(format!("{source} returned HTTP {}", fetched.status));
-        }
-        String::from_utf8(fetched.body).map_err(|error| error.to_string())
-    } else {
-        // Cargo runs tests from the package directory; a relative path names
-        // a file from the repository root, where the check is run.
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(source);
-        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
+/// The explorer's stylesheet as it is live.
+fn explorer_css() -> Result<String, String> {
+    let address = "https://weforge.build/colors.css";
+    let client = gazette::http::client().map_err(|error| error.to_string())?;
+    let fetched = gazette::http::get(&client, address)?;
+    if fetched.status != 200 {
+        return Err(format!("{address} returned HTTP {}", fetched.status));
     }
+    String::from_utf8(fetched.body).map_err(|error| error.to_string())
 }
 
 const FIXTURE: &str = r#"
@@ -130,14 +123,9 @@ fn a_token_the_explorer_no_longer_defines_is_reported() {
 }
 
 #[test]
+#[ignore = "reads the live explorer; run before a merge with -- --ignored"]
 fn the_palette_matches_the_explorer() {
-    let Ok(source) = std::env::var("GAZETTE_COLORS") else {
-        eprintln!(
-            "set GAZETTE_COLORS to the explorer's colors.css, a URL or a path, to run the palette check"
-        );
-        return;
-    };
-    let scopes = declarations(&explorer_css(&source).unwrap());
+    let scopes = declarations(&explorer_css().unwrap());
     let mut moved = Vec::new();
     for (name, token) in &gazette::look::palette().tokens {
         let property = format!("--color-{}", token.weforge);

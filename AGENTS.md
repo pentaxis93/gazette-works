@@ -46,7 +46,7 @@ Carry these rules into every contribution:
 Run `cargo test`, `cargo clippy --all-targets -- -D warnings` and
 `cargo fmt --check` from the repository root. Before a patch merges, run the
 palette check against the live explorer:
-`GAZETTE_COLORS=https://weforge.build/colors.css cargo test -p gazette --test palette`.
+`cargo test -p gazette --test palette -- --ignored`.
 It reports each Gazette colour that no longer matches its WeForge token.
 Deliver Radicle patches to `main`.
 
