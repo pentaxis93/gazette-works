@@ -28,6 +28,13 @@ fn git(world: &World, args: &[&str]) -> Vec<u8> {
     .clone()
 }
 
+/// Every object the clone holds. `git count-objects` would do for a count,
+/// but its sizes are disk blocks, which some filesystems settle only seconds
+/// after a write.
+fn objects(world: &World) -> Vec<u8> {
+    git(world, &["cat-file", "--batch-all-objects", "--batch-check"])
+}
+
 #[test]
 fn a_commit_is_signed_holds_the_whole_tree_and_moves_the_tip_once() {
     let world = World::new();
@@ -41,7 +48,7 @@ fn a_commit_is_signed_holds_the_whole_tree_and_moves_the_tip_once() {
     let first = at(paper.commit("main", None, &first_tree, "First").unwrap());
     assert_eq!(paper.tip("main").unwrap(), Some(first.clone()));
     assert!(paper.has_commit(&first).unwrap());
-    assert_eq!(paper.parent_of(&first).unwrap(), None);
+    assert_eq!(git(&world, &["log", "-1", "--format=%P", &first]), b"\n");
     assert_eq!(paper.files(&first).unwrap(), first_tree);
     paper.verify(&first).unwrap();
     assert!(world.verify_commit(&first));
@@ -52,7 +59,10 @@ fn a_commit_is_signed_holds_the_whole_tree_and_moves_the_tip_once() {
         .unwrap());
     assert_eq!(paper.tip("main").unwrap(), Some(second.clone()));
     assert_eq!(paper.files(&second).unwrap(), second_tree);
-    assert_eq!(paper.parent_of(&second).unwrap(), Some(first));
+    assert_eq!(
+        git(&world, &["log", "-1", "--format=%P", &second]),
+        format!("{first}\n").into_bytes()
+    );
     paper.verify(&second).unwrap();
     assert_eq!(
         git(&world, &["log", "--format=%s", "main"]),
@@ -445,7 +455,7 @@ fn conflicting_tree_paths_are_named_and_refused_without_writing_blobs_or_moving_
     let world = World::new();
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
     let first = at(paper.commit("main", None, &Tree::new(), "First").unwrap());
-    let objects = git(&world, &["count-objects", "-v"]);
+    let before = objects(&world);
     let contents = Tree::from([
         ("a".into(), b"a file".to_vec()),
         ("a-b".into(), b"another file".to_vec()),
@@ -457,7 +467,7 @@ fn conflicting_tree_paths_are_named_and_refused_without_writing_blobs_or_moving_
         .to_string();
     assert!(error.contains("a/b"), "{error}");
     assert_eq!(paper.tip("main").unwrap(), Some(first));
-    assert_eq!(git(&world, &["count-objects", "-v"]), objects);
+    assert_eq!(objects(&world), before);
 }
 
 #[test]
@@ -465,7 +475,7 @@ fn malformed_tree_paths_are_named_and_refused_without_writing_blobs_or_moving_th
     let world = World::new();
     let paper = Paper::open_with(&world.config(), world.fake_env()).unwrap();
     let first = at(paper.commit("main", None, &Tree::new(), "First").unwrap());
-    let objects = git(&world, &["count-objects", "-v"]);
+    let before = objects(&world);
     for name in [
         "a//b", "a/", "", "/a", "./a", "a/./b", "a/../b", "a/.git/b", "a\0b",
     ] {
@@ -479,7 +489,7 @@ fn malformed_tree_paths_are_named_and_refused_without_writing_blobs_or_moving_th
             .to_string();
         assert!(error.contains(&format!("{name:?}")), "{error}");
         assert_eq!(paper.tip("main").unwrap(), Some(first.clone()));
-        assert_eq!(git(&world, &["count-objects", "-v"]), objects);
+        assert_eq!(objects(&world), before);
     }
 }
 
@@ -562,7 +572,7 @@ fn a_ref_change_during_commit_is_adopted_or_reported_without_overwriting_it() {
             format!("'{}'", path.to_str().unwrap().replace('\'', "'\"'\"'"))
         };
         std::fs::write(world.bin.join("git"), format!(
-            "#!/bin/sh\nfor arg do\n  if test \"$arg\" = update-ref && test -f \"$PAPER_RACE_READY\"; then\n    {} -C {} update-ref refs/heads/main \"$PAPER_RACE_TIP\" || exit 1\n    /bin/rm \"$PAPER_RACE_READY\"\n  fi\ndone\nexec {} \"$@\"\n",
+            "#!/bin/sh\nfor arg do\n  if test \"$arg\" = update-ref && test -s \"$PAPER_RACE_READY\"; then\n    {} -C {} update-ref refs/heads/main \"$PAPER_RACE_TIP\" || exit 1\n    : > \"$PAPER_RACE_READY\"\n  fi\ndone\nexec {} \"$@\"\n",
             quote(&real_git), quote(&world.record), quote(&real_git)
         )).unwrap();
         std::fs::set_permissions(
@@ -571,7 +581,7 @@ fn a_ref_change_during_commit_is_adopted_or_reported_without_overwriting_it() {
         )
         .unwrap();
         let marker = world.root().join("race-ready");
-        std::fs::write(&marker, "").unwrap();
+        std::fs::write(&marker, "ready").unwrap();
         let mut env = world.fake_env();
         env.push(("PAPER_RACE_READY".into(), marker.clone().into_os_string()));
         env.push(("PAPER_RACE_TIP".into(), second.clone().into()));
@@ -589,7 +599,11 @@ fn a_ref_change_during_commit_is_adopted_or_reported_without_overwriting_it() {
         } else {
             assert!(matches!(result, Committed::Moved { tip: Some(tip) } if tip == second));
         }
-        assert!(!marker.exists(), "the ref changed at update-ref");
+        assert_eq!(
+            std::fs::read(&marker).unwrap(),
+            b"",
+            "the ref changed at update-ref"
+        );
         assert_eq!(paper.tip("main").unwrap(), Some(second));
         assert_eq!(git(&world, &["rev-list", "--count", "main"]), b"2\n");
     }

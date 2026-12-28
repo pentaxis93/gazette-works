@@ -28,19 +28,17 @@ pub struct Agent {
     pub socket: PathBuf,
     pub public_key: String,
     child: Child,
+    _directory: tempfile::TempDir,
 }
 
 impl Agent {
     fn start(root: &Path) -> Self {
         // The socket has a directory of its own, which the roles' confinement
-        // hides.
-        fs::create_dir(root.join("agent")).expect("the agent's directory");
-        let socket = root.join("agent/sock");
-        assert!(
-            socket.as_os_str().as_encoded_bytes().len() <= 100,
-            "agent socket path {} exceeds 100 bytes; set TMPDIR to a shorter path",
-            socket.display()
-        );
+        // hides. It lies in `/tmp` and not under `root`, since a socket's path
+        // may hold only 107 bytes and a checkout's is as long as its
+        // worktree's name makes it.
+        let directory = tempfile::tempdir_in("/tmp").expect("the agent's directory");
+        let socket = directory.path().join("sock");
         let child = Command::new("ssh-agent")
             .args(["-D", "-a"])
             .arg(&socket)
@@ -52,6 +50,7 @@ impl Agent {
             socket,
             public_key: String::new(),
             child,
+            _directory: directory,
         };
         let deadline = Instant::now() + Duration::from_secs(5);
         while !agent.socket.exists() {

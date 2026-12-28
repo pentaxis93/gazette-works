@@ -4,7 +4,6 @@
 use gazette::config::Config;
 use gazette::sandbox::{self, CONFINED, Sandbox};
 use std::fs;
-use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -16,7 +15,7 @@ struct Place {
 }
 
 /// A newsroom with a shift's invocation directory, and the checkout of
-/// gazette-craft, Gazette's key, record and live agent socket beside it, as
+/// gazette-craft, Gazette's key, record and the agent's directory beside it, as
 /// a guest lays them out.
 fn place() -> Place {
     let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
@@ -80,7 +79,7 @@ fn assert_ran(output: &Output) {
 #[test]
 fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
     let place = place();
-    let _listener = UnixListener::bind(&place.config.agent).unwrap();
+    fs::write(&place.config.agent, b"").unwrap();
     let newsroom = &place.config.newsroom;
     let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift).unwrap();
 
