@@ -153,6 +153,8 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         examined,
         output.display(),
     );
+    // The agent starts beside the checkout and not in it, so that its harness
+    // does not load the subject's AGENTS.md or CLAUDE.md as instructions.
     let agent = output.join("agent");
     let binding = bindings.interview();
     // A role's interview runs in the role's confinement; one started by hand

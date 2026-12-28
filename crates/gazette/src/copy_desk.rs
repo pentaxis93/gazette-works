@@ -291,7 +291,9 @@ fn order(page: &OwnPage) -> u8 {
 }
 
 /// The addresses one article may link to: its cited sources' public
-/// addresses and every one of Gazette's own pages but its own.
+/// addresses and every one of Gazette's own pages but its own. A source cited
+/// in another passage counts, since a name often comes before its citation;
+/// the report marks such a link for the reader's editor.
 pub fn allowed(article: &DayArticle, own_pages: &[OwnPage]) -> Allowed {
     Allowed::new(
         article

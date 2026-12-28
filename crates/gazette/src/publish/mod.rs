@@ -948,6 +948,8 @@ fn publish_release(
     if let Some(reason) = unverified(paper, "release", &pages_commit) {
         return block(newsroom, &intent.kind, reason);
     }
+    // One branch at a time, each recorded in the intent, since Radicle's
+    // remote helper refuses an atomic push of both.
     for (branch, commit) in [("main", released.main_commit), ("pages", &pages_commit)] {
         if let Some(result) = push(newsroom, paper, &mut intent, branch, commit)? {
             return Ok(result);

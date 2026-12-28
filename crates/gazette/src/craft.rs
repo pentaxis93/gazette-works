@@ -305,7 +305,8 @@ pub struct DayStart {
 /// Heals the checkout, fetches every remote, fast-forwards main to the
 /// newest developer head that descends from it, and returns the commit the
 /// day runs on. A fetch that fails leaves main as it is and says so in
-/// `note`. A head that does not descend from main waits for the memo shift.
+/// `note`. A head that does not descend from main waits for the memo shift,
+/// so that a merge's conflict never stands before the day's edition.
 pub fn prepare_day(craft: &Craft, config: &Config) -> Result<DayStart> {
     let path = &craft.path;
     let mut problems = heal(path);

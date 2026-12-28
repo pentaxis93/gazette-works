@@ -6,7 +6,9 @@ use sha2::{Digest, Sha256};
 
 /// Pretty-printed with two-space indentation and a trailing newline. Struct
 /// fields keep their declaration order and typed maps are `BTreeMap`s with
-/// sorted keys. A `serde_json::Value` keeps the order its keys were inserted in.
+/// sorted keys. A `serde_json::Value` keeps the order its keys were inserted in,
+/// which the tools' schemas need; so whatever is named by the hash of these
+/// bytes is a struct, whose order no caller can change.
 pub fn to_bytes<T: Serialize + ?Sized>(value: &T) -> Vec<u8> {
     let mut bytes = Vec::new();
     let formatter = serde_json::ser::PrettyFormatter::with_indent(b"  ");

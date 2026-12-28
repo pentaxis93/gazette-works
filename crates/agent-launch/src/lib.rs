@@ -103,7 +103,9 @@ fn io_error(context: impl Into<String>) -> impl FnOnce(io::Error) -> LaunchError
 }
 
 /// SIGTERM and SIGINT as the coordinator sees them. Register once for the
-/// coordinator's whole command and pass it to every launch.
+/// coordinator's whole command and pass it to every launch: dropping a
+/// registration does not restore the signal's default action, so one made for
+/// each launch would leave the coordinator deaf to signals between launches.
 pub struct Interrupt {
     received: Arc<AtomicUsize>,
     registrations: Vec<signal_hook::SigId>,

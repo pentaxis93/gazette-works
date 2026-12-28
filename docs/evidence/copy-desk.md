@@ -6,7 +6,8 @@ the story cites or to one of Gazette's own pages, and the press prints the
 links. No word of a story changes. A link leads only into an exact set the
 works holds, and no failure of the copy desk's step stops the press.
 
-The design's [Completion](../superpowers/specs/2026-11-28-copy-desk-design.md#completion)
+The Completion section of the design,
+`docs/superpowers/specs/2026-11-28-copy-desk-design.md` at commit `838b6d6`,
 sets the conditions an edition must meet:
 
 - every link opens and leads to the thing its words name;

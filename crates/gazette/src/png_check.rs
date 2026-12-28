@@ -16,6 +16,9 @@ const ADAM7: [(u64, u64, u64, u64); 7] = [
     (0, 1, 1, 2),
 ];
 
+/// Reads the file twice, since decoding alone lets two faults through: the
+/// `png` crate skips the CRC of a chunk it does not interpret, and leaves a
+/// pixel's palette index unchecked. [`walk`] and [`decode`] cover them.
 pub fn check(bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MAX_BYTES {
         return Err("the PNG is larger than 64 MiB".into());

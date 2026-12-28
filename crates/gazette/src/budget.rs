@@ -92,7 +92,9 @@ fn deserialize_introduction<'de, D>(deserializer: D) -> Result<(), D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    // The empty struct checks the content remaining after the kind tag.
+    // For a unit variant of an internally tagged enum, serde ignores what
+    // stands beside the tag even under `deny_unknown_fields`. The empty struct
+    // refuses it.
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Introduction {}

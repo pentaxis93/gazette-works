@@ -23,9 +23,7 @@ which holds its charter, reader page, and skills. The paper's record is a
 repository of its own, `gazette`, which
 [`gazette import`](docs/operations.md#the-record) creates: every edition,
 story, source, interview, and memo, with the statistics record, on `main`,
-the built site on `pages`, every commit signed by Gazette's key. The
-[repository design](docs/superpowers/specs/2026-10-18-edition-repository-design.md)
-sets out how the works, the record, and the craft divide.
+the built site on `pages`, every commit signed by Gazette's key.
 
 Read the [newspaper design](docs/gazette-design.md) for the publication,
 the [newsroom design](docs/gazette-newsroom-design.md) for how it is made,
@@ -218,9 +216,11 @@ in both colour schemes and at phone width:
 GAZETTE_PREVIEW=/path/to/preview cargo test -p gazette --lib write_a_preview
 ```
 
-Each palette token names the WeForge token it takes its colour from. Before a
-patch merges, the palette check compares them with the explorer's live
-stylesheet:
+Each palette token names the WeForge token it takes its colour from. The paper
+holds these values itself and does not link the explorer's stylesheet, so that
+an explorer's deploy never restyles the paper and its archive unseen. Before a
+patch merges, the palette check compares them with that stylesheet as it is
+live:
 
 ```sh
 GAZETTE_COLORS=https://weforge.build/colors.css cargo test -p gazette --test palette

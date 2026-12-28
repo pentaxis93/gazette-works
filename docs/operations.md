@@ -199,7 +199,13 @@ gazette capture --newsroom /srv/gazette/newsroom \
 ```
 
 That form reads `baselines/BASELINE_ID.json` and exports its seed material.
-It does not add a site capture.
+It does not add a site capture. It copies the mirrors under `sources/` as they
+stand now, and each day's collection fetches into them. So export a past day from
+a backup of the newsroom taken after that day's collection and before the
+next; its `days/<date>/collect.json` names the baseline. To replay the day
+with its site figures, copy the pages under `days/<date>/site/` into the
+capture's `site/`, with a `site.json` that names each page's file relative to
+`site/`.
 
 A trial delivers to a repository and a site of its own. Its configuration
 names, under `[identity]`, a Radicle identity of the trial's own with the
@@ -220,7 +226,11 @@ gazette day --config /absolute/path/trial.toml --date 2026-10-15 \
 On a fresh newsroom the import founds the newsroom and an empty record, as
 [The record](#the-record) describes, and registers the record with
 `rad init --private`: the trial's record stays on the trial identity's
-node, visible to it alone, and is never announced.
+node, visible to it alone, and is never announced. A trial that starts from a
+copy of the live newsroom, taken with no day active and no delivery
+unresolved, first moves `publications/import/intent.json` out of
+the copy: it names the live record's clone, and the import refuses any other
+while it is there.
 
 The trial's craft stays as private as its record, while running the code a
 live day runs. Each trial day fetches the craft checkout with
@@ -605,7 +615,8 @@ off, in this order:
    day can finish it.
 2. Prove the key's restore: a scratch container restores the guest's
    backup, signs a throwaway commit with the key, and the signature verifies
-   against Gazette's DID.
+   against Gazette's DID. A sole delegate's key that is lost freezes the
+   record for good, since only the old key can sign the change to a new one.
 3. Run `gazette import`.
 4. Let the puller check out the import's `pages`, read that site back over
    an internal address and compare it with the live site.

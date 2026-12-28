@@ -227,6 +227,11 @@ pub fn render_edition(
 /// `corrected_on`, its notice, the links laid over its running text, the
 /// current stylesheet link and the standing disclosure as its footer's one
 /// disclosure.
+///
+/// The published page is edited in place, since rendering it again would put
+/// its other stories and their notices through today's templates. A story's
+/// block ends at the first `</article>`, so the renderer never nests one
+/// article in another.
 #[allow(clippy::too_many_arguments)]
 pub fn correct_edition_page(
     store: &Store,

@@ -376,7 +376,9 @@ fn whole_matches(texts: &[Passage<'_>], words: &str) -> Vec<(usize, Range<usize>
 /// sentence.
 ///
 /// The test runs over every headline and source name Gazette had published
-/// at the memo commit of November 28, 2026, and refuses none of them.
+/// at the memo commit of November 28, 2026, and refuses none of them. A limit
+/// on the number of words would not do instead: twelve refuses 12 of those 158
+/// headlines, and source names reach 33.
 pub fn crosses_a_sentence(words: &str) -> bool {
     let chars: Vec<(usize, char)> = words.char_indices().collect();
     for (index, &(at, mark)) in chars.iter().enumerate() {

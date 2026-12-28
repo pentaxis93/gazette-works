@@ -11,8 +11,8 @@ The fixed [charter](https://weforge.build/nodes/seed.weforge.build/rad:zHJVYL5q3
 
 ## Roles and their skills
 
-Skills live in gazette-craft, the craft's public repository, which the
-newsroom runs from a checkout of: a role's `shift` skill at
+Skills live in gazette-craft, the craft's public repository, and the newsroom
+reads them from a checkout of it. A role's `shift` skill is at
 `skills/<role>/SKILL.md` and each of its techniques at
 `skills/<role>-<technique>/SKILL.md`, each opening with frontmatter that
 names and describes it. The `shift` skill sets out the role's work, and the
@@ -50,7 +50,8 @@ problem broke.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds roles to installed
 `claude` or `codex` harnesses, models and effort. The reader's editor uses a
-different model family from the desk. The copy desk is bound to Claude Haiku
+different model family from the desk, so that the newsroom has two tastes and
+not one. The copy desk is bound to Claude Haiku
 5.5 in Claude Code at medium effort, in a table read apart from the others:
 a file whose copy desk table is missing or refused still binds every other
 role, and the day publishes unlinked. The bindings are compiled into the
