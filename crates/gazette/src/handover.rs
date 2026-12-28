@@ -60,6 +60,17 @@ impl Makeup {
         }
     }
 
+    /// The stories and briefs the makeup puts on the page: the lead, the
+    /// long view (or the talker of a makeup filed before it), the other
+    /// stories and the briefs.
+    pub fn on_the_page(&self) -> impl Iterator<Item = &Slug> {
+        std::iter::once(&self.lead)
+            .chain(&self.talker)
+            .chain(&self.long_view)
+            .chain(&self.stories)
+            .chain(&self.briefs)
+    }
+
     /// Every problem with a filed placement: a talker, a slug that is not an
     /// article of the day, a slug placed twice, an article left unplaced.
     pub fn check(&self, articles: &[Slug]) -> Vec<Problem> {
@@ -70,14 +81,7 @@ impl Makeup {
             ));
         }
         let mut placed = BTreeSet::new();
-        let everywhere = std::iter::once(&self.lead)
-            .chain(&self.talker)
-            .chain(&self.long_view)
-            .chain(&self.stories)
-            .chain(&self.briefs)
-            .chain(&self.held)
-            .chain(&self.folded);
-        for slug in everywhere {
+        for slug in self.on_the_page().chain(&self.held).chain(&self.folded) {
             if !articles.contains(slug) {
                 problems.push(format!(
                     "makeup.json names \"{slug}\", which is not a story or brief written today"

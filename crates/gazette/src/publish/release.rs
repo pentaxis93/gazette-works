@@ -3,7 +3,7 @@
 //! A memo's release carries the previous release on the current look and
 //! adds the memo page and the notebooks the memo touches.
 
-use super::candidate::Edition;
+use super::candidate::{Edition, Place};
 use crate::article::Article;
 use crate::copy_desk::Printed;
 use crate::error::{Error, Result};
@@ -50,6 +50,26 @@ pub struct FeedEntry {
     pub edition: Option<String>,
     #[serde(default)]
     pub place: Option<String>,
+}
+
+/// The feed's names for the places of an edition's stories. A brief has none,
+/// since the feed lists only stories with a page of their own.
+const PLACES: [(Place, &str); 4] = [
+    (Place::Lead, "lead"),
+    (Place::Talker, "talker"),
+    (Place::LongView, "long-view"),
+    (Place::AlsoToday, "story"),
+];
+
+impl FeedEntry {
+    /// The place the story held in the edition that first printed it.
+    pub fn place(&self) -> Option<Place> {
+        let named = self.place.as_deref()?;
+        PLACES
+            .iter()
+            .find(|(_, name)| *name == named)
+            .map(|(place, _)| *place)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -153,12 +173,9 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         .iter()
         .map(|entry| entry.date.parse().map_err(Error::new))
         .collect::<Result<_>>()?;
-    let articles = std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(edition.long_view.iter())
-        .chain(&edition.stories)
-        .chain(&edition.briefs)
-        .map(|placed| {
+    let articles = edition
+        .placed()
+        .map(|(placed, _)| {
             Ok((
                 placed.slug.clone(),
                 Article::parse(&input.store.read(&placed.article)?).map_err(Error::new)?,
@@ -175,11 +192,9 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             ))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
-    let counts = std::iter::once(&edition.lead.story)
-        .chain(edition.talker.iter().map(|placed| &placed.story))
-        .chain(edition.long_view.iter().map(|placed| &placed.story))
-        .chain(edition.stories.iter().map(|placed| &placed.story))
-        .chain(edition.briefs.iter().map(|placed| &placed.story))
+    let counts = edition
+        .placed()
+        .map(|(placed, _)| &placed.story)
         .chain(
             edition
                 .corrections
@@ -204,13 +219,9 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
             corrected_briefs.insert(correction.story.clone(), date);
         }
     }
-    let placed = std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(edition.long_view.iter())
-        .chain(&edition.stories)
-        .chain(&edition.briefs)
-        .map(|placed| (&placed.story, &articles[&placed.slug]));
-    let marks = placed
+    let marks = edition
+        .placed()
+        .map(|(placed, _)| (&placed.story, &articles[&placed.slug]))
         .chain(
             edition
                 .corrections
@@ -313,11 +324,10 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
         };
         update_story(&mut feed, &correction.story, entry);
     }
-    for (placed, place) in std::iter::once((&edition.lead, "lead"))
-        .chain(edition.talker.iter().map(|p| (p, "talker")))
-        .chain(edition.long_view.iter().map(|p| (p, "long-view")))
-        .chain(edition.stories.iter().map(|p| (p, "story")))
-    {
+    for (placed, place) in edition.placed() {
+        let Some((_, place)) = PLACES.iter().find(|(named, _)| *named == place) else {
+            continue;
+        };
         let article = &articles[&placed.slug];
         update_story(
             &mut feed,
@@ -328,7 +338,7 @@ pub fn build_edition(input: &EditionBuild) -> Result<Release> {
                 url: story_url(input.base_url, &placed.story),
                 published: edition.date.to_string(),
                 edition: Some(edition.date.to_string()),
-                place: Some(place.into()),
+                place: Some(place.to_string()),
             },
         );
     }

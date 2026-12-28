@@ -127,7 +127,7 @@ pub fn check_seed(config: &Config) -> Result<()> {
     struct Node {
         id: String,
     }
-    let url = format!("{}/api/v1/node", config.seed_url);
+    let url = format!("{}/api/v1/node", config.seed.base_url);
     let fetched = http::get(&http::client()?, &url).map_err(|problem| {
         Error::new(format!("cannot verify the seed node at {url}: {problem}"))
     })?;
@@ -135,10 +135,10 @@ pub fn check_seed(config: &Config) -> Result<()> {
         .then(|| serde_json::from_slice(&fetched.body).ok())
         .flatten()
         .ok_or_else(|| Error::new(format!("{url} did not describe a seed node")))?;
-    if node.id != config.node_id {
+    if node.id != config.seed.node_id {
         return Err(Error::new(format!(
             "the seed at {} is node {}, not the configured {}",
-            config.seed_url, node.id, config.node_id
+            config.seed.base_url, node.id, config.seed.node_id
         )));
     }
     Ok(())

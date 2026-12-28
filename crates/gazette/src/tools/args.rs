@@ -9,7 +9,6 @@ use crate::ids::Slug;
 use crate::marks::Link;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 
 /// Retain a source the story rests on. Give the public address a reader can
 /// open and say what the source is; the runtime keeps a working copy, records
@@ -169,20 +168,22 @@ pub fn schema_for<T: JsonSchema>() -> serde_json::Value {
     schema
 }
 
-/// The names of a schema's top-level properties.
-pub fn property_names(schema: &serde_json::Value) -> BTreeSet<String> {
-    schema["properties"]
-        .as_object()
-        .map(|properties| properties.keys().cloned().collect())
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
     fn names(items: &[&str]) -> BTreeSet<String> {
         items.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn property_names(schema: &serde_json::Value) -> BTreeSet<String> {
+        schema["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect()
     }
 
     #[test]

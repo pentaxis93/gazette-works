@@ -160,13 +160,6 @@ impl Limits {
     }
 }
 
-/// Adapts an acceptance that stops at its first problem.
-pub fn first_problem<T>(
-    accept: impl Fn(&Path) -> std::result::Result<T, Problem>,
-) -> impl Fn(&Path) -> std::result::Result<T, Vec<Problem>> {
-    move |output| accept(output).map_err(|problem| vec![problem])
-}
-
 /// The whole of a role's invocation: the charter, the reader page, the role's
 /// skills in full, yesterday's memo and the shift's concrete paths.
 #[allow(clippy::too_many_arguments)]
@@ -660,11 +653,15 @@ struct Launch<'a> {
 
 /// The hosts whose addresses belong to the seed, the site and the publication.
 pub fn own_hosts(config: &Config) -> Vec<String> {
-    [&config.seed_url, &config.site_url, &config.public_base_url]
-        .into_iter()
-        .filter_map(|address| reqwest::Url::parse(address).ok())
-        .filter_map(|url| url.host_str().map(str::to_ascii_lowercase))
-        .collect()
+    [
+        &config.seed.base_url,
+        &config.site_url,
+        &config.public_base_url,
+    ]
+    .into_iter()
+    .filter_map(|address| reqwest::Url::parse(address).ok())
+    .filter_map(|url| url.host_str().map(str::to_ascii_lowercase))
+    .collect()
 }
 
 /// Launches an attempt and returns its invocation directory and exit facts.
@@ -942,10 +939,12 @@ mod tests {
     #[test]
     fn the_seed_site_and_publication_supply_gazettes_own_hosts() {
         let config = crate::config::Config {
-            seed_url: "https://SEED.example.org:8443/api".into(),
+            seed: crate::observe::SeedIdentity {
+                base_url: "https://SEED.example.org:8443/api".into(),
+                node_id: "node".into(),
+            },
             site_url: "https://SITE.example.org/projects".into(),
             public_base_url: "https://GAZETTE.example.org".into(),
-            node_id: "node".into(),
             rad_home: "/radicle".into(),
             public_key: "key".into(),
             alias: "Gazette".into(),

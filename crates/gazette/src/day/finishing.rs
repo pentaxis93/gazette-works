@@ -214,7 +214,7 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
             briefs,
         },
         Finished::Makeup(makeup) => {
-            let printed: Vec<&Slug> = on_the_page(&makeup).collect();
+            let printed: Vec<&Slug> = makeup.on_the_page().collect();
             let revisions = revised(&output)
                 .map_err(Error::new)?
                 .into_iter()
@@ -231,17 +231,6 @@ pub fn run(day: &mut Day, round: Round) -> Result<Step> {
         }
     };
     complete(day, &work, Done::Finish { note, decision })
-}
-
-/// The stories and briefs a makeup puts on the page: the lead, the long view
-/// (or the talker of a makeup filed before it), the other stories and the
-/// briefs.
-fn on_the_page(makeup: &Makeup) -> impl Iterator<Item = &Slug> {
-    std::iter::once(&makeup.lead)
-        .chain(&makeup.talker)
-        .chain(&makeup.long_view)
-        .chain(&makeup.stories)
-        .chain(&makeup.briefs)
 }
 
 /// Problems with permanent records cited by an article, checked against the
@@ -304,7 +293,7 @@ fn material(
 /// findings list a material finding and which that finish did not revise:
 /// only a revision sends it to the closing check, which reads the repair.
 fn unrepaired_problems(makeup: &Makeup, material: &BTreeSet<Slug>, finish: &Path) -> Vec<Problem> {
-    on_the_page(makeup)
+    makeup.on_the_page()
         .filter(|slug| material.contains(*slug))
         .filter(|slug| {
             !finish
@@ -331,7 +320,7 @@ fn placed_pointer_problems(
 ) -> Vec<Problem> {
     let tool = "revise_article";
     let mut problems = Vec::new();
-    for slug in on_the_page(makeup) {
+    for slug in makeup.on_the_page() {
         let revision = finish
             .map(|output| {
                 output
@@ -596,7 +585,10 @@ fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Make
         }
     }
     let earlier = &judging.earlier;
-    for slug in on_the_page(&makeup).filter(|slug| !judging.held.contains(slug)) {
+    for slug in makeup
+        .on_the_page()
+        .filter(|slug| !judging.held.contains(slug))
+    {
         if earlier.held.contains(slug) {
             if judging.revisions.contains(slug) {
                 problems.push(Problem::Tool { tool: "make_up", text: format!(
@@ -607,7 +599,7 @@ fn accept_make_up(output: &Path, judging: &MakingUp) -> std::result::Result<Make
                     "makeup.json places \"{slug}\", whose findings list a material finding no revision has repaired; hold it"
                 ) });
             }
-        } else if !on_the_page(earlier).any(|placed| placed == slug) {
+        } else if !earlier.on_the_page().any(|placed| placed == slug) {
             problems.push(Problem::Tool { tool: "make_up", text: format!(
                 "makeup.json places \"{slug}\", which the earlier makeup neither placed nor held"
             ) });
@@ -1038,13 +1030,7 @@ fn finals(
 ) -> Result<BTreeMap<Slug, Vec<u8>>> {
     let briefs = active.briefs();
     let mut articles = BTreeMap::new();
-    let placed = std::iter::once(&makeup.lead)
-        .chain(&makeup.talker)
-        .chain(&makeup.long_view)
-        .chain(&makeup.stories)
-        .chain(&makeup.briefs)
-        .chain(&makeup.held);
-    for slug in placed {
+    for slug in makeup.on_the_page().chain(&makeup.held) {
         let revised = output
             .join("articles")
             .join(slug.as_str())

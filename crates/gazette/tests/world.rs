@@ -30,7 +30,7 @@ fn the_world_puts_the_fakes_and_git_on_a_private_path() {
             "{retired}: {help}"
         );
     }
-    assert_eq!(world.config().node_id, gazette_fakes::seed::NODE_ID);
+    assert_eq!(world.config().seed.node_id, gazette_fakes::seed::NODE_ID);
 }
 
 #[test]

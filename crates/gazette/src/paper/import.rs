@@ -531,11 +531,7 @@ fn edition_tree(
 ) -> Result<()> {
     let tasks = store.root().join(format!("days/{}/tasks", edition.date));
     let mut interviews = BTreeMap::new();
-    for placed in std::iter::once(&edition.lead)
-        .chain(&edition.talker)
-        .chain(&edition.long_view)
-        .chain(&edition.stories)
-    {
+    for placed in edition.full_stories() {
         if let Some(output) =
             latest_output(&tasks, &format!("reporter-{}-", placed.slug), "interviews")?
         {

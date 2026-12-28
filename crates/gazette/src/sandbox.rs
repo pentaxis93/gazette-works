@@ -201,8 +201,10 @@ pub fn probe(scratch: &Path) -> Result<()> {
     let agent = root.join("agent");
     std::fs::create_dir_all(&agent).context(|| "the sandbox probe's directory".into())?;
     let config = Config {
-        seed_url: String::new(),
-        node_id: String::new(),
+        seed: crate::observe::SeedIdentity {
+            base_url: String::new(),
+            node_id: String::new(),
+        },
         site_url: String::new(),
         rad_home: hidden.clone(),
         public_key: String::new(),

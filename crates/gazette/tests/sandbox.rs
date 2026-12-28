@@ -37,8 +37,10 @@ fn place() -> Place {
     let agent = root.join("agent/agent.sock");
     fs::create_dir_all(agent.parent().unwrap()).unwrap();
     let config = Config {
-        seed_url: "https://seed.example.invalid".into(),
-        node_id: "z6Mkseed".into(),
+        seed: gazette::observe::SeedIdentity {
+            base_url: "https://seed.example.invalid".into(),
+            node_id: "z6Mkseed".into(),
+        },
         site_url: "https://site.example.invalid".into(),
         rad_home,
         public_key: "did:key:z6Mkgazette".into(),

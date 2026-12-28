@@ -692,7 +692,7 @@ fn capture_without_a_site(world: &World) -> PathBuf {
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let client = gazette::http::client().unwrap();
-    let baseline = gazette::observe::capture(&config, newsroom.store(), &client).unwrap();
+    let baseline = gazette::observe::capture(&config.seed, newsroom.store(), &client).unwrap();
     let output = world.root().join("capture");
     gazette::collect::export(newsroom.store(), &baseline, None, &output).unwrap();
     output

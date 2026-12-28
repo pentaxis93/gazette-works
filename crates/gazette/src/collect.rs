@@ -4,7 +4,7 @@ use crate::error::{Context, Error, Result};
 use crate::git::git;
 use crate::http;
 use crate::ids::EditionDate;
-use crate::observe::{self, Baseline};
+use crate::observe::{self, Baseline, SeedIdentity};
 use crate::store::{Ref, Store};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -592,6 +592,23 @@ fn check_below(root: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Observes the seed and the site now and writes the capture to `output`; an
+/// unusable seed is refused.
+pub fn capture(seed: &SeedIdentity, site_url: &str, output: &Path) -> Result<()> {
+    let temporary = tempfile::tempdir().context(|| "cannot create capture store".into())?;
+    fs::create_dir(temporary.path().join("sources"))
+        .context(|| "cannot create capture sources".into())?;
+    let store = Store::new(temporary.path());
+    let client = http::client()?;
+    let baseline = observe::capture(seed, &store, &client)?;
+    if let Some(blocker) = observe::read_baseline(&store, &baseline)?.manifest.blocker {
+        return Err(Error::new(blocker));
+    }
+    let site = capture_site(&client, site_url, &store, &Ref::new("capture")?)?;
+    export(&store, &baseline, Some(&site), output)
+}
+
+/// Writes a stored baseline, its evidence and the site's figures to `output`.
 pub fn export(store: &Store, baseline: &Ref, site: Option<&Ref>, output: &Path) -> Result<()> {
     let captured = observe::read_baseline(store, baseline)?;
     fs::create_dir_all(output).context(|| format!("cannot create capture {}", output.display()))?;

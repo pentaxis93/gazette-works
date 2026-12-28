@@ -84,14 +84,10 @@ pub fn material_for<'a>(
     use gazette::paper::records::{Launched, NotebookRecord};
     use gazette::roles::Role;
 
-    let placements = std::iter::once((&edition.lead, false))
-        .chain(edition.talker.iter().map(|placed| (placed, false)))
-        .chain(edition.long_view.iter().map(|placed| (placed, false)))
-        .chain(edition.stories.iter().map(|placed| (placed, false)))
-        .chain(edition.briefs.iter().map(|placed| (placed, true)));
     let mut findings = BTreeMap::new();
     let mut notebooks = BTreeMap::new();
-    for (placed, brief) in placements {
+    for (placed, place) in edition.placed() {
+        let brief = place == candidate::Place::Brief;
         findings.insert(
             placed.story.clone(),
             gazette_fakes::harness::SHAPED_FINDINGS.as_bytes().to_vec(),

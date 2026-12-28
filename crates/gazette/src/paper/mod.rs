@@ -195,11 +195,6 @@ impl Paper {
         Ok(output == b"commit\n")
     }
 
-    pub fn parent_of(&self, sha: &str) -> Result<Option<String>> {
-        let parents = self.text(&["log", "-1", "--format=%P", sha, "--"])?;
-        Ok(parents.split_whitespace().next().map(String::from))
-    }
-
     /// Every file of a commit, keyed by path, read by one `git cat-file`.
     pub fn files(&self, commit: &str) -> Result<Tree> {
         let entries = self.git(&["ls-tree", "-rz", "--full-tree", commit])?;

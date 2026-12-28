@@ -4,6 +4,7 @@ use crate::config;
 use crate::error::{Context, Error, Result};
 use crate::ids::{EditionDate, StoryId};
 use crate::json;
+use crate::observe::SeedIdentity;
 use crate::record::DayResult;
 use crate::render;
 use crate::roles::Role;
@@ -145,43 +146,12 @@ pub fn run(cli: Cli) -> Result<u8> {
         } => {
             match (seed_url, node_id, site_url, newsroom, baseline) {
                 (Some(seed_url), Some(node_id), Some(site_url), None, None) => {
-                    let temporary =
-                        tempfile::tempdir().context(|| "cannot create capture store".into())?;
-                    std::fs::create_dir(temporary.path().join("sources"))
-                        .context(|| "cannot create capture sources".into())?;
-                    let config = config::Config {
-                        seed_url: config::http_url(&seed_url, "--seed-url")?,
+                    let seed = SeedIdentity {
+                        base_url: config::http_url(&seed_url, "--seed-url")?,
                         node_id,
-                        site_url: config::http_url(&site_url, "--site-url")?,
-                        rad_home: temporary.path().join("radicle"),
-                        public_key: String::new(),
-                        alias: String::new(),
-                        newsroom: temporary.path().to_path_buf(),
-                        public_base_url: String::new(),
-                        record: temporary.path().join("record"),
-                        agent: temporary.path().join("agent"),
-                        trial: false,
-                        craft: temporary.path().join("craft"),
                     };
-                    let store = Store::new(temporary.path());
-                    let client = crate::http::client()?;
-                    let baseline = crate::observe::capture(&config, &store, &client)?;
-                    let captured = crate::observe::read_baseline(&store, &baseline)?;
-                    if !captured.manifest.usable {
-                        return Err(Error::new(
-                            captured
-                                .manifest
-                                .blocker
-                                .unwrap_or_else(|| "the seed observation is unusable".into()),
-                        ));
-                    }
-                    let site = crate::collect::capture_site(
-                        &client,
-                        &config.site_url,
-                        &store,
-                        &Ref::new("capture")?,
-                    )?;
-                    crate::collect::export(&store, &baseline, Some(&site), &output)?;
+                    let site_url = config::http_url(&site_url, "--site-url")?;
+                    crate::collect::capture(&seed, &site_url, &output)?;
                 }
                 (None, None, None, Some(newsroom), Some(baseline)) => {
                     crate::collect::export(

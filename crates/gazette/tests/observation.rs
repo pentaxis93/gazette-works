@@ -15,7 +15,12 @@ fn open(world: &World) -> (gazette::config::Config, Newsroom) {
 }
 
 fn capture(config: &gazette::config::Config, newsroom: &Newsroom) -> gazette::store::Ref {
-    observe::capture(config, newsroom.store(), &gazette::http::client().unwrap()).unwrap()
+    observe::capture(
+        &config.seed,
+        newsroom.store(),
+        &gazette::http::client().unwrap(),
+    )
+    .unwrap()
 }
 
 #[test]

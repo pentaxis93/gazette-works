@@ -20,7 +20,7 @@ fn export_world(world: &World) -> PathBuf {
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let client = gazette::http::client().unwrap();
-    let baseline = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let baseline = observe::capture(&config.seed, newsroom.store(), &client).unwrap();
     let site = collect::capture_site(
         &client,
         &world.site.url(),
@@ -304,9 +304,9 @@ fn the_collector_keeps_statistics_pages_and_changes_for_the_day() {
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let store = newsroom.store();
     let client = gazette::http::client().unwrap();
-    observe::capture(&config, store, &client).unwrap();
+    observe::capture(&config.seed, store, &client).unwrap();
     let head = world.seed.commit(RID);
-    let baseline = observe::capture(&config, store, &client).unwrap();
+    let baseline = observe::capture(&config.seed, store, &client).unwrap();
     let site =
         collect::capture_site(&client, &world.site.url(), store, &r("days/2026-10-15")).unwrap();
     assert_eq!(site.as_str(), "days/2026-10-15/site/site.json");
@@ -478,7 +478,7 @@ fn a_capture_exports_from_a_newsroom_and_imports_into_another() {
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let client = gazette::http::client().unwrap();
-    let baseline = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let baseline = observe::capture(&config.seed, newsroom.store(), &client).unwrap();
     let site = collect::capture_site(
         &client,
         &world.site.url(),
@@ -586,8 +586,12 @@ fn gazette_capture_writes_a_capture_directory_from_a_seed_or_a_newsroom() {
     }
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
-    let reference =
-        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+    let reference = observe::capture(
+        &config.seed,
+        newsroom.store(),
+        &gazette::http::client().unwrap(),
+    )
+    .unwrap();
     let baseline = observe::read_baseline(newsroom.store(), &reference).unwrap();
     fs::remove_file(world.newsroom.join("newsroom.json")).unwrap();
     let output = world.root().join("from-newsroom");
@@ -704,8 +708,12 @@ fn captures_refuse_symlinked_sources() {
     world.seed.publish_repository(RID);
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
-    let reference =
-        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+    let reference = observe::capture(
+        &config.seed,
+        newsroom.store(),
+        &gazette::http::client().unwrap(),
+    )
+    .unwrap();
     let mirror = world.newsroom.join("sources").join(RID);
     std::os::unix::fs::symlink(world.config.as_path(), mirror.join("linked-file")).unwrap();
     let output = world.root().join("export");
@@ -736,12 +744,12 @@ fn initial_heads_have_commits() {
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let store = newsroom.store();
     let client = gazette::http::client().unwrap();
-    let baseline = observe::capture(&config, store, &client).unwrap();
+    let baseline = observe::capture(&config.seed, store, &client).unwrap();
     let day: EditionDate = "2026-10-15".parse().unwrap();
     let changes = collect::changes(store, &baseline, None, &day).unwrap();
     assert!(changes.statistics.is_none());
     assert_eq!(changes.commits[RID]["refs/heads/main"][0].sha, head);
-    let steady = observe::capture(&config, store, &client).unwrap();
+    let steady = observe::capture(&config.seed, store, &client).unwrap();
     assert!(
         collect::changes(store, &steady, None, &day)
             .unwrap()
@@ -758,9 +766,9 @@ fn changes_read_the_head_alone_when_the_prior_commit_is_gone_from_the_mirror() {
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let store = newsroom.store();
     let client = gazette::http::client().unwrap();
-    observe::capture(&config, store, &client).unwrap();
+    observe::capture(&config.seed, store, &client).unwrap();
     let head = world.seed.commit(RID);
-    let baseline = observe::capture(&config, store, &client).unwrap();
+    let baseline = observe::capture(&config.seed, store, &client).unwrap();
     let mirror = world.newsroom.join("sources").join(RID);
     let git = |args: &[&str]| gazette::git::git(&mirror, args);
     fs::write(mirror.join("shallow"), format!("{head}\n")).unwrap();
@@ -957,7 +965,7 @@ fn a_capture_moves_through_a_symlinked_parent_directory() {
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let client = gazette::http::client().unwrap();
-    let baseline = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let baseline = observe::capture(&config.seed, newsroom.store(), &client).unwrap();
     let site = collect::capture_site(
         &client,
         &world.site.url(),
@@ -987,8 +995,12 @@ fn an_imported_mirror_drops_the_alternates_its_capture_names() {
     let head = world.seed.publish_repository(RID);
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
-    let baseline =
-        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+    let baseline = observe::capture(
+        &config.seed,
+        newsroom.store(),
+        &gazette::http::client().unwrap(),
+    )
+    .unwrap();
     let output = world.root().join("capture");
     collect::export(newsroom.store(), &baseline, None, &output).unwrap();
     let info = output.join("sources").join(RID).join("objects/info");
@@ -1054,7 +1066,12 @@ fn a_new_mirror_points_head_at_the_seeds_default_branch() {
         });
         let config = world.config();
         let newsroom = Newsroom::open_or_found(&config).unwrap();
-        observe::capture(&config, newsroom.store(), &gazette::http::client().unwrap()).unwrap();
+        observe::capture(
+            &config.seed,
+            newsroom.store(),
+            &gazette::http::client().unwrap(),
+        )
+        .unwrap();
         let mirror = world.newsroom.join("sources").join(RID);
         let symbolic =
             String::from_utf8(gazette::git::git(&mirror, &["symbolic-ref", "HEAD"]).unwrap())
@@ -1075,12 +1092,12 @@ fn a_comparison_reports_a_tag_that_moved_under_its_name() {
     let config = world.config();
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let client = gazette::http::client().unwrap();
-    observe::capture(&config, newsroom.store(), &client).unwrap();
+    observe::capture(&config.seed, newsroom.store(), &client).unwrap();
     world.seed.commit(RID);
     let bare = format!("{RID}.git");
     seed_git(&world, &bare, &["tag", "-f", "v1", "main"]);
     seed_git(&world, &bare, &["update-server-info"]);
-    let later = observe::capture(&config, newsroom.store(), &client).unwrap();
+    let later = observe::capture(&config.seed, newsroom.store(), &client).unwrap();
     let comparison = observe::compare(newsroom.store(), &later).unwrap();
     let repository = &comparison.repositories[0];
     assert!(repository.new_tags.is_empty(), "{:?}", repository.new_tags);
@@ -1104,7 +1121,7 @@ fn changes_say_when_a_branch_lists_only_its_latest_commits() {
     let newsroom = Newsroom::open_or_found(&config).unwrap();
     let store = newsroom.store();
     let client = gazette::http::client().unwrap();
-    let baseline = observe::capture(&config, store, &client).unwrap();
+    let baseline = observe::capture(&config.seed, store, &client).unwrap();
     let day: EditionDate = DATE.parse().unwrap();
     let changes = collect::changes(store, &baseline, None, &day).unwrap();
     assert_eq!(changes.commits[RID]["refs/heads/main"].len(), 50);
@@ -1115,7 +1132,7 @@ fn changes_say_when_a_branch_lists_only_its_latest_commits() {
         )]
     );
     world.seed.commit(RID);
-    let next = observe::capture(&config, store, &client).unwrap();
+    let next = observe::capture(&config.seed, store, &client).unwrap();
     let changes = collect::changes(store, &next, None, &day).unwrap();
     assert_eq!(changes.commits[RID]["refs/heads/main"].len(), 1);
     assert!(changes.notes.is_empty(), "{:?}", changes.notes);

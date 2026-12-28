@@ -54,10 +54,43 @@ pub struct Edition {
     pub corrections: Vec<Corrected>,
 }
 
+/// The place of a story or brief on the front page of its edition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Lead,
+    /// The long view's place in an edition made before the long view.
+    Talker,
+    LongView,
+    AlsoToday,
+    Brief,
+}
+
 impl Edition {
-    /// Each permanent story address belongs to one place in the edition,
-    /// and the talker and the long view, which are one place on the page,
-    /// are not both filled.
+    /// Every story and brief the edition prints, in reading order, each with
+    /// its place.
+    pub fn placed(&self) -> impl Iterator<Item = (&Placed, Place)> {
+        std::iter::once((&self.lead, Place::Lead))
+            .chain(self.talker.iter().map(|placed| (placed, Place::Talker)))
+            .chain(
+                self.long_view
+                    .iter()
+                    .map(|placed| (placed, Place::LongView)),
+            )
+            .chain(self.stories.iter().map(|placed| (placed, Place::AlsoToday)))
+            .chain(self.briefs.iter().map(|placed| (placed, Place::Brief)))
+    }
+
+    /// The stories with a page of their own: every one but the briefs,
+    /// which live on the edition's dated page.
+    pub fn full_stories(&self) -> impl Iterator<Item = &Placed> {
+        self.placed()
+            .filter(|(_, place)| *place != Place::Brief)
+            .map(|(placed, _)| placed)
+    }
+
+    /// Each story and brief belongs to one place in the edition, its
+    /// corrections included, and the talker and the long view, which are one
+    /// place on the page, are not both filled.
     pub fn validate(&self) -> Result<()> {
         if let (Some(talker), Some(long_view)) = (&self.talker, &self.long_view) {
             return Err(Error::new(format!(
@@ -65,30 +98,28 @@ impl Edition {
                 talker.story, long_view.story
             )));
         }
-        let places = std::iter::once((&self.lead.story, "lead".to_string()))
-            .chain(self.talker.iter().map(|p| (&p.story, "talker".into())))
-            .chain(
-                self.long_view
-                    .iter()
-                    .map(|p| (&p.story, "long_view".into())),
-            )
-            .chain(
-                self.stories
-                    .iter()
-                    .enumerate()
-                    .map(|(i, p)| (&p.story, format!("stories[{i}]"))),
-            )
+        let places = self
+            .placed()
+            .map(|(placed, place)| {
+                let place = match place {
+                    Place::Lead => "lead",
+                    Place::Talker => "talker",
+                    Place::LongView => "long_view",
+                    Place::AlsoToday => "stories",
+                    Place::Brief => "briefs",
+                };
+                (&placed.story, place)
+            })
             .chain(
                 self.corrections
                     .iter()
-                    .enumerate()
-                    .map(|(i, c)| (&c.story, format!("corrections[{i}]"))),
+                    .map(|correction| (&correction.story, "corrections")),
             );
         let mut seen = BTreeMap::new();
         for (story, place) in places {
-            if let Some(first) = seen.insert(story, place.clone()) {
+            if let Some(first) = seen.insert(story, place) {
                 return Err(Error::new(format!(
-                    "story {story} appears in both {first} and {place}"
+                    "{story} is placed twice, in {first} and in {place}"
                 )));
             }
         }
@@ -171,12 +202,9 @@ pub fn load_edition(store: &Store, selection: &Ref) -> Result<(Edition, String)>
 fn validate_edition(store: &Store, selection: &Ref, bytes: &[u8]) -> Result<Edition> {
     let edition: Edition = json::parse(bytes, selection.as_str()).map_err(Error::new)?;
     edition.validate()?;
-    let articles = std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(edition.long_view.iter())
-        .chain(&edition.stories)
-        .chain(&edition.briefs)
-        .map(|placed| (&placed.article, &placed.article_sha256, &placed.sources))
+    let articles = edition
+        .placed()
+        .map(|(placed, _)| (&placed.article, &placed.article_sha256, &placed.sources))
         .chain(
             edition
                 .corrections
@@ -244,6 +272,29 @@ mod tests {
         let mut edition = edition;
         edition.long_view = edition.talker.take();
         edition.validate().unwrap();
+        let printed = Edition {
+            stories: vec![Placed {
+                story: "2026-10-15-quiet-note".parse().unwrap(),
+                ..edition.lead.clone()
+            }],
+            ..edition.clone()
+        };
+        let places: Vec<_> = printed
+            .placed()
+            .map(|(placed, place)| (placed.story.as_str(), place))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("2026-10-15-client-arrives", Place::Lead),
+                ("2026-10-15-registration-delay", Place::LongView),
+                ("2026-10-15-quiet-note", Place::AlsoToday),
+                ("2026-10-15-cache-rules", Place::Brief),
+            ]
+        );
+        let full: Vec<_> = printed.full_stories().map(|placed| &placed.story).collect();
+        assert_eq!(full.len(), 3);
+        assert!(!full.contains(&&printed.briefs[0].story));
         assert_eq!(
             serde_json::to_value(&edition).unwrap()["long_view"]["slug"],
             "registration-delay"
@@ -260,7 +311,7 @@ mod tests {
         edition.lead = edition.long_view.clone().unwrap();
         assert_eq!(
             edition.validate().unwrap_err().to_string(),
-            "story 2026-10-15-registration-delay appears in both lead and long_view"
+            "2026-10-15-registration-delay is placed twice, in lead and in long_view"
         );
     }
 }

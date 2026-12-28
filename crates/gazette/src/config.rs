@@ -3,13 +3,13 @@
 //! newsroom reads its craft from. Unknown tables and keys are refused.
 
 use crate::error::{Context, Error, Result};
+use crate::observe::SeedIdentity;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
-    pub seed_url: String,
-    pub node_id: String,
+    pub seed: SeedIdentity,
     pub site_url: String,
     pub rad_home: PathBuf,
     pub public_key: String,
@@ -90,10 +90,12 @@ pub fn parse(text: &str) -> Result<Config> {
         Error::new("craft.path must be the absolute path of a checkout of gazette-craft")
     })?;
     Ok(Config {
-        seed_url: http_url(&raw.seed.base_url, "seed.base_url")?,
+        seed: SeedIdentity {
+            base_url: http_url(&raw.seed.base_url, "seed.base_url")?,
+            node_id: nonblank(raw.seed.node_id, "seed.node_id")?,
+        },
         site_url: http_url(&raw.seed.site_url, "seed.site_url")?,
         trial: raw.publication.trial.unwrap_or(false),
-        node_id: nonblank(raw.seed.node_id, "seed.node_id")?,
         rad_home: absolute(raw.identity.rad_home, "identity.rad_home")?,
         public_key: nonblank(raw.identity.public_key, "identity.public_key")?,
         alias: nonblank(raw.identity.alias, "identity.alias")?,
@@ -191,7 +193,7 @@ path = "/srv/gazette/craft"
     #[test]
     fn a_complete_configuration_parses_and_normalizes_its_urls() {
         let config = parse(VALID).unwrap();
-        assert_eq!(config.seed_url, "https://seed.example.invalid");
+        assert_eq!(config.seed.base_url, "https://seed.example.invalid");
         assert_eq!(config.public_base_url, "https://gazette.example.invalid");
         assert_eq!(config.newsroom, PathBuf::from("/srv/gazette/newsroom"));
     }

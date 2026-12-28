@@ -982,8 +982,10 @@ mod tests {
 
     fn configured(craft: PathBuf) -> Config {
         Config {
-            seed_url: "https://seed.example.invalid".into(),
-            node_id: "z6Mkseed".into(),
+            seed: crate::observe::SeedIdentity {
+                base_url: "https://seed.example.invalid".into(),
+                node_id: "z6Mkseed".into(),
+            },
             site_url: "https://site.example.invalid".into(),
             rad_home: "/radicle".into(),
             public_key: "did:key:z6Mkgazette".into(),

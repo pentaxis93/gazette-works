@@ -8,7 +8,8 @@ use crate::corrections;
 use crate::error::Result;
 use crate::paper::export::Material;
 use crate::paper::records::NotebookRecord;
-use crate::publish::{self, DeliveryResult, candidate};
+use crate::publish::candidate::{self, Place};
+use crate::publish::{self, DeliveryResult};
 use crate::record::Done;
 use crate::tasks::Day;
 use std::collections::BTreeMap;
@@ -25,10 +26,8 @@ pub fn run(day: &mut Day) -> Result<Step> {
     // the delivery; a delivery already begun prints what its intent holds.
     let printed = copy_desk::printed(&store, &active, &edition);
     // Each full story's interviews are those of its latest reporting.
-    let interviews = std::iter::once(&edition.lead)
-        .chain(&edition.talker)
-        .chain(&edition.long_view)
-        .chain(&edition.stories)
+    let interviews = edition
+        .full_stories()
         .filter_map(|placed| {
             let reporting = active.latest_reporting(&placed.slug)?;
             let output = store.path(&reporting.reporting).parent()?.to_path_buf();
@@ -45,12 +44,8 @@ pub fn run(day: &mut Day) -> Result<Step> {
     };
     let mut findings = BTreeMap::new();
     let mut notebooks = BTreeMap::new();
-    for (placed, brief) in std::iter::once((&edition.lead, false))
-        .chain(edition.talker.iter().map(|placed| (placed, false)))
-        .chain(edition.long_view.iter().map(|placed| (placed, false)))
-        .chain(edition.stories.iter().map(|placed| (placed, false)))
-        .chain(edition.briefs.iter().map(|placed| (placed, true)))
-    {
+    for (placed, place) in edition.placed() {
+        let brief = place == Place::Brief;
         findings.insert(placed.story.clone(), findings_for(placed.slug.as_str())?);
         notebooks.insert(
             placed.story.clone(),

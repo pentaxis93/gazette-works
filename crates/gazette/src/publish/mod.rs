@@ -8,7 +8,7 @@ pub mod candidate;
 pub mod readback;
 pub mod release;
 
-use self::candidate::{Corrected, Edition};
+use self::candidate::{Corrected, Edition, Place};
 use self::readback::{Await, Readback};
 use self::release::Release;
 use crate::config::Config;
@@ -534,7 +534,7 @@ pub fn deliver_memo(
     let before = files(paper, intent.parent.as_deref())?;
     let after = paper.files(&commit)?;
     let links =
-        Links::new(&config.site_url, &config.seed_url, &paper.rid()?).map_err(Error::new)?;
+        Links::new(&config.site_url, &config.seed.base_url, &paper.rid()?).map_err(Error::new)?;
     let craft = craft_links(config, paper)?;
     let record = RecordAt {
         before: &before,
@@ -678,7 +678,7 @@ fn prepare(
 /// repository ID is read with the paper's command environment.
 fn craft_links(config: &Config, paper: &Paper) -> Result<Links> {
     let rid = crate::craft::Craft::open(config)?.rid(config, paper.env())?;
-    Links::new(&config.site_url, &config.seed_url, &rid).map_err(Error::new)
+    Links::new(&config.site_url, &config.seed.base_url, &rid).map_err(Error::new)
 }
 
 /// Builds the delivery's release from the record at the edition commit, on
@@ -835,7 +835,7 @@ fn run(
     let before = files(paper, prepared.parent.as_deref())?;
     let after = paper.files(&edition_commit)?;
     let links =
-        Links::new(&config.site_url, &config.seed_url, &paper.rid()?).map_err(Error::new)?;
+        Links::new(&config.site_url, &config.seed.base_url, &paper.rid()?).map_err(Error::new)?;
     let craft = craft_links(config, paper)?;
     let release = release_for(
         &store,
@@ -1202,15 +1202,13 @@ pub fn record_edition_coverage(
     let (edition, _) = candidate::load_edition(store, selection)?;
     let mut coverage = Coverage::load(store)?;
     let dated = format!("editions/{}/index.html", edition.date);
-    let full = std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(edition.long_view.iter())
-        .chain(&edition.stories)
-        .map(|placed| (placed, crate::render::page_path(&placed.story)));
-    let briefs = edition.briefs.iter().map(|placed| (placed, dated.clone()));
-    let mut versions: Vec<_> = full
-        .chain(briefs)
-        .map(|(placed, page)| {
+    let mut versions: Vec<_> = edition
+        .placed()
+        .map(|(placed, place)| {
+            let page = match place {
+                Place::Brief => dated.clone(),
+                _ => crate::render::page_path(&placed.story),
+            };
             (
                 &placed.story,
                 &placed.article,

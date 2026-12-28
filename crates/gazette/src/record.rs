@@ -5,7 +5,7 @@
 use crate::budget::Material;
 use crate::collect::Statistics;
 use crate::craft::CraftPush;
-use crate::handover::{Return, Shift};
+use crate::handover::Return;
 use crate::ids::{EditionDate, Slug};
 use crate::roles::Round;
 use crate::store::Ref;
@@ -311,15 +311,6 @@ impl ActiveDay {
             (_, FinishOutcome::Returns { returns, .. }) => Some(returns),
             _ => None,
         }
-    }
-
-    /// Whether the first finish returned a story to the given shift.
-    pub fn returned_to(&self, shift: Shift, story: &str) -> bool {
-        self.returned().is_some_and(|returns| {
-            returns
-                .iter()
-                .any(|item| item.shift == shift && item.story == story)
-        })
     }
 
     /// The round's finish that made up the edition: its work name, its note
@@ -927,8 +918,6 @@ mod tests {
             ["registration-delay", "quiet-note"].map(slug)
         );
         assert_eq!(day.briefs(), ["cache-rules", "late-note"].map(slug));
-        assert!(day.returned_to(Shift::Report, "late-release"));
-        assert!(!day.returned_to(Shift::Write, "late-release"));
         assert_eq!(day.edition(), None);
     }
 

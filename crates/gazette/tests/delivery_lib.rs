@@ -1505,18 +1505,38 @@ fn edition_correction_named(
     )])
 }
 
+/// The address of the story in the numbered place of an edition.
+fn address<'a>(
+    edition: &'a mut candidate::Edition,
+    (place, index): (&str, usize),
+) -> &'a mut StoryId {
+    match place {
+        "lead" => &mut edition.lead.story,
+        "talker" => &mut edition.talker.as_mut().unwrap().story,
+        "stories" => &mut edition.stories[index].story,
+        "briefs" => &mut edition.briefs[index].story,
+        "corrections" => &mut edition.corrections[index].story,
+        _ => unreachable!(),
+    }
+}
+
 #[test]
 fn an_edition_refuses_conflicting_story_addresses_on_every_publication_path() {
     let mut failures = Vec::new();
-    for (first, second) in [
-        ("lead", "talker"),
-        ("lead", "stories[0]"),
-        ("talker", "stories[0]"),
-        ("stories[0]", "stories[1]"),
-        ("lead", "corrections[0]"),
-        ("talker", "corrections[0]"),
-        ("stories[0]", "corrections[0]"),
-        ("corrections[0]", "corrections[1]"),
+    // The second story takes the address of the first.
+    for (kept, moved) in [
+        (("lead", 0), ("talker", 0)),
+        (("lead", 0), ("stories", 0)),
+        (("talker", 0), ("stories", 0)),
+        (("stories", 0), ("stories", 1)),
+        (("lead", 0), ("briefs", 0)),
+        (("stories", 0), ("briefs", 0)),
+        (("briefs", 0), ("briefs", 1)),
+        (("corrections", 0), ("lead", 0)),
+        (("corrections", 0), ("talker", 0)),
+        (("corrections", 0), ("stories", 0)),
+        (("corrections", 0), ("briefs", 0)),
+        (("corrections", 0), ("corrections", 1)),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let store = &Store::new(dir.path());
@@ -1525,8 +1545,13 @@ fn an_edition_refuses_conflicting_story_addresses_on_every_publication_path() {
             &edition_for(store, "2026-10-14", "old", None, &[]),
             None,
         );
-        let (mut edition, mut articles) =
-            edition_material(store, "2026-10-15", "lead", Some("talker"), &["brief"]);
+        let (mut edition, mut articles) = edition_material(
+            store,
+            "2026-10-15",
+            "lead",
+            Some("talker"),
+            &["brief", "note"],
+        );
         for name in ["one", "two"] {
             let slug = Slug::new(name).unwrap();
             articles.insert(slug.clone(), articles[&edition.lead.slug].clone());
@@ -1545,32 +1570,8 @@ fn an_edition_refuses_conflicting_story_addresses_on_every_publication_path() {
         corrected.insert("second".into(), corrected["host"].clone());
         let selection = candidate::record_edition(store, &edition, &articles, &corrected).unwrap();
         let (mut edition, _) = candidate::load_edition(store, &selection).unwrap();
-        let story = if second == "corrections[0]" {
-            let story = edition.corrections[0].story.clone();
-            match first {
-                "lead" => edition.lead.story = story.clone(),
-                "talker" => edition.talker.as_mut().unwrap().story = story.clone(),
-                "stories[0]" => edition.stories[0].story = story.clone(),
-                _ => unreachable!(),
-            }
-            story
-        } else {
-            match first {
-                "lead" => edition.lead.story.clone(),
-                "talker" => edition.talker.as_ref().unwrap().story.clone(),
-                "stories[0]" => edition.stories[0].story.clone(),
-                "corrections[0]" => edition.corrections[0].story.clone(),
-                _ => unreachable!(),
-            }
-        };
-        match second {
-            "talker" => edition.talker.as_mut().unwrap().story = story.clone(),
-            "stories[0]" => edition.stories[0].story = story.clone(),
-            "stories[1]" => edition.stories[1].story = story.clone(),
-            "corrections[0]" => edition.corrections[0].story = story.clone(),
-            "corrections[1]" => edition.corrections[1].story = story.clone(),
-            _ => unreachable!(),
-        }
+        let story = address(&mut edition, kept).clone();
+        *address(&mut edition, moved) = story.clone();
         let recorded = candidate::record_edition(store, &edition, &articles, &corrected);
         store.replace_json(&selection, &edition).unwrap();
         let sha256 = gazette::json::sha256_hex(&store.read(&selection).unwrap());
@@ -1605,13 +1606,13 @@ fn an_edition_refuses_conflicting_story_addresses_on_every_publication_path() {
         failures.extend(results.into_iter().filter_map(|(path, result)| {
             match result {
                 Err(error)
-                    if [story.as_str(), first, second]
+                    if [story.as_str(), kept.0, moved.0]
                         .iter()
                         .all(|part| error.to_string().contains(part)) =>
                 {
                     None
                 }
-                other => Some(format!("{first} and {second}, {path}: {other:?}")),
+                other => Some(format!("{kept:?} and {moved:?}, {path}: {other:?}")),
             }
         }));
     }
@@ -2086,10 +2087,7 @@ fn edition_coverage_records_every_story_under_one_receipt() {
     assert_eq!(brief.kind, VersionKind::Article);
     assert_eq!(brief.article, edition.briefs[0].article);
     assert_eq!(brief.page, "editions/2026-10-15/index.html");
-    for placed in std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(&edition.stories)
-    {
+    for placed in edition.full_stories() {
         let version = coverage.current(&placed.story).unwrap();
         assert_eq!(version.kind, VersionKind::Article);
         assert_eq!(version.article, placed.article);

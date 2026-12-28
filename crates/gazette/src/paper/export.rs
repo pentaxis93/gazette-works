@@ -10,7 +10,7 @@ use crate::handover::SourceDescriptor;
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::interview;
 use crate::json;
-use crate::publish::candidate::{Corrected, Edition, Placed};
+use crate::publish::candidate::{Corrected, Edition, Place, Placed};
 use crate::roles::Role;
 use crate::statistics;
 use crate::store::{Ref, Store};
@@ -171,18 +171,13 @@ pub fn edition_files(material: &Material<'_>) -> Result<Tree> {
     {
         tree.insert(format!("{base}/copy-desk.md"), report.as_bytes().to_vec());
     }
-    for placed in std::iter::once(&edition.lead)
-        .chain(&edition.talker)
-        .chain(&edition.long_view)
-        .chain(&edition.stories)
-    {
+    for (placed, place) in edition.placed() {
         let folder = story_folder(&placed.story)?;
-        placed_files(material, placed, &folder, "article.json", &mut tree)?;
-    }
-    for placed in &edition.briefs {
-        story_folder(&placed.story)?;
-        let folder = format!("{base}/briefs/{}", placed.slug);
-        placed_files(material, placed, &folder, "brief.json", &mut tree)?;
+        let (folder, article) = match place {
+            Place::Brief => (format!("{base}/briefs/{}", placed.slug), "brief.json"),
+            _ => (folder, "article.json"),
+        };
+        placed_files(material, placed, &folder, article, &mut tree)?;
     }
     Ok(tree)
 }
@@ -687,22 +682,19 @@ pub(crate) mod testing {
         edition: &'a Edition,
         printed: Printed,
     ) -> Material<'a> {
-        let placed: Vec<_> = std::iter::once(&edition.lead)
-            .chain(&edition.briefs)
-            .collect();
         Material {
             store,
             edition,
             interviews: BTreeMap::new(),
             imported: false,
-            findings: placed
-                .iter()
-                .map(|placed| (placed.story.clone(), b"findings".to_vec()))
+            findings: edition
+                .placed()
+                .map(|(placed, _)| (placed.story.clone(), b"findings".to_vec()))
                 .collect(),
             edition_findings: None,
-            notebooks: placed
-                .iter()
-                .map(|placed| {
+            notebooks: edition
+                .placed()
+                .map(|(placed, _)| {
                     (
                         placed.story.clone(),
                         NotebookRecord {

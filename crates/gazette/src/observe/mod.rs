@@ -5,7 +5,6 @@ pub mod compare;
 
 pub use compare::compare;
 
-use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::git::git;
 use crate::http;
@@ -174,10 +173,14 @@ pub enum Gap {
 }
 
 /// Observes the seed and writes a baseline, usable or not.
-pub fn capture(config: &Config, store: &Store, client: &reqwest::blocking::Client) -> Result<Ref> {
+pub fn capture(
+    seed: &SeedIdentity,
+    store: &Store,
+    client: &reqwest::blocking::Client,
+) -> Result<Ref> {
     let started_at = OffsetDateTime::now_utc();
     let mut capture = Capture {
-        config,
+        seed,
         store,
         client,
         responses: Vec::new(),
@@ -188,10 +191,7 @@ pub fn capture(config: &Config, store: &Store, client: &reqwest::blocking::Clien
         Err(blocker) => (BTreeMap::new(), Some(blocker)),
     };
     let manifest = Manifest {
-        seed: SeedIdentity {
-            base_url: config.seed_url.clone(),
-            node_id: config.node_id.clone(),
-        },
+        seed: seed.clone(),
         usable: blocker.is_none(),
         started_at,
         ended_at: OffsetDateTime::now_utc(),
@@ -306,7 +306,7 @@ enum Fetch {
 }
 
 struct Capture<'a> {
-    config: &'a Config,
+    seed: &'a SeedIdentity,
     store: &'a Store,
     client: &'a reqwest::blocking::Client,
     responses: Vec<Captured>,
@@ -316,7 +316,7 @@ struct Capture<'a> {
 impl Capture<'_> {
     /// Fetches `path` from the seed and retains the body as evidence.
     fn get(&mut self, path: &str) -> Result<Fetch> {
-        let url = format!("{}{path}", self.config.seed_url);
+        let url = format!("{}{path}", self.seed.base_url);
         let requested_at = OffsetDateTime::now_utc();
         let fetched = match http::get(self.client, &url) {
             Ok(fetched) => fetched,
@@ -348,10 +348,7 @@ impl Capture<'_> {
     fn array(&mut self, path: &str) -> Result<std::result::Result<(Vec<Value>, Ref), String>> {
         Ok(match self.get(path)? {
             Fetch::Json(Value::Array(items), evidence) => Ok((items, evidence)),
-            Fetch::Json(..) => Err(format!(
-                "{}{path} is not a JSON array",
-                self.config.seed_url
-            )),
+            Fetch::Json(..) => Err(format!("{}{path} is not a JSON array", self.seed.base_url)),
             Fetch::Failed(problem) => Err(problem),
         })
     }
@@ -362,15 +359,15 @@ impl Capture<'_> {
             Fetch::Json(node, _) => node.get("id").and_then(Value::as_str).map(String::from),
             Fetch::Failed(problem) => return Ok(Err(problem)),
         };
-        if node.as_deref() != Some(self.config.node_id.as_str()) {
+        if node.as_deref() != Some(self.seed.node_id.as_str()) {
             return Ok(Err(format!(
                 "the seed reports node {}, not the configured {}",
                 node.unwrap_or_default(),
-                self.config.node_id
+                self.seed.node_id
             )));
         }
         let inventory =
-            match self.array(&format!("/api/v1/nodes/{}/inventory", self.config.node_id))? {
+            match self.array(&format!("/api/v1/nodes/{}/inventory", self.seed.node_id))? {
                 Ok((items, _)) => items,
                 Err(problem) => return Ok(Err(problem)),
             };
@@ -553,7 +550,7 @@ impl Capture<'_> {
         let source = Ref::new(format!("sources/{rid}"))?;
         let sources = self.store.path(&Ref::new("sources")?);
         let path = self.store.path(&source);
-        let url = format!("{}/{rid}.git", self.config.seed_url);
+        let url = format!("{}/{rid}.git", self.seed.base_url);
         let fetched = (|| -> Result<BTreeMap<String, String>> {
             for checked in [&sources, &path] {
                 if fs::symlink_metadata(checked).is_ok_and(|meta| meta.file_type().is_symlink()) {
@@ -688,7 +685,7 @@ impl Capture<'_> {
                     }
                 }
                 Err(error) => {
-                    let url = format!("{}{path}", self.config.seed_url);
+                    let url = format!("{}{path}", self.seed.base_url);
                     self.gaps.push(Gap::ActivityUnavailable {
                         rid: rid.into(),
                         activity: kind.into(),
@@ -704,7 +701,7 @@ impl Capture<'_> {
             self.gaps.push(Gap::ActivityUnavailable {
                 rid: rid.into(),
                 activity: kind.into(),
-                url: format!("{}/api/v1/repos/{rid}/{kind}", self.config.seed_url),
+                url: format!("{}/api/v1/repos/{rid}/{kind}", self.seed.base_url),
                 error: format!("the listing did not end within {MAX_PAGES} pages"),
             });
         }

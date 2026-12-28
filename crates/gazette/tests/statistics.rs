@@ -80,7 +80,7 @@ fn new_commits_are_listed_from_the_heads_once_and_a_vanished_exclusion_is_droppe
     let first = world.seed.publish_repository(RID);
     let second = world.seed.commit(RID);
     let (config, newsroom) = open(&world);
-    observe::capture(&config, newsroom.store(), &client()).unwrap();
+    observe::capture(&config.seed, newsroom.store(), &client()).unwrap();
     let mirror = world.newsroom.join("sources").join(RID);
     let main = ("refs/heads/main".to_string(), second.clone());
     let all = reading::new_commits(&mirror, std::slice::from_ref(&main), &[]).unwrap();
@@ -172,7 +172,7 @@ fn the_listing_and_activity_pages_are_read_from_the_baselines_evidence() {
     });
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
-    let reference = observe::capture(&config, store, &client()).unwrap();
+    let reference = observe::capture(&config.seed, store, &client()).unwrap();
     let baseline = observe::read_baseline(store, &reference).unwrap();
     let listed = reading::listing(store, &baseline).unwrap();
     let repo = &listed[RID];
@@ -221,11 +221,11 @@ fn listing_keeps_the_first_valid_repository_from_successful_listing_pages() {
     let world = World::new();
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
-    let reference = observe::capture(&config, store, &client()).unwrap();
+    let reference = observe::capture(&config.seed, store, &client()).unwrap();
     let mut baseline = observe::read_baseline(store, &reference).unwrap();
     let template = baseline.manifest.responses[0].clone();
     baseline.manifest.responses.clear();
-    let prefix = format!("{}/api/v1/repos", config.seed_url);
+    let prefix = format!("{}/api/v1/repos", config.seed.base_url);
     for (url, status, page) in [
         (
             format!("{prefix}?page=0"),
@@ -453,7 +453,7 @@ fn capture_and_plan(
     site: Option<SiteFigures>,
 ) -> (Ref, Plan) {
     let store = newsroom.store();
-    let reference = observe::capture(config, store, &client()).unwrap();
+    let reference = observe::capture(&config.seed, store, &client()).unwrap();
     let baseline = observe::read_baseline(store, &reference).unwrap();
     let context = Context {
         day: "2026-10-22".parse().unwrap(),
@@ -960,9 +960,9 @@ fn the_first_run_replays_every_usable_baseline_in_order_and_imports_the_series()
     world.seed.publish_repository(RID);
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
-    let a = observe::capture(&config, store, &client()).unwrap();
+    let a = observe::capture(&config.seed, store, &client()).unwrap();
     world.seed.commit(RID);
-    let b = observe::capture(&config, store, &client()).unwrap();
+    let b = observe::capture(&config.seed, store, &client()).unwrap();
     let series = ["2026-10-18", "2026-10-19"]
         .map(|date| {
             format!(
@@ -1066,13 +1066,13 @@ fn a_second_run_appends_and_changes_no_earlier_line() {
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
     let date: EditionDate = "2026-10-20".parse().unwrap();
-    let a = observe::capture(&config, store, &client()).unwrap();
+    let a = observe::capture(&config.seed, store, &client()).unwrap();
     statistics::run(store, SITE, &date, &a, None).unwrap();
     let mut before = record_files(&world);
     before.remove("statistics/cursor.json");
 
     world.seed.commit(RID);
-    let c = observe::capture(&config, store, &client()).unwrap();
+    let c = observe::capture(&config.seed, store, &client()).unwrap();
     let next: EditionDate = "2026-10-21".parse().unwrap();
     statistics::run(store, SITE, &next, &c, None).unwrap();
     let after = record_files(&world);
@@ -1095,12 +1095,12 @@ fn an_uncovered_baseline_from_an_unfinished_day_is_caught_up_by_the_next_run() {
     let first = world.seed.publish_repository(RID);
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
-    let a = observe::capture(&config, store, &client()).unwrap();
+    let a = observe::capture(&config.seed, store, &client()).unwrap();
     let lines = statistics::run(store, SITE, &"2026-10-20".parse().unwrap(), &a, None).unwrap();
     assert_eq!(lines, ["site: stats.json unavailable"]);
-    let b = observe::capture(&config, store, &client()).unwrap();
+    let b = observe::capture(&config.seed, store, &client()).unwrap();
     let second = world.seed.commit(RID);
-    let c = observe::capture(&config, store, &client()).unwrap();
+    let c = observe::capture(&config.seed, store, &client()).unwrap();
     statistics::run(store, SITE, &"2026-10-21".parse().unwrap(), &c, None).unwrap();
 
     let made = collections(store);
@@ -1120,8 +1120,8 @@ fn two_usable_baselines_on_one_day_each_get_a_collection_and_the_ledger_grows_on
     world.seed.publish_repository(RID);
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
-    let a = observe::capture(&config, store, &client()).unwrap();
-    let b = observe::capture(&config, store, &client()).unwrap();
+    let a = observe::capture(&config.seed, store, &client()).unwrap();
+    let b = observe::capture(&config.seed, store, &client()).unwrap();
     let day = capture_day(store, &a);
     statistics::run(store, SITE, &day, &b, None).unwrap();
 
@@ -1158,7 +1158,7 @@ fn a_timestamp_in_milliseconds_leaves_occurred_null_and_the_record_continues() {
     });
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
-    let a = observe::capture(&config, store, &client()).unwrap();
+    let a = observe::capture(&config.seed, store, &client()).unwrap();
 
     let lines = statistics::run(store, SITE, &"2026-10-20".parse().unwrap(), &a, None).unwrap();
 
@@ -1186,7 +1186,7 @@ fn a_timestamp_in_milliseconds_leaves_occurred_null_and_the_record_continues() {
         (issue.as_str(), &None)
     );
 
-    let b = observe::capture(&config, store, &client()).unwrap();
+    let b = observe::capture(&config.seed, store, &client()).unwrap();
     statistics::run(store, SITE, &"2026-10-21".parse().unwrap(), &b, None).unwrap();
     let made = collections(store);
     assert_eq!(made.len(), 2);
@@ -1201,7 +1201,7 @@ fn an_interrupted_apply_finishes_on_the_next_run_without_duplicates() {
     world.seed.publish_repository(RID);
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
-    let a = observe::capture(&config, store, &client()).unwrap();
+    let a = observe::capture(&config.seed, store, &client()).unwrap();
     let baseline = observe::read_baseline(store, &a).unwrap();
     let date: EditionDate = "2026-10-20".parse().unwrap();
     let mut cursor = rows::load_cursor(store).unwrap();
@@ -1246,7 +1246,7 @@ fn two_replays_on_one_day_with_nothing_new_each_keep_their_rows() {
     let (config, newsroom) = open(&world);
     let store = newsroom.store();
     let captured: Vec<Ref> = (0..3)
-        .map(|_| observe::capture(&config, store, &client()).unwrap())
+        .map(|_| observe::capture(&config.seed, store, &client()).unwrap())
         .collect();
     let days: Vec<EditionDate> = captured
         .iter()

@@ -6,7 +6,7 @@ use crate::corrections::{self, Resolution};
 use crate::coverage::{Coverage, Story, Version, VersionKind};
 use crate::error::{Context, Error, Result};
 use crate::ids::{EditionDate, StoryId};
-use crate::publish::candidate::Edition;
+use crate::publish::candidate::{Edition, Place};
 use crate::publish::release::Feed;
 use crate::publish::{Intent, Receipt};
 use crate::render::long_date;
@@ -14,16 +14,6 @@ use crate::store::{Ref, Store};
 use std::collections::BTreeMap;
 
 pub const PAGE: &str = "published.md";
-
-/// The place a story ran in on the front page of its edition.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
-    Lead,
-    LongView,
-    Talker,
-    AlsoToday,
-    Brief,
-}
 
 pub fn render(store: &Store, coverage: &Coverage) -> Result<String> {
     let mut page = String::from("# What Gazette has published\n\n");
@@ -90,17 +80,10 @@ fn released_place(store: &Store, story: &Story) -> Option<Place> {
         .read_json(&Ref::new(format!("{delivery}/release/feed.json")).ok()?)
         .ok()?;
     let address = format!("/stories/{}/", story.story_id);
-    let entry = feed
-        .stories
+    feed.stories
         .iter()
-        .find(|entry| entry.url.ends_with(&address))?;
-    match entry.place.as_deref()? {
-        "lead" => Some(Place::Lead),
-        "long-view" => Some(Place::LongView),
-        "talker" => Some(Place::Talker),
-        "story" => Some(Place::AlsoToday),
-        _ => None,
-    }
+        .find(|entry| entry.url.ends_with(&address))?
+        .place()
 }
 
 /// The place a story held in the sealed edition its first delivery's
@@ -117,23 +100,10 @@ fn sealed_place(
         .entry(intent.selection.reference.clone())
         .or_insert_with(|| store.read_json(&intent.selection.reference).ok())
         .as_ref()?;
-    let id = &story.story_id;
-    let is = |placed: &Option<crate::publish::candidate::Placed>| {
-        placed.as_ref().is_some_and(|placed| &placed.story == id)
-    };
-    if &edition.lead.story == id {
-        Some(Place::Lead)
-    } else if is(&edition.long_view) {
-        Some(Place::LongView)
-    } else if is(&edition.talker) {
-        Some(Place::Talker)
-    } else if edition.stories.iter().any(|placed| &placed.story == id) {
-        Some(Place::AlsoToday)
-    } else if edition.briefs.iter().any(|placed| &placed.story == id) {
-        Some(Place::Brief)
-    } else {
-        None
-    }
+    edition
+        .placed()
+        .find(|(placed, _)| placed.story == story.story_id)
+        .map(|(_, place)| place)
 }
 
 pub fn ids(coverage: &Coverage) -> Vec<StoryId> {

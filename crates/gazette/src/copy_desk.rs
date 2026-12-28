@@ -12,9 +12,9 @@ use crate::json;
 use crate::marks::{self, Allowed, ArticleMarks, Check, Link};
 use crate::opening::Opening;
 use crate::paper::records::Launched;
-use crate::publish::candidate::Edition;
+use crate::publish::candidate::{Edition, Place};
 use crate::publish::release::Feed;
-use crate::published::{Place, first_place};
+use crate::published::first_place;
 use crate::record::{ActiveDay, COPY_DESK_TASK, Sealed};
 use crate::render::{long_date, resolve_source};
 use crate::store::{Ref, Store};
@@ -46,27 +46,15 @@ pub struct DayArticle {
 /// long view or an earlier talker, the stories, the briefs, then each
 /// corrected story or brief. Two articles with one key are an error.
 pub fn articles(store: &Store, edition: &Edition) -> Result<Vec<DayArticle>> {
+    edition.validate()?;
     let coverage = Coverage::load(store)?;
     let mut articles = Vec::new();
-    let full = std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(edition.long_view.iter())
-        .chain(&edition.stories);
-    for placed in full {
-        articles.push(day_article(
-            store,
-            &placed.story,
-            &placed.article,
-            story_path(&placed.story),
-        )?);
-    }
-    for placed in &edition.briefs {
-        articles.push(day_article(
-            store,
-            &placed.story,
-            &placed.article,
-            brief_place(edition.date, &placed.story),
-        )?);
+    for (placed, place) in edition.placed() {
+        let target = match place {
+            Place::Brief => brief_place(edition.date, &placed.story),
+            _ => story_path(&placed.story),
+        };
+        articles.push(day_article(store, &placed.story, &placed.article, target)?);
     }
     for corrected in &edition.corrections {
         let target = match coverage
@@ -82,15 +70,6 @@ pub fn articles(store: &Store, edition: &Edition) -> Result<Vec<DayArticle>> {
             &corrected.article,
             target,
         )?);
-    }
-    let mut keys = BTreeSet::new();
-    for article in &articles {
-        if !keys.insert(&article.key) {
-            return Err(Error::new(format!(
-                "two articles of the edition of {} have the key {}",
-                edition.date, article.key
-            )));
-        }
     }
     Ok(articles)
 }
@@ -217,36 +196,16 @@ pub fn own_pages(
         date: day,
         days_before: 0,
     });
-    let full = std::iter::once((&edition.lead, Place::Lead))
-        .chain(edition.talker.iter().map(|placed| (placed, Place::Talker)))
-        .chain(
-            edition
-                .long_view
-                .iter()
-                .map(|placed| (placed, Place::LongView)),
-        )
-        .chain(
-            edition
-                .stories
-                .iter()
-                .map(|placed| (placed, Place::AlsoToday)),
-        );
-    for (placed, place) in full {
+    for (placed, place) in edition.placed() {
+        let (path, kind) = match place {
+            Place::Brief => (brief_place(day, &placed.story), PageKind::Brief),
+            _ => (story_path(&placed.story), PageKind::Story),
+        };
         pages.push(OwnPage {
-            path: story_path(&placed.story),
+            path,
             name: headline(&placed.article)?,
-            kind: PageKind::Story,
+            kind,
             place: Some(place),
-            date: day,
-            days_before: 0,
-        });
-    }
-    for placed in &edition.briefs {
-        pages.push(OwnPage {
-            path: brief_place(day, &placed.story),
-            name: headline(&placed.article)?,
-            kind: PageKind::Brief,
-            place: Some(Place::Brief),
             date: day,
             days_before: 0,
         });
@@ -1176,12 +1135,9 @@ fn sealed_marks(store: &Store, sealed: &Sealed) -> std::result::Result<SealedMar
 /// The sealed article of each article the press prints, by key, in
 /// reading order.
 fn reading_order(edition: &Edition) -> Vec<(StoryId, Ref)> {
-    std::iter::once(&edition.lead)
-        .chain(&edition.talker)
-        .chain(&edition.long_view)
-        .chain(&edition.stories)
-        .chain(&edition.briefs)
-        .map(|placed| (placed.story.clone(), placed.article.clone()))
+    edition
+        .placed()
+        .map(|(placed, _)| (placed.story.clone(), placed.article.clone()))
         .chain(
             edition
                 .corrections
@@ -1501,7 +1457,7 @@ mod tests {
             .to_string();
         assert_eq!(
             error,
-            "two articles of the edition of 2026-11-28 have the key 2026-11-28-lead-story"
+            "2026-11-28-lead-story is placed twice, in lead and in briefs"
         );
     }
 

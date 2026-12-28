@@ -36,11 +36,7 @@ pub fn render_edition(
     edition.validate().map_err(|error| error.to_string())?;
     let mut files = BTreeMap::new();
     let mut source_urls = Vec::new();
-    for placed in std::iter::once(&edition.lead)
-        .chain(edition.talker.iter())
-        .chain(edition.long_view.iter())
-        .chain(&edition.stories)
-    {
+    for placed in edition.full_stories() {
         let article = article_for(articles, placed)?;
         let rendered = render(
             store,
@@ -677,12 +673,9 @@ mod tests {
         edition: &Edition,
         articles: &BTreeMap<Slug, Article>,
     ) -> BTreeMap<StoryId, Vec<Resolved>> {
-        std::iter::once(&edition.lead)
-            .chain(edition.talker.iter())
-            .chain(edition.long_view.iter())
-            .chain(&edition.stories)
-            .chain(&edition.briefs)
-            .map(|placed| {
+        edition
+            .placed()
+            .map(|(placed, _)| {
                 (
                     placed.story.clone(),
                     linked(&articles[&placed.slug], "News"),
@@ -1370,7 +1363,7 @@ mod tests {
                     sources: vec![],
                     notice: "The host was misnamed.".into(),
                 });
-                "corrections[0]"
+                "corrections"
             } else {
                 edition.talker.as_mut().unwrap().story = edition.lead.story.clone();
                 "talker"

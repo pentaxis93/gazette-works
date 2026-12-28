@@ -64,7 +64,7 @@ pub fn run(day: &mut Day) -> Result<Step> {
             }
         }
         let baseline = match unclaimed.as_slice() {
-            [] => observe::capture(&day.config, &store, &day.edges.client)?,
+            [] => observe::capture(&day.config.seed, &store, &day.edges.client)?,
             [one] => one.clone(),
             _ => {
                 return Err(Error::new(
