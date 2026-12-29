@@ -12,7 +12,7 @@ use crate::doctrine;
 use crate::ids::{EditionDate, Slug, StoryId};
 use crate::look;
 use crate::marks::Resolved;
-use crate::publish::candidate::{Edition, Placed, Snapshot};
+use crate::publish::candidate::{Edition, Place, Placed, Snapshot};
 use crate::store::Store;
 use maud::{DOCTYPE, Markup, html};
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,65 +56,35 @@ pub fn render_edition(
         }
         files.extend(rendered.files);
     }
-    let lead_article = article_for(articles, &edition.lead)?;
-    let lead = full_story(
-        store,
-        &edition.lead.story,
-        lead_article,
-        edition.date,
-        Place::Lead,
-        None,
-        links.of(&edition.lead.story),
-    )?;
-    // The talker and the long view are one place on the page; an edition
-    // has one or the other.
-    let second = edition
-        .talker
-        .as_ref()
-        .map(|placed| (placed, Place::Talker))
-        .or_else(|| {
-            edition
-                .long_view
-                .as_ref()
-                .map(|placed| (placed, Place::LongView))
-        })
-        .map(|(placed, place)| {
-            let article = article_for(articles, placed)?;
-            full_story(
-                store,
-                &placed.story,
-                article,
-                edition.date,
-                place,
-                None,
-                links.of(&placed.story),
-            )
-        })
-        .transpose()?;
+    let mut full = Vec::new();
     let mut briefs = Vec::new();
-    for placed in &edition.briefs {
+    let mut stories = Vec::new();
+    for (placed, place) in edition.placed() {
         let article = article_for(articles, placed)?;
-        files.extend(resolve_figures(store, article)?);
-        briefs.push(brief(
+        if place == Place::Brief {
+            files.extend(resolve_figures(store, article)?);
+        }
+        let block = story_block(
             store,
             &placed.story,
             article,
+            edition.date,
+            place,
             None,
             links.of(&placed.story),
-        )?);
-    }
-    let mut stories = Vec::new();
-    for placed in &edition.stories {
-        let article = article_for(articles, placed)?;
-        stories.push(teaser(&placed.story, article, None));
+        )?;
+        match place {
+            Place::Lead | Place::Talker | Place::LongView => full.push(block),
+            Place::AlsoToday => stories.push(block),
+            Place::Brief => briefs.push(block),
+        }
     }
     let stylesheet = stylesheet_name();
     files.extend(look::look().files.clone());
     let head = super::head(&format!("Gazette — {}", edition.date));
     let content = html! {
         main {
-            (lead)
-            @if let Some(second) = second { (second) }
+            @for story in &full { (story) }
             @if !stories.is_empty() {
                 section class="stories" {
                     h2 { "Also today" }
@@ -262,26 +232,24 @@ pub fn correct_edition_page(
         // A brief is known by its marker. Any other block's first link to a
         // story is its headline's, since the copy desk's links to other
         // stories stand in the running text below it.
+        let is_brief = block.starts_with(&brief_marker);
         let own = if block.starts_with(r#"<article class="brief""#) {
-            block.starts_with(&brief_marker)
+            is_brief
         } else {
             block
                 .find(r#"<a href="/stories/"#)
                 .is_some_and(|offset| block[offset..].starts_with(&target))
         };
         if own {
-            let place = [Place::Lead, Place::Talker, Place::LongView]
-                .into_iter()
-                .find(|place| {
-                    block.starts_with(&format!(r#"<article class="{}">"#, place.class()))
-                });
-            let replacement = if block.starts_with(&brief_marker) {
-                brief(store, story, article, Some(notice), links)?
-            } else if let Some(place) = place {
-                full_story(store, story, article, date, place, Some(notice), links)?
+            let place = if is_brief {
+                Place::Brief
             } else {
-                teaser(story, article, Some(notice))
+                FULL_STORY_CLASSES
+                    .iter()
+                    .find(|(_, class)| block.starts_with(&format!(r#"<article class="{class}">"#)))
+                    .map_or(Place::AlsoToday, |(place, _)| *place)
             };
+            let replacement = story_block(store, story, article, date, place, Some(notice), links)?;
             let mut corrected = page.to_owned();
             corrected.replace_range(start..end, &replacement.into_string());
             if let Some(start) = corrected.find("<footer>") {
@@ -391,27 +359,14 @@ fn teaser(story: &StoryId, article: &Article, notice: Option<Notice>) -> Markup 
     }
 }
 
-/// The front page's places for a story printed in full.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Place {
-    Lead,
-    Talker,
-    LongView,
-}
+/// Classes also identify blocks in dated pages when a correction is printed.
+const FULL_STORY_CLASSES: [(Place, &str); 3] = [
+    (Place::Lead, "lead"),
+    (Place::Talker, "talker"),
+    (Place::LongView, "long-view"),
+];
 
-impl Place {
-    fn class(self) -> &'static str {
-        match self {
-            Self::Lead => "lead",
-            Self::Talker => "talker",
-            Self::LongView => "long-view",
-        }
-    }
-}
-
-/// A story in full in its place on the front page. The long view prints its
-/// label above its headline, the first element of its block.
-fn full_story(
+fn story_block(
     store: &Store,
     story: &StoryId,
     article: &Article,
@@ -420,11 +375,17 @@ fn full_story(
     notice: Option<Notice>,
     links: Links,
 ) -> Result<Markup, String> {
+    if place == Place::Brief {
+        return brief(store, story, article, notice, links);
+    }
+    let Some((_, class)) = FULL_STORY_CLASSES.iter().find(|(full, _)| *full == place) else {
+        return Ok(teaser(story, article, notice));
+    };
     let sources = resolve_sources(store, &article.citations())?;
     let blocks = article_blocks(article, &sources, links);
     let lead = place == Place::Lead;
     Ok(html! {
-        article class=(place.class()) {
+        article class=(class) {
             @if place == Place::LongView { p class="label" { "The long view" } }
             @if lead { h1 { a href={ "/stories/" (story) "/" } { (article.title) } } }
             @else { h2 { a href={ "/stories/" (story) "/" } { (article.title) } } }
@@ -1546,7 +1507,7 @@ mod tests {
     fn a_full_story_prints_its_correction_after_the_byline_and_before_the_body() {
         let (_dir, store, edition, articles) = fixture();
         for place in [Place::Lead, Place::Talker, Place::LongView] {
-            let page = full_story(
+            let page = story_block(
                 &store,
                 &edition.lead.story,
                 &articles[&edition.lead.slug],
