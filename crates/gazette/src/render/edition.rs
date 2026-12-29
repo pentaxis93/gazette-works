@@ -61,10 +61,15 @@ pub fn render_edition(
     let mut stories = Vec::new();
     for (placed, place) in edition.placed() {
         let article = article_for(articles, placed)?;
-        if place == Place::Brief {
-            files.extend(resolve_figures(store, article)?);
-        }
-        let block = story_block(
+        let section = match place {
+            Place::Lead | Place::Talker | Place::LongView => &mut full,
+            Place::AlsoToday => &mut stories,
+            Place::Brief => {
+                files.extend(resolve_figures(store, article)?);
+                &mut briefs
+            }
+        };
+        section.push(story_block(
             store,
             &placed.story,
             article,
@@ -72,12 +77,7 @@ pub fn render_edition(
             place,
             None,
             links.of(&placed.story),
-        )?;
-        match place {
-            Place::Lead | Place::Talker | Place::LongView => full.push(block),
-            Place::AlsoToday => stories.push(block),
-            Place::Brief => briefs.push(block),
-        }
+        )?);
     }
     let stylesheet = stylesheet_name();
     files.extend(look::look().files.clone());
@@ -232,23 +232,22 @@ pub fn correct_edition_page(
         // A brief is known by its marker. Any other block's first link to a
         // story is its headline's, since the copy desk's links to other
         // stories stand in the running text below it.
-        let is_brief = block.starts_with(&brief_marker);
-        let own = if block.starts_with(r#"<article class="brief""#) {
-            is_brief
-        } else {
-            block
-                .find(r#"<a href="/stories/"#)
-                .is_some_and(|offset| block[offset..].starts_with(&target))
-        };
-        if own {
-            let place = if is_brief {
-                Place::Brief
-            } else {
+        let place = if block.starts_with(r#"<article class="brief""#) {
+            block.starts_with(&brief_marker).then_some(Place::Brief)
+        } else if block
+            .find(r#"<a href="/stories/"#)
+            .is_some_and(|offset| block[offset..].starts_with(&target))
+        {
+            Some(
                 FULL_STORY_CLASSES
                     .iter()
                     .find(|(_, class)| block.starts_with(&format!(r#"<article class="{class}">"#)))
-                    .map_or(Place::AlsoToday, |(place, _)| *place)
-            };
+                    .map_or(Place::AlsoToday, |(place, _)| *place),
+            )
+        } else {
+            None
+        };
+        if let Some(place) = place {
             let replacement = story_block(store, story, article, date, place, Some(notice), links)?;
             let mut corrected = page.to_owned();
             corrected.replace_range(start..end, &replacement.into_string());
