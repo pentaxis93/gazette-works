@@ -80,6 +80,47 @@ fn an_interview_clones_the_subject_and_keeps_the_transcript() {
 }
 
 #[test]
+fn an_interview_keeps_only_the_requested_revision_of_a_bare_subject() {
+    let world = World::new();
+    let bare = world.bare_repository("subject", &[("README.md", "The first version.\n")]);
+    let source = std::path::Path::new(&bare);
+    let git = gazette::git::git;
+    let work = world.root().join("subject-work");
+    fs::write(work.join("README.md"), "The requested version.\n").unwrap();
+    git(&work, &["commit", "-qam", "Revise the subject"]).unwrap();
+    let revision = String::from_utf8(git(&work, &["rev-parse", "HEAD"]).unwrap()).unwrap();
+    let revision = revision.trim();
+    fs::write(work.join("README.md"), "The next version.\n").unwrap();
+    git(&work, &["commit", "-qam", "Revise the subject again"]).unwrap();
+    git(&work, &["push", "-q", "origin", "main"]).unwrap();
+    let newer = String::from_utf8(git(source, &["rev-parse", "HEAD"]).unwrap()).unwrap();
+
+    succeeded(&interview(
+        &world,
+        &bare,
+        "interview",
+        &["--revision", revision],
+    ));
+
+    let checkout = world.root().join("interview/checkout");
+    assert_eq!(
+        fs::read_to_string(checkout.join("README.md")).unwrap(),
+        "The requested version.\n"
+    );
+    assert_eq!(
+        git(&checkout, &["rev-list", "--count", "HEAD"]).unwrap(),
+        b"1\n"
+    );
+    assert!(git(&checkout, &["cat-file", "-e", newer.trim()]).is_err());
+    fs::rename(source, world.root().join("unavailable.git")).unwrap();
+    git(&checkout, &["fsck", "--full"]).unwrap();
+    assert_eq!(
+        git(&checkout, &["rev-parse", "HEAD"]).unwrap(),
+        format!("{revision}\n").as_bytes()
+    );
+}
+
+#[test]
 fn an_interview_without_a_configuration_or_brief_is_refused_before_copying() {
     let world = World::new();
     drop(gazette::newsroom::Newsroom::open_or_found(&world.config()).unwrap());

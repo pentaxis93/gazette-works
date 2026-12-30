@@ -160,7 +160,8 @@ gazette interview \
 
 A shift's own interview command hands in the craft's brief with `--brief` itself.
 The newsroom must be founded. Relative repository paths start at its root.
-A bare repository is cloned at `--revision`, or `HEAD` when omitted. A working
+A bare repository gets a self-contained checkout of just the commit named by
+`--revision`, or `HEAD` when omitted. This uses Git 2.49 or later. A working
 repository or other directory is copied as it stands and accepts no revision.
 The copy refuses a symlink that leads outside the subject, following each link
 the path passes the way the system would; a clone refuses one that leads

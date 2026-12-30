@@ -124,13 +124,14 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
             &[
                 "clone",
                 "--quiet",
-                "--no-checkout",
+                "--no-local",
+                "--depth=1",
+                &format!("--revision={sha}"),
                 &repository.to_string_lossy(),
                 &checkout.to_string_lossy(),
             ],
         )
         .context(|| format!("cannot clone {}", repository.display()))?;
-        git::git(&checkout, &["checkout", "--quiet", sha])?;
         check_links(
             &fs::canonicalize(&checkout)
                 .context(|| format!("cannot resolve {}", checkout.display()))?,
