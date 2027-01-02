@@ -6,11 +6,14 @@
 //! records in that directory and the checkout of gazette-craft are
 //! read-only, and `/tmp` and `/proc` are its own. A role can read and write
 //! what its shift needs and cannot sign as Gazette, push to the record, or
-//! plant a file the works later acts on.
+//! plant a file the works later acts on. Over `/etc` lie harness settings
+//! that refuse the signed-in account's connectors to any harness a role
+//! starts itself.
 
 use crate::config::Config;
 use crate::error::{Context, Error, Result};
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -20,6 +23,19 @@ pub const BWRAP: &str = "bwrap";
 /// Set inside every confinement, so an agent a role starts runs inside its
 /// role's confinement rather than outside any.
 pub const CONFINED: &str = "GAZETTE_CONFINED";
+
+/// The settings each harness reads from `/etc`, which no session there can
+/// change. Claude Code merges its file with the host's managed settings.
+const HELD_SETTINGS: [(&str, &str); 2] = [
+    (
+        "claude-code/managed-settings.d/gazette.json",
+        "{\"disableClaudeAiConnectors\": true, \"syncClaudeAiPlugins\": false, \"syncClaudeAiSkills\": false}\n",
+    ),
+    (
+        "codex/requirements.toml",
+        "[features]\napps = false\nplugins = false\nremote_plugin = false\n",
+    ),
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sandbox {
@@ -31,6 +47,8 @@ pub struct Sandbox {
     /// The launcher's records, which the works reads back.
     protected: Vec<PathBuf>,
     hidden: Vec<PathBuf>,
+    /// The folder of settings laid over `/etc`, read-only.
+    held: PathBuf,
 }
 
 impl Sandbox {
@@ -85,6 +103,7 @@ impl Sandbox {
                 .map(|name| invocation.join(name))
                 .collect(),
             hidden,
+            held: hold(&config.newsroom)?,
         })
     }
 
@@ -124,11 +143,19 @@ impl Sandbox {
         .into_iter()
         .map(OsString::from)
         .collect();
+        words.extend([
+            "--overlay-src".into(),
+            "/etc".into(),
+            "--overlay-src".into(),
+            self.held.clone().into(),
+            "--ro-overlay".into(),
+            "/etc".into(),
+        ]);
         // A newsroom not yet founded has nothing to protect.
         words.extend(arguments("--ro-bind-try", &self.newsroom, true));
         words.extend(arguments("--bind", &self.writable, true));
         words.extend(arguments("--ro-bind-try", &self.craft, true));
-        for path in &self.protected {
+        for path in self.protected.iter().chain([&self.held]) {
             words.extend(arguments("--ro-bind", path, true));
         }
         // An absent path has nothing to hide, and bwrap would create it.
@@ -164,6 +191,31 @@ pub fn enclosed() -> bool {
                 .and_then(|program| std::str::from_utf8(program).ok())
                 .is_some_and(|program| Path::new(program).file_name() == Some(BWRAP.as_ref()))
         })
+}
+
+/// Writes the held settings, where they are missing or differ, each whole at
+/// once, and returns their folder. It lies beside `newsroom`, which founding
+/// needs missing or empty.
+fn hold(newsroom: &Path) -> Result<PathBuf> {
+    let mut name = OsString::from(".");
+    name.push(newsroom.file_name().unwrap_or_default());
+    name.push(".harness-settings");
+    let folder = newsroom.with_file_name(name);
+    for (name, text) in HELD_SETTINGS {
+        let path = folder.join(name);
+        if std::fs::read_to_string(&path).is_ok_and(|kept| kept == text) {
+            continue;
+        }
+        let parent = path.parent().expect("a held file lies in a folder");
+        let written = std::fs::create_dir_all(parent)
+            .and_then(|()| tempfile::NamedTempFile::new_in(parent))
+            .and_then(|mut file| {
+                file.write_all(text.as_bytes())?;
+                file.persist(&path).map_err(|error| error.error)
+            });
+        written.context(|| format!("cannot write {}", path.display()))?;
+    }
+    Ok(folder)
 }
 
 fn arguments(option: &str, path: &Path, twice: bool) -> Vec<OsString> {
@@ -220,7 +272,8 @@ pub fn probe(scratch: &Path) -> Result<()> {
     // Shell builtins only, so the probe needs nothing on `PATH` but bwrap.
     let script = format!(
         "test -d {hidden} && test ! -e {secret} && true > {shift}/written \
-         && ! true 2>/dev/null > {newsroom}/written && ! true 2>/dev/null > {process}",
+         && ! true 2>/dev/null > {newsroom}/written && ! true 2>/dev/null > {process} \
+         && test -r /etc/codex/requirements.toml",
         hidden = quote(&hidden),
         secret = quote(&hidden.join("secret")),
         shift = quote(&shift),

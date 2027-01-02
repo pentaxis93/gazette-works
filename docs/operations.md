@@ -50,7 +50,7 @@ the same way, writing only its own output. The works' own git and `rad` read nei
 system's nor the user's git configuration and run no hooks, so nothing a
 role writes in the home decides what the works runs. Before claiming a day
 or importing, the works proves that `bwrap` can build the confinement here,
-which needs unprivileged user namespaces. Production
+which needs unprivileged user namespaces and `bwrap` 0.11 or later. Production
 reporting runs without a development checkout or development tools.
 
 [`gazette/agents.toml`](../gazette/agents.toml) binds each role and the interview
@@ -73,9 +73,18 @@ host, no skills or slash commands, nothing synced from the signed-in account,
 and no MCP server but the shift's tool server. Codex is offered its shell and code
 runner, its patch tool, image viewing, the web, the clock, sub-agents and the
 shift's tool server. It starts without the host's `config.toml`, and with connectors,
-plugins, skills, hooks and its other optional features off. Each shift still
-runs with a full shell as the newsroom's user, which can read that user's
-harness logins, so keep connectors off the accounts the newsroom signs in with.
+plugins, skills, hooks and its other optional features off.
+
+Each shift still runs with a full shell as the newsroom's user, and can start a
+harness of its own there with none of those arguments. Each confinement
+therefore lays settings over `/etc` that no session inside can edit, kept beside
+the newsroom in `.<its name>.harness-settings/`: Claude Code is refused the
+account's connectors and syncs none of its plugins or skills, and Codex is
+refused its apps and plugins. They stand in place of a host's own
+`/etc/codex/requirements.toml`, and a shift sees nothing mounted beneath the
+host's `/etc`. A shift can still read the user's harness logins, and one that
+builds itself a further namespace can mount over the settings, so keep
+connectors off the accounts the newsroom signs in with.
 
 Claude Code says what it offers in its first event, before its agent reads
 anything. The works reads it there and stops a shift offered anything else.

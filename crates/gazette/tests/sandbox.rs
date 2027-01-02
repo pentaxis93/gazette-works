@@ -93,6 +93,10 @@ fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
              && touch {shift}/output && ! touch {newsroom}/planted 2>/dev/null \
              && ! touch {craft}/config 2>/dev/null && ! touch {rad_home}/planted 2>/dev/null \
              && ! sh -c 'echo forged > {process}' 2>/dev/null && ! rm -f {process} 2>/dev/null \
+             && grep -q disableClaudeAiConnectors /etc/claude-code/managed-settings.d/gazette.json \
+             && grep -q 'apps = false' /etc/codex/requirements.toml \
+             && ! touch /etc/codex/requirements.toml 2>/dev/null \
+             && ! touch {held}/codex/requirements.toml 2>/dev/null \
              && test \"$(pwd)\" = {newsroom} && test -z \"$SSH_AUTH_SOCK\" \
              && test \"${CONFINED}\" = 1",
             rad_home = quote(&place.config.rad_home),
@@ -103,6 +107,7 @@ fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
             newsroom = quote(newsroom),
             craft = quote(&place.config.craft.join(".git")),
             process = quote(&place.shift.join(agent_launch::PROCESS)),
+            held = quote(&newsroom.with_file_name(".newsroom.harness-settings")),
         ),
     );
 
