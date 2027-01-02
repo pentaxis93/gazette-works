@@ -17,12 +17,37 @@ pub enum Harness {
 }
 
 impl Harness {
+    const ALL: [Harness; 2] = [Harness::Codex, Harness::Claude];
+
     pub fn program(self) -> &'static str {
         match self {
             Harness::Codex => "codex",
             Harness::Claude => "claude",
         }
     }
+
+    /// The file holding this harness's saved login.
+    fn login(self) -> Option<PathBuf> {
+        let (variable, folder, file) = match self {
+            Harness::Claude => ("CLAUDE_CONFIG_DIR", ".claude", ".credentials.json"),
+            Harness::Codex => ("CODEX_HOME", ".codex", "auth.json"),
+        };
+        // An empty variable counts as unset, as the harnesses read it.
+        let set = |name| std::env::var_os(name).filter(|value| !value.is_empty());
+        set(variable)
+            .map(PathBuf::from)
+            .or_else(|| set("HOME").map(|home| Path::new(&home).join(folder)))
+            .map(|directory| directory.join(file))
+    }
+}
+
+/// The saved logins of every harness not in `kept`.
+pub fn logins_but(kept: &[Harness]) -> Vec<PathBuf> {
+    Harness::ALL
+        .into_iter()
+        .filter(|harness| !kept.contains(harness))
+        .filter_map(Harness::login)
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,6 +175,17 @@ impl Bindings {
 
     pub fn interview(&self) -> &Binding {
         &self.interview
+    }
+
+    /// The saved logins a role's shift must not read: every harness's but its
+    /// own, and but the interview agent's for a role handed the interview
+    /// command, which starts that harness from its shell.
+    pub fn hidden_logins(&self, role: Role) -> Result<Vec<PathBuf>> {
+        let mut kept = vec![self.for_role(role)?.harness];
+        if matches!(role, Role::Observer | Role::Reporter) {
+            kept.push(self.interview.harness);
+        }
+        Ok(logins_but(&kept))
     }
 
     /// The bindings a day cannot start without: every role's but the copy
@@ -606,6 +642,24 @@ effort = "high"
 
     const COPY_DESK: &str =
         "[copy-desk]\nharness = \"claude\"\nmodel = \"claude-haiku-5-5\"\neffort = \"medium\"\n";
+
+    #[test]
+    fn a_shift_is_denied_every_login_it_has_no_use_for() {
+        let mixed = SIX.replacen("\"codex\"", "\"claude\"", 3);
+        let names = |bindings: &str, role| -> Vec<String> {
+            let hidden = Bindings::parse(bindings).unwrap().hidden_logins(role);
+            hidden
+                .unwrap()
+                .iter()
+                .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(names(SIX, Role::Reporter), [".credentials.json"]);
+        assert_eq!(names(SIX, Role::Standards), ["auth.json"]);
+        // Observer, desk and reporter on Claude, the interview still on Codex.
+        assert_eq!(names(&mixed, Role::Desk), ["auth.json"]);
+        assert!(names(&mixed, Role::Reporter).is_empty());
+    }
 
     #[test]
     fn a_bindings_file_without_the_copy_desk_still_binds_the_six_and_says_why_it_binds_no_copy_desk()

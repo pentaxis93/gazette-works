@@ -109,7 +109,12 @@ pub fn run(
     let facts = tasks::launch_standalone(
         gazette,
         binding,
-        Some(&Sandbox::new(config, &dir, &dir)?),
+        Some(&Sandbox::new(
+            config,
+            &dir,
+            &dir,
+            crate::bindings::logins_but(&[binding.harness]),
+        )?),
         &prompt,
         &dir,
         &output,

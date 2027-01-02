@@ -160,7 +160,8 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
     let binding = bindings.interview();
     // A role's interview runs in the role's confinement; one started by hand
     // with a configuration writes only its own output.
-    let sandbox = Sandbox::for_agent(request.config.as_ref(), &output, &agent)?;
+    let logins = crate::bindings::logins_but(&[binding.harness]);
+    let sandbox = Sandbox::for_agent(request.config.as_ref(), &output, &agent, logins)?;
     let facts = tasks::launch_standalone(
         gazette,
         binding,

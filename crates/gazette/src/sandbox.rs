@@ -8,7 +8,8 @@
 //! what its shift needs and cannot sign as Gazette, push to the record, or
 //! plant a file the works later acts on. Over `/etc` lie harness settings
 //! that refuse the signed-in account's connectors to any harness a role
-//! starts itself.
+//! starts itself, the saved logins the shift has no use for are mounted over,
+//! and no further user namespace can be made inside to undo either.
 
 use crate::config::Config;
 use crate::error::{Context, Error, Result};
@@ -49,14 +50,22 @@ pub struct Sandbox {
     hidden: Vec<PathBuf>,
     /// The folder of settings laid over `/etc`, read-only.
     held: PathBuf,
+    /// Saved logins, which the harness cannot open.
+    logins: Vec<PathBuf>,
 }
 
 impl Sandbox {
     /// The confinement of a harness whose invocation directory is
     /// `invocation`: the newsroom is read-only, `writable` is not, and
     /// everything the configuration names as Gazette's own is hidden, with
-    /// the systemd credentials of the running unit.
-    pub fn new(config: &Config, writable: &Path, invocation: &Path) -> Result<Self> {
+    /// the systemd credentials of the running unit. None of `logins` can be
+    /// opened.
+    pub fn new(
+        config: &Config,
+        writable: &Path,
+        invocation: &Path,
+        logins: Vec<PathBuf>,
+    ) -> Result<Self> {
         let agent_directory = config.agent.parent().ok_or_else(|| {
             Error::new(format!(
                 "the signing agent socket {} needs a directory of its own",
@@ -104,6 +113,7 @@ impl Sandbox {
                 .collect(),
             hidden,
             held: hold(&config.newsroom)?,
+            logins,
         })
     }
 
@@ -115,9 +125,10 @@ impl Sandbox {
         config: Option<&Config>,
         writable: &Path,
         invocation: &Path,
+        logins: Vec<PathBuf>,
     ) -> Result<Option<Self>> {
         match config {
-            Some(config) => Self::new(config, writable, invocation).map(Some),
+            Some(config) => Self::new(config, writable, invocation, logins).map(Some),
             None if enclosed() => Ok(None),
             None => Err(Error::new(
                 "outside a shift, give --config so the agent's confinement hides Gazette's identity, record and signing agent",
@@ -131,6 +142,7 @@ impl Sandbox {
         let mut words: Vec<OsString> = [
             BWRAP,
             "--unshare-user",
+            "--disable-userns",
             "--unshare-pid",
             "--dev-bind",
             "/",
@@ -157,6 +169,14 @@ impl Sandbox {
         words.extend(arguments("--ro-bind-try", &self.craft, true));
         for path in self.protected.iter().chain([&self.held]) {
             words.extend(arguments("--ro-bind", path, true));
+        }
+        // Before what is hidden, which may hold a login's file.
+        for login in self
+            .logins
+            .iter()
+            .filter_map(|path| path.canonicalize().ok())
+        {
+            words.extend(["--ro-bind".into(), "/dev/null".into(), login.into()]);
         }
         // An absent path has nothing to hide, and bwrap would create it.
         for path in self.hidden.iter().filter(|path| path.exists()) {
@@ -268,7 +288,7 @@ pub fn probe(scratch: &Path) -> Result<()> {
         trial: false,
         craft: root.join("craft"),
     };
-    let sandbox = Sandbox::new(&config, &shift, &shift)?;
+    let sandbox = Sandbox::new(&config, &shift, &shift, Vec::new())?;
     // Shell builtins only, so the probe needs nothing on `PATH` but bwrap.
     let script = format!(
         "test -d {hidden} && test ! -e {secret} && true > {shift}/written \

@@ -83,7 +83,10 @@ fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
     let place = place();
     fs::write(&place.config.agent, b"").unwrap();
     let newsroom = &place.config.newsroom;
-    let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift).unwrap();
+    let login = place.root.join("login");
+    fs::write(&login, b"secret").unwrap();
+    let logins = vec![login.clone(), place.root.join("absent-login")];
+    let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift, logins).unwrap();
 
     let output = confined(
         &sandbox,
@@ -97,6 +100,8 @@ fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
              && grep -q 'apps = false' /etc/codex/requirements.toml \
              && ! touch /etc/codex/requirements.toml 2>/dev/null \
              && ! touch {held}/codex/requirements.toml 2>/dev/null \
+             && ! cat {login} 2>/dev/null && ! rm -f {login} 2>/dev/null \
+             && ! umount {login} 2>/dev/null \
              && test \"$(pwd)\" = {newsroom} && test -z \"$SSH_AUTH_SOCK\" \
              && test \"${CONFINED}\" = 1",
             rad_home = quote(&place.config.rad_home),
@@ -108,11 +113,13 @@ fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
             craft = quote(&place.config.craft.join(".git")),
             process = quote(&place.shift.join(agent_launch::PROCESS)),
             held = quote(&newsroom.with_file_name(".newsroom.harness-settings")),
+            login = quote(&login),
         ),
     );
 
     assert_ran(&output);
     assert!(place.shift.join("output").exists());
+    assert!(!place.root.join("absent-login").exists());
     assert!(!newsroom.join("planted").exists());
     assert_eq!(
         fs::read(place.shift.join(agent_launch::PROCESS)).unwrap(),
@@ -127,7 +134,7 @@ fn a_shift_sees_no_key_record_or_agent_and_writes_only_its_own_files() {
 #[test]
 fn a_shift_cannot_reach_the_key_through_another_process_or_lift_what_hides_it() {
     let place = place();
-    let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift).unwrap();
+    let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift, Vec::new()).unwrap();
     let key = place.config.rad_home.join("keys/radicle");
 
     let output = confined(
@@ -136,7 +143,7 @@ fn a_shift_cannot_reach_the_key_through_another_process_or_lift_what_hides_it() 
         &format!(
             "test ! -e /proc/{outside} && ! cat /proc/*/root{key} 2>/dev/null \
              && ! umount {rad_home} 2>/dev/null \
-             && unshare -Urm sh -c 'umount {rad_home} 2>/dev/null; test ! -e {quoted}' \
+             && ! unshare -Urm true 2>/dev/null \
              && test ! -e {quoted}",
             outside = std::process::id(),
             key = key.display(),
@@ -152,7 +159,7 @@ fn a_shift_cannot_reach_the_key_through_another_process_or_lift_what_hides_it() 
 fn the_craft_checkout_is_read_only_to_a_shift() {
     let place = place();
     let checkout = &place.config.craft;
-    let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift).unwrap();
+    let sandbox = Sandbox::new(&place.config, &place.shift, &place.shift, Vec::new()).unwrap();
 
     let output = confined(
         &sandbox,
@@ -180,7 +187,7 @@ fn a_hidden_path_that_holds_the_newsroom_is_refused() {
         rad_home: place.root.clone(),
         ..place.config.clone()
     };
-    let error = Sandbox::new(&config, &place.shift, &place.shift)
+    let error = Sandbox::new(&config, &place.shift, &place.shift, Vec::new())
         .unwrap_err()
         .to_string();
 
@@ -191,7 +198,7 @@ fn a_hidden_path_that_holds_the_newsroom_is_refused() {
 fn an_agent_started_outside_a_shift_needs_the_configuration() {
     let place = place();
     let output = place.root.join("interview");
-    let error = Sandbox::for_agent(None, &output, &output.join("agent"))
+    let error = Sandbox::for_agent(None, &output, &output.join("agent"), Vec::new())
         .unwrap_err()
         .to_string();
     assert!(error.contains("give --config"), "{error}");
@@ -201,7 +208,7 @@ fn an_agent_started_outside_a_shift_needs_the_configuration() {
     for name in [agent_launch::LAUNCH, agent_launch::PROCESS] {
         fs::write(agent.join(name), b"{}").unwrap();
     }
-    let sandbox = Sandbox::for_agent(Some(&place.config), &output, &agent)
+    let sandbox = Sandbox::for_agent(Some(&place.config), &output, &agent, Vec::new())
         .unwrap()
         .expect("a configured agent is confined wherever it is started");
     let ran = confined(
@@ -223,9 +230,14 @@ fn an_agent_started_outside_a_shift_needs_the_configuration() {
 #[test]
 fn a_directory_that_holds_the_newsroom_is_not_writable_to_an_agent() {
     let place = place();
-    let error = Sandbox::new(&place.config, &place.root, &place.root.join("agent-run"))
-        .unwrap_err()
-        .to_string();
+    let error = Sandbox::new(
+        &place.config,
+        &place.root,
+        &place.root.join("agent-run"),
+        Vec::new(),
+    )
+    .unwrap_err()
+    .to_string();
 
     assert!(error.contains("which it must not write"), "{error}");
 }

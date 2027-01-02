@@ -82,9 +82,16 @@ the newsroom in `.<its name>.harness-settings/`: Claude Code is refused the
 account's connectors and syncs none of its plugins or skills, and Codex is
 refused its apps and plugins. They stand in place of a host's own
 `/etc/codex/requirements.toml`, and a shift sees nothing mounted beneath the
-host's `/etc`. A shift can still read the user's harness logins, and one that
-builds itself a further namespace can mount over the settings, so keep
-connectors off the accounts the newsroom signs in with.
+host's `/etc`.
+
+Each confinement also mounts over the saved login of every harness but the
+shift's own (`.claude/.credentials.json`, `.codex/auth.json`), which then cannot
+be opened unless something outside the shift replaces the file while it runs.
+The observer's and reporter's shifts keep the interview agent's too, since they
+start it from their shells, and an interview started by hand hides every login
+but its own harness's. No shift can make a further user namespace, so none can
+mount over the settings or uncover a login. A shift reads its own harness's
+login, so keep connectors off the accounts the newsroom signs in with.
 
 Claude Code says what it offers in its first event, before its agent reads
 anything. The works reads it there and stops a shift offered anything else.

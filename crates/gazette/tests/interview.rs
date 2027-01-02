@@ -199,7 +199,7 @@ fn an_interview_started_in_a_configured_shift_reads_the_checkouts_brief() {
         shift.join("q.md").display(),
         shift.join("interview").display(),
     );
-    let sandbox = Sandbox::new(&world.config(), &shift, &shift).unwrap();
+    let sandbox = Sandbox::new(&world.config(), &shift, &shift, Vec::new()).unwrap();
     let argv = sandbox.wrap(vec!["/bin/sh".into(), "-c".into(), script.into()], &shift);
     succeeded(
         &world

@@ -766,7 +766,8 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
             });
         }
     })?;
-    let sandbox = Sandbox::new(&day.config, &dir, &dir)?;
+    let logins = day.bindings.hidden_logins(role)?;
+    let sandbox = Sandbox::new(&day.config, &dir, &dir, logins)?;
     let mut spec = launch_spec(
         &day.edges.gazette,
         &binding,
