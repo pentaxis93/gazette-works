@@ -1,6 +1,6 @@
 //! Hand-overs: the prompt, the saved inputs, the attempts and their acceptance.
 
-use crate::bindings::{Binding, Bindings, CLAUDE_TOOLS_CONFIG, Harness, ToolServer};
+use crate::bindings::{self, Binding, Bindings, CLAUDE_TOOLS_CONFIG, Harness, ToolServer};
 use crate::config::Config;
 use crate::craft::{self, Craft};
 use crate::error::{Context, Error, Result};
@@ -20,7 +20,8 @@ use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 use time::OffsetDateTime;
 
 /// What the day reaches beyond the newsroom.
@@ -536,6 +537,9 @@ fn judge<T>(
     if facts.stopped_at_limit {
         return Judged::LaunchFailed("the agent was stopped at its time limit".to_string());
     }
+    if let Some(refused) = &facts.refused {
+        return Judged::LaunchFailed(refused.clone());
+    }
     match (facts.code, facts.signal) {
         (Some(0), _) => {
             if had_tools {
@@ -780,8 +784,15 @@ fn launch_attempt(day: &mut Day, launch: Launch) -> Result<(PathBuf, ExitFacts)>
     );
     spec.env = harness_env(&binding, day.edges.env.clone());
     spec.limit = limit;
-    let facts = launch_bound(&spec, &binding, &day.interrupt)
+    let (facts, unknown) = launch_bound(spec, &binding, server.as_ref(), &day.interrupt)
         .map_err(|error| Error::new(format!("{task}: {error}")))?;
+    if !unknown.is_empty() {
+        day.newsroom.update(|record| {
+            if let Some(active) = record.day.as_mut() {
+                active.unknown_codex_features.extend(unknown);
+            }
+        })?;
+    }
     Ok((dir, facts))
 }
 
@@ -802,11 +813,13 @@ pub fn launch_standalone(
         .context(|| format!("cannot write the prompt in {}", dir.display()))?;
     let interrupt =
         Interrupt::register().context(|| "cannot register agent interrupts".to_string())?;
-    launch_bound(
-        &launch_spec(gazette, binding, sandbox, dir, cwd, facts, None),
+    let (facts, _) = launch_bound(
+        launch_spec(gazette, binding, sandbox, dir, cwd, facts, None),
         binding,
+        None,
         &interrupt,
-    )
+    )?;
+    Ok(facts)
 }
 
 fn launch_spec(
@@ -831,6 +844,8 @@ fn launch_spec(
         facts,
         settle_grace: agent_launch::SETTLE_GRACE,
         limit: None,
+        admit: binding.admit(),
+        refuse: None,
     }
 }
 
@@ -847,13 +862,93 @@ fn harness_env(binding: &Binding, mut env: Vec<(OsString, OsString)>) -> Vec<(Os
     env
 }
 
-fn launch_bound(spec: &LaunchSpec, binding: &Binding, interrupt: &Interrupt) -> Result<ExitFacts> {
+/// How long Codex may take to show its features or its servers.
+const SHOW_LIMIT: Duration = Duration::from_secs(60);
+
+/// Runs a command that only shows something of a harness, keeps its answer in
+/// `into` and returns it.
+fn show(
+    argv: &[OsString],
+    env: &[(OsString, OsString)],
+    cwd: &Path,
+    into: &Path,
+) -> std::result::Result<String, String> {
+    let asked = argv[..3].join(std::ffi::OsStr::new(" "));
+    let failed = |problem: String| format!("`{}` {problem}", asked.to_string_lossy());
+    let answer = fs::File::create(into).map_err(|error| failed(error.to_string()))?;
+    let mut child = Command::new(&argv[0])
+        .args(&argv[1..])
+        .envs(env.iter().map(|(key, value)| (key, value)))
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(answer)
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| failed(error.to_string()))?;
+    let deadline = Instant::now() + SHOW_LIMIT;
+    let status = loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|error| failed(error.to_string()))?
+        {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(failed("did not answer in time".into()));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    if !status.success() {
+        return Err(failed(format!("ended with {status}")));
+    }
+    read_left(into).map_err(|error| failed(error.to_string()))
+}
+
+/// What refuses a Codex launch, read from what Codex shows under the launch's
+/// overrides, environment and directory, and the features shown on that the
+/// works does not know.
+fn codex_refused(
+    spec: &LaunchSpec,
+    binding: &Binding,
+    tools: Option<&ToolServer>,
+) -> (Option<String>, Vec<String>) {
+    let ask = |words: &[&str], file: &str| {
+        let argv = binding.codex_show_argv(words, tools);
+        show(&argv, &spec.env, &spec.cwd, &spec.dir.join(file))
+    };
+    let features = ask(&["features", "list"], "codex-features.txt");
+    let servers = ask(&["mcp", "list", "--json"], "codex-servers.json");
+    let unknown = features
+        .as_deref()
+        .map(bindings::unknown_codex_features)
+        .unwrap_or_default();
+    let refused = match (features, servers) {
+        (Ok(features), Ok(servers)) => bindings::codex_refusal(&features, &servers),
+        (Err(problem), _) | (_, Err(problem)) => Some(format!(
+            "the harness did not show what it would offer: {problem}"
+        )),
+    };
+    (refused, unknown)
+}
+
+fn launch_bound(
+    mut spec: LaunchSpec,
+    binding: &Binding,
+    tools: Option<&ToolServer>,
+    interrupt: &Interrupt,
+) -> Result<(ExitFacts, Vec<String>)> {
+    let mut unknown = Vec::new();
+    if binding.harness == Harness::Codex {
+        (spec.refuse, unknown) = codex_refused(&spec, binding, tools);
+    }
     let facts =
-        agent_launch::launch(spec, interrupt).map_err(|error| Error::new(error.to_string()))?;
+        agent_launch::launch(&spec, interrupt).map_err(|error| Error::new(error.to_string()))?;
     if binding.harness == Harness::Claude {
         copy_last_result(&spec.dir)?;
     }
-    Ok(facts)
+    Ok((facts, unknown))
 }
 
 /// Reads the closing message recorded by the selected harness.

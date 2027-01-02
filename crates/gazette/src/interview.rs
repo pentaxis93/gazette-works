@@ -170,6 +170,9 @@ pub fn run(request: &Request, bindings: &Bindings, gazette: &Path) -> Result<u8>
         &agent,
         serde_json::json!({"task": "interview", "harness": binding.harness}),
     )?;
+    if let Some(refused) = &facts.refused {
+        return Err(Error::new(format!("the interview agent: {refused}")));
+    }
     match (facts.code, facts.signal) {
         (Some(0), _) => {}
         (Some(code), _) => {

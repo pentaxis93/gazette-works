@@ -321,6 +321,7 @@ fn an_interrupted_relaunch_resumes_as_a_relaunch() {
             group_killed: false,
             interrupted_by: None,
             stopped_at_limit: false,
+            refused: None,
         })
         .unwrap(),
     )
@@ -351,6 +352,53 @@ fn an_interrupted_relaunch_resumes_as_a_relaunch() {
         panic!("a second launch failure was not recorded")
     };
     assert!(problem.contains("exited with status 7"), "{problem}");
+    assert!(world.prompts("observer-1").is_empty());
+}
+
+#[test]
+fn a_shift_offered_a_tool_the_newsroom_does_not_name_fails_and_says_which() {
+    let world = World::new();
+    world.plan(json!({"standards": ["offers-more", "offers-more"]}));
+    let mut day = day(&world);
+    let handed = run_task(
+        &mut day,
+        Role::Standards,
+        "standards-1",
+        &standards_inputs(&world),
+        &STANDARDS_FILING,
+        None,
+        findings,
+    )
+    .unwrap();
+    let Handed::Failed(problem) = handed else {
+        panic!("the shift was let run");
+    };
+    assert!(problem.contains("the tool SendMessage"), "{problem}");
+}
+
+#[test]
+fn a_codex_shift_is_not_started_where_apps_is_not_shown_off() {
+    let world = World::new();
+    fs::write(
+        world.state.join(gazette_fakes::harness::CODEX_FEATURES),
+        "apps  stable  true\n",
+    )
+    .unwrap();
+    let mut day = day(&world);
+    let handed = run_task(
+        &mut day,
+        Role::Observer,
+        "observer-1",
+        &inputs(&world),
+        &FILING,
+        None,
+        budget,
+    )
+    .unwrap();
+    let Handed::Failed(problem) = handed else {
+        panic!("the shift was let run");
+    };
+    assert!(problem.contains("the apps feature"), "{problem}");
     assert!(world.prompts("observer-1").is_empty());
 }
 

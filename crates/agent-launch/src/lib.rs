@@ -16,7 +16,7 @@ pub use sys::start_token;
 use serde::{Deserialize, Serialize};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -59,7 +59,18 @@ pub struct LaunchSpec {
     /// How long the agent may run once released. At the limit its group is
     /// stopped as on an interrupt, and the exit facts say so.
     pub limit: Option<Duration>,
+    /// Reads the agent's output for what it was offered: `None` until the
+    /// output says, then an error naming what it may not have. The group is
+    /// stopped on that error and the exit facts keep it, as they do when an
+    /// agent exits cleanly without ever saying.
+    pub admit: Option<Admit>,
+    /// A reason not to start the agent. Nothing runs, and the launch and its
+    /// exit facts are recorded with the reason.
+    pub refuse: Option<String>,
 }
+
+/// See [`LaunchSpec::admit`].
+pub type Admit = fn(&str) -> Option<Result<(), String>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExitFacts {
@@ -70,6 +81,10 @@ pub struct ExitFacts {
     /// Whether the launcher stopped the agent at its limit.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stopped_at_limit: bool,
+    /// Why the launcher refused to start the agent, or what its check of the
+    /// agent's output refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -186,11 +201,31 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
         }),
     )?;
 
+    if let Some(reason) = &spec.refuse {
+        for name in [STDOUT, STDERR] {
+            File::create(spec.dir.join(name)).map_err(io_error(format!("cannot create {name}")))?;
+        }
+        let facts = ExitFacts {
+            code: None,
+            signal: None,
+            group_killed: false,
+            interrupted_by: None,
+            stopped_at_limit: false,
+            refused: Some(reason.clone()),
+        };
+        write_json(&spec.dir.join(EXIT), &facts)?;
+        return Ok(facts);
+    }
+
     let (reader, writer) = sys::pipe().map_err(io_error("cannot create the release pipe"))?;
     let stdin = File::open(&spec.stdin)
         .map_err(io_error(format!("cannot open {}", spec.stdin.display())))?;
     let stdout =
         File::create(spec.dir.join(STDOUT)).map_err(io_error("cannot create stdout.jsonl"))?;
+    // Opened before the agent runs, so that the check reads the file its
+    // output goes to, whatever the agent later puts at that path.
+    let mut heard =
+        File::open(spec.dir.join(STDOUT)).map_err(io_error("cannot open stdout.jsonl"))?;
     let stderr =
         File::create(spec.dir.join(STDERR)).map_err(io_error("cannot create stderr.log"))?;
     let mut command = Command::new(&spec.gate);
@@ -246,6 +281,14 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
     let mut group_killed = false;
     let limit = spec.limit.map(|limit| Instant::now() + limit);
     let mut stopped_at_limit = false;
+    let mut verdict = None;
+    let mut said = Vec::new();
+    let mut admit = |check: Admit| {
+        // A failed read leaves what was heard, and an agent that has not
+        // said enough is refused when it exits.
+        let _ = heard.read_to_end(&mut said);
+        check(&String::from_utf8_lossy(&said))
+    };
     let status = loop {
         if let Some(status) = child
             .try_wait()
@@ -267,6 +310,14 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
             stopped_at_limit = true;
             kill_deadline = Some(Instant::now() + SIGNALLED_GRACE);
         }
+        if !signalled && verdict.is_none() {
+            verdict = spec.admit.and_then(&mut admit);
+            if matches!(verdict, Some(Err(_))) {
+                let _ = sys::signal_group(pid, libc::SIGTERM);
+                signalled = true;
+                kill_deadline = Some(Instant::now() + SIGNALLED_GRACE);
+            }
+        }
         if kill_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             let _ = sys::signal_group(pid, libc::SIGKILL);
             group_killed = true;
@@ -280,12 +331,27 @@ pub fn launch(spec: &LaunchSpec, interrupt: &Interrupt) -> Result<ExitFacts, Lau
         spec.settle_grace
     };
     let group_killed = settle_group(pid, grace)? || group_killed;
+    // An agent can say and exit between two looks, or exit without saying.
+    let refused = spec.admit.and_then(|check| {
+        verdict
+            .take()
+            .or_else(|| admit(check))
+            .unwrap_or_else(|| {
+                if status.success() {
+                    Err("the agent never said what it was offered".to_string())
+                } else {
+                    Ok(())
+                }
+            })
+            .err()
+    });
     let facts = ExitFacts {
         code: status.code(),
         signal: status.signal(),
         group_killed,
         interrupted_by: interrupted,
         stopped_at_limit,
+        refused,
     };
     write_json(&spec.dir.join(EXIT), &facts)?;
     match interrupted {
@@ -355,6 +421,7 @@ pub fn stop(dir: &Path) -> Result<bool, LaunchError> {
                 group_killed,
                 interrupted_by: None,
                 stopped_at_limit: true,
+                refused: None,
             },
         )?;
     }

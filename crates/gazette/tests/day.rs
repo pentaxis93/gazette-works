@@ -19,9 +19,15 @@ const NEXT: &str = "2026-10-16";
 fn a_day_publishes_when_the_memo_singles_out_its_lead() {
     let world = World::new();
     world.plan(json!({"readers-editor": ["single-out"]}));
+    fs::write(
+        world.state.join(gazette_fakes::harness::CODEX_FEATURES),
+        "apps  stable  false\nmind_reading  under development  true\n",
+    )
+    .unwrap();
     succeeded(&world.day(DATE));
     let result = world.result(DATE);
     assert_eq!(result["outcome"], "published");
+    assert_eq!(result["unknown_codex_features"], json!(["mind_reading"]));
     assert_eq!(result["memo"], true);
     assert_eq!(
         fs::read_to_string(world.newsroom.join(format!(

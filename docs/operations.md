@@ -65,6 +65,31 @@ where NixOS keeps its system's `bash` while its `/bin` holds only `sh`. The
 copy desk, which preflight does not check, is launched without one where
 none is found.
 
+A shift reads strangers' pages with nobody watching, so each harness command
+holds its role to the tools the works names. Claude Code is offered its shell,
+reading, editing and writing files, the web, sub-agents, and what stops a
+background task and loads the shift's tools. It starts with no settings from the
+host, no skills or slash commands, nothing synced from the signed-in account,
+and no MCP server but the shift's tool server. Codex is offered its shell and code
+runner, its patch tool, image viewing, the web, the clock, sub-agents and the
+shift's tool server. It starts without the host's `config.toml`, and with connectors,
+plugins, skills, hooks and its other optional features off. Each shift still
+runs with a full shell as the newsroom's user, which can read that user's
+harness logins, so keep connectors off the accounts the newsroom signs in with.
+
+Claude Code says what it offers in its first event, before its agent reads
+anything. The works reads it there and stops a shift offered anything else.
+Codex states no list of its tools. Before each launch the works asks it for its
+features and its configured servers, under the launch's own overrides, and does
+not start a shift where the apps feature is not shown to be off, a plugin
+feature is on, or a server other than the shift's own is configured. The
+answers stay in the attempt's folder. Those two commands also read the host's
+`config.toml`, which a shift starts without, so a server configured there
+refuses the shift. Either refusal fails the shift as a
+failed harness does, its problem naming what was offered. A Codex feature that
+is on and that the works does not know is named in the day's result, as
+`unknown_codex_features`, and fails nothing: read what it offers a shift.
+
 The copy desk is bound to Claude Code, `claude`, with the model
 `claude-haiku-5-5` at medium effort, and the installed harness, with the
 login it runs under, must serve that model. Its binding is read apart from

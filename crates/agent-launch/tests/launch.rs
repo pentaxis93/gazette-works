@@ -25,6 +25,8 @@ fn spec(dir: &Path, script: &str) -> LaunchSpec {
         facts: serde_json::json!({"task": "example"}),
         settle_grace: SETTLE_GRACE,
         limit: None,
+        admit: None,
+        refuse: None,
     }
 }
 
@@ -77,6 +79,7 @@ fn the_harness_runs_only_after_its_identity_is_saved() {
             group_killed: false,
             interrupted_by: None,
             stopped_at_limit: false,
+            refused: None,
         }
     );
     assert_eq!(
@@ -463,6 +466,39 @@ fn a_failed_process_record_reaps_the_gated_child() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn an_agent_offered_what_it_may_not_have_is_stopped_and_one_that_never_says_is_refused() {
+    fn admit(output: &str) -> Option<Result<(), String>> {
+        output
+            .contains("offered mail\n")
+            .then(|| Err("no mail".into()))
+    }
+    for (script, refused) in [
+        ("echo offered mail; exec sleep 60", "no mail"),
+        ("true", "the agent never said what it was offered"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut spec = spec(dir.path(), script);
+        spec.admit = Some(admit);
+        let facts = launch(&spec, &Interrupt::new()).unwrap();
+        assert_eq!(facts.refused.as_deref(), Some(refused), "{script}");
+    }
+}
+
+#[test]
+fn a_refused_launch_runs_nothing_and_records_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut spec = spec(dir.path(), r#"echo ran > "$INVOCATION/ran""#);
+    spec.refuse = Some("apps is on".into());
+    let facts = launch(&spec, &Interrupt::new()).unwrap();
+    assert_eq!(facts.refused.as_deref(), Some("apps is on"));
+    assert_eq!(
+        json(spec.dir.join("exit.json"))["refused"],
+        serde_json::json!("apps is on")
+    );
+    assert!(!spec.dir.join("ran").exists());
 }
 
 #[test]

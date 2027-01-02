@@ -115,6 +115,9 @@ pub fn run(
         &output,
         serde_json::json!({"task": "desk-conference-exercise", "role": "desk", "harness": binding.harness}),
     )?;
+    if let Some(refused) = &facts.refused {
+        return Err(Error::new(format!("the exercise desk: {refused}")));
+    }
     match (facts.code, facts.signal) {
         (Some(0), _) => {}
         (Some(code), _) => {

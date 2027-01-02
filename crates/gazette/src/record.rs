@@ -10,7 +10,7 @@ use crate::ids::{EditionDate, Slug};
 use crate::roles::Round;
 use crate::store::Ref;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
 
@@ -69,6 +69,10 @@ pub struct ActiveDay {
     /// the memo shift, carried to the day's result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft_note: Option<String>,
+    /// The Codex features shown on before a launch of the day that the works
+    /// does not know, carried to the day's result.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unknown_codex_features: BTreeSet<String>,
     pub invocation: Option<Invocation>,
     /// When the copy desk's step first launched its shift; its time limit
     /// counts from here.
@@ -92,6 +96,7 @@ impl ActiveDay {
             capture,
             craft,
             craft_note: None,
+            unknown_codex_features: BTreeSet::new(),
             invocation: None,
             copy_desk_started: None,
             tasks: BTreeMap::new(),
@@ -732,6 +737,10 @@ pub struct DayResult {
     /// published either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_desk: Option<String>,
+    /// The Codex features on for the day's shifts that the works does not
+    /// know, each of which may offer a shift something new.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unknown_codex_features: Vec<String>,
 }
 
 #[cfg(test)]

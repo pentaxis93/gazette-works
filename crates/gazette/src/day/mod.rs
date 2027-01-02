@@ -372,6 +372,7 @@ pub(crate) fn result(active: &ActiveDay, outcome: Outcome) -> DayResult {
         craft_note: active.craft_note.clone(),
         craft: active.craft_push().cloned(),
         copy_desk: active.copy_desk_undone(),
+        unknown_codex_features: active.unknown_codex_features.iter().cloned().collect(),
     }
 }
 
@@ -384,6 +385,12 @@ fn announce(result: &DayResult) {
     }
     if let Some(copy_desk) = &result.copy_desk {
         eprintln!("gazette: the copy desk: {copy_desk}");
+    }
+    if !result.unknown_codex_features.is_empty() {
+        eprintln!(
+            "gazette: Codex has features on that the works does not know: {}",
+            result.unknown_codex_features.join(", ")
+        );
     }
     for (notice, problem) in &result.correction_failures {
         eprintln!(

@@ -281,10 +281,59 @@ impl ToolServer {
     }
 }
 
+/// The built-in tools a Claude Code role is offered: its shell, its files, the
+/// web and sub-agents, and the search that loads the shift's own tools.
+const CLAUDE_TOOLS: &str = "Bash,Read,Edit,Write,WebFetch,WebSearch,Agent,TaskStop,ToolSearch";
+
+/// The Codex features that would offer a role more than its shell, its patch
+/// tool, images, the web and sub-agents. Codex takes no list of tools, so each
+/// is turned off by name.
+const CODEX_FEATURES_OFF: [&str; 15] = [
+    "apps",
+    "plugins",
+    "remote_plugin",
+    "hooks",
+    "tool_suggest",
+    "skill_search",
+    "skill_mcp_dependency_install",
+    "goals",
+    "sleep_tool",
+    "image_generation",
+    "browser_use",
+    "browser_use_external",
+    "computer_use",
+    "in_app_browser",
+    "workspace_dependencies",
+];
+
+/// The Codex features the works knows to be on once its own overrides are
+/// made, as `codex features list` names them in the version they were read
+/// from. One switched on beside these is reported with the day.
+const CODEX_KNOWN_FEATURES: &str = "api_key_cyber_access_programs api_key_model_discovery auth_elicitation \
+    browser_annotation_api browser_use_full_cdp_access cli_daybreak \
+    code_mode_host code_mode_interrupt collaboration_modes \
+    compaction_image_budget content_item_kinds daemon_auto_start \
+    enable_request_compression fast_mode guardian_approval \
+    guardian_reuse_parent_compaction in_app_chat in_app_dictation \
+    in_app_local_automation in_app_updates in_app_voice \
+    instant_interrupt item_ids mentions_v2 \
+    multi_agent plugin_sharing realtime_conversation \
+    resize_all_images shell_snapshot shell_tool \
+    sqlite steer system_proxy_fallback \
+    terminal_resize_reflow tool_call_mcp_elicitation tool_search_always_defer_mcp_tools \
+    tui_app_server ultrafast_mode unbounded_connection_retries \
+    unified_exec unified_exec_tty view_image \
+    worktrees write_stdin_approval";
+
 impl Binding {
     /// The harness command; the prompt arrives on standard input. With a tool
     /// server, the harness starts it for the shift and refuses to run without
     /// it where it can.
+    ///
+    /// A shift reads strangers' pages with nobody watching, so the command
+    /// holds it to the tools the works names: the built-ins above and the
+    /// shift's own server. What the signed-in account and the host's harness
+    /// settings would add, connectors, plugins and skills among them, stays out.
     pub fn argv(&self, invocation: &Path, tools: Option<&ToolServer>) -> Vec<OsString> {
         let mut words: Vec<OsString> = match self.harness {
             Harness::Codex => vec![
@@ -298,6 +347,11 @@ impl Binding {
                 "--json".into(),
                 "--output-last-message".into(),
                 invocation.join("last-message.txt").into_os_string(),
+                "--ignore-user-config".into(),
+                "-c".into(),
+                "skills.include_instructions=false".into(),
+                "-c".into(),
+                "skills.bundled.enabled=false".into(),
             ],
             Harness::Claude => vec![
                 "claude".into(),
@@ -310,15 +364,31 @@ impl Binding {
                 "--output-format".into(),
                 "stream-json".into(),
                 "--verbose".into(),
+                "--disable-slash-commands".into(),
+                "--settings".into(),
+                concat!(
+                    r#"{"disableClaudeAiConnectors":true,"#,
+                    r#""syncClaudeAiPlugins":false,"syncClaudeAiSkills":false}"#,
+                )
+                .into(),
+                "--setting-sources".into(),
+                "".into(),
+                "--strict-mcp-config".into(),
+                "--tools".into(),
+                CLAUDE_TOOLS.into(),
             ],
         };
+        if self.harness == Harness::Codex {
+            for feature in CODEX_FEATURES_OFF {
+                words.extend(["-c".into(), format!("features.{feature}=false").into()]);
+            }
+        }
         if let Some(server) = tools {
             match self.harness {
                 Harness::Codex => words.extend(server.codex_overrides()),
                 Harness::Claude => words.extend([
                     "--mcp-config".into(),
                     invocation.join(CLAUDE_TOOLS_CONFIG).into_os_string(),
-                    "--strict-mcp-config".into(),
                 ]),
             }
         }
@@ -327,6 +397,25 @@ impl Binding {
 }
 
 impl Binding {
+    /// The command that asks Codex to show `words` under the overrides of
+    /// its launch, which is what it can say of itself before one.
+    pub fn codex_show_argv(&self, words: &[&str], tools: Option<&ToolServer>) -> Vec<OsString> {
+        let mut argv: Vec<OsString> = vec!["codex".into()];
+        argv.extend(words.iter().map(OsString::from));
+        let launch = self.argv(Path::new(""), tools);
+        for pair in launch.windows(2).filter(|pair| pair[0] == "-c") {
+            argv.extend_from_slice(pair);
+        }
+        argv
+    }
+
+    /// The check of what the harness says it offers, for the harness that
+    /// says so before a shift reads anything: Claude Code, in its first event.
+    /// Codex states no list of its tools.
+    pub fn admit(&self) -> Option<agent_launch::Admit> {
+        (self.harness == Harness::Claude).then_some(claude_offer as agent_launch::Admit)
+    }
+
     /// What the harness needs in its environment beside the launch's own,
     /// whose `PATH` is `path`: for Claude Code, the shell its agent runs
     /// commands in, so the shell preflight found is the one it uses.
@@ -338,6 +427,117 @@ impl Binding {
             _ => Vec::new(),
         }
     }
+}
+
+/// Refuses what Claude Code's first event offers beyond the built-in tools
+/// the works names, the shift's tool server and the harness's own plugins.
+fn claude_offer(output: &str) -> Option<Result<(), String>> {
+    let init = output
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|event| event["type"] == "system" && event["subtype"] == "init")?;
+    if !init["tools"].is_array() {
+        return Some(Err("the harness did not say which tools it offers".into()));
+    }
+    let mut unnamed = Vec::new();
+    for (key, kind) in [
+        ("tools", "tool"),
+        ("mcp_servers", "MCP server"),
+        ("skills", "skill"),
+        ("slash_commands", "command"),
+        ("plugins", "plugin"),
+    ] {
+        for entry in init[key].as_array().into_iter().flatten() {
+            let name = entry.as_str().or_else(|| entry["name"].as_str());
+            let named = match (key, name) {
+                // Claude Code reports its `Agent` tool as `Task`.
+                ("tools", Some(name)) => {
+                    name == "Task"
+                        || name.starts_with("mcp__gazette__")
+                        || CLAUDE_TOOLS.split(',').any(|tool| tool == name)
+                }
+                ("mcp_servers", Some(name)) => name == "gazette",
+                ("plugins", _) => entry["source"]
+                    .as_str()
+                    .is_some_and(|source| source.ends_with("@builtin")),
+                _ => false,
+            };
+            if !named {
+                unnamed.push(format!("the {kind} {}", name.unwrap_or("without a name")));
+            }
+        }
+    }
+    Some(if unnamed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the harness offered what the newsroom does not name: {}",
+            unnamed.join(", ")
+        ))
+    })
+}
+
+/// Each feature of `codex features list` and whether it is on.
+fn codex_features(listed: &str) -> impl Iterator<Item = (&str, bool)> {
+    listed.lines().filter_map(|line| {
+        let mut words = line.split_whitespace();
+        let name = words.next()?;
+        match words.next_back()? {
+            "true" => Some((name, true)),
+            "false" => Some((name, false)),
+            _ => None,
+        }
+    })
+}
+
+/// Why a Codex shift may not start, from what Codex shows before a launch,
+/// under the launch's own overrides: `features` as `codex features list`
+/// prints them, and `servers` as `codex mcp list --json` does. The apps
+/// feature must be shown off. The plugin features must not be on, since a
+/// plugin brings servers that the list of servers leaves out.
+pub fn codex_refusal(features: &str, servers: &str) -> Option<String> {
+    let on = |feature: &str| {
+        codex_features(features)
+            .find(|(name, _)| *name == feature)
+            .map(|(_, on)| on)
+    };
+    let mut unnamed = Vec::new();
+    if on("apps") != Some(false) {
+        unnamed.push("the apps feature, which it did not show to be off".to_string());
+    }
+    for feature in ["plugins", "remote_plugin"] {
+        if on(feature) == Some(true) {
+            unnamed.push(format!("the {feature} feature"));
+        }
+    }
+    match serde_json::from_str::<Vec<serde_json::Value>>(servers) {
+        Ok(servers) => unnamed.extend(
+            servers
+                .iter()
+                .map(|server| server["name"].as_str().unwrap_or("without a name"))
+                .filter(|name| *name != "gazette")
+                .map(|name| format!("the MCP server {name}")),
+        ),
+        Err(_) => unnamed.push("MCP servers it did not list".to_string()),
+    }
+    (!unnamed.is_empty()).then(|| {
+        format!(
+            "the harness would offer what the newsroom does not name: {}",
+            unnamed.join(", ")
+        )
+    })
+}
+
+/// The features `features` shows on that the works does not know.
+pub fn unknown_codex_features(features: &str) -> Vec<String> {
+    codex_features(features)
+        .filter(|(name, on)| {
+            *on && !CODEX_KNOWN_FEATURES
+                .split_whitespace()
+                .any(|known| known == *name)
+        })
+        .map(|(name, _)| name.to_string())
+        .collect()
 }
 
 /// The first executable regular file named `program` on `path`.
@@ -622,6 +822,41 @@ effort = "high"
                 "--json",
                 "--output-last-message",
                 "/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1/last-message.txt",
+                "--ignore-user-config",
+                "-c",
+                "skills.include_instructions=false",
+                "-c",
+                "skills.bundled.enabled=false",
+                "-c",
+                "features.apps=false",
+                "-c",
+                "features.plugins=false",
+                "-c",
+                "features.remote_plugin=false",
+                "-c",
+                "features.hooks=false",
+                "-c",
+                "features.tool_suggest=false",
+                "-c",
+                "features.skill_search=false",
+                "-c",
+                "features.skill_mcp_dependency_install=false",
+                "-c",
+                "features.goals=false",
+                "-c",
+                "features.sleep_tool=false",
+                "-c",
+                "features.image_generation=false",
+                "-c",
+                "features.browser_use=false",
+                "-c",
+                "features.browser_use_external=false",
+                "-c",
+                "features.computer_use=false",
+                "-c",
+                "features.in_app_browser=false",
+                "-c",
+                "features.workspace_dependencies=false",
             ]
         );
         let claude: Vec<_> = bindings.for_role(Role::Standards).unwrap().argv(dir, None);
@@ -638,6 +873,14 @@ effort = "high"
                 "--output-format",
                 "stream-json",
                 "--verbose",
+                "--disable-slash-commands",
+                "--settings",
+                r#"{"disableClaudeAiConnectors":true,"syncClaudeAiPlugins":false,"syncClaudeAiSkills":false}"#,
+                "--setting-sources",
+                "",
+                "--strict-mcp-config",
+                "--tools",
+                "Bash,Read,Edit,Write,WebFetch,WebSearch,Agent,TaskStop,ToolSearch",
             ]
         );
     }
@@ -675,13 +918,92 @@ effort = "high"
             .unwrap()
             .argv(dir, Some(&server));
         assert_eq!(
-            &claude[claude.len() - 3..],
+            &claude[claude.len() - 2..],
             [
                 "--mcp-config",
                 "/n/days/2026-10-15/tasks/writer-briefs-1/attempt-1/mcp.json",
-                "--strict-mcp-config",
             ]
         );
+    }
+
+    #[test]
+    fn claude_is_admitted_only_with_what_the_newsroom_names() {
+        let opening = |offered: serde_json::Value| {
+            let mut init = serde_json::json!({"type": "system", "subtype": "init"});
+            init.as_object_mut()
+                .unwrap()
+                .extend(offered.as_object().unwrap().clone());
+            claude_offer(&format!("{init}\n")).expect("the first event says")
+        };
+        opening(serde_json::json!({
+            "tools": ["Task", "Bash", "Read", "mcp__gazette__record_source"],
+            "mcp_servers": [{"name": "gazette"}],
+            "skills": [],
+            "slash_commands": [],
+            "plugins": [{"name": "cc-plugin-privacy", "source": "cc-plugin-privacy@builtin"}],
+        }))
+        .unwrap();
+        let refused = opening(serde_json::json!({
+            "tools": ["Bash", "SendMessage", "mcp__claude_ai_Mail__send"],
+            "mcp_servers": [{"name": "claude.ai Mail"}],
+            "skills": ["notes"],
+            "slash_commands": ["loop"],
+            "plugins": [{"name": "cc-plugin-notes", "source": "cc-plugin-notes@market"}],
+        }))
+        .unwrap_err();
+        for named in [
+            "the tool SendMessage",
+            "the tool mcp__claude_ai_Mail__send",
+            "the MCP server claude.ai Mail",
+            "the skill notes",
+            "the command loop",
+            "the plugin cc-plugin-notes",
+        ] {
+            assert!(refused.contains(named), "{refused}");
+        }
+        assert!(!refused.contains("the tool Bash"), "{refused}");
+        assert!(claude_offer("").is_none());
+    }
+
+    #[test]
+    fn codex_starts_only_with_apps_shown_off_and_no_unnamed_server() {
+        let features = "apps  stable  false\nplugins  stable  false\nshell_tool  stable  true\n";
+        assert_eq!(codex_refusal(features, r#"[{"name": "gazette"}]"#), None);
+        for (features, servers, named) in [
+            ("apps  stable  true\n", "[]", "the apps feature"),
+            ("shell_tool  stable  true\n", "[]", "the apps feature"),
+            (
+                "apps  stable  false\nplugins  stable  true\n",
+                "[]",
+                "the plugins feature",
+            ),
+            (
+                features,
+                r#"[{"name": "gazette"}, {"name": "mail"}]"#,
+                "the MCP server mail",
+            ),
+            (features, "", "did not list"),
+        ] {
+            let refused = codex_refusal(features, servers).expect("refused");
+            assert!(refused.contains(named), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_codex_feature_the_works_does_not_know_is_named_when_on() {
+        let features = "shell_tool  stable  true\nmind_reading  under development  true\n\
+                        time_travel  experimental  false\n";
+        assert_eq!(unknown_codex_features(features), ["mind_reading"]);
+    }
+
+    #[test]
+    fn codex_is_shown_under_the_overrides_of_its_launch() {
+        let bindings = Bindings::parse(SIX).unwrap();
+        let writer = bindings.for_role(Role::Writer).unwrap();
+        let argv = writer.codex_show_argv(&["mcp", "list", "--json"], None);
+        assert_eq!(argv[..5], ["codex", "mcp", "list", "--json", "-c"]);
+        assert!(argv.iter().any(|word| word == "features.apps=false"));
+        assert!(!argv.iter().any(|word| word == "--model"));
     }
 
     #[test]

@@ -67,7 +67,40 @@ pub const JOURNAL: &str = "journal.jsonl";
 pub const TOOL_CALLS: &str = "tools.jsonl";
 pub const RELEASE: &str = "release";
 
+/// A file in the state directory that replaces what the fake Codex shows as
+/// its features.
+pub const CODEX_FEATURES: &str = "codex-features";
+
+/// What the fake Codex shows before a launch: its features, and the servers
+/// its overrides configure.
+fn shown(args: &[String]) -> Option<String> {
+    match args.first()?.as_str() {
+        "features" => Some(
+            state_dir()
+                .and_then(|state| fs::read_to_string(state.join(CODEX_FEATURES)).ok())
+                .unwrap_or_else(|| "apps  stable  false\nshell_tool  stable  true\n".into()),
+        ),
+        "mcp" => {
+            let configured = args
+                .iter()
+                .any(|arg| arg.starts_with("mcp_servers.gazette.command="));
+            Some(if configured {
+                json!([{"name": "gazette"}]).to_string()
+            } else {
+                "[]".into()
+            })
+        }
+        _ => None,
+    }
+}
+
 pub fn main(program: &str, args: &[String]) -> i32 {
+    if program == "codex"
+        && let Some(shown) = shown(args)
+    {
+        println!("{shown}");
+        return 0;
+    }
     let mut prompt = String::new();
     if std::io::stdin().read_to_string(&mut prompt).is_err() {
         eprintln!("fake {program}: the prompt is not UTF-8");
@@ -150,7 +183,13 @@ pub fn main(program: &str, args: &[String]) -> i32 {
         format!("Fake {task} finished in mode {mode}.")
     };
     if program == "claude" {
-        let mut init = json!({"type": "system", "subtype": "init"});
+        // In `offers-more` mode the harness offers a tool beyond a role's.
+        let offered = if mode == "offers-more" {
+            "SendMessage"
+        } else {
+            "Read"
+        };
+        let mut init = json!({"type": "system", "subtype": "init", "tools": ["Bash", offered]});
         if configured {
             let status = if tools.client.is_some() {
                 "connected"
